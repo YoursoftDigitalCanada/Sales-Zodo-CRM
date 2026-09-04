@@ -28,6 +28,8 @@ import { eventBus } from '../../common/events/event-bus';
 import { prisma } from '../../config/database';
 import { hashPassword } from '../../common/utils/password';
 import { v4 as uuidv4 } from 'uuid';
+import { usersService } from '../users/users.service';
+import type { MembershipMutationActor } from '../users/users.dto';
 
 type EmployeeDepartmentRow = {
     id: string;
@@ -469,7 +471,7 @@ function mapLeaveStatusToDto(value: string): LeaveRequestDto['status'] {
 }
 
 export class EmployeesService {
-    async create(tenantId: string, data: CreateEmployeeDto) {
+    async create(tenantId: string, data: CreateEmployeeDto, actor?: MembershipMutationActor) {
         const user = await prisma.user.findFirst({
             where: { id: data.userId, tenantId },
             select: { id: true },
@@ -495,6 +497,8 @@ export class EmployeesService {
         if (!role) {
             throw new NotFoundError('Role not found for this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
         }
+
+        await usersService.assertRoleAssignmentAllowed(role.id, tenantId, actor, data.userId);
 
         const emp = await employeesRepository.create(tenantId, { ...data, roleId: role.id });
         const dto = toEmployeeResponseDto(emp);
@@ -814,19 +818,12 @@ export class EmployeesService {
         };
     }
 
-    async update(id: string, tenantId: string, data: UpdateEmployeeDto) {
+    async update(id: string, tenantId: string, data: UpdateEmployeeDto, actor?: MembershipMutationActor) {
         const existing = await employeesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
 
         if (data.roleId) {
-            const role = await prisma.role.findFirst({
-                where: { id: data.roleId, tenantId },
-                select: { id: true },
-            });
-
-            if (!role) {
-                throw new NotFoundError('Role not found for this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
-            }
+            await usersService.assertRoleAssignmentAllowed(data.roleId, tenantId, actor, existing.userId);
         }
 
         if (data.email && data.email.toLowerCase() !== existing.user.email.toLowerCase()) {
@@ -891,24 +888,12 @@ export class EmployeesService {
         return document;
     }
 
-    async delete(id: string, tenantId: string) {
+    async delete(id: string, tenantId: string, actor?: MembershipMutationActor) {
         const existing = await employeesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
         const employeeName = `${existing.user.firstName} ${existing.user.lastName}`.trim();
 
-        if (existing.role.isSystemRole && existing.role.name === 'Owner') {
-            const ownerCount = await prisma.employee.count({
-                where: {
-                    tenantId,
-                    isActive: true,
-                    role: { name: 'Owner', isSystemRole: true },
-                    user: { status: 'ACTIVE' },
-                },
-            });
-            if (ownerCount <= 1) {
-                throw new BadRequestError('The workspace must keep at least one active Owner', ErrorCodes.INVALID_INPUT);
-            }
-        }
+        await usersService.assertMembershipRemovalAllowed(existing.userId, tenantId, actor);
 
         await prisma.$transaction([
             prisma.employee.update({

@@ -6,9 +6,21 @@ import { BadRequestError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 
 export class EmployeesController {
+    private getActor(req: Request) {
+        return {
+            employeeId: req.employee?.id,
+            role: req.employee?.role
+                ? {
+                    name: req.employee.role.name,
+                    isSystemRole: req.employee.role.isSystemRole,
+                }
+                : null,
+        };
+    }
+
     async create(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const emp = await employeesService.create(req.context.tenantId, sanitizeBody(req.body));
+            const emp = await employeesService.create(req.context.tenantId, sanitizeBody(req.body), this.getActor(req));
             sendCreated(res, emp, 'Employee created');
         } catch (e) { next(e); }
     }
@@ -44,7 +56,7 @@ export class EmployeesController {
 
     async update(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const emp = await employeesService.update(req.params.id, req.context.tenantId, sanitizeBody(req.body));
+            const emp = await employeesService.update(req.params.id, req.context.tenantId, sanitizeBody(req.body), this.getActor(req));
             sendSuccess(res, emp, 'Employee updated');
         } catch (e) { next(e); }
     }
@@ -98,7 +110,7 @@ export class EmployeesController {
 
     async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            await employeesService.delete(req.params.id, req.context.tenantId);
+            await employeesService.delete(req.params.id, req.context.tenantId, this.getActor(req));
             sendNoContent(res);
         } catch (e) { next(e); }
     }

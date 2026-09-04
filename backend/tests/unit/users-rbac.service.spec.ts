@@ -95,4 +95,37 @@ describe('UsersService membership RBAC', () => {
     )).rejects.toMatchObject({ statusCode: 400 });
     expect(usersRepositoryMock.updateRole).not.toHaveBeenCalled();
   });
+
+  it('enforces dispatcher uniqueness for employee-management role changes', async () => {
+    usersRepositoryMock.findRoleById.mockResolvedValue({
+      id: 'role-dispatcher',
+      name: 'Lead Dispatcher',
+      isSystemRole: false,
+    });
+    usersRepositoryMock.countActiveRoleMembers.mockResolvedValue(1);
+
+    await expect(usersService.assertRoleAssignmentAllowed(
+      'role-dispatcher',
+      'tenant-1',
+      { employeeId: 'employee-owner', role: { name: 'Owner', isSystemRole: true } },
+      'user-2',
+    )).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('prevents system Admins from removing another system Admin through employee management', async () => {
+    usersRepositoryMock.findById.mockResolvedValue({
+      id: 'admin-2',
+      employees: [{
+        id: 'employee-admin-2',
+        isActive: true,
+        role: { id: 'role-admin', name: 'Admin', isSystemRole: true },
+      }],
+    });
+
+    await expect(usersService.assertMembershipRemovalAllowed(
+      'admin-2',
+      'tenant-1',
+      { employeeId: 'employee-admin-1', role: { name: 'Admin', isSystemRole: true } },
+    )).rejects.toMatchObject({ statusCode: 403 });
+  });
 });

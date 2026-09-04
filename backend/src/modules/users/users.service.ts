@@ -234,18 +234,7 @@ export class UsersService {
     roleId: string,
     actor?: MembershipMutationActor,
   ): Promise<UserResponseDto> {
-    const existing = await usersRepository.findById(id, tenantId);
-    if (!existing) {
-      throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-
-    const role = await usersRepository.findRoleById(roleId, tenantId);
-    if (!role) {
-      throw new BadRequestError('Role not found');
-    }
-    this.assertCanAssignRole(actor, role);
-    await this.assertCanModifyMembership(actor, existing, tenantId, existing.employees[0]?.role?.id !== role.id);
-    await this.assertSingleDispatcher(role.id, role.name, tenantId, id);
+    const role = await this.assertRoleAssignmentAllowed(roleId, tenantId, actor, id);
 
     const user = await usersRepository.updateRole(id, tenantId, role.id);
     if (!user) {
@@ -255,14 +244,50 @@ export class UsersService {
   }
 
   async delete(id: string, tenantId: string, actor?: MembershipMutationActor): Promise<void> {
-    const existing = await usersRepository.findById(id, tenantId);
+    await this.assertMembershipRemovalAllowed(id, tenantId, actor);
+
+    await usersRepository.deactivateMembership(id, tenantId);
+  }
+
+  async assertRoleAssignmentAllowed(
+    roleId: string,
+    tenantId: string,
+    actor?: MembershipMutationActor,
+    targetUserId?: string,
+  ) {
+    const role = await usersRepository.findRoleById(roleId, tenantId);
+    if (!role) {
+      throw new BadRequestError('Role not found');
+    }
+
+    const existing = targetUserId
+      ? await usersRepository.findById(targetUserId, tenantId)
+      : null;
+    const currentRoleId = existing?.employees[0]?.role?.id;
+    const changesRole = currentRoleId !== role.id;
+
+    if (changesRole) {
+      this.assertCanAssignRole(actor, role);
+      if (existing) {
+        await this.assertCanModifyMembership(actor, existing, tenantId, true);
+      }
+    }
+
+    await this.assertSingleDispatcher(role.id, role.name, tenantId, targetUserId);
+    return role;
+  }
+
+  async assertMembershipRemovalAllowed(
+    userId: string,
+    tenantId: string,
+    actor?: MembershipMutationActor,
+  ): Promise<void> {
+    const existing = await usersRepository.findById(userId, tenantId);
     if (!existing) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
     await this.assertCanModifyMembership(actor, existing, tenantId, true);
-
-    await usersRepository.deactivateMembership(id, tenantId);
   }
 
   private isSystemOwner(actor?: MembershipMutationActor): boolean {

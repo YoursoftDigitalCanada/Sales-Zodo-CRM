@@ -24,9 +24,10 @@ export async function loadDataAccess(
         const employeeId = req.user?.employeeId;
         const tenantId = req.user?.tenantId;
 
-        if (hasFullDataAccess(roleName)) {
+        if (req.employee?.role?.isSystemRole && hasFullDataAccess(roleName)) {
             (req as any).dataAccess = {
                 hasFullAccess: true,
+                canAccessAllLeads: true,
                 allowedClientIds: [],
                 allowedProjectIds: [],
                 employeeId,
@@ -38,6 +39,7 @@ export async function loadDataAccess(
         if (!employeeId || !tenantId) {
             (req as any).dataAccess = {
                 hasFullAccess: false,
+                canAccessAllLeads: false,
                 allowedClientIds: [],
                 allowedProjectIds: [],
                 employeeId,
@@ -75,6 +77,7 @@ export async function loadDataAccess(
 
         (req as any).dataAccess = {
             hasFullAccess: false,
+            canAccessAllLeads: Boolean(req.permissions?.includes('leads.assign')),
             allowedClientIds,
             allowedProjectIds,
             employeeId,
@@ -84,6 +87,7 @@ export async function loadDataAccess(
         logger.debug('Data access loaded', {
             employeeId,
             hasFullAccess: false,
+            canAccessAllLeads: Boolean(req.permissions?.includes('leads.assign')),
             clientCount: allowedClientIds.length,
             projectCount: allowedProjectIds.length,
         });

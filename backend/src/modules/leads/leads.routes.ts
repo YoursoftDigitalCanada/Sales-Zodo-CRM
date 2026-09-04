@@ -9,6 +9,8 @@ import { requireAccessibleLead } from '../../common/middleware/entity-access.mid
 import {
   requirePermission,
   requireAnyPermission,
+  requirePermissionForBodyFields,
+  requirePermissionWhen,
 } from '../../common/middleware/permission.middleware';
 import { requireLegacyRoofingModule } from '../../common/middleware/legacy-roofing-module.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
@@ -20,6 +22,7 @@ import {
   leadIdSchema,
   convertLeadSchema,
   bulkAssignSchema,
+  assignLeadSchema,
   bulkStatusSchema,
   pipelineQuerySchema,
   setEstimationMethodSchema,
@@ -159,6 +162,7 @@ router.get(
 router.post(
   '/',
   requirePermission(PERMISSIONS.LEADS_CREATE),
+  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId']),
   validate(createLeadSchema),
   leadsController.create.bind(leadsController)
 );
@@ -207,6 +211,16 @@ router.post(
 router.post(
   '/import',
   requirePermission(PERMISSIONS.LEADS_IMPORT),
+  requirePermissionWhen(
+    PERMISSIONS.LEADS_ASSIGN,
+    (req) => Array.isArray(req.body?.leads) && req.body.leads.some(
+      (lead: unknown) => Boolean(
+        lead
+        && typeof lead === 'object'
+        && Object.prototype.hasOwnProperty.call(lead, 'assignedToId')
+      ),
+    ),
+  ),
   leadsController.import.bind(leadsController)
 );
 
@@ -289,6 +303,7 @@ router.get(
 router.put(
   '/:id',
   requirePermission(PERMISSIONS.LEADS_UPDATE),
+  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId']),
   validate(leadIdSchema),
   validate(updateLeadSchema),
   requireAccessibleLead(),
@@ -325,6 +340,7 @@ router.patch(
   '/:id/assign',
   requirePermission(PERMISSIONS.LEADS_ASSIGN),
   validate(leadIdSchema),
+  validate(assignLeadSchema),
   requireAccessibleLead(),
   leadsController.assign.bind(leadsController)
 );

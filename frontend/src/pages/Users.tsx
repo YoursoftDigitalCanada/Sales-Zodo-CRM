@@ -121,7 +121,6 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import {
   createDepartment,
-  createUser as createUserApi,
   deleteDepartment as deleteDepartmentApi,
   deleteUser as deleteUserApi,
   getDepartments,
@@ -909,7 +908,7 @@ const UserFormDialog = ({
       fullName: "",
       email: "",
       phone: "",
-      roleId: roles[0]?.id || "",
+      roleId: roles.find((role) => role.isDefault)?.id || roles.find((role) => !role.isSystemRole)?.id || "",
       department: "",
       position: "",
       status: "active",
@@ -1614,7 +1613,7 @@ const InviteUsersDialog = ({
 
   useEffect(() => {
     if (isOpen && !roleId) {
-      setRoleId(roles.find((role) => !role.isDefault)?.id || roles[0]?.id || "");
+      setRoleId(roles.find((role) => role.isDefault)?.id || roles.find((role) => !role.isSystemRole)?.id || "");
     }
   }, [isOpen, roleId, roles]);
 
@@ -2483,8 +2482,11 @@ export default function UsersPage() {
           phone: values.phone || null,
           department: values.department || null,
           position: values.position || null,
-          status: toApiStatus(values.status),
         });
+
+        if (values.status !== editingUser.status) {
+          await updateUserStatusApi(editingUser.id, toApiStatus(values.status));
+        }
 
         if (values.roleId && values.roleId !== editingUser.roleId) {
           await updateUserRoleApi(editingUser.id, values.roleId);
@@ -2495,43 +2497,26 @@ export default function UsersPage() {
           description: `${values.fullName} was updated successfully.`,
         });
       } else {
-        if (values.sendInviteEmail) {
-          const response = await inviteUserApi({
-            email: values.email.trim(),
-            firstName,
-            lastName,
-            phone: values.phone || null,
-            roleId: values.roleId,
-            department: values.department || null,
-            position: values.position || null,
-          });
+        const response = await inviteUserApi({
+          email: values.email.trim(),
+          firstName,
+          lastName,
+          phone: values.phone || null,
+          roleId: values.roleId,
+          department: values.department || null,
+          position: values.position || null,
+          sendInviteEmail: values.sendInviteEmail,
+        });
 
-          const inviteDetails = response as InviteWorkspaceUserResponse;
-          toast({
-            title: "Invitation Sent",
-            description: inviteDetails.inviteEmailSent
-              ? `${values.email} was invited successfully.`
-              : inviteDetails.temporaryPassword
-                ? `User created. Temporary password: ${inviteDetails.temporaryPassword}`
-                : `${values.email} was invited successfully.`,
-          });
-        } else {
-          await createUserApi({
-            email: values.email.trim(),
-            password: "ChangeMe123!",
-            firstName,
-            lastName,
-            phone: values.phone || null,
-            roleId: values.roleId,
-            department: values.department || null,
-            position: values.position || null,
-          });
-
-          toast({
-            title: "User Created",
-            description: `${values.fullName} was added successfully.`,
-          });
-        }
+        const inviteDetails = response as InviteWorkspaceUserResponse;
+        toast({
+          title: inviteDetails.inviteEmailSent ? "Invitation Sent" : "User Created Securely",
+          description: inviteDetails.inviteEmailSent
+            ? `${values.email} was invited successfully.`
+            : inviteDetails.temporaryPassword
+              ? `No email was sent. One-time temporary password: ${inviteDetails.temporaryPassword}`
+              : `${values.email} was created successfully.`,
+        });
       }
 
       await loadPageData();

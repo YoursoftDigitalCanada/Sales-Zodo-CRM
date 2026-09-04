@@ -27,6 +27,7 @@ export const inviteUserSchema = z.object({
     department: z.string().max(100).optional().nullable(),
     position: z.string().max(100).optional().nullable(),
     roleId: z.string().uuid(),
+    sendInviteEmail: z.boolean().optional().default(true),
   }),
 });
 
@@ -36,7 +37,6 @@ export const updateUserSchema = z.object({
     lastName: z.string().min(1).max(100).optional(),
     phone: z.string().max(50).optional().nullable(),
     avatar: z.string().url().optional().nullable(),
-    status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION']).optional(),
     department: z.string().max(100).optional().nullable(),
     position: z.string().max(100).optional().nullable(),
   }),

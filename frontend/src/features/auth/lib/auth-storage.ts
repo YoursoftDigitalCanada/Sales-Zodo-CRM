@@ -11,6 +11,7 @@ interface AuthEmployee {
   avatar?: string | null;
   role?: {
     name?: string;
+    isSystemRole?: boolean;
     [key: string]: unknown;
   } | null;
   roleName?: string;
@@ -163,5 +164,5 @@ export function isStoredEmployeeAdmin(employee?: AuthEmployee | null): boolean {
   }
 
   const roleName = getStoredEmployeeRoleName(employee);
-  return /^(owner|admin|super admin|super_admin)$/i.test(roleName);
+  return employee.role?.isSystemRole === true && /^(owner|admin)$/i.test(roleName);
 }

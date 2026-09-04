@@ -34,10 +34,23 @@ const ALL_PERMISSIONS = Object.values(PERMISSIONS);
 // Common read-only permissions
 const VIEW_PERMISSIONS = ALL_PERMISSIONS.filter(p => p.endsWith('.view'));
 
-// Manager-level permissions (view + create + update)
-const MANAGER_PERMISSIONS = ALL_PERMISSIONS.filter(p =>
-    p.endsWith('.view') || p.endsWith('.create') || p.endsWith('.update') || p.endsWith('.assign')
-);
+const MANAGER_RESTRICTED_MODULES = new Set([
+    'tenants',
+    'billing',
+    'users',
+    'roles',
+    'settings',
+    'audit',
+    'employees',
+]);
+
+// Managers operate the sales workspace but cannot administer identities,
+// permissions, tenant settings, or billing.
+const MANAGER_PERMISSIONS = ALL_PERMISSIONS.filter((permission) => {
+    const [module, action] = permission.split('.');
+    return !MANAGER_RESTRICTED_MODULES.has(module)
+        && ['view', 'create', 'update', 'assign'].includes(action);
+}).concat(PERMISSIONS.EMPLOYEES_VIEW);
 
 // Employee permissions (limited)
 const EMPLOYEE_PERMISSIONS = [

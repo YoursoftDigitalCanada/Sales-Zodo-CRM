@@ -470,6 +470,14 @@ function mapLeaveStatusToDto(value: string): LeaveRequestDto['status'] {
 
 export class EmployeesService {
     async create(tenantId: string, data: CreateEmployeeDto) {
+        const user = await prisma.user.findFirst({
+            where: { id: data.userId, tenantId },
+            select: { id: true },
+        });
+        if (!user) {
+            throw new NotFoundError('User not found for this tenant', ErrorCodes.USER_NOT_FOUND);
+        }
+
         const role = data.roleId
             ? await prisma.role.findFirst({ where: { id: data.roleId, tenantId }, select: { id: true } })
             : await prisma.role.findFirst({
@@ -888,13 +896,40 @@ export class EmployeesService {
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
         const employeeName = `${existing.user.firstName} ${existing.user.lastName}`.trim();
 
+        if (existing.role.name === 'Owner') {
+            const ownerCount = await prisma.employee.count({
+                where: {
+                    tenantId,
+                    isActive: true,
+                    role: { name: 'Owner', isSystemRole: true },
+                    user: { status: 'ACTIVE' },
+                },
+            });
+            if (ownerCount <= 1) {
+                throw new BadRequestError('The workspace must keep at least one active Owner', ErrorCodes.INVALID_INPUT);
+            }
+        }
+
+        await prisma.$transaction([
+            prisma.employee.update({
+                where: { id_tenantId: { id, tenantId } },
+                data: { isActive: false, employmentStatus: 'inactive' },
+            }),
+            prisma.user.update({
+                where: { id: existing.user.id },
+                data: { status: 'INACTIVE' },
+            }),
+            prisma.refreshToken.updateMany({
+                where: { userId: existing.user.id, revokedAt: null },
+                data: { revokedAt: new Date(), revokedReason: 'EMPLOYEE_REMOVED' },
+            }),
+        ]);
+
         activityLogger.log({
             tenantId, entityType: 'Employee', entityId: id,
             action: 'DELETE', module: 'employees',
-            description: `Deleted employee "${employeeName}"`,
+            description: `Deactivated employee "${employeeName}"`,
         });
-
-        await employeesRepository.delete(id, tenantId);
     }
 
     /**

@@ -42,6 +42,7 @@ export interface CompanyProfileDto {
 
 export interface NotificationSettingsDto {
   emailNotifications: boolean;
+  smsNotifications: boolean;
   pushNotifications: boolean;
   desktopNotifications: boolean;
   weeklyDigest: boolean;
@@ -231,6 +232,7 @@ function getNotificationSettings(settings: TenantSettings): NotificationSettings
 
   return {
     emailNotifications: Boolean(raw.emailNotifications ?? raw.email ?? DEFAULT_NOTIFICATION_SETTINGS.emailNotifications),
+    smsNotifications: Boolean(raw.smsNotifications ?? DEFAULT_NOTIFICATION_SETTINGS.smsNotifications),
     pushNotifications: Boolean(raw.pushNotifications ?? raw.push ?? DEFAULT_NOTIFICATION_SETTINGS.pushNotifications),
     desktopNotifications: Boolean(raw.desktopNotifications ?? raw.desktop ?? DEFAULT_NOTIFICATION_SETTINGS.desktopNotifications),
     weeklyDigest: Boolean(raw.weeklyDigest ?? raw.weekly ?? DEFAULT_NOTIFICATION_SETTINGS.weeklyDigest),

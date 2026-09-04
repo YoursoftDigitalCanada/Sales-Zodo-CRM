@@ -91,6 +91,7 @@ export interface EmployeeProfileDto {
   role: {
     id: string;
     name: string;
+    isSystemRole: boolean;
   };
 }
 
@@ -229,6 +230,7 @@ export function toEmployeeProfileDto(
     role: {
       id: employee.role.id,
       name: employee.role.name,
+      isSystemRole: employee.role.isSystemRole,
     },
   };
 }

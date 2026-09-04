@@ -15,6 +15,7 @@ const tenantMembershipInclude = (tenantId: string) => ({
         select: {
           id: true,
           name: true,
+          isSystemRole: true,
         },
       },
     },
@@ -31,6 +32,7 @@ export class UsersRepository {
       select: {
         id: true,
         name: true,
+        isSystemRole: true,
       },
     });
   }
@@ -44,6 +46,7 @@ export class UsersRepository {
       select: {
         id: true,
         name: true,
+        isSystemRole: true,
       },
     });
   }
@@ -149,7 +152,6 @@ export class UsersRepository {
           ...(data.lastName !== undefined ? { lastName: data.lastName } : {}),
           ...(data.phone !== undefined ? { phone: data.phone } : {}),
           ...(data.avatar !== undefined ? { avatar: data.avatar } : {}),
-          ...(data.status !== undefined ? { status: data.status } : {}),
         },
       });
       if (result.count === 0) {
@@ -197,6 +199,13 @@ export class UsersRepository {
           isActive: status === 'ACTIVE' || status === 'PENDING_VERIFICATION',
         },
       });
+
+      if (status !== 'ACTIVE') {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date(), revokedReason: 'ACCOUNT_STATUS_CHANGED' },
+        });
+      }
     });
 
     return this.findById(id, tenantId);
@@ -212,6 +221,31 @@ export class UsersRepository {
     });
 
     return this.findById(id, tenantId);
+  }
+
+  async countActiveSystemOwners(tenantId: string): Promise<number> {
+    return prisma.employee.count({
+      where: {
+        tenantId,
+        isActive: true,
+        user: { status: 'ACTIVE' },
+        role: { name: 'Owner', isSystemRole: true },
+      },
+    });
+  }
+
+  async countActiveRoleMembers(roleId: string, tenantId: string, excludeUserId?: string): Promise<number> {
+    return prisma.employee.count({
+      where: {
+        tenantId,
+        roleId,
+        isActive: true,
+        user: {
+          status: 'ACTIVE',
+          ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+        },
+      },
+    });
   }
 
   async deactivateMembership(id: string, tenantId: string) {

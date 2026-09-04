@@ -84,6 +84,30 @@ import { syncLegacyThemeStorage } from "@/lib/workspace-theme";
 import useIsMobile from "@/hooks/useIsMobile";
 
 type SettingsTab = "general" | "company" | "billing" | "email" | "security" | "notifications" | "team";
+type WorkspaceNotificationSettings = NotificationSettings & { smsNotifications: boolean };
+
+const withSmsNotificationSetting = (
+  value: NotificationSettings,
+  fallback = false,
+): WorkspaceNotificationSettings => ({
+  ...value,
+  smsNotifications:
+    (value as NotificationSettings & { smsNotifications?: boolean }).smsNotifications
+    ?? fallback,
+});
+
+const notificationPreferenceItems: Array<{
+  key: keyof WorkspaceNotificationSettings;
+  label: string;
+  description: string;
+}> = [
+  { key: "emailNotifications", label: "Email notifications", description: "Email team members when leads and workflow items are assigned to them." },
+  { key: "smsNotifications", label: "SMS notifications", description: "Text team members about lead assignments when their profile has a valid phone number." },
+  { key: "pushNotifications", label: "Push notifications", description: "Send push notifications to connected devices." },
+  { key: "desktopNotifications", label: "Desktop notifications", description: "Show browser desktop notifications while signed in." },
+  { key: "weeklyDigest", label: "Weekly digest", description: "Send a weekly workspace summary." },
+  { key: "productUpdates", label: "Product updates", description: "Receive release notes and product announcements." },
+];
 
 interface SettingsTabItem {
   id: SettingsTab;
@@ -359,7 +383,7 @@ export default function SettingsPage() {
   const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
   const [emailSettings, setEmailSettings] = useState<EmailSettings | null>(null);
   const [security, setSecurity] = useState<SecuritySettings | null>(null);
-  const [notifications, setNotifications] = useState<NotificationSettings | null>(null);
+  const [notifications, setNotifications] = useState<WorkspaceNotificationSettings | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [teamMembers, setTeamMembers] = useState<UserTeamMember[]>([]);
@@ -511,7 +535,7 @@ export default function SettingsPage() {
     }
     if (securityResult.status === "fulfilled") setSecurity(securityResult.value);
     if (notificationResult.status === "fulfilled") {
-      setNotifications(notificationResult.value);
+      setNotifications(withSmsNotificationSetting(notificationResult.value));
       writeStoredNotificationPreferences(notificationResult.value);
     }
     if (sessionsResult.status === "fulfilled") setSessions(sessionsResult.value);
@@ -685,7 +709,8 @@ export default function SettingsPage() {
         }
       }
 
-      const next = await updateNotificationSettings(notifications);
+      const response = await updateNotificationSettings(notifications);
+      const next = withSmsNotificationSetting(response, notifications.smsNotifications);
       setNotifications(next);
       writeStoredNotificationPreferences(next);
       toast({ title: "Notifications updated", description: "Your workspace notification preferences were saved." });
@@ -1950,20 +1975,14 @@ export default function SettingsPage() {
               <div className={cardClass}>
                 <SectionHeader title="Notification Preferences" description="Choose which product and workflow notifications your workspace should receive." />
                 <div className="mt-6 space-y-4">
-                  {[
-                    { key: "emailNotifications", label: "Email notifications", description: "Receive task, lead, and workflow updates by email." },
-                    { key: "pushNotifications", label: "Push notifications", description: "Send push notifications to connected devices." },
-                    { key: "desktopNotifications", label: "Desktop notifications", description: "Show browser desktop notifications while signed in." },
-                    { key: "weeklyDigest", label: "Weekly digest", description: "Send a weekly workspace summary." },
-                    { key: "productUpdates", label: "Product updates", description: "Receive release notes and product announcements." },
-                  ].map((item) => (
+                  {notificationPreferenceItems.map((item) => (
                     <div key={item.key} className="flex items-center justify-between gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
                       <div>
                         <p className="font-medium text-[#0F172A]">{item.label}</p>
                         <p className="mt-1 text-sm text-[#64748B]">{item.description}</p>
                       </div>
                       <Toggle
-                        checked={notifications[item.key as keyof NotificationSettings]}
+                        checked={notifications[item.key]}
                         onChange={async (next) => {
                           if (
                             item.key === "desktopNotifications"

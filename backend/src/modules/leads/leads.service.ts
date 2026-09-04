@@ -25,7 +25,11 @@ import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
-import { DataAccessContext } from '../../common/access/data-access';
+import {
+  DataAccessContext,
+  buildLeadAccessWhere,
+  mergeWhereWithAccess,
+} from '../../common/access/data-access';
 import {
   detectLeadSource,
   LeadSourceRequestMetadata,
@@ -1138,6 +1142,10 @@ export class LeadsService {
       }
     }
 
+    if (existing.assignedToId === assignedToId) {
+      return toLeadResponseDto(existing);
+    }
+
     const lead = await leadsRepository.assign(id, tenantId, assignedToId);
     const dto = toLeadResponseDto(lead);
 
@@ -1175,17 +1183,19 @@ export class LeadsService {
   async bulkAssign(
     leadIds: string[],
     tenantId: string,
-    assignedToId: string
+    assignedToId: string,
+    dataAccess?: DataAccessContext,
   ): Promise<number> {
     const employeeExists = await leadsRepository.employeeExists(assignedToId, tenantId);
     if (!employeeExists) {
       throw new BadRequestError('Assigned employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
     }
 
-    const result = await leadsRepository.bulkAssign(leadIds, tenantId, assignedToId);
+    const accessibleLeadIds = await this.requireAccessibleBulkLeadIds(leadIds, tenantId, dataAccess);
+    const result = await leadsRepository.bulkAssign(accessibleLeadIds, tenantId, assignedToId);
 
     // ▸ Timeline: log bulk assignment
-    for (const leadId of leadIds) {
+    for (const leadId of accessibleLeadIds) {
       await this.logActivity(tenantId, leadId, 'ASSIGNED', 'Bulk assigned', {
         assignedToId,
         bulkOperation: true,
@@ -1197,7 +1207,7 @@ export class LeadsService {
       tenantId, entityType: 'Lead', entityId: leadIds[0] || '',
       action: 'UPDATE', module: 'leads',
       description: `Bulk assigned ${result.count} leads`,
-      metadata: { leadIds, assignedToId, count: result.count },
+      metadata: { leadIds: accessibleLeadIds, assignedToId, count: result.count },
     });
 
     logger.info('[LeadsService] Bulk assign', { count: result.count, tenantId });
@@ -1211,7 +1221,8 @@ export class LeadsService {
   async bulkUpdateStatus(
     leadIds: string[],
     tenantId: string,
-    status: LeadStatus
+    status: LeadStatus,
+    dataAccess?: DataAccessContext,
   ): Promise<number> {
     // ▸ Lifecycle: compute lifecycle stage for the new status
     const newLifecycle = STATUS_TO_LIFECYCLE[status];
@@ -1220,13 +1231,14 @@ export class LeadsService {
       updateData.lifecycleStage = newLifecycle;
     }
 
+    const accessibleLeadIds = await this.requireAccessibleBulkLeadIds(leadIds, tenantId, dataAccess);
     const result = await prisma.lead.updateMany({
-      where: { id: { in: leadIds }, tenantId },
+      where: { id: { in: accessibleLeadIds }, tenantId },
       data: updateData,
     });
 
     // ▸ Events + Timeline: emit for each lead
-    for (const leadId of leadIds) {
+    for (const leadId of accessibleLeadIds) {
       eventBus.emit('lead.statusChanged', {
         tenantId,
         leadId,
@@ -1246,7 +1258,7 @@ export class LeadsService {
       tenantId, entityType: 'Lead', entityId: leadIds[0] || '',
       action: 'UPDATE', module: 'leads',
       description: `Bulk updated ${result.count} leads to status ${status}`,
-      metadata: { leadIds, status, count: result.count },
+      metadata: { leadIds: accessibleLeadIds, status, count: result.count },
     });
 
     logger.info('[LeadsService] Bulk status update', {
@@ -1871,6 +1883,19 @@ export class LeadsService {
     metadata?: Record<string, any>
   ): Promise<void> {
     try {
+      const lead = await prisma.lead.findFirst({
+        where: { id: leadId, tenantId },
+        select: { id: true },
+      });
+      if (!lead) {
+        logger.warn('[LeadsService] Refused activity log for a lead outside the tenant', {
+          tenantId,
+          leadId,
+          type,
+        });
+        return;
+      }
+
       await prisma.leadActivity.create({
         data: {
           leadId,
@@ -1884,6 +1909,25 @@ export class LeadsService {
       // Non-blocking: don't fail the main operation if activity logging fails
       logger.warn('[LeadsService] Failed to log activity', { leadId, type, err });
     }
+  }
+
+  private async requireAccessibleBulkLeadIds(
+    leadIds: string[],
+    tenantId: string,
+    dataAccess?: DataAccessContext,
+  ): Promise<string[]> {
+    const uniqueLeadIds = Array.from(new Set(leadIds));
+    const where = mergeWhereWithAccess(
+      { tenantId, id: { in: uniqueLeadIds } },
+      buildLeadAccessWhere(dataAccess),
+    );
+    const leads = await prisma.lead.findMany({ where, select: { id: true } });
+
+    if (leads.length !== uniqueLeadIds.length) {
+      throw new NotFoundError('One or more leads were not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    return leads.map((lead) => lead.id);
   }
 
   /**

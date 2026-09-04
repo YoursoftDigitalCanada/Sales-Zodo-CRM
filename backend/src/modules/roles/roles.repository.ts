@@ -8,19 +8,25 @@ const roleInclude = {
 
 export class RolesRepository {
     async create(tenantId: string, data: CreateRoleDto) {
-        return prisma.role.create({
-            data: {
-                tenantId,
-                name: data.name,
-                description: data.description,
-                isDefault: data.isDefault || false,
-                ...(data.permissionIds?.length && {
-                    permissions: {
-                        create: data.permissionIds.map((permissionId) => ({ permissionId })),
-                    },
-                }),
-            },
-            include: roleInclude,
+        return prisma.$transaction(async (tx) => {
+            if (data.isDefault) {
+                await tx.role.updateMany({ where: { tenantId, isDefault: true }, data: { isDefault: false } });
+            }
+
+            return tx.role.create({
+                data: {
+                    tenantId,
+                    name: data.name,
+                    description: data.description,
+                    isDefault: data.isDefault || false,
+                    ...(data.permissionIds?.length && {
+                        permissions: {
+                            create: data.permissionIds.map((permissionId) => ({ permissionId })),
+                        },
+                    }),
+                },
+                include: roleInclude,
+            });
         });
     }
 
@@ -42,37 +48,39 @@ export class RolesRepository {
     }
 
     async update(id: string, tenantId: string, data: UpdateRoleDto) {
-        // Verify tenant ownership
-        const existing = await prisma.role.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Role not found or access denied');
+        return prisma.$transaction(async (tx) => {
+            const existing = await tx.role.findFirst({ where: { id, tenantId } });
+            if (!existing) throw new Error('Role not found or access denied');
 
-        // If permissionIds provided, replace all permissions
-        if (data.permissionIds) {
-            await prisma.rolePermission.deleteMany({ where: { roleId: id } });
-        }
+            if (data.isDefault) {
+                await tx.role.updateMany({
+                    where: { tenantId, isDefault: true, id: { not: id } },
+                    data: { isDefault: false },
+                });
+            }
 
-        return prisma.role.update({
-            where: { id_tenantId: { id, tenantId } },
-            data: {
-                ...(data.name !== undefined && { name: data.name }),
-                ...(data.description !== undefined && { description: data.description }),
-                ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
-                ...(data.permissionIds && {
-                    permissions: {
-                        create: data.permissionIds.map((permissionId) => ({ permissionId })),
-                    },
-                }),
-            },
-            include: roleInclude,
+            if (data.permissionIds !== undefined) {
+                await tx.rolePermission.deleteMany({ where: { roleId: id } });
+                if (data.permissionIds.length > 0) {
+                    await tx.rolePermission.createMany({
+                        data: data.permissionIds.map((permissionId) => ({ roleId: id, permissionId })),
+                    });
+                }
+            }
+
+            return tx.role.update({
+                where: { id_tenantId: { id, tenantId } },
+                data: {
+                    ...(data.name !== undefined && { name: data.name }),
+                    ...(data.description !== undefined && { description: data.description }),
+                    ...(data.isDefault !== undefined && { isDefault: data.isDefault }),
+                },
+                include: roleInclude,
+            });
         });
     }
 
     async delete(id: string, tenantId: string) {
-        // Verify tenant ownership
-        const existing = await prisma.role.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Role not found or access denied');
-
-        await prisma.rolePermission.deleteMany({ where: { roleId: id } });
         return prisma.role.delete({ where: { id_tenantId: { id, tenantId } } });
     }
 }

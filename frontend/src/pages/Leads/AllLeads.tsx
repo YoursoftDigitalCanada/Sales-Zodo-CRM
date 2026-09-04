@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { getLeads, createLead, updateLead, deleteLead, updateLeadStatus, checkDuplicates, mergeLeads } from "@/features/leads";
+import { getLeads, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, checkDuplicates, mergeLeads } from "@/features/leads";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadStatus, LeadTemperature } from "@/types/lead-contracts";
 import { createCalendarEvent } from "@/features/calendar";
@@ -418,6 +418,31 @@ const downloadCsv = (rows: Array<Array<unknown>>, fileName: string) => {
 
 const normalizeLookupKey = (value: string) =>
   value.trim().toLowerCase().replace(/\s+/g, " ");
+
+const getRequestedAssigneeId = (
+  value: unknown,
+  canAssignLeads: boolean,
+): string | null | undefined => {
+  if (!canAssignLeads || typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    return undefined;
+  }
+
+  return normalized === "unassigned" ? null : normalized;
+};
+
+const getImportedAssigneeValue = (row: Record<string, string>): string => {
+  const matchingEntry = Object.entries(row).find(([key]) => {
+    const normalizedKey = normalizeLookupKey(key).replace(/[_-]+/g, " ");
+    return ["assigned to", "assignedto", "assigned to id", "assignedtoid"].includes(normalizedKey);
+  });
+
+  return typeof matchingEntry?.[1] === "string" ? matchingEntry[1].trim() : "";
+};
 
 const normalizeLeadStatusValue = (value?: string | null): LeadStatus => {
   if (!value) return LeadStatus.NEW;
@@ -1319,6 +1344,7 @@ export const LeadFormDialog = ({
   onSubmit: (data: Partial<Lead>) => Promise<boolean>;
 }) => {
   const { isMobile } = useIsMobile();
+  const canAssignLeads = useCanPerformAction("leads", "assign");
   type LeadFormTab = "basic" | "property" | "service" | "qualification" | "assessment" | "details";
 
   const [formData, setFormData] = useState({
@@ -1446,11 +1472,13 @@ export const LeadFormDialog = ({
       case "assessment":
         return ["leadScore", "qualificationCallNotes"];
       case "details":
-        return ["assignedToId", "potentialValue", "website"];
+        return canAssignLeads
+          ? ["assignedToId", "potentialValue", "website"]
+          : ["potentialValue", "website"];
       default:
         return [];
     }
-  }, []);
+  }, [canAssignLeads]);
 
   const getLiveFieldError = useCallback((field: string, value: any, nextFormData: typeof formData): string | null => {
     const stringValue = typeof value === "string" ? value : "";
@@ -1735,19 +1763,23 @@ export const LeadFormDialog = ({
     }
   }, [activeTab, activeTabIndex, tabOrder, validateAndSetTabErrors]);
 
-  // Fetch employees for the Assigned To dropdown
+  // Fetch employees only when the current user can change lead ownership.
   useEffect(() => {
     if (isOpen) {
-      getEmployees()
-        .then((emps) => {
-          setEmployees(
-            emps.map((emp: any) => ({
-              id: emp.id,
-              name: `${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim() || "Employee",
-            }))
-          );
-        })
-        .catch(() => setEmployees([]));
+      if (canAssignLeads) {
+        getEmployees()
+          .then((emps) => {
+            setEmployees(
+              emps.map((emp: any) => ({
+                id: emp.id,
+                name: `${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim() || "Employee",
+              }))
+            );
+          })
+          .catch(() => setEmployees([]));
+      } else {
+        setEmployees([]);
+      }
 
       // Fetch lead sources
       api.get("/lead-sources/active")
@@ -1757,7 +1789,7 @@ export const LeadFormDialog = ({
         })
         .catch(() => setLeadSourceOptions([]));
     }
-  }, [isOpen]);
+  }, [canAssignLeads, isOpen]);
 
   useEffect(() => {
     if (lead) {
@@ -1902,7 +1934,7 @@ export const LeadFormDialog = ({
 
     setSaving(true);
     try {
-      const didSave = await onSubmit({
+      const submissionData: Partial<Lead> = {
         ...formData,
         mobileNo: formData.mobileNo || formData.phone,
         phone: formData.phone || formData.mobileNo,
@@ -1916,7 +1948,13 @@ export const LeadFormDialog = ({
           .filter((t) => t.length > 0),
         numberOfOtherQuotes: formData.numberOfOtherQuotes ? parseInt(formData.numberOfOtherQuotes) : undefined,
         leadScore: formData.leadScore ? parseInt(formData.leadScore) : undefined,
-      });
+      };
+
+      if (!canAssignLeads) {
+        delete submissionData.assignedToId;
+      }
+
+      const didSave = await onSubmit(submissionData);
 
       if (didSave) {
         onClose();
@@ -1924,7 +1962,7 @@ export const LeadFormDialog = ({
     } finally {
       setSaving(false);
     }
-  }, [formData, onClose, onSubmit, tabOrder, validateTab]);
+  }, [canAssignLeads, formData, onClose, onSubmit, tabOrder, validateTab]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2927,31 +2965,48 @@ export const LeadFormDialog = ({
                 {renderFieldError("potentialValue")}
               </div>
 
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
-                <Select
-                  value={formData.assignedToId}
-                  onValueChange={(val) => setFormData({ ...formData, assignedToId: val })}
-                >
-                  <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("assignedToId"))}>
-                    <div className="flex items-center gap-2">
-                      <Users size={16} className="text-[#475569]" />
-                      <SelectValue placeholder="Select employee" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-md">
-                    <SelectItem value="unassigned" className="rounded-md">
-                      <span className="text-[#94A3B8]">Unassigned</span>
-                    </SelectItem>
-                    {employees.map((emp) => (
-                      <SelectItem key={emp.id} value={emp.id} className="rounded-md">
-                        {emp.name}
+              {canAssignLeads ? (
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
+                  <Select
+                    value={formData.assignedToId}
+                    onValueChange={(val) => setFormData({ ...formData, assignedToId: val })}
+                  >
+                    <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("assignedToId"))}>
+                      <div className="flex items-center gap-2">
+                        <Users size={16} className="text-[#475569]" />
+                        <SelectValue placeholder="Select employee" />
+                      </div>
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      <SelectItem value="unassigned" className="rounded-md">
+                        <span className="text-[#94A3B8]">Unassigned</span>
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {renderFieldError("assignedToId")}
-              </div>
+                      {employees.map((emp) => (
+                        <SelectItem key={emp.id} value={emp.id} className="rounded-md">
+                          {emp.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {renderFieldError("assignedToId")}
+                </div>
+              ) : (
+                <div className="space-y-2" role="note" aria-label="Lead assignment permission required">
+                  <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
+                  <div className="flex min-h-11 items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                    <Users size={16} className="shrink-0 text-[#94A3B8]" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-[#475569]">
+                        {lead?.assignedToName || lead?.assignedTo || "Automatic assignment"}
+                      </p>
+                      <p className="text-xs text-[#94A3B8]">
+                        Lead assignment permission is required to change ownership.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-[#475569]">Marketing Lead Source</Label>
@@ -3949,6 +4004,7 @@ const AllLeads = () => {
   const canCreateLeads = useCanPerformAction("leads", "create");
   const canUpdateLeads = useCanPerformAction("leads", "update");
   const canDeleteLeads = useCanPerformAction("leads", "delete");
+  const canAssignLeads = useCanPerformAction("leads", "assign");
 
   const showPermissionDenied = useCallback((description: string) => {
     toast({
@@ -3994,6 +4050,7 @@ const AllLeads = () => {
   const [isDuplicateWarningOpen, setIsDuplicateWarningOpen] = useState(false);
   const [duplicateMatches, setDuplicateMatches] = useState<any[]>([]);
   const [pendingLeadData, setPendingLeadData] = useState<Record<string, any> | null>(null);
+  const [pendingLeadAssignmentId, setPendingLeadAssignmentId] = useState<string | null | undefined>(undefined);
 
   // Side panel state
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
@@ -4003,6 +4060,13 @@ const AllLeads = () => {
   const [isOffline, setIsOffline] = useState(
     typeof window !== "undefined" ? !window.navigator.onLine : false
   );
+
+  useEffect(() => {
+    if (!canAssignLeads) {
+      setIsBulkAssignOpen(false);
+      setBulkAssignedToId("");
+    }
+  }, [canAssignLeads]);
 
   const loadLeads = useCallback(async () => {
     try {
@@ -4023,7 +4087,7 @@ const AllLeads = () => {
   const loadLookupData = useCallback(async () => {
     try {
       const [employeeData, leadSourceData, tagsResponse] = await Promise.all([
-        getEmployees().catch(() => []),
+        canAssignLeads ? getEmployees().catch(() => []) : Promise.resolve([]),
         getLeadSources({ limit: 200 }).catch(() => []),
         api.get("/tags/all").catch(() => ({ data: { data: [] } })),
       ]);
@@ -4052,7 +4116,7 @@ const AllLeads = () => {
     } catch (error) {
       console.error("Failed to load lead lookup data:", error);
     }
-  }, []);
+  }, [canAssignLeads]);
 
   useEffect(() => {
     void loadLeads();
@@ -4268,12 +4332,6 @@ const AllLeads = () => {
       apiData.leadSourceId = null;
     }
 
-    if (data.assignedToId && data.assignedToId !== "unassigned" && data.assignedToId !== "") {
-      apiData.assignedToId = data.assignedToId;
-    } else if ("assignedToId" in data) {
-      apiData.assignedToId = null;
-    }
-
     const tagIds = await resolveTagIdsByNames(parseTagNames(data.tags));
     if (tagIds.length > 0 || "tags" in data) {
       apiData.tagIds = tagIds;
@@ -4471,21 +4529,37 @@ const AllLeads = () => {
     }
 
     let apiData: Awaited<ReturnType<typeof buildLeadMutationPayload>> | null = null;
+    const requestedAssigneeId = getRequestedAssigneeId(data.assignedToId, canAssignLeads);
 
     try {
       apiData = await buildLeadMutationPayload(data);
-      const responseData = await createLead(apiData);
+      let responseData = await createLead(apiData);
+      let assignmentFailed = false;
+
+      if (requestedAssigneeId !== undefined) {
+        try {
+          responseData = await assignLead(responseData.id, requestedAssigneeId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Lead created but assignment failed:", assignmentError);
+        }
+      }
+
       const newLead = mapApiLead(responseData);
       setLeads((prev) => [newLead, ...prev]);
       toast({
-        title: "Lead Added",
-        description: `${newLead.firstName} ${newLead.lastName} has been added to your leads.`,
+        title: assignmentFailed ? "Lead Added, Assignment Failed" : "Lead Added",
+        description: assignmentFailed
+          ? `${newLead.firstName} ${newLead.lastName} was created, but ownership was not changed.`
+          : `${newLead.firstName} ${newLead.lastName} has been added to your leads.`,
+        variant: assignmentFailed ? "destructive" : undefined,
       });
       return true;
     } catch (error: any) {
       if (error.response?.status === 409 && error.response?.data?.error === 'DUPLICATE_LEAD_DETECTED') {
         setDuplicateMatches(error.response.data.duplicates || []);
         setPendingLeadData(apiData);
+        setPendingLeadAssignmentId(requestedAssigneeId);
         setIsDuplicateWarningOpen(true);
         return false;
       }
@@ -4508,17 +4582,32 @@ const AllLeads = () => {
 
     if (!pendingLeadData) return;
     try {
-      const responseData = await createLead({ ...pendingLeadData, skipDuplicateCheck: true });
+      let responseData = await createLead({ ...pendingLeadData, skipDuplicateCheck: true });
+      let assignmentFailed = false;
+
+      if (canAssignLeads && pendingLeadAssignmentId !== undefined) {
+        try {
+          responseData = await assignLead(responseData.id, pendingLeadAssignmentId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Lead created but assignment failed:", assignmentError);
+        }
+      }
+
       const newLead = mapApiLead(responseData);
       setLeads((prev) => [newLead, ...prev]);
       setIsDuplicateWarningOpen(false);
       setIsFormOpen(false);
       setCurrentLead(null);
       setPendingLeadData(null);
+      setPendingLeadAssignmentId(undefined);
       setDuplicateMatches([]);
       toast({
-        title: "Lead Added",
-        description: `${newLead.firstName} ${newLead.lastName} has been added (duplicate check skipped).`,
+        title: assignmentFailed ? "Lead Added, Assignment Failed" : "Lead Added",
+        description: assignmentFailed
+          ? `${newLead.firstName} ${newLead.lastName} was created, but ownership was not changed.`
+          : `${newLead.firstName} ${newLead.lastName} has been added (duplicate check skipped).`,
+        variant: assignmentFailed ? "destructive" : undefined,
       });
     } catch (error: any) {
       console.error("Failed to create lead:", error);
@@ -4543,6 +4632,16 @@ const AllLeads = () => {
       const responseData = await createLead({ ...pendingLeadData, skipDuplicateCheck: true });
       const newLeadId = (responseData as any).id;
       const mergeResult = await mergeLeads(targetLeadId, newLeadId);
+      let assignmentFailed = false;
+
+      if (canAssignLeads && pendingLeadAssignmentId !== undefined) {
+        try {
+          await assignLead(targetLeadId, pendingLeadAssignmentId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Leads merged but assignment failed:", assignmentError);
+        }
+      }
 
       // Refresh leads list
       const response = await getLeads();
@@ -4553,10 +4652,14 @@ const AllLeads = () => {
       setIsFormOpen(false);
       setCurrentLead(null);
       setPendingLeadData(null);
+      setPendingLeadAssignmentId(undefined);
       setDuplicateMatches([]);
       toast({
-        title: "Leads Merged",
-        description: `Lead data merged into existing record. ${mergeResult.fieldsMerged?.length || 0} fields updated.`,
+        title: assignmentFailed ? "Leads Merged, Assignment Failed" : "Leads Merged",
+        description: assignmentFailed
+          ? `Lead data was merged, but ownership was not changed. ${mergeResult.fieldsMerged?.length || 0} fields updated.`
+          : `Lead data merged into existing record. ${mergeResult.fieldsMerged?.length || 0} fields updated.`,
+        variant: assignmentFailed ? "destructive" : undefined,
       });
     } catch (error: any) {
       console.error("Failed to merge leads:", error);
@@ -4577,12 +4680,28 @@ const AllLeads = () => {
     if (!currentLead) return false;
     try {
       const apiData = await buildLeadMutationPayload(data);
-      const responseData = await updateLead(currentLead.id, apiData);
+      let responseData = await updateLead(currentLead.id, apiData);
+      const requestedAssigneeId = getRequestedAssigneeId(data.assignedToId, canAssignLeads);
+      const currentAssigneeId = currentLead.assignedToId || null;
+      let assignmentFailed = false;
+
+      if (requestedAssigneeId !== undefined && requestedAssigneeId !== currentAssigneeId) {
+        try {
+          responseData = await assignLead(currentLead.id, requestedAssigneeId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Lead updated but assignment failed:", assignmentError);
+        }
+      }
+
       const updatedLead = mapApiLead(responseData);
       syncLeadRecord(updatedLead);
       toast({
-        title: "Lead Updated",
-        description: "The lead has been updated successfully.",
+        title: assignmentFailed ? "Lead Updated, Assignment Failed" : "Lead Updated",
+        description: assignmentFailed
+          ? "The lead details were saved, but ownership was not changed."
+          : "The lead has been updated successfully.",
+        variant: assignmentFailed ? "destructive" : undefined,
       });
       return true;
     } catch (error: any) {
@@ -4826,8 +4945,8 @@ const AllLeads = () => {
   }, [leads, selectedLeads, toast]);
 
   const handleBulkAssign = useCallback(async () => {
-    if (!canUpdateLeads) {
-      showPermissionDenied("You no longer have permission to update leads.");
+    if (!canAssignLeads) {
+      showPermissionDenied("Lead assignment permission is required to change ownership.");
       return;
     }
 
@@ -4873,7 +4992,7 @@ const AllLeads = () => {
     } finally {
       setBulkActionLoading(null);
     }
-  }, [bulkAssignedToId, canUpdateLeads, employees, selectedLeads, showPermissionDenied, toast]);
+  }, [bulkAssignedToId, canAssignLeads, employees, selectedLeads, showPermissionDenied, toast]);
 
   const handleBulkStatusUpdate = useCallback(async (status: Lead["status"]) => {
     if (!canUpdateLeads) {
@@ -5131,8 +5250,15 @@ const AllLeads = () => {
         );
       }
 
+      const containsAssigneeValues = importedRows.some((row) => Boolean(getImportedAssigneeValue(row)));
+      if (containsAssigneeValues && !canAssignLeads) {
+        showPermissionDenied(
+          "Assigned To values were ignored because lead assignment permission is required. The leads will use automatic assignment rules."
+        );
+      }
+
       const employeeMap = new Map(
-        employees.flatMap((employee) => [
+        (canAssignLeads ? employees : []).flatMap((employee) => [
           [normalizeLookupKey(employee.name), employee.id],
           [normalizeLookupKey(employee.id), employee.id],
         ])
@@ -5168,7 +5294,9 @@ const AllLeads = () => {
           status: normalizeLeadStatusValue(row["status"]),
           temperature: normalizeLeadTemperatureValue(row["temperature"]),
           potentialValue: Number((row["potential value"] || row["value"] || row["potentialValue"] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          assignedToId: employeeMap.get(normalizeLookupKey(row["assigned to"] || row["assignedto"] || row["assignedToId"] || "")) || undefined,
+          assignedToId: canAssignLeads
+            ? employeeMap.get(normalizeLookupKey(getImportedAssigneeValue(row))) || undefined
+            : undefined,
           leadSourceId: leadSourceMap.get(normalizeLookupKey(row["lead source"] || row["source"] || row["leadSourceId"] || "")) || undefined,
           city: (row["city"] || "").trim() || undefined,
           state: (row["state"] || "").trim() || undefined,
@@ -5199,7 +5327,7 @@ const AllLeads = () => {
         status: lead.status,
         temperature: lead.temperature,
         potentialValue: lead.potentialValue,
-        assignedToId: lead.assignedToId,
+        ...(canAssignLeads && lead.assignedToId ? { assignedToId: lead.assignedToId } : {}),
         leadSourceId: lead.leadSourceId,
         city: lead.city,
         state: lead.state,
@@ -5229,7 +5357,7 @@ const AllLeads = () => {
     } finally {
       setBulkActionLoading(null);
     }
-  }, [canCreateLeads, employees, ensureTagOptionsLoaded, leadSources, loadLeads, resolveTagIdsByNames, showPermissionDenied, toast]);
+  }, [canAssignLeads, canCreateLeads, employees, ensureTagOptionsLoaded, leadSources, loadLeads, resolveTagIdsByNames, showPermissionDenied, toast]);
 
   // Stats calculations
   const newCount = leads.filter((l) => l.status === "NEW").length;
@@ -5667,7 +5795,7 @@ const AllLeads = () => {
                         Add Tags
                       </Button>
                     ) : null}
-                    {canUpdateLeads ? (
+                    {canAssignLeads ? (
                       <Button size="sm" variant="outline" className="rounded-md" onClick={() => setIsBulkAssignOpen(true)}>
                         <UserCheck size={14} className="mr-1" />
                         Assign
@@ -6086,6 +6214,7 @@ const AllLeads = () => {
             <AlertDialogCancel className="rounded-md" onClick={() => {
               setIsDuplicateWarningOpen(false);
               setPendingLeadData(null);
+              setPendingLeadAssignmentId(undefined);
               setDuplicateMatches([]);
             }}>
               Cancel
@@ -6109,39 +6238,41 @@ const AllLeads = () => {
         mode={meetingDialogMode}
       />
 
-      <Dialog open={isBulkAssignOpen} onOpenChange={setIsBulkAssignOpen}>
-        <DialogContent className="rounded-md sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Assign Selected Leads</DialogTitle>
-            <DialogDescription>
-              Choose the team member who should own these {selectedLeads.size} lead(s).
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <Label htmlFor="bulkAssignedToId">Assign to</Label>
-            <Select value={bulkAssignedToId} onValueChange={setBulkAssignedToId}>
-              <SelectTrigger id="bulkAssignedToId" className="rounded-md">
-                <SelectValue placeholder="Select employee" />
-              </SelectTrigger>
-              <SelectContent className="rounded-md">
-                {employees.map((employee) => (
-                  <SelectItem key={employee.id} value={employee.id} className="rounded-md">
-                    {employee.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="rounded-md" onClick={() => setIsBulkAssignOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="button" className="rounded-md" onClick={() => void handleBulkAssign()} disabled={bulkActionLoading === "assign"}>
-              {bulkActionLoading === "assign" ? "Assigning..." : "Assign Leads"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {canAssignLeads ? (
+        <Dialog open={isBulkAssignOpen} onOpenChange={setIsBulkAssignOpen}>
+          <DialogContent className="rounded-md sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Assign Selected Leads</DialogTitle>
+              <DialogDescription>
+                Choose the team member who should own these {selectedLeads.size} lead(s).
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3">
+              <Label htmlFor="bulkAssignedToId">Assign to</Label>
+              <Select value={bulkAssignedToId} onValueChange={setBulkAssignedToId}>
+                <SelectTrigger id="bulkAssignedToId" className="rounded-md">
+                  <SelectValue placeholder="Select employee" />
+                </SelectTrigger>
+                <SelectContent className="rounded-md">
+                  {employees.map((employee) => (
+                    <SelectItem key={employee.id} value={employee.id} className="rounded-md">
+                      {employee.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" className="rounded-md" onClick={() => setIsBulkAssignOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" className="rounded-md" onClick={() => void handleBulkAssign()} disabled={bulkActionLoading === "assign"}>
+                {bulkActionLoading === "assign" ? "Assigning..." : "Assign Leads"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       <Dialog open={isBulkTagsOpen} onOpenChange={setIsBulkTagsOpen}>
         <DialogContent className="rounded-md sm:max-w-md">

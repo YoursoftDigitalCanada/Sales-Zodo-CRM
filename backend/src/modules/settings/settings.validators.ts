@@ -61,6 +61,7 @@ export const updateCompanySchema = z.object({
 export const updateNotificationSettingsSchema = z.object({
   body: z.object({
     emailNotifications: z.boolean().optional(),
+    smsNotifications: z.boolean().optional(),
     pushNotifications: z.boolean().optional(),
     desktopNotifications: z.boolean().optional(),
     weeklyDigest: z.boolean().optional(),

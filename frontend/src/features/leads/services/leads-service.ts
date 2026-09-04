@@ -37,6 +37,14 @@ export async function updateLead(id: string | number, data: UpdateLeadDto): Prom
     return response.data?.data || response.data;
 }
 
+export async function assignLead(
+    id: string | number,
+    assignedToId: string | null
+): Promise<LeadEntity> {
+    const response = await api.patch(`/leads/${id}/assign`, { assignedToId });
+    return response.data?.data || response.data;
+}
+
 export async function deleteLead(id: string | number): Promise<void> {
     await api.delete(`/leads/${id}`);
 }

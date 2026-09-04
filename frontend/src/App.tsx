@@ -1142,10 +1142,10 @@ const AppRoutes = () => {
         />
 
         {/* ========== HELP CENTER ========== */}
-        <Route path="/help" element={<HelpCenterPage />} />
+        <Route path="/help" element={<AccessGuard featureId="support" permissionModule="support" action="view"><HelpCenterPage /></AccessGuard>} />
 
         {/* ========== INTEGRATIONS ========== */}
-        <Route path="/integrations" element={<IntegrationsPage />} />
+        <Route path="/integrations" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><IntegrationsPage /></AccessGuard>} />
 
         {/* ========== ANALYTICS ========== */}
         <Route

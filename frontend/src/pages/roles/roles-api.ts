@@ -32,8 +32,27 @@ export interface ApiEmployee {
     position: string | null;
     isActive: boolean;
     createdAt: string;
-    user?: { id: string; email: string; firstName: string; lastName: string; lastLoginAt: string | null };
+    user?: { id: string; email: string; firstName: string; lastName: string; status: ApiUserStatus; lastLoginAt: string | null };
     role?: { id: string; name: string } | null;
+}
+
+export type ApiUserStatus = "ACTIVE" | "INACTIVE" | "SUSPENDED" | "PENDING_VERIFICATION";
+
+export interface ApiAuditLog {
+    id: string;
+    action: string;
+    module: string;
+    description: string;
+    entityType?: string;
+    entityId?: string;
+    requestPath?: string;
+    createdAt: string;
+    user?: {
+        id: string;
+        email: string;
+        firstName: string;
+        lastName: string;
+    };
 }
 
 // --- Roles ---
@@ -83,4 +102,36 @@ export async function fetchEmployees(): Promise<ApiEmployee[]> {
 export async function updateEmployee(id: string, data: { roleId?: string; isActive?: boolean }): Promise<ApiEmployee> {
     const res = await api.put(`/employees/${id}`, data);
     return res.data?.data;
+}
+
+// --- Users (role and status changes must use the account-level APIs) ---
+
+export async function updateUserRole(userId: string, roleId: string): Promise<void> {
+    await api.put(`/users/${userId}/role`, { roleId });
+}
+
+export async function updateUserStatus(userId: string, status: ApiUserStatus): Promise<void> {
+    await api.patch(`/users/${userId}/status`, { status });
+}
+
+// --- Audit logs ---
+
+export async function fetchAccessAuditLogs(): Promise<ApiAuditLog[]> {
+    const res = await api.get("/audit-logs", {
+        params: { page: 1, limit: 250, sortBy: "createdAt", sortOrder: "desc" },
+    });
+    const logs = (res.data?.data || []) as ApiAuditLog[];
+
+    return logs.filter((log) => (
+        ["roles", "permissions", "users", "employees"].includes(log.module)
+        || log.action === "PERMISSION_CHANGE"
+    ));
+}
+
+export async function exportAuditLogs(): Promise<Blob> {
+    const res = await api.get("/audit-logs/export", {
+        params: { page: 1, limit: 5000, sortBy: "createdAt", sortOrder: "desc" },
+        responseType: "blob",
+    });
+    return res.data as Blob;
 }

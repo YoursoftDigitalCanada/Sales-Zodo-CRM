@@ -12,6 +12,8 @@ import {
   requireAnyPermission,
   requireAnyRole,
   requirePermission,
+  requirePermissionForBodyFields,
+  requirePermissionWhen,
 } from '../../src/common/middleware/permission.middleware';
 
 describe('permission.middleware', () => {
@@ -24,6 +26,7 @@ describe('permission.middleware', () => {
         employee: {
           role: {
             name: 'Owner',
+            isSystemRole: true,
           },
         },
         user: {
@@ -71,7 +74,7 @@ describe('permission.middleware', () => {
     await middleware(
       {
         permissions: [],
-        employee: { role: { name: 'Owner' } },
+        employee: { role: { name: 'Owner', isSystemRole: true } },
         user: { userId: 'user-1' },
       } as any,
       {} as any,
@@ -88,7 +91,7 @@ describe('permission.middleware', () => {
     const allNext = jest.fn();
     const req = {
       permissions: [],
-      employee: { role: { name: 'Admin' } },
+      employee: { role: { name: 'Admin', isSystemRole: true } },
       user: { userId: 'user-1' },
     } as any;
 
@@ -154,5 +157,58 @@ describe('permission.middleware', () => {
 
     expect(anyNext).toHaveBeenCalledWith();
     expect(allNext).toHaveBeenCalledWith();
+  });
+
+  it('does not grant administrator access to a custom role with a reserved name', async () => {
+    const middleware = requirePermission('users.update');
+    const next = jest.fn();
+
+    await middleware(
+      {
+        permissions: [],
+        employee: { role: { name: 'Admin', isSystemRole: false } },
+        user: { userId: 'user-custom-admin' },
+      } as any,
+      {} as any,
+      next,
+    );
+
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
+  });
+
+  it('requires an extra permission only when a protected body field is supplied', async () => {
+    const middleware = requirePermissionForBodyFields('leads.assign', ['assignedToId']);
+    const allowedNext = jest.fn();
+    const deniedNext = jest.fn();
+
+    await middleware(
+      { body: { firstName: 'Sam' }, permissions: [] } as any,
+      {} as any,
+      allowedNext,
+    );
+    await middleware(
+      { body: { assignedToId: 'employee-2' }, permissions: [] } as any,
+      {} as any,
+      deniedNext,
+    );
+
+    expect(allowedNext).toHaveBeenCalledWith();
+    expect(deniedNext.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
+  });
+
+  it('enforces route-specific conditional permissions for imported assignments', async () => {
+    const middleware = requirePermissionWhen(
+      'leads.assign',
+      (req) => req.body.leads.some((lead: Record<string, unknown>) => 'assignedToId' in lead),
+    );
+    const next = jest.fn();
+
+    await middleware(
+      { body: { leads: [{ firstName: 'Sam', assignedToId: null }] }, permissions: [] } as any,
+      {} as any,
+      next,
+    );
+
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
   });
 });

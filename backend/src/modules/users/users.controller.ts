@@ -6,9 +6,21 @@ import { auditService } from '../audit/audit.service';
 import { usersService } from './users.service';
 
 export class UsersController {
+  private getActor(req: Request) {
+    return {
+      employeeId: req.employee?.id,
+      role: req.employee?.role
+        ? {
+            name: req.employee.role.name,
+            isSystemRole: req.employee.role.isSystemRole,
+          }
+        : null,
+    };
+  }
+
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await usersService.create(sanitizeBody(req.body), req.context.tenantId);
+      const user = await usersService.create(sanitizeBody(req.body), req.context.tenantId, this.getActor(req));
       await auditService.logWithContext(req, AuditAction.CREATE, 'users', `Created user ${user.email}`);
       sendCreated(res, user, 'User created successfully');
     } catch (error) {
@@ -18,7 +30,7 @@ export class UsersController {
 
   async invite(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await usersService.invite(sanitizeBody(req.body), req.context.tenantId);
+      const result = await usersService.invite(sanitizeBody(req.body), req.context.tenantId, this.getActor(req));
       await auditService.logWithContext(req, AuditAction.CREATE, 'users', `Invited user ${result.user.email}`);
       sendCreated(res, result, 'User invited successfully');
     } catch (error) {
@@ -56,7 +68,7 @@ export class UsersController {
 
   async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await usersService.updateStatus(req.params.id, req.context.tenantId, req.body.status);
+      const user = await usersService.updateStatus(req.params.id, req.context.tenantId, req.body.status, this.getActor(req));
       await auditService.logWithContext(req, AuditAction.UPDATE, 'users', `Updated user status for ${user.email}`);
       sendSuccess(res, user, 'User status updated');
     } catch (error) {
@@ -66,7 +78,7 @@ export class UsersController {
 
   async updateRole(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await usersService.updateRole(req.params.id, req.context.tenantId, req.body.roleId);
+      const user = await usersService.updateRole(req.params.id, req.context.tenantId, req.body.roleId, this.getActor(req));
       await auditService.logWithContext(req, AuditAction.PERMISSION_CHANGE, 'users', `Updated role for ${user.email}`);
       sendSuccess(res, user, 'User role updated');
     } catch (error) {
@@ -76,7 +88,7 @@ export class UsersController {
 
   async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      await usersService.delete(req.params.id, req.context.tenantId);
+      await usersService.delete(req.params.id, req.context.tenantId, this.getActor(req));
       await auditService.logWithContext(req, AuditAction.DELETE, 'users', `Removed user ${req.params.id} from workspace`);
       sendNoContent(res);
     } catch (error) {

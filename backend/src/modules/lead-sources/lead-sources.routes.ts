@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { leadSourcesController } from './lead-sources.controller';
+import { loadEmployee } from '../../common/middleware/auth.middleware';
+import { requirePermission } from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
+import { PERMISSIONS } from '../../common/constants/permissions';
 import {
   createLeadSourceSchema,
   updateLeadSourceSchema,
@@ -11,6 +14,8 @@ import {
 
 const router = Router();
 
+router.use(loadEmployee);
+
 // ── Static lists (must be before /:id routes) ──────────────────────
 /**
  * GET /lead-sources/types
@@ -18,6 +23,7 @@ const router = Router();
  */
 router.get(
   '/types',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   leadSourcesController.getTypes.bind(leadSourcesController)
 );
 
@@ -27,6 +33,7 @@ router.get(
  */
 router.get(
   '/active',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   leadSourcesController.getActive.bind(leadSourcesController)
 );
 
@@ -36,6 +43,7 @@ router.get(
  */
 router.get(
   '/statistics',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   leadSourcesController.getStatistics.bind(leadSourcesController)
 );
 
@@ -45,6 +53,7 @@ router.get(
  */
 router.get(
   '/stats/summary',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   leadSourcesController.getStatsSummary.bind(leadSourcesController)
 );
 
@@ -55,6 +64,7 @@ router.get(
  */
 router.get(
   '/',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   validate(leadSourceQuerySchema),
   leadSourcesController.getMany.bind(leadSourcesController)
 );
@@ -65,6 +75,7 @@ router.get(
  */
 router.post(
   '/',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_CREATE),
   validate(createLeadSourceSchema),
   leadSourcesController.create.bind(leadSourcesController)
 );
@@ -75,6 +86,7 @@ router.post(
  */
 router.get(
   '/:id',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   validate(leadSourceIdSchema),
   leadSourcesController.getById.bind(leadSourcesController)
 );
@@ -85,6 +97,7 @@ router.get(
  */
 router.put(
   '/:id',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_UPDATE),
   validate(leadSourceIdSchema),
   validate(updateLeadSourceSchema),
   leadSourcesController.update.bind(leadSourcesController)
@@ -96,6 +109,7 @@ router.put(
  */
 router.delete(
   '/:id',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_DELETE),
   validate(leadSourceIdSchema),
   leadSourcesController.delete.bind(leadSourcesController)
 );
@@ -107,6 +121,7 @@ router.delete(
  */
 router.post(
   '/:id/pause',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_UPDATE),
   validate(leadSourceIdSchema),
   leadSourcesController.pause.bind(leadSourcesController)
 );
@@ -117,6 +132,7 @@ router.post(
  */
 router.post(
   '/:id/resume',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_UPDATE),
   validate(leadSourceIdSchema),
   leadSourcesController.resume.bind(leadSourcesController)
 );
@@ -127,6 +143,7 @@ router.post(
  */
 router.post(
   '/:id/test',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_UPDATE),
   validate(leadSourceIdSchema),
   leadSourcesController.testConnection.bind(leadSourcesController)
 );
@@ -138,6 +155,7 @@ router.post(
  */
 router.post(
   '/:id/webhook/regenerate',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_UPDATE),
   validate(leadSourceIdSchema),
   leadSourcesController.regenerateWebhookSecret.bind(leadSourcesController)
 );
@@ -149,6 +167,7 @@ router.post(
  */
 router.get(
   '/:id/logs',
+  requirePermission(PERMISSIONS.LEAD_SOURCES_VIEW),
   validate(leadSourceIdSchema),
   validate(leadSourceLogQuerySchema),
   leadSourcesController.getLogs.bind(leadSourcesController)

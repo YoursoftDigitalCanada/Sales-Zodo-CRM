@@ -74,6 +74,11 @@ import {
   UserCheck,
   BadgeDollarSign,
   FileSignature,
+  ClipboardCheck,
+  Timer,
+  Wrench,
+  Import,
+  StickyNote,
   type LucideIcon,
 } from "lucide-react";
 import { AUTH_ACCESS_UPDATED_EVENT, AUTH_STORAGE_KEYS, getStoredTenant } from "@/features/auth/lib/auth-storage";
@@ -269,6 +274,13 @@ const navigationItems: NavigationItem[] = [
     featureId: "projects",
     permissionModule: "projects",
   },
+  {
+    title: "Notes",
+    icon: StickyNote,
+    path: "/notes",
+    featureId: "projects",
+    permissionModule: "projects",
+  },
 
   { title: "Sales", isHeader: true },
   {
@@ -291,6 +303,20 @@ const navigationItems: NavigationItem[] = [
     path: "/calls",
     featureId: "tasks",
     permissionModule: "calls",
+  },
+  {
+    title: "Inspections",
+    icon: ClipboardCheck,
+    path: "/inspections",
+    featureId: "leads",
+    permissionModule: "leads",
+  },
+  {
+    title: "Time Tracking",
+    icon: Timer,
+    path: "/time-tracking",
+    featureId: "timeTracking",
+    permissionModule: "time-tracking",
   },
   {
     title: "Sequences",
@@ -342,6 +368,13 @@ const navigationItems: NavigationItem[] = [
     path: "/bookkeeping",
     featureId: "finance",
     permissionModule: "bookkeeping",
+  },
+  {
+    title: "Services",
+    icon: Wrench,
+    path: "/services",
+    featureId: "finance",
+    permissionModule: "services",
   },
   {
     title: "Subscriptions",
@@ -433,6 +466,13 @@ const navigationItems: NavigationItem[] = [
     featureId: "team",
     permissionModule: "roles",
   },
+  {
+    title: "Employees",
+    icon: UserCog,
+    path: "/employees",
+    featureId: "team",
+    permissionModule: "employees",
+  },
 
   { title: "Analytics", isHeader: true },
   {
@@ -476,6 +516,13 @@ const navigationItems: NavigationItem[] = [
     icon: Zap,
     path: "/automation",
     permissionModule: "automation",
+  },
+  {
+    title: "Data Import",
+    icon: Import,
+    path: "/data-import",
+    featureId: "leads",
+    permissionModule: "leads",
   },
   {
     title: "Help Center",
@@ -645,8 +692,8 @@ function getBrandInitials(name: string): string {
 // ============================================
 
 export function Sidebar({
-  collapsed: controlledCollapsed,
-  setCollapsed: controlledSetCollapsed,
+  collapsed,
+  setCollapsed,
   forceRender = false,
   mobileOpen = false,
   setMobileOpen,
@@ -654,6 +701,23 @@ export function Sidebar({
   const suppressSidebar = useContext(SidebarSuppressionContext);
   if (suppressSidebar && !forceRender) return null;
 
+  return (
+    <SidebarContent
+      collapsed={collapsed}
+      setCollapsed={setCollapsed}
+      forceRender={forceRender}
+      mobileOpen={mobileOpen}
+      setMobileOpen={setMobileOpen}
+    />
+  );
+}
+
+function SidebarContent({
+  collapsed: controlledCollapsed,
+  setCollapsed: controlledSetCollapsed,
+  mobileOpen = false,
+  setMobileOpen,
+}: SidebarProps) {
   const { branding } = useWorkspaceBranding();
   const { isMobile, isTablet } = useIsMobile();
   const [internalCollapsed, setInternalCollapsed] = useState(false);
@@ -1147,8 +1211,9 @@ export function Sidebar({
                               transition={{ delay: subIndex * 0.05 }}
                             >
                               {subItem.path.startsWith("javascript:") ? (
-                                <a
-                                  href="javascript:void(0)"
+                                <span
+                                  role="link"
+                                  aria-disabled="true"
                                   className={cn(
                                     "flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm transition-all group/sub cursor-not-allowed opacity-60",
                                     "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
@@ -1163,7 +1228,7 @@ export function Sidebar({
                                     <span className="px-1.5 py-0.5 text-[8px] font-bold bg-[#F1F5F9] text-[#94A3B8] rounded uppercase tracking-wider">Soon</span>
                                     {subItem.isNew && <Tag type="new" />}
                                   </div>
-                                </a>
+                                </span>
                               ) : (
                                 <Link
                                   to={subItem.path}
@@ -1209,8 +1274,9 @@ export function Sidebar({
             return (
               <motion.div key={index} whileHover={{ x: collapsed ? 0 : 4 }}>
                 {(item.path || "").startsWith("javascript:") ? (
-                  <a
-                    href="javascript:void(0)"
+                  <span
+                    role="link"
+                    aria-disabled="true"
                     className={cn(
                       "flex items-center justify-between gap-3 px-3 py-2 rounded-md transition-all group relative cursor-not-allowed opacity-60",
                       "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
@@ -1241,7 +1307,7 @@ export function Sidebar({
                         <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
                       </div>
                     )}
-                  </a>
+                  </span>
                 ) : (
                   <Link
                     to={item.path || "#"}
@@ -1316,7 +1382,9 @@ export function Sidebar({
               const parsed = JSON.parse(storedUser);
               plan = (parsed.subscriptionTier || parsed.planType || 'free').toLowerCase();
             }
-          } catch {}
+          } catch {
+            plan = 'free';
+          }
           // Don't show for premium/pro users
           if (plan === 'premium' || plan === 'pro') return null;
           const upgradeTarget = plan === 'standard' ? 'Premium' : plan === 'basic' ? 'Standard or Premium' : 'Pro';

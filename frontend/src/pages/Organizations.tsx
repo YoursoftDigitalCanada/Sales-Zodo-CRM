@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { useSearchParams } from "react-router-dom";
 import { Building2, ExternalLink, Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, Users, X, RefreshCw } from "lucide-react";
 import { WorkspaceHero } from "@/components/crm/WorkspaceUi";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import api from "@/lib/axios";
 import {
   createClient,
   deleteClient,
+  getClientById,
   getClients,
   updateClient,
   type ClientEntity,
@@ -151,6 +153,7 @@ function OrganizationStatCard({
 
 export default function OrganizationsPage() {
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -218,6 +221,36 @@ export default function OrganizationsPage() {
       })
       .catch(() => setEmployeeOptions([]));
   }, []);
+
+  const linkedOrganizationId = searchParams.get("organizationId");
+  useEffect(() => {
+    if (!linkedOrganizationId || loading || viewing?.id === linkedOrganizationId) return;
+
+    const loadedOrganization = organizations.find((organization) => organization.id === linkedOrganizationId);
+    if (loadedOrganization) {
+      setViewing(loadedOrganization);
+      return;
+    }
+
+    let cancelled = false;
+    getClientById(linkedOrganizationId)
+      .then((organization) => {
+        if (!cancelled) setViewing(mapOrganization(organization));
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        toast({
+          title: "Organization not found",
+          description: error?.response?.data?.message || "The linked organization is unavailable or you do not have access.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("organizationId");
+        setSearchParams(next, { replace: true });
+      });
+
+    return () => { cancelled = true; };
+  }, [linkedOrganizationId, loading, organizations, searchParams, setSearchParams, toast, viewing?.id]);
 
   useEffect(() => {
     if (!viewing) return;
@@ -607,7 +640,15 @@ export default function OrganizationsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(viewing)} onOpenChange={() => setViewing(null)}>
+      <Dialog open={Boolean(viewing)} onOpenChange={(open) => {
+        if (open) return;
+        setViewing(null);
+        if (searchParams.has("organizationId")) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("organizationId");
+          setSearchParams(next, { replace: true });
+        }
+      }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[900px]">
           {viewing ? (
             <>

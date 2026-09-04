@@ -14,7 +14,7 @@ const extractLatestEntryPath = (html: string): string | null => {
 };
 
 const startBuildVersionWatcher = () => {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || import.meta.env.DEV) return;
 
   let checking = false;
 

@@ -11,6 +11,11 @@ export async function getTasks(params?: Record<string, unknown>): Promise<TaskEn
     return extractApiArray<TaskEntity>(response.data);
 }
 
+export async function getTaskById(id: string | number): Promise<TaskEntity> {
+    const response = await api.get(`/tasks/${id}`);
+    return response.data?.data || response.data;
+}
+
 export async function getKanbanTasks(): Promise<unknown> {
     const response = await api.get("/tasks/kanban");
     return response.data?.data || response.data;

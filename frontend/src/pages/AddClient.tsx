@@ -1528,13 +1528,13 @@ const AddClientPage = () => {
               <span>• All rights reserved</span>
             </div>
             <div className="flex items-center gap-4">
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/privacy-policy" className="hover:text-[#0891B2] transition-colors">
                 Privacy
               </a>
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/terms-of-service" className="hover:text-[#0891B2] transition-colors">
                 Terms
               </a>
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/help" className="hover:text-[#0891B2] transition-colors">
                 Support
               </a>
             </div>

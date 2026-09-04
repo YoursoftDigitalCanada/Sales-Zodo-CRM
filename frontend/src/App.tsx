@@ -11,7 +11,7 @@ import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { SessionTakeoverGuard } from "@/components/SessionTakeoverGuard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ThemeProvider, useTheme } from "next-themes";
 import { Calculator } from "lucide-react";
 import { CopilotContextProvider } from "@/contexts/CopilotContext";
@@ -89,6 +89,8 @@ import CreateInvoice from "./components/invoices/CreateInvoice";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import DealsPage from "./pages/Deals";
+import ProjectDetailPage from "./pages/ProjectDetail";
+import AddProjectPage from "./pages/AddProject";
 import ClientListPage from "./pages/ClientList";
 import OrganizationsPage from "./pages/Organizations";
 import ClientContactListPage from "./pages/ClientContactList";
@@ -120,6 +122,10 @@ import ChatPage from "./pages/Chat";
 
 // ✅ Time Tracking Page Import
 import TimeTrackingPage from "./pages/TimeTracking";
+import InspectionListPage from "./pages/Inspections/InspectionList";
+import InspectionFormPage from "./pages/Inspections/InspectionForm";
+import InspectionDetailPage from "./pages/Inspections/InspectionDetail";
+import ServicesPage from "./pages/ServicesPage";
 
 // ✅ NEW: Employee Management Pages
 import AllEmployeesPage from "./pages/employees/AllEmployees";
@@ -142,7 +148,6 @@ import HelpCenterPage from "./pages/HelpCenter";
 
 // Integrations
 import IntegrationsPage from "./pages/integrations/IntegrationsPage";
-import WhatsAppIntegrationPage from "./pages/integrations/WhatsAppIntegrationPage";
 
 // Settings
 import SettingsPage from "./pages/settings/SettingsPage";
@@ -161,7 +166,8 @@ import ProfilePage from "./pages/Profile";
 
 // Notifications
 import NotificationsPage from "./pages/Notifications";
-import { DataImportPage, NotesPage } from "./pages/crm/CrmDevelopModulePage";
+import NotesPage from "./pages/crm/NotesPage";
+import DataImportPage from "./pages/crm/DataImportPage";
 import CallsPage from "./pages/Calls";
 import SequencesPage from "./pages/Sequences";
 import EmailTemplatesPage from "./pages/EmailTemplates";
@@ -176,6 +182,13 @@ import DocumentsPage from "./pages/Documents";
 import RolesPage from "./pages/roles/RolesPage";
 
 const queryClient = new QueryClient();
+
+const LegacyExpenseRedirect = () => {
+  const { id } = useParams();
+  const query = new URLSearchParams({ tab: "transactions" });
+  if (id) query.set("expenseId", id);
+  return <Navigate to={`/bookkeeping?${query.toString()}`} replace />;
+};
 
 const WorkspaceThemeSync = () => {
   const { theme, setTheme } = useTheme();
@@ -694,25 +707,25 @@ const AppRoutes = () => {
         <Route path="/subscriptions" element={<AccessGuard featureId="finance" permissionModule="subscriptions" action="view"><SubscriptionsPage /></AccessGuard>} />
         <Route path="/pricing-plans" element={<AccessGuard featureId="finance" permissionModule="pricing_plans" action="view"><PricingPlansPage /></AccessGuard>} />
         <Route path="/payments" element={<AccessGuard featureId="finance" permissionModule="payments" action="view"><PaymentsPage /></AccessGuard>} />
-        <Route path="/expenses" element={<Navigate to="/bookkeeping" replace />} />
-        <Route path="/expenses/:id" element={<Navigate to="/bookkeeping" replace />} />
+        <Route path="/expenses" element={<Navigate to="/bookkeeping?tab=transactions" replace />} />
+        <Route path="/expenses/:id" element={<LegacyExpenseRedirect />} />
         <Route path="/bookkeeping" element={<AccessGuard featureId="finance" permissionModule="bookkeeping" action="view"><BookkeepingPage /></AccessGuard>} />
         <Route path="/automation" element={<AccessGuard permissionModule="automation" action="view"><AutomationPage /></AccessGuard>} />
         <Route path="/accounts" element={<AccessGuard featureId="clients" permissionModule="clients" action="view"><OrganizationsPage /></AccessGuard>} />
         <Route path="/organizations" element={<AccessGuard featureId="clients" permissionModule="clients" action="view"><OrganizationsPage /></AccessGuard>} />
-        <Route path="/notes" element={<AccessGuard featureId="tasks" permissionModule="tasks" action="view"><NotesPage /></AccessGuard>} />
+        <Route path="/notes" element={<AccessGuard featureId="projects" permissionModule="projects" action="view"><NotesPage /></AccessGuard>} />
         <Route path="/calls" element={<AccessGuard featureId="tasks" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
         <Route path="/call-logs" element={<AccessGuard featureId="tasks" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
         <Route path="/sequences" element={<AccessGuard featureId="letterbox" permissionModule="sequences" action="view"><SequencesPage /></AccessGuard>} />
         <Route path="/email-templates" element={<AccessGuard featureId="letterbox" permissionModule="email_templates" action="view"><EmailTemplatesPage /></AccessGuard>} />
-        <Route path="/data-import" element={<AccessGuard permissionModule="settings" action="view"><DataImportPage /></AccessGuard>} />
+        <Route path="/data-import" element={<AccessGuard featureId="leads" permissionModule="leads" action="import"><DataImportPage /></AccessGuard>} />
         <Route path="/mail" element={<AccessGuard featureId="letterbox" anyOf={EMAIL_ROUTE_PERMISSIONS}><LetterBoxPage /></AccessGuard>} />
         <Route path="/letterbox" element={<Navigate to="/mail" replace />} />
         <Route path="/ai/sales-assistant" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><AISalesAssistantPage /></AccessGuard>} />
         <Route path="/ai/email-generator" element={<AccessGuard featureId="letterbox" permissionModule="email_generator" action="view"><AIEmailGeneratorPage /></AccessGuard>} />
         <Route path="/ai/lead-scoring" element={<AccessGuard featureId="aiAssistant" permissionModule="lead_scoring" action="view"><AILeadScoringPage /></AccessGuard>} />
         <Route path="/ai/deal-insights" element={<AccessGuard featureId="aiAssistant" permissionModule="deal_insights" action="view"><AIDealInsightsPage /></AccessGuard>} />
-        <Route path="/forecast" element={<AccessGuard featureId="analytics" permissionModule="forecast" action="view"><AnalyticsPage /></AccessGuard>} />
+        <Route path="/forecast" element={<AccessGuard featureId="analytics" permissionModule="forecast" action="view"><AnalyticsPage initialTab="forecast" /></AccessGuard>} />
         <Route path="/website-analytics" element={<AccessGuard featureId="analytics" permissionModule="website_analytics" action="view"><WebsiteAnalyticsPage /></AccessGuard>} />
         <Route
           path="/leads"
@@ -761,9 +774,9 @@ const AppRoutes = () => {
           }
         />
 
-        <Route path="/inspections" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/inspections/new" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/inspections/:id" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/inspections" element={<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionListPage /></AccessGuard>} />
+        <Route path="/inspections/new" element={<AccessGuard featureId="leads" permissionModule="leads" action="update"><InspectionFormPage /></AccessGuard>} />
+        <Route path="/inspections/:id" element={<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionDetailPage /></AccessGuard>} />
 
         {/* ========== CLIENT ROUTES ========== */}
         <Route
@@ -826,17 +839,17 @@ const AppRoutes = () => {
 
         <Route path="/projects" element={<Navigate to="/deals" replace />} />
         <Route path="/projects/add" element={<Navigate to="/deals?create=1" replace />} />
-        <Route path="/projects/:id" element={<Navigate to="/deals" replace />} />
-        <Route path="/projects/:id/edit" element={<Navigate to="/deals" replace />} />
+        <Route path="/projects/:id" element={<AccessGuard featureId="projects" permissionModule="projects" action="view"><ProjectDetailPage /></AccessGuard>} />
+        <Route path="/projects/:id/edit" element={<AccessGuard featureId="projects" permissionModule="projects" action="update"><AddProjectPage /></AccessGuard>} />
         <Route path="/kanban" element={<Navigate to="/pipeline" replace />} />
 
         {/* ✅ Time Tracking Route */}
         <Route
           path="/time-tracking"
           element={
-            <FeatureGuard featureId="timeTracking">
+            <AccessGuard featureId="timeTracking" permissionModule="time-tracking" action="view">
               <TimeTrackingPage />
-            </FeatureGuard>
+            </AccessGuard>
           }
         />
 
@@ -995,8 +1008,7 @@ const AppRoutes = () => {
         </Route>
 
         {/* ========== BUSINESS ROUTES ========== */}
-        {/* DRAFT — re-enable next year */}
-        {/* <Route path="/services" element={<ServicesPage />} /> */}
+        <Route path="/services" element={<AccessGuard featureId="finance" permissionModule="services" action="view"><ServicesPage /></AccessGuard>} />
         {/* <Route
           path="/bookings"
           element={
@@ -1086,9 +1098,9 @@ const AppRoutes = () => {
         <Route path="/settings/security" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/notifications" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/team" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
-        <Route path="/settings/integrations" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><WhatsAppIntegrationPage /></AccessGuard>} />
-        <Route path="/settings/integrations/whatsapp" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><WhatsAppIntegrationPage /></AccessGuard>} />
-        <Route path="/integrations/whatsapp" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><WhatsAppIntegrationPage /></AccessGuard>} />
+        <Route path="/settings/integrations" element={<Navigate to="/integrations" replace />} />
+        <Route path="/settings/integrations/whatsapp" element={<Navigate to="/integrations?focus=whatsapp" replace />} />
+        <Route path="/integrations/whatsapp" element={<Navigate to="/integrations?focus=whatsapp" replace />} />
         <Route path="/onboarding" element={<Onboarding />} />
 
         {/* ========== AI MODULES ========== */}
@@ -1176,11 +1188,7 @@ const AppRoutes = () => {
         />
         <Route
           path="/reports/expenses"
-          element={
-            <AccessGuard featureId="reports" permissionModule="reports" action="view">
-              <ReportsPage />
-            </AccessGuard>
-          }
+          element={<Navigate to="/bookkeeping?tab=reports" replace />}
         />
         <Route
           path="/reports/custom"

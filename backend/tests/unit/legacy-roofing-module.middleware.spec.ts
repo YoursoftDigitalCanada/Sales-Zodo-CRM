@@ -34,11 +34,11 @@ describe('legacy roofing route guard', () => {
     delete process.env.VITE_PUBLIC_PRODUCT_VARIANT;
   });
 
-  it('maps the top-level inspections route to the roofing module flag', () => {
-    expect(ROUTE_MODULE_MAP.inspections).toEqual(['roofing-automation']);
+  it('maps inspections to the Sales CRM leads module', () => {
+    expect(ROUTE_MODULE_MAP.inspections).toEqual(['leads']);
   });
 
-  it('Sales CRM tenant cannot access /inspections without explicit roofing module', () => {
+  it('legacy-only routes still fail closed in a Sales CRM deployment', () => {
     const next = runGuard({ enabledModules: ['leads', 'automation', 'finance'], plan: 'enterprise' });
     const error = next.mock.calls[0]?.[0];
 
@@ -47,13 +47,6 @@ describe('legacy roofing route guard', () => {
       code: 'MODULE_DISABLED',
       message: expect.stringContaining('legacy workflow module'),
     });
-  });
-
-  it('Sales CRM tenant cannot use lead inspection routes without explicit roofing module', () => {
-    const next = runGuard({ enabledModules: ['leads'], plan: 'enterprise' });
-    const error = next.mock.calls[0]?.[0];
-
-    expect(error).toMatchObject({ statusCode: 403, code: 'MODULE_DISABLED' });
   });
 
   it('Sales CRM tenant cannot use insurance claim routes without explicit roofing module', () => {

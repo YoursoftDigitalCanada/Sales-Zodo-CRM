@@ -1,9 +1,7 @@
 // src/components/time-tracking/AddTimeEntryDialog.tsx
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import { Clock, Calendar, DollarSign, Tag, ChevronDown } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Clock, Calendar, DollarSign, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -32,7 +30,7 @@ interface AddTimeEntryDialogProps {
   projects: Project[];
   tasks: Task[];
   editingEntry?: TimeEntry | null;
-  onSave: (entry: Partial<TimeEntry>) => void;
+  onSave: (entry: Partial<TimeEntry>) => void | Promise<void>;
 }
 
 export function AddTimeEntryDialog({
@@ -53,6 +51,7 @@ export function AddTimeEntryDialog({
     isBillable: true,
     hourlyRate: "75",
   });
+  const [isSaving, setIsSaving] = useState(false);
 
   // Reset form when dialog opens with editing entry
   useEffect(() => {
@@ -96,25 +95,31 @@ export function AddTimeEntryDialog({
   const duration = calculateDuration();
   const earnings = formData.isBillable ? (duration / 3600) * parseFloat(formData.hourlyRate || "0") : 0;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const startDateTime = new Date(`${formData.date}T${formData.startTime}`);
     const endDateTime = new Date(`${formData.date}T${formData.endTime}`);
 
-    onSave({
-      id: editingEntry?.id || `entry-${Date.now()}`,
-      projectId: formData.projectId,
-      taskId: formData.taskId || undefined,
-      description: formData.description,
-      startTime: startDateTime,
-      endTime: endDateTime,
-      duration,
-      isBillable: formData.isBillable,
-      hourlyRate: formData.isBillable ? parseFloat(formData.hourlyRate) : undefined,
-      createdAt: editingEntry?.createdAt || new Date(),
-      updatedAt: new Date(),
-    });
-
-    onOpenChange(false);
+    setIsSaving(true);
+    try {
+      await onSave({
+        id: editingEntry?.id || `entry-${Date.now()}`,
+        projectId: formData.projectId,
+        taskId: formData.taskId || undefined,
+        description: formData.description,
+        startTime: startDateTime,
+        endTime: endDateTime,
+        duration,
+        isBillable: formData.isBillable,
+        hourlyRate: formData.isBillable ? parseFloat(formData.hourlyRate) : undefined,
+        createdAt: editingEntry?.createdAt || new Date(),
+        updatedAt: new Date(),
+      });
+      onOpenChange(false);
+    } catch {
+      // The parent displays the API error and the dialog stays open for correction.
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const isValid = formData.projectId && formData.startTime && formData.endTime && duration > 0;
@@ -240,7 +245,7 @@ export function AddTimeEntryDialog({
           </div>
 
           {/* Duration Preview */}
-          <div className="p-3 bg-white/5 rounded-md">
+          <div className="rounded-md bg-[#F8FAFC] p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm text-[#475569]">Duration</span>
               <span className="font-semibold text-[#0F172A]">
@@ -250,11 +255,11 @@ export function AddTimeEntryDialog({
           </div>
 
           {/* Billable Toggle */}
-          <div className="flex items-center justify-between p-3 bg-white/5 rounded-md">
+          <div className="flex items-center justify-between rounded-md bg-[#F8FAFC] p-3">
             <div className="flex items-center gap-2">
               <DollarSign size={18} className={formData.isBillable ? "text-[#0891B2]" : "text-[#94A3B8]"} />
               <div>
-                <p className="text-sm font-medium text-slate-200">Billable</p>
+                <p className="text-sm font-medium text-[#0F172A]">Billable</p>
                 <p className="text-xs text-[#475569]">Track this time as billable</p>
               </div>
             </div>
@@ -295,10 +300,11 @@ export function AddTimeEntryDialog({
             Cancel
           </Button>
           <Button
-            onClick={handleSubmit}
-            disabled={!isValid}
+            onClick={() => void handleSubmit()}
+            disabled={!isValid || isSaving}
             className="bg-[#0891B2] hover:bg-[#0891B2]/90"
           >
+            {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {editingEntry ? "Update Entry" : "Add Entry"}
           </Button>
         </DialogFooter>

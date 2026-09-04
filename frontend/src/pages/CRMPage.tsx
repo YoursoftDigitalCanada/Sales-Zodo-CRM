@@ -9,7 +9,7 @@ import {
   Building2, Rocket, PieChart, Calendar, FileText,
   CreditCard, FolderOpen, Bell, Settings,
   UserPlus, Receipt, Kanban, LayoutDashboard,
-  LineChart, DollarSign, Briefcase, Globe,
+  LineChart, DollarSign, Briefcase,
   Lock, RefreshCw, Smartphone, Monitor,
   Database, Cloud, Award, Heart, Bot
 } from 'lucide-react';
@@ -1166,27 +1166,20 @@ export default function CRMPage() {
             <p className="text-gray-400 mb-6 max-w-xs">
               The all-in-one CRM platform built for Canadian businesses.
             </p>
-            <div className="flex gap-4">
-              {['twitter', 'linkedin', 'github'].map((social) => (
-                <a key={social} href="#" className="w-10 h-10 rounded-lg bg-gray-800 flex items-center justify-center hover:bg-red-600 transition-colors">
-                  <Globe size={18} />
-                </a>
-              ))}
-            </div>
           </div>
           
           {/* Links */}
           {[
-            { title: 'Product', links: ['Features', 'Pricing', 'Integrations', 'Roadmap'] },
-            { title: 'Company', links: ['About', 'Blog', 'Careers', 'Contact'] },
-            { title: 'Support', links: ['Help Center', 'Documentation', 'API', 'Status'] },
+            { title: 'Product', links: [{ label: 'Features', href: '/product' }, { label: 'Pricing', href: '/pricing' }, { label: 'Integrations', href: '/integrations' }] },
+            { title: 'Company', links: [{ label: 'About', href: 'https://www.zodo.ca/about' }, { label: 'Blog', href: 'https://www.zodo.ca/blog' }, { label: 'Contact', href: 'https://www.zodo.ca/contact' }] },
+            { title: 'Support', links: [{ label: 'Help Center', href: '/help' }, { label: 'Security', href: '/security' }, { label: 'Contact support', href: 'https://www.zodo.ca/contact' }] },
           ].map((col, i) => (
             <div key={i}>
               <h4 className="font-bold mb-4">{col.title}</h4>
               <ul className="space-y-3">
                 {col.links.map((link) => (
-                  <li key={link}>
-                    <a href="#" className="text-gray-400 hover:text-white transition-colors">{link}</a>
+                  <li key={link.label}>
+                    <a href={link.href} className="text-gray-400 hover:text-white transition-colors">{link.label}</a>
                   </li>
                 ))}
               </ul>
@@ -1199,9 +1192,8 @@ export default function CRMPage() {
             © 2024 Yoursoft Digital. All rights reserved. Made with 🍁 in Canada.
           </p>
           <div className="flex gap-6 text-sm text-gray-500">
-            <a href="#" className="hover:text-white transition-colors">Privacy</a>
-            <a href="#" className="hover:text-white transition-colors">Terms</a>
-            <a href="#" className="hover:text-white transition-colors">Cookies</a>
+            <a href="/privacy-policy" className="hover:text-white transition-colors">Privacy</a>
+            <a href="/terms-of-service" className="hover:text-white transition-colors">Terms</a>
           </div>
         </div>
       </div>

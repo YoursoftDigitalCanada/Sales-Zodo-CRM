@@ -1,750 +1,168 @@
-// src/pages/integrations/IntegrationsPage.tsx
+import { useCallback, useEffect, useMemo, useState, type ElementType } from "react";
+import { ArrowRight, BarChart3, CheckCircle2, CircleDot, Clock3, Mail, MessageCircle, Plug, RefreshCw, Search, Send, Settings2, Workflow } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { getEmailSettings } from "@/features/settings/services/settings-service";
+import { getLeadSources } from "@/features/leads/services/lead-sources-service";
+import { getWebsiteAnalyticsSites } from "@/features/website-analytics";
 
-import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-// import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { cn } from "@/lib/utils";
-import { useToast } from "@/hooks/use-toast";
-import { useWhatsAppIntegration } from "@/features/whatsapp/use-whatsapp-integration";
-import {
-    Search, Plus, ChevronDown, ChevronRight, ExternalLink,
-    CheckCircle2, AlertTriangle, XCircle, X, Copy, Eye, EyeOff,
-    RefreshCw, Trash2, Pause, Play, Settings, Plug, Webhook,
-    Key, Clock, ArrowUpRight, MoreVertical, Zap, Shield,
-    Activity, BarChart3, MessageSquare, PhoneCall,
-} from "lucide-react";
-import {
-    integrations, categories, webhooks, apiKeys, syncEvents,
-    type Integration, type IntegrationCategory, type WebhookItem, type APIKeyItem,
-} from "./data";
+type IntegrationStatus = "configured" | "available" | "managed" | "coming-soon" | "unavailable";
+type IntegrationItem = {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  status: IntegrationStatus;
+  detail: string;
+  route?: string;
+  action?: string;
+  icon: ElementType;
+};
 
-// ============================================
-// TABS
-// ============================================
+const statusStyle: Record<IntegrationStatus, string> = {
+  configured: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  available: "border-cyan-200 bg-cyan-50 text-cyan-700",
+  managed: "border-blue-200 bg-blue-50 text-blue-700",
+  "coming-soon": "border-slate-200 bg-slate-100 text-slate-600",
+  unavailable: "border-amber-200 bg-amber-50 text-amber-700",
+};
 
-type TabId = "marketplace" | "connected" | "webhooks" | "api-keys" | "activity";
-
-const tabs: { id: TabId; label: string; icon: React.ElementType }[] = [
-    { id: "marketplace", label: "Marketplace", icon: Plug },
-    { id: "connected", label: "Connected", icon: CheckCircle2 },
-    { id: "webhooks", label: "Webhooks", icon: Webhook },
-    { id: "api-keys", label: "API Keys", icon: Key },
-    { id: "activity", label: "Activity Log", icon: Activity },
-];
-
-// ============================================
-// MAIN COMPONENT
-// ============================================
+const statusLabel: Record<IntegrationStatus, string> = {
+  configured: "Configured",
+  available: "Available",
+  managed: "Managed",
+  "coming-soon": "Coming soon",
+  unavailable: "Check access",
+};
 
 export default function IntegrationsPage() {
-    const navigate = useNavigate();
-    const [searchQuery, setSearchQuery] = useState("");
-    const [activeTab, setActiveTab] = useState<TabId>("marketplace");
-    const [activeCategory, setActiveCategory] = useState<IntegrationCategory>("All");
-    const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null);
-    const [localIntegrations, setLocalIntegrations] = useState(integrations);
-    const [localWebhooks, setLocalWebhooks] = useState(webhooks);
-    const [localApiKeys, setLocalApiKeys] = useState(apiKeys);
-    const [showApiKeyValue, setShowApiKeyValue] = useState<Record<string, boolean>>({});
-    const [showAddWebhook, setShowAddWebhook] = useState(false);
-    const [newWebhookUrl, setNewWebhookUrl] = useState("");
-    const [showGenerateKey, setShowGenerateKey] = useState(false);
-    const [newKeyName, setNewKeyName] = useState("");
-    const { toast } = useToast();
-    const { access: whatsappAccess, connections: whatsappConnections, isConnected: isWhatsAppConnected, plan } = useWhatsAppIntegration();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [emailStatus, setEmailStatus] = useState<{ smtp: boolean; imap: boolean } | null>(null);
+  const [leadSourceCount, setLeadSourceCount] = useState<number | null>(null);
+  const [websiteCount, setWebsiteCount] = useState<number | null>(null);
 
-    // ============================================
-    // COMPUTED
-    // ============================================
+  const loadStatuses = useCallback(async () => {
+    setIsLoading(true);
+    const [email, leadSources, websites] = await Promise.allSettled([
+      getEmailSettings(),
+      getLeadSources({ limit: 200 }),
+      getWebsiteAnalyticsSites(),
+    ]);
+    setEmailStatus(email.status === "fulfilled" ? { smtp: email.value.smtp.configured, imap: email.value.imap.configured } : null);
+    setLeadSourceCount(leadSources.status === "fulfilled" ? leadSources.value.length : null);
+    setWebsiteCount(websites.status === "fulfilled" ? websites.value.length : null);
+    setIsLoading(false);
+  }, []);
 
-    const connectedIntegrations = localIntegrations.filter((i) => i.status === "connected");
-    const totalEventsToday = connectedIntegrations.reduce((sum, i) => sum + (i.eventsToday || 0), 0);
+  useEffect(() => { void loadStatuses(); }, [loadStatuses]);
 
-    const filteredIntegrations = useMemo(() => {
-        let list = activeTab === "connected"
-            ? localIntegrations.filter((i) => i.status === "connected")
-            : localIntegrations;
-        if (activeCategory !== "All") list = list.filter((i) => i.category === activeCategory);
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            list = list.filter((i) => i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q) || i.category.toLowerCase().includes(q));
-        }
-        return list;
-    }, [localIntegrations, activeTab, activeCategory, searchQuery]);
+  const items = useMemo<IntegrationItem[]>(() => [
+    {
+      id: "smtp",
+      name: "Email delivery",
+      category: "Communication",
+      description: "Send CRM messages through your organization’s SMTP provider.",
+      status: emailStatus === null ? "unavailable" : emailStatus.smtp ? "configured" : "available",
+      detail: emailStatus === null ? "Email settings could not be read with your current access." : emailStatus.smtp ? "SMTP sending is configured." : "Add SMTP credentials to enable sending.",
+      route: "/settings/email",
+      action: "Open email settings",
+      icon: Send,
+    },
+    {
+      id: "imap",
+      name: "Mailbox sync",
+      category: "Communication",
+      description: "Sync inbound mail through your organization’s IMAP mailbox.",
+      status: emailStatus === null ? "unavailable" : emailStatus.imap ? "configured" : "available",
+      detail: emailStatus === null ? "Mailbox settings could not be read with your current access." : emailStatus.imap ? "IMAP inbox sync is configured." : "Add IMAP credentials to enable inbox sync.",
+      route: "/settings/email",
+      action: "Open email settings",
+      icon: Mail,
+    },
+    {
+      id: "website-analytics",
+      name: "Website analytics",
+      category: "Analytics",
+      description: "Track sessions, journeys, conversions, recordings, and funnels from your websites.",
+      status: websiteCount === null ? "unavailable" : websiteCount > 0 ? "configured" : "available",
+      detail: websiteCount === null ? "Website access is unavailable for this role." : websiteCount > 0 ? `${websiteCount} website${websiteCount === 1 ? "" : "s"} connected.` : "Add a website and install its tracking snippet.",
+      route: "/website-analytics",
+      action: "Manage websites",
+      icon: BarChart3,
+    },
+    {
+      id: "lead-sources",
+      name: "Lead capture sources",
+      category: "Sales",
+      description: "Connect forms and source tracking to route captured leads into the CRM.",
+      status: leadSourceCount === null ? "unavailable" : leadSourceCount > 0 ? "configured" : "available",
+      detail: leadSourceCount === null ? "Lead-source access is unavailable for this role." : leadSourceCount > 0 ? `${leadSourceCount} lead source${leadSourceCount === 1 ? "" : "s"} configured.` : "Create a lead source or public form.",
+      route: "/leads/sources",
+      action: "Manage lead sources",
+      icon: Workflow,
+    },
+    {
+      id: "twilio",
+      name: "Twilio SMS",
+      category: "Communication",
+      description: "SMS delivery for approved notification and authentication workflows.",
+      status: "managed",
+      detail: "Credentials are managed securely by the Zodo deployment. Secrets are never exposed here.",
+      route: "/help",
+      action: "Contact support",
+      icon: MessageCircle,
+    },
+    {
+      id: "whatsapp",
+      name: "WhatsApp Business",
+      category: "Communication",
+      description: "Managed WhatsApp messaging for customer conversations.",
+      status: "coming-soon",
+      detail: "Provider verification and server-side delivery are not enabled in this release.",
+      icon: MessageCircle,
+    },
+    {
+      id: "developer-api",
+      name: "Developer API and webhooks",
+      category: "Developer",
+      description: "Create scoped API credentials and event delivery endpoints.",
+      status: "coming-soon",
+      detail: "API-key and webhook creation will appear here after server-side credential management ships.",
+      icon: Plug,
+    },
+    {
+      id: "accounting-connectors",
+      name: "Accounting connectors",
+      category: "Finance",
+      description: "Connect external accounting providers to Bookkeeping.",
+      status: "coming-soon",
+      detail: "CSV and bank-statement imports are available now in Bookkeeping.",
+      route: "/bookkeeping",
+      action: "Open Bookkeeping",
+      icon: Settings2,
+    },
+  ], [emailStatus, leadSourceCount, websiteCount]);
 
-    const showWhatsAppCard = useMemo(() => {
-        const matchesTab = activeTab === "marketplace" || (activeTab === "connected" && isWhatsAppConnected);
-        const matchesCategory = activeCategory === "All" || activeCategory === "Communication";
-        const normalizedQuery = searchQuery.trim().toLowerCase();
-        const matchesSearch =
-            normalizedQuery.length === 0 ||
-            ["whatsapp", "meta", "twilio", "business chat"].some((term) => term.includes(normalizedQuery));
+  const focus = searchParams.get("focus");
+  const filtered = items.filter((item) => {
+    const term = query.trim().toLowerCase();
+    return !term || `${item.name} ${item.category} ${item.description}`.toLowerCase().includes(term);
+  });
+  const configuredCount = items.filter((item) => item.status === "configured").length;
 
-        return matchesTab && matchesCategory && matchesSearch;
-    }, [activeTab, activeCategory, isWhatsAppConnected, searchQuery]);
-
-    // ============================================
-    // HANDLERS
-    // ============================================
-
-    const handleConnect = (integration: Integration) => {
-        setLocalIntegrations((prev) =>
-            prev.map((i) => i.id === integration.id
-                ? { ...i, status: "connected" as const, connectedAt: "Just now", lastSync: "Just now", syncStatus: "synced" as const, eventsToday: 0 }
-                : i)
-        );
-        toast({ title: `${integration.name} Connected`, description: `Successfully connected to ${integration.name}. Sync will begin shortly.` });
-        setSelectedIntegration(null);
-    };
-
-    const handleDisconnect = (integration: Integration) => {
-        setLocalIntegrations((prev) =>
-            prev.map((i) => i.id === integration.id
-                ? { ...i, status: "available" as const, connectedAt: undefined, lastSync: undefined, syncStatus: undefined, eventsToday: undefined }
-                : i)
-        );
-        toast({ title: `${integration.name} Disconnected`, description: `${integration.name} has been disconnected from your workspace.` });
-        setSelectedIntegration(null);
-    };
-
-    const handleSync = (integration: Integration) => {
-        setLocalIntegrations((prev) =>
-            prev.map((i) => i.id === integration.id ? { ...i, syncStatus: "syncing" as const } : i)
-        );
-        toast({ title: "Syncing...", description: `Syncing data with ${integration.name}...` });
-        setTimeout(() => {
-            setLocalIntegrations((prev) =>
-                prev.map((i) => i.id === integration.id ? { ...i, syncStatus: "synced" as const, lastSync: "Just now" } : i)
-            );
-        }, 2000);
-    };
-
-    const handleConfigureSettings = (integration: Integration) => {
-        const settingsRouteByIntegrationId: Record<string, string> = {
-            whatsapp: "/integrations/whatsapp",
-        };
-
-        const settingsRoute = settingsRouteByIntegrationId[integration.id];
-        if (settingsRoute) {
-            setSelectedIntegration(null);
-            navigate(settingsRoute);
-            return;
-        }
-
-        toast({
-            title: "Settings unavailable",
-            description: `${integration.name} does not have a dedicated settings screen yet.`,
-        });
-    };
-
-    const handleToggleWebhook = (wh: WebhookItem) => {
-        setLocalWebhooks((prev) =>
-            prev.map((w) => w.id === wh.id ? { ...w, status: w.status === "active" ? "paused" as const : "active" as const } : w)
-        );
-        toast({ title: wh.status === "active" ? "Webhook Paused" : "Webhook Activated", description: `Webhook ${wh.url.slice(0, 40)}...` });
-    };
-
-    const handleDeleteWebhook = (wh: WebhookItem) => {
-        setLocalWebhooks((prev) => prev.filter((w) => w.id !== wh.id));
-        toast({ title: "Webhook Deleted", description: "The webhook endpoint has been removed." });
-    };
-
-    const handleTestWebhook = (wh: WebhookItem) => {
-        toast({ title: "Test Payload Sent", description: `A test event was sent to ${wh.url.slice(0, 40)}...` });
-    };
-
-    const handleAddWebhook = () => {
-        if (!newWebhookUrl.trim()) return;
-        const newWh: WebhookItem = {
-            id: `wh-${Date.now()}`, url: newWebhookUrl,
-            events: ["lead.created"], status: "active", lastTriggered: "Never", successRate: "—",
-        };
-        setLocalWebhooks((prev) => [newWh, ...prev]);
-        setNewWebhookUrl("");
-        setShowAddWebhook(false);
-        toast({ title: "Webhook Created", description: "New webhook endpoint has been registered." });
-    };
-
-    const handleCopyKey = (key: APIKeyItem) => {
-        navigator.clipboard.writeText(`${key.prefix}${"•".repeat(24)}`);
-        toast({ title: "Copied", description: `${key.name} copied to clipboard.` });
-    };
-
-    const handleRevokeKey = (key: APIKeyItem) => {
-        setLocalApiKeys((prev) =>
-            prev.map((k) => k.id === key.id ? { ...k, status: "revoked" as const } : k)
-        );
-        toast({ title: "Key Revoked", description: `${key.name} has been permanently revoked.` });
-    };
-
-    const handleGenerateKey = () => {
-        if (!newKeyName.trim()) return;
-        const newKey: APIKeyItem = {
-            id: `key-${Date.now()}`, name: newKeyName,
-            prefix: "zodo_live_", created: "Just now", lastUsed: "Never", status: "active",
-        };
-        setLocalApiKeys((prev) => [newKey, ...prev]);
-        setNewKeyName("");
-        setShowGenerateKey(false);
-        toast({ title: "API Key Generated", description: `${newKeyName} is ready to use. Copy it now — you won't see it again.` });
-    };
-
-    // ============================================
-    // STATUS HELPERS
-    // ============================================
-
-    const SyncBadge = ({ status }: { status?: string }) => {
-        if (!status) return null;
-        const config: Record<string, { bg: string; text: string; label: string }> = {
-            synced: { bg: "bg-[#16A34A]/10", text: "text-[#16A34A]", label: "Synced" },
-            syncing: { bg: "bg-[#0891B2]/10", text: "text-[#0891B2]", label: "Syncing..." },
-            error: { bg: "bg-[#DC2626]/10", text: "text-[#DC2626]", label: "Error" },
-        };
-        const c = config[status] || config.synced;
-        return <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider", c.bg, c.text)}>{c.label}</span>;
-    };
-
-    const StatusBadge = ({ status }: { status: string }) => {
-        const config: Record<string, { bg: string; text: string; label: string }> = {
-            connected: { bg: "bg-[#16A34A]/10", text: "text-[#16A34A]", label: "Connected" },
-            available: { bg: "bg-[#0891B2]/10", text: "text-[#0891B2]", label: "Available" },
-            coming_soon: { bg: "bg-[#94A3B8]/10", text: "text-[#94A3B8]", label: "Coming Soon" },
-        };
-        const c = config[status] || config.available;
-        return <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider", c.bg, c.text)}>{c.label}</span>;
-    };
-
-    // ============================================
-    // RENDER
-    // ============================================
-
-    return (
-        <div className="flex h-screen bg-[#F8FAFC]">
-
-            <div className="flex-1 flex flex-col min-h-screen overflow-hidden">
-                {/* Header */}
-                <header className="crm-module-header bg-white border-b border-[rgba(15,23,42,0.06)] px-6 py-4 flex-shrink-0">
-                    <div className="crm-toolbar-row">
-                        <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                                <Plug size={20} className="text-[#0891B2]" />
-                            </div>
-                            <div className="crm-toolbar-meta">
-                                <h1 className="crm-toolbar-title">Integrations</h1>
-                                <p className="crm-toolbar-copy">
-                                    {connectedIntegrations.length} connected · {totalEventsToday.toLocaleString()} events today
-                                </p>
-                            </div>
-                        </div>
-                        <div className="crm-toolbar-actions">
-                            <div className="crm-toolbar-search w-full sm:w-56">
-                                <Search className="crm-toolbar-search-icon" />
-                                <input
-                                    type="text"
-                                    placeholder="Search integrations..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="crm-toolbar-search-input"
-                                />
-                            </div>
-                        </div>
-                    </div>
-                </header>
-
-                {/* Tabs */}
-                <div className="bg-white border-b border-[rgba(15,23,42,0.06)] px-6 flex-shrink-0">
-                    <div className="flex items-center gap-1 -mb-px">
-                        {tabs.map((tab) => (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id)}
-                                className={cn(
-                                    "flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all",
-                                    activeTab === tab.id
-                                        ? "border-[#0891B2] text-[#0891B2]"
-                                        : "border-transparent text-[#475569] hover:text-[#0F172A] hover:border-[rgba(15,23,42,0.1)]"
-                                )}
-                            >
-                                <tab.icon size={16} />
-                                {tab.label}
-                                {tab.id === "connected" && (
-                                    <span className="ml-1 px-1.5 py-0.5 rounded-full bg-[#0891B2]/10 text-[#0891B2] text-[10px] font-bold">
-                                        {connectedIntegrations.length}
-                                    </span>
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Main Content */}
-                <main className="flex-1 p-6 overflow-auto">
-                    <div className="max-w-6xl mx-auto space-y-6 page-enter">
-
-                        {/* ========== MARKETPLACE / CONNECTED TAB ========== */}
-                        {(activeTab === "marketplace" || activeTab === "connected") && (
-                            <>
-                                {/* Stats Bar */}
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                    {[
-                                        { label: "Connected", value: connectedIntegrations.length, icon: CheckCircle2, color: "text-[#16A34A]", bg: "bg-[#16A34A]/8" },
-                                        { label: "Available", value: localIntegrations.filter((i) => i.status === "available").length, icon: Plug, color: "text-[#0891B2]", bg: "bg-[#0891B2]/8" },
-                                        { label: "Events Today", value: totalEventsToday.toLocaleString(), icon: Zap, color: "text-[#D97706]", bg: "bg-[#D97706]/8" },
-                                        { label: "Uptime", value: "99.9%", icon: Shield, color: "text-[#7C3AED]", bg: "bg-[#7C3AED]/8" },
-                                    ].map((stat) => (
-                                        <div key={stat.label} className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all p-4 flex items-center gap-3">
-                                            <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", stat.bg)}>
-                                                <stat.icon size={18} className={stat.color} />
-                                            </div>
-                                            <div>
-                                                <p className="text-lg font-bold text-[#0F172A]">{stat.value}</p>
-                                                <p className="text-xs text-[#94A3B8]">{stat.label}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                {/* Category Filter (marketplace only) */}
-                                {activeTab === "marketplace" && (
-                                    <div className="flex items-center gap-2 overflow-x-auto scrollbar-thin pb-1">
-                                        {categories.map((cat) => (
-                                            <button
-                                                key={cat}
-                                                onClick={() => setActiveCategory(cat)}
-                                                className={cn(
-                                                    "px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all",
-                                                    activeCategory === cat
-                                                        ? "bg-[#0891B2] text-white"
-                                                        : "bg-white border border-[rgba(15,23,42,0.06)] text-[#475569] hover:bg-[#F8FAFC]"
-                                                )}
-                                            >
-                                                {cat}
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-
-                                {/* Integration Cards Grid */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                    {showWhatsAppCard && (
-                                        <motion.div
-                                            initial={{ opacity: 0, y: 20 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[linear-gradient(135deg,#ECFDF5_0%,#FFFFFF_45%,#ECFEFF_100%)] p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                                        >
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#DCFCE7]">
-                                                        <MessageSquare size={20} className="text-[#16A34A]" />
-                                                    </div>
-                                                    <div>
-                                                        <div className="flex items-center gap-2">
-                                                            <h4 className="font-semibold text-sm text-[#0F172A]">WhatsApp Business</h4>
-                                                            <span className="rounded bg-[#16A34A]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#16A34A]">
-                                                                Featured
-                                                            </span>
-                                                        </div>
-                                                        <p className="mt-0.5 text-[11px] text-[#64748B]">
-                                                            Your own Meta or Twilio number inside CRM chat
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <span
-                                                    className={cn(
-                                                        "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
-                                                        isWhatsAppConnected
-                                                            ? "bg-[#16A34A]/10 text-[#16A34A]"
-                                                            : whatsappAccess.enabled
-                                                                ? "bg-[#0891B2]/10 text-[#0891B2]"
-                                                                : "bg-[#94A3B8]/10 text-[#94A3B8]"
-                                                    )}
-                                                >
-                                                    {isWhatsAppConnected ? "Connected" : whatsappAccess.enabled ? "Available" : "Plan locked"}
-                                                </span>
-                                            </div>
-
-                                            <p className="mt-4 text-xs leading-6 text-[#475569]">
-                                                Connect your own WhatsApp Business API, message leads and clients from CRM, and keep provider billing under your Meta or Twilio account.
-                                            </p>
-
-                                            <div className="mt-4 grid grid-cols-2 gap-3">
-                                                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white/80 p-3">
-                                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">Plan</p>
-                                                    <p className="mt-1 text-sm font-medium capitalize text-[#0F172A]">{plan}</p>
-                                                </div>
-                                                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white/80 p-3">
-                                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]">Numbers</p>
-                                                    <p className="mt-1 text-sm font-medium text-[#0F172A]">
-                                                        {whatsappAccess.enabled ? `${whatsappConnections.length}/${whatsappAccess.maxNumbers}` : "0/0"}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="mt-4 flex items-center gap-2 text-[11px] text-[#64748B]">
-                                                <PhoneCall size={12} className="text-[#16A34A]" />
-                                                <span>Meta + Twilio provider support</span>
-                                            </div>
-
-                                            <button
-                                                onClick={() => navigate("/integrations/whatsapp")}
-                                                className="mt-5 flex w-full items-center justify-center gap-2 rounded-md bg-[#16A34A] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#15803D]"
-                                            >
-                                                {isWhatsAppConnected ? "Manage WhatsApp" : "Open WhatsApp"}
-                                                <ArrowUpRight size={14} />
-                                            </button>
-                                        </motion.div>
-                                    )}
-                                    {filteredIntegrations.map((integration, index) => (
-                                        <motion.div
-                                            key={integration.id}
-                                            initial={{ opacity: 0, y: 20 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: 0.03 * index }}
-                                            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all p-5 group hover:shadow-md transition-all cursor-pointer"
-                                            onClick={() => setSelectedIntegration(integration)}
-                                        >
-                                            <div className="flex items-start justify-between mb-3">
-                                                <div className="flex items-center gap-3">
-                                                    <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", integration.bgColor)}>
-                                                        <integration.icon size={20} className={integration.color} />
-                                                    </div>
-                                                    <div>
-                                                        <div className="flex items-center gap-2">
-                                                            <h4 className="font-semibold text-sm text-[#0F172A]">{integration.name}</h4>
-                                                            {integration.popular && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D97706]/10 text-[#D97706] uppercase">Popular</span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <StatusBadge status={integration.status} />
-                                            </div>
-
-                                            <p className="text-xs text-[#475569] mb-3 line-clamp-2">{integration.description}</p>
-
-                                            {integration.status === "connected" && (
-                                                <div className="flex items-center justify-between pt-3 border-t border-[rgba(15,23,42,0.06)]">
-                                                    <div className="flex items-center gap-2">
-                                                        <Clock size={12} className="text-[#94A3B8]" />
-                                                        <span className="text-[11px] text-[#94A3B8]">{integration.lastSync}</span>
-                                                    </div>
-                                                    <SyncBadge status={integration.syncStatus} />
-                                                </div>
-                                            )}
-
-                                            {integration.status === "available" && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleConnect(integration); }}
-                                                    className="w-full mt-1 px-3 py-2 bg-[#0891B2] text-white rounded-md text-xs font-medium hover:bg-[#0891B2]/90 transition-colors opacity-0 group-hover:opacity-100"
-                                                >
-                                                    Connect
-                                                </button>
-                                            )}
-
-                                            {integration.status === "coming_soon" && (
-                                                <div className="mt-1 px-3 py-2 bg-[#F1F5F9] text-[#94A3B8] rounded-md text-xs font-medium text-center">
-                                                    Coming Soon
-                                                </div>
-                                            )}
-                                        </motion.div>
-                                    ))}
-                                </div>
-
-                                {filteredIntegrations.length === 0 && !showWhatsAppCard && (
-                                    <div className="text-center py-12">
-                                        <Plug size={40} className="text-[#94A3B8] mx-auto mb-3" />
-                                        <p className="text-sm text-[#475569]">No integrations found</p>
-                                        <p className="text-xs text-[#94A3B8] mt-1">Try a different search or category</p>
-                                    </div>
-                                )}
-                            </>
-                        )}
-
-                        {/* ========== WEBHOOKS TAB ========== */}
-                        {activeTab === "webhooks" && (
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h3 className="text-lg font-semibold text-[#0F172A]">Webhook Endpoints</h3>
-                                        <p className="text-sm text-[#475569] mt-0.5">Receive real-time event notifications at your endpoints</p>
-                                    </div>
-                                    <button
-                                        onClick={() => setShowAddWebhook(true)}
-                                        className="flex items-center gap-2 px-4 py-2 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
-                                    >
-                                        <Plus size={16} /> Add Webhook
-                                    </button>
-                                </div>
-
-                                {/* Add Webhook Form */}
-                                <AnimatePresence>
-                                    {showAddWebhook && (
-                                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                                            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all p-5 overflow-hidden">
-                                            <h4 className="font-semibold text-sm text-[#0F172A] mb-3">New Webhook Endpoint</h4>
-                                            <div className="flex gap-3">
-                                                <input type="text" placeholder="https://your-api.com/webhook" value={newWebhookUrl} onChange={(e) => setNewWebhookUrl(e.target.value)}
-                                                    className="flex-1 h-10 px-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] text-sm focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" />
-                                                <button onClick={handleAddWebhook} className="px-5 py-2 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90">Create</button>
-                                                <button onClick={() => setShowAddWebhook(false)} className="px-3 py-2 text-[#475569] hover:bg-[#F8FAFC] rounded-md text-sm">Cancel</button>
-                                            </div>
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
-
-                                {/* Webhook List */}
-                                <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {localWebhooks.map((wh) => (
-                                        <div key={wh.id} className="p-5">
-                                            <div className="flex items-start justify-between mb-2">
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center gap-2 mb-1">
-                                                        <span className={cn("w-2 h-2 rounded-full",
-                                                            wh.status === "active" ? "bg-[#16A34A]" : wh.status === "paused" ? "bg-[#D97706]" : "bg-[#DC2626]"
-                                                        )} />
-                                                        <code className="text-sm text-[#0F172A] font-mono truncate">{wh.url}</code>
-                                                    </div>
-                                                    <div className="flex items-center gap-4 mt-1.5">
-                                                        <span className="text-xs text-[#94A3B8]">Events: {wh.events.join(", ")}</span>
-                                                    </div>
-                                                </div>
-                                                <div className="flex items-center gap-2 ml-4">
-                                                    <button onClick={() => handleTestWebhook(wh)} className="px-3 py-1.5 text-xs font-medium text-[#0891B2] bg-[#0891B2]/10 rounded-md hover:bg-[#0891B2]/15 transition-colors">Test</button>
-                                                    <button onClick={() => handleToggleWebhook(wh)} className="p-1.5 text-[#475569] hover:bg-[#F8FAFC] rounded-md transition-colors">
-                                                        {wh.status === "active" ? <Pause size={14} /> : <Play size={14} />}
-                                                    </button>
-                                                    <button onClick={() => handleDeleteWebhook(wh)} className="p-1.5 text-[#DC2626]/60 hover:bg-[#DC2626]/10 rounded-md transition-colors">
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-4 text-[11px] text-[#94A3B8] mt-2">
-                                                <span>Last triggered: {wh.lastTriggered}</span>
-                                                <span>Success rate: {wh.successRate}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ========== API KEYS TAB ========== */}
-                        {activeTab === "api-keys" && (
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h3 className="text-lg font-semibold text-[#0F172A]">API Keys</h3>
-                                        <p className="text-sm text-[#475569] mt-0.5">Manage API keys for programmatic access</p>
-                                    </div>
-                                    <button onClick={() => setShowGenerateKey(true)}
-                                        className="flex items-center gap-2 px-4 py-2 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90 transition-colors">
-                                        <Plus size={16} /> Generate Key
-                                    </button>
-                                </div>
-
-                                {/* Generate Key Form */}
-                                <AnimatePresence>
-                                    {showGenerateKey && (
-                                        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-                                            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all p-5 overflow-hidden">
-                                            <h4 className="font-semibold text-sm text-[#0F172A] mb-3">Generate New API Key</h4>
-                                            <div className="flex gap-3">
-                                                <input type="text" placeholder="Key name (e.g., Production API)" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)}
-                                                    className="flex-1 h-10 px-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] text-sm focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" />
-                                                <button onClick={handleGenerateKey} className="px-5 py-2 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90">Generate</button>
-                                                <button onClick={() => setShowGenerateKey(false)} className="px-3 py-2 text-[#475569] hover:bg-[#F8FAFC] rounded-md text-sm">Cancel</button>
-                                            </div>
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
-
-                                {/* API Keys List */}
-                                <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {localApiKeys.map((key) => (
-                                        <div key={key.id} className="p-5 flex items-center justify-between">
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <Key size={14} className={key.status === "active" ? "text-[#0891B2]" : "text-[#94A3B8]"} />
-                                                    <span className="font-medium text-sm text-[#0F172A]">{key.name}</span>
-                                                    <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase",
-                                                        key.status === "active" ? "bg-[#16A34A]/10 text-[#16A34A]" : "bg-[#94A3B8]/10 text-[#94A3B8]"
-                                                    )}>{key.status}</span>
-                                                </div>
-                                                <div className="flex items-center gap-1 mt-1">
-                                                    <code className="text-xs text-[#475569] font-mono bg-[#F1F5F9] px-2 py-0.5 rounded">
-                                                        {key.prefix}{showApiKeyValue[key.id] ? "sk_a8f3e2b1c9d7f0e4" : "••••••••••••••••••"}
-                                                    </code>
-                                                    <button onClick={() => setShowApiKeyValue((p) => ({ ...p, [key.id]: !p[key.id] }))}
-                                                        className="p-1 text-[#94A3B8] hover:text-[#475569]">
-                                                        {showApiKeyValue[key.id] ? <EyeOff size={12} /> : <Eye size={12} />}
-                                                    </button>
-                                                </div>
-                                                <div className="flex items-center gap-4 text-[11px] text-[#94A3B8] mt-1.5">
-                                                    <span>Created: {key.created}</span>
-                                                    <span>Last used: {key.lastUsed}</span>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                                <button onClick={() => handleCopyKey(key)}
-                                                    className="p-2 text-[#475569] hover:bg-[#F8FAFC] rounded-md transition-colors" title="Copy">
-                                                    <Copy size={14} />
-                                                </button>
-                                                {key.status === "active" && (
-                                                    <button onClick={() => handleRevokeKey(key)}
-                                                        className="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-[#DC2626]/10 rounded-md hover:bg-[#DC2626]/15 transition-colors">
-                                                        Revoke
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                {/* API Docs Link */}
-                                <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all p-5 flex items-center justify-between">
-                                    <div>
-                                        <h4 className="font-semibold text-sm text-[#0F172A]">API Documentation</h4>
-                                        <p className="text-xs text-[#475569] mt-0.5">Full REST API reference with examples and SDKs</p>
-                                    </div>
-                                    <button className="flex items-center gap-2 px-4 py-2 bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)] text-[#0F172A] rounded-md text-sm font-medium hover:bg-[#F1F5F9] transition-colors">
-                                        <ExternalLink size={14} /> View Docs
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* ========== ACTIVITY LOG TAB ========== */}
-                        {activeTab === "activity" && (
-                            <div className="space-y-4">
-                                <div>
-                                    <h3 className="text-lg font-semibold text-[#0F172A]">Integration Activity</h3>
-                                    <p className="text-sm text-[#475569] mt-0.5">Real-time log of all integration events and sync operations</p>
-                                </div>
-
-                                <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm hover:shadow-lg transition-all divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {syncEvents.map((event, index) => (
-                                        <motion.div
-                                            key={event.id}
-                                            initial={{ opacity: 0, x: -10 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            transition={{ delay: 0.03 * index }}
-                                            className="px-5 py-3.5 flex items-center gap-4"
-                                        >
-                                            <div className={cn("w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0",
-                                                event.status === "success" ? "bg-[#16A34A]/10" : event.status === "warning" ? "bg-[#D97706]/10" : "bg-[#DC2626]/10"
-                                            )}>
-                                                {event.status === "success" ? <CheckCircle2 size={16} className="text-[#16A34A]" /> :
-                                                    event.status === "warning" ? <AlertTriangle size={16} className="text-[#D97706]" /> :
-                                                        <XCircle size={16} className="text-[#DC2626]" />}
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-xs font-semibold text-[#0891B2] bg-[#0891B2]/10 px-1.5 py-0.5 rounded">{event.integration}</span>
-                                                    <span className="text-sm font-medium text-[#0F172A]">{event.event}</span>
-                                                </div>
-                                                <p className="text-xs text-[#475569] mt-0.5 truncate">{event.details}</p>
-                                            </div>
-                                            <span className="text-xs text-[#94A3B8] whitespace-nowrap flex-shrink-0">{event.time}</span>
-                                        </motion.div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </main>
-            </div>
-
-            {/* ========== INTEGRATION DETAIL MODAL ========== */}
-            <AnimatePresence>
-                {selectedIntegration && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                            className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm" onClick={() => setSelectedIntegration(null)} />
-                        <motion.div initial={{ opacity: 0, x: 300 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 300 }}
-                            className="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 flex flex-col overflow-hidden">
-                            {/* Modal Header */}
-                            <div className="flex items-center justify-between px-6 py-4 border-b border-[rgba(15,23,42,0.06)]">
-                                <div className="flex items-center gap-3">
-                                    <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", selectedIntegration.bgColor)}>
-                                        <selectedIntegration.icon size={20} className={selectedIntegration.color} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-semibold text-[#0F172A]">{selectedIntegration.name}</h3>
-                                        <StatusBadge status={selectedIntegration.status} />
-                                    </div>
-                                </div>
-                                <button onClick={() => setSelectedIntegration(null)} className="p-2 hover:bg-[#F8FAFC] rounded-md"><X size={18} /></button>
-                            </div>
-
-                            {/* Modal Body */}
-                            <div className="flex-1 overflow-auto p-6 space-y-6">
-                                <p className="text-sm text-[#475569]">{selectedIntegration.description}</p>
-
-                                <div>
-                                    <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-2">Category</h4>
-                                    <span className="px-3 py-1 rounded-full bg-[#F1F5F9] text-xs font-medium text-[#475569]">{selectedIntegration.category}</span>
-                                </div>
-
-                                {selectedIntegration.status === "connected" && (
-                                    <>
-                                        <div className="space-y-3">
-                                            <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Connection Details</h4>
-                                            <div className="bg-[#F8FAFC] rounded-md p-4 space-y-2">
-                                                <div className="flex justify-between text-sm"><span className="text-[#475569]">Connected</span><span className="text-[#0F172A] font-medium">{selectedIntegration.connectedAt}</span></div>
-                                                <div className="flex justify-between text-sm"><span className="text-[#475569]">Last sync</span><span className="text-[#0F172A] font-medium">{selectedIntegration.lastSync}</span></div>
-                                                <div className="flex justify-between text-sm"><span className="text-[#475569]">Events today</span><span className="text-[#0F172A] font-medium">{selectedIntegration.eventsToday}</span></div>
-                                                <div className="flex justify-between text-sm items-center"><span className="text-[#475569]">Status</span><SyncBadge status={selectedIntegration.syncStatus} /></div>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-3">
-                                            <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Actions</h4>
-                                            <div className="space-y-2">
-                                                <button onClick={() => handleSync(selectedIntegration)}
-                                                    className="w-full flex items-center gap-2 px-4 py-2.5 bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)] rounded-md text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] transition-colors">
-                                                    <RefreshCw size={14} /> Force Sync Now
-                                                </button>
-                                                <button
-                                                    onClick={() => handleConfigureSettings(selectedIntegration)}
-                                                    className="w-full flex items-center gap-2 px-4 py-2.5 bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)] rounded-md text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] transition-colors"
-                                                >
-                                                    <Settings size={14} /> Configure Settings
-                                                </button>
-                                                <button onClick={() => handleDisconnect(selectedIntegration)}
-                                                    className="w-full flex items-center gap-2 px-4 py-2.5 bg-[#DC2626]/5 border border-[#DC2626]/15 rounded-md text-sm font-medium text-[#DC2626] hover:bg-[#DC2626]/10 transition-colors">
-                                                    <XCircle size={14} /> Disconnect
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
-
-                                {selectedIntegration.status === "available" && (
-                                    <div className="space-y-3">
-                                        <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Setup</h4>
-                                        <p className="text-sm text-[#475569]">Click the button below to authorize ZODO CRM to connect with {selectedIntegration.name}. You'll be redirected to grant permissions.</p>
-                                        <button onClick={() => handleConnect(selectedIntegration)}
-                                            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90 transition-colors">
-                                            <Plug size={16} /> Connect {selectedIntegration.name}
-                                        </button>
-                                    </div>
-                                )}
-
-                                {selectedIntegration.status === "coming_soon" && (
-                                    <div className="bg-[#F8FAFC] rounded-md p-5 text-center">
-                                        <p className="text-sm text-[#475569] mb-3">This integration is under development. Get notified when it launches.</p>
-                                        <button onClick={() => { toast({ title: "You're on the list!", description: `We'll notify you when ${selectedIntegration.name} is available.` }); setSelectedIntegration(null); }}
-                                            className="px-4 py-2 bg-[#0891B2] text-white rounded-md text-sm font-medium hover:bg-[#0891B2]/90 transition-colors">
-                                            Notify Me
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-        </div>
-    );
+  return <div className="min-h-screen bg-[#F8FAFC]">
+    <header className="border-b border-[#E2E8F0] bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0369A1]"><Plug size={20} /></div><div><h1 className="text-xl font-semibold text-[#0F172A]">Integrations</h1><p className="text-sm text-[#64748B]">Live configuration status for services connected to this workspace.</p></div></div><Button variant="outline" className="gap-2 self-start" onClick={() => void loadStatuses()} disabled={isLoading}><RefreshCw className={isLoading ? "animate-spin" : ""} size={16} />Refresh status</Button></div></header>
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="grid gap-3 sm:grid-cols-3"><div className="border-b border-[#CBD5E1] pb-3"><p className="text-sm text-[#64748B]">Configured</p><p className="mt-1 text-2xl font-semibold text-[#0F172A]">{isLoading ? "-" : configuredCount}</p></div><div className="border-b border-[#CBD5E1] pb-3"><p className="text-sm text-[#64748B]">Managed by Zodo</p><p className="mt-1 text-2xl font-semibold text-[#0F172A]">1</p></div><div className="border-b border-[#CBD5E1] pb-3"><p className="text-sm text-[#64748B]">Coming soon</p><p className="mt-1 text-2xl font-semibold text-[#0F172A]">3</p></div></div>
+      <div className="relative max-w-md"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search integrations" className="pl-9" /></div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{filtered.map((item) => { const Icon = item.icon; const focused = focus === item.id; return <article id={`integration-${item.id}`} key={item.id} className={`flex min-h-[250px] flex-col rounded-lg border bg-white p-5 ${focused ? "border-[#0891B2] ring-2 ring-[#0891B2]/15" : "border-[#E2E8F0]"}`}><div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#334155]"><Icon size={20} /></div><Badge variant="outline" className={statusStyle[item.status]}>{item.status === "configured" ? <CheckCircle2 className="mr-1" size={12} /> : item.status === "coming-soon" ? <Clock3 className="mr-1" size={12} /> : <CircleDot className="mr-1" size={12} />}{statusLabel[item.status]}</Badge></div><p className="mt-4 text-xs font-medium uppercase text-[#64748B]">{item.category}</p><h2 className="mt-1 text-lg font-semibold text-[#0F172A]">{item.name}</h2><p className="mt-2 text-sm leading-6 text-[#475569]">{item.description}</p><p className="mt-3 text-xs leading-5 text-[#64748B]">{isLoading && ["smtp", "imap", "website-analytics", "lead-sources"].includes(item.id) ? "Checking configuration..." : item.detail}</p><div className="mt-auto pt-5">{item.route ? <Button variant="outline" className="w-full justify-between" onClick={() => navigate(item.route!)}>{item.action}<ArrowRight size={16} /></Button> : <Button variant="outline" className="w-full" disabled>{item.action || "Not available yet"}</Button>}</div></article>; })}</div>
+      {!filtered.length && <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center"><p className="font-medium text-[#0F172A]">No integrations match your search</p></div>}
+      <div className="rounded-lg border border-cyan-200 bg-cyan-50 p-4 text-sm text-cyan-900"><strong>No simulated connections:</strong> this page only reports configuration returned by live CRM services. Unsupported providers cannot be marked connected, create fake keys, or send fake webhook tests.</div>
+    </main>
+  </div>;
 }

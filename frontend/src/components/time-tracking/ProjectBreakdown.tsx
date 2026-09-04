@@ -110,7 +110,7 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
 
               {/* Progress Bar */}
               <div className="ml-6">
-                <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${progress}%` }}

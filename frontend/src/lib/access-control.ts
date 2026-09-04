@@ -31,7 +31,7 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   { path: "/email-templates", featureId: "letterbox", permissionModule: "email_templates" },
   { path: "/support/tickets", featureId: "support", permissionModule: "support" },
   { path: "/files", featureId: "files", permissionModule: "files" },
-  { path: "/employees/attendance", featureId: "team" },
+  { path: "/employees/attendance", featureId: "team", permissionModule: "employees" },
   { path: "/chats", featureId: "chat", permissionModule: "chat" },
   { path: "/roof-estimator", featureId: "roofEstimator", permissionModule: "roof-estimator" },
   { path: "/analytics", featureId: "analytics", permissionModule: "analytics" },

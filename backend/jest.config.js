@@ -6,6 +6,9 @@ module.exports = {
   setupFiles: ['<rootDir>/tests/env.ts'],
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
   clearMocks: true,
+  moduleNameMapper: {
+    '^@contracts/(.*)$': '<rootDir>/../packages/contracts/$1',
+  },
   modulePathIgnorePatterns: ['<rootDir>/dist'],
   testPathIgnorePatterns: ['/node_modules/'],
 };

@@ -28,6 +28,7 @@ import {
   setEstimationMethodSchema,
   checkDuplicatesSchema,
   mergeLeadsSchema,
+  importLeadsSchema,
 } from './leads.validators';
 import { inspectionsController } from './inspections.controller';
 import {
@@ -221,6 +222,7 @@ router.post(
       ),
     ),
   ),
+  validate(importLeadsSchema),
   leadsController.import.bind(leadsController)
 );
 
@@ -438,7 +440,6 @@ router.post(
  */
 router.get(
   '/inspections/all',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   inspectionsController.getAll.bind(inspectionsController)
 );
@@ -449,7 +450,6 @@ router.get(
  */
 router.get(
   '/:leadId/inspections',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(inspectionListForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -462,7 +462,6 @@ router.get(
  */
 router.post(
   '/:leadId/inspections',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(createInspectionForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -475,7 +474,6 @@ router.post(
  */
 router.get(
   '/:leadId/inspections/:inspectionId',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(inspectionIdForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -488,7 +486,6 @@ router.get(
  */
 router.put(
   '/:leadId/inspections/:inspectionId',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(updateInspectionForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -501,7 +498,6 @@ router.put(
  */
 router.delete(
   '/:leadId/inspections/:inspectionId',
-  requireLegacyRoofingModule,
   requirePermission(PERMISSIONS.LEADS_DELETE),
   validate(inspectionIdForLeadSchema),
   requireAccessibleLead('leadId'),

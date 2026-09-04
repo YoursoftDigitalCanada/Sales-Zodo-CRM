@@ -101,7 +101,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                 <p
                   className={cn(
                     "text-sm font-medium",
-                    isToday ? "text-[#0891B2]" : "text-slate-200"
+                    isToday ? "text-[#0891B2]" : "text-[#0F172A]"
                   )}
                 >
                   {day.day}

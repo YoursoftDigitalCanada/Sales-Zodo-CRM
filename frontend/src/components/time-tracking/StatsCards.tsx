@@ -100,7 +100,7 @@ export function StatsCards({
           
           {stat.progress !== undefined && (
             <div className="mt-3">
-              <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${stat.progress}%` }}

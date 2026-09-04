@@ -1,6 +1,6 @@
 // src/pages/ClientContactList.tsx
 import { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -278,6 +278,44 @@ const toPreferredContactMethod = (method?: string | null) => {
   if (method === "Text" || method === "SMS") return "WhatsApp";
   return method || "";
 };
+
+const mapApiContact = (contact: any): Contact => ({
+  id: String(contact.id),
+  type: toContactTypeLabel(contact.type),
+  clientName: contact.company?.clientName || "",
+  clientId: contact.company?.id ? String(contact.company.id) : contact.companyId ? String(contact.companyId) : undefined,
+  contactPerson: contact.contactName || "",
+  firstName: contact.firstName || "",
+  lastName: contact.lastName || "",
+  designation: contact.jobTitle || "",
+  department: contact.department || "",
+  contactEmail: contact.email || "",
+  contactNo: contact.officePhone || "",
+  mobile: contact.mobilePhone || "",
+  relationshipStatus: contact.relationshipStatus || "Active",
+  roleInBuyingProcess: contact.roleInBuyingProcess || "",
+  seniorityLevel: contact.seniorityLevel || "",
+  buyingAuthorityScore: contact.buyingAuthorityScore || "",
+  secondaryEmail: contact.secondaryEmail || "",
+  alternatePhone: contact.alternatePhone || "",
+  preferredContactMethod: toPreferredContactMethod(contact.preferredContactMethod),
+  timeZone: contact.timeZone || "",
+  tags: Array.isArray(contact.tags) ? contact.tags : [],
+  assignedToId: contact.assignedTo?.id || contact.assignedToId || "",
+  assignedToName: contact.assignedTo?.user
+    ? [contact.assignedTo.user.firstName, contact.assignedTo.user.lastName].filter(Boolean).join(" ") || contact.assignedTo.user.email
+    : "",
+  totalInteractions: contact.totalInteractions || 0,
+  lastActivityType: contact.lastActivityType || "",
+  deals: contact.deals || [],
+  dealId: contact.deals?.[0]?.dealId || "",
+  dealName: contact.deals?.[0]?.dealName || "",
+  isPrimary: contact.isPrimaryContact || false,
+  isFavorite: false,
+  lastContacted: contact.lastContactedAt || contact.updatedAt,
+  linkedin: contact.linkedInUrl || "",
+  notes: contact.notes || "",
+});
 
 const getEmployeeName = (employee: any) => {
   const user = employee?.user || {};
@@ -1598,6 +1636,7 @@ const ContactDialog = ({
 
 const ClientContactListPage = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const { isMobile, isTablet } = useIsMobile();
 
@@ -1653,6 +1692,35 @@ const ClientContactListPage = () => {
     fetchEmployees();
   }, []);
 
+  const linkedContactId = searchParams.get("contactId");
+  useEffect(() => {
+    if (!linkedContactId || isLoading || viewingContact?.id === linkedContactId) return;
+    const contact = contacts.find((item) => item.id === linkedContactId);
+    if (contact) {
+      setViewingContact(contact);
+      return;
+    }
+
+    let cancelled = false;
+    api.get(`/contacts/${encodeURIComponent(linkedContactId)}`)
+      .then((response) => {
+        if (!cancelled) setViewingContact(mapApiContact(response.data?.data || response.data));
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        toast({
+          title: "Contact not found",
+          description: error?.response?.data?.message || "The linked contact is unavailable or you do not have access.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("contactId");
+        setSearchParams(next, { replace: true });
+      });
+
+    return () => { cancelled = true; };
+  }, [contacts, isLoading, linkedContactId, searchParams, setSearchParams, toast, viewingContact?.id]);
+
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -1673,43 +1741,7 @@ const ClientContactListPage = () => {
     try {
       const res = await api.get("/contacts", { params: { limit: 100, sortBy: "contactName", sortOrder: "asc" } });
       const apiContacts = res.data?.data?.data || res.data?.data || [];
-      const mapped = (apiContacts || []).map((c: any) => ({
-        id: String(c.id),
-        type: toContactTypeLabel(c.type),
-        clientName: c.company?.clientName || "",
-        clientId: c.company?.id ? String(c.company.id) : c.companyId ? String(c.companyId) : undefined,
-        contactPerson: c.contactName || "",
-        firstName: c.firstName || "",
-        lastName: c.lastName || "",
-        designation: c.jobTitle || "",
-        department: c.department || "",
-        contactEmail: c.email || "",
-        contactNo: c.officePhone || "",
-        mobile: c.mobilePhone || "",
-        relationshipStatus: c.relationshipStatus || "Active",
-        roleInBuyingProcess: c.roleInBuyingProcess || "",
-        seniorityLevel: c.seniorityLevel || "",
-        buyingAuthorityScore: c.buyingAuthorityScore || "",
-        secondaryEmail: c.secondaryEmail || "",
-        alternatePhone: c.alternatePhone || "",
-        preferredContactMethod: toPreferredContactMethod(c.preferredContactMethod),
-        timeZone: c.timeZone || "",
-        tags: Array.isArray(c.tags) ? c.tags : [],
-        assignedToId: c.assignedTo?.id || c.assignedToId || "",
-        assignedToName: c.assignedTo?.user
-          ? [c.assignedTo.user.firstName, c.assignedTo.user.lastName].filter(Boolean).join(" ") || c.assignedTo.user.email
-          : "",
-        totalInteractions: c.totalInteractions || 0,
-        lastActivityType: c.lastActivityType || "",
-        deals: c.deals || [],
-        dealId: c.deals?.[0]?.dealId || "",
-        dealName: c.deals?.[0]?.dealName || "",
-        isPrimary: c.isPrimaryContact || false,
-        isFavorite: false,
-        lastContacted: c.lastContactedAt || c.updatedAt,
-        linkedin: c.linkedInUrl || "",
-        notes: c.notes || "",
-      }));
+      const mapped = (apiContacts || []).map(mapApiContact);
       setContacts(mapped);
       setLoadError(null);
     } catch (error) {
@@ -2709,13 +2741,13 @@ const ClientContactListPage = () => {
               <span>• All rights reserved</span>
             </div>
             <div className="flex items-center gap-4">
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/privacy-policy" className="hover:text-[#0891B2] transition-colors">
                 Privacy
               </a>
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/terms-of-service" className="hover:text-[#0891B2] transition-colors">
                 Terms
               </a>
-              <a href="#" className="hover:text-[#0891B2] transition-colors">
+              <a href="/help" className="hover:text-[#0891B2] transition-colors">
                 Support
               </a>
             </div>
@@ -2779,7 +2811,15 @@ const ClientContactListPage = () => {
         ) : null}
       </main>
 
-      <Dialog open={Boolean(viewingContact)} onOpenChange={() => setViewingContact(null)}>
+      <Dialog open={Boolean(viewingContact)} onOpenChange={(open) => {
+        if (open) return;
+        setViewingContact(null);
+        if (searchParams.has("contactId")) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("contactId");
+          setSearchParams(next, { replace: true });
+        }
+      }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-md sm:max-w-[920px]">
           {viewingContact ? (
             <>

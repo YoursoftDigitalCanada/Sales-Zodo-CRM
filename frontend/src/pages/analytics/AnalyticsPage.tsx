@@ -117,7 +117,11 @@ function SimpleTable({ columns, rows, empty }: { columns: string[]; rows: any[];
   );
 }
 
-export default function AnalyticsPage() {
+interface AnalyticsPageProps {
+  initialTab?: "overview" | "leads" | "pipeline" | "revenue" | "subscriptions" | "reps" | "sources" | "forecast";
+}
+
+export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPageProps) {
   const [range, setRange] = useState("30d");
   const [rep, setRep] = useState("all");
   const [source, setSource] = useState("all");
@@ -197,7 +201,7 @@ export default function AnalyticsPage() {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {analytics.isLoading ? <EmptyState label="Loading sales analytics..." /> : analytics.isError ? <EmptyState label="Unable to load analytics. Please refresh or check API access." /> : (
-          <Tabs defaultValue="overview" className="space-y-6">
+          <Tabs defaultValue={initialTab} className="space-y-6">
             <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-white p-1">
               {["Overview", "Leads", "Pipeline", "Revenue", "Subscriptions", "Reps", "Sources", "Forecast"].map((tab) => (
                 <TabsTrigger key={tab} value={tab.toLowerCase()}>{tab}</TabsTrigger>

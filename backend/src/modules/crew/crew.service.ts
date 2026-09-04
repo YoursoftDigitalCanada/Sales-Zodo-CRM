@@ -1,6 +1,64 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
+type ManualTimeEntryInput = {
+    description?: string;
+    startTime: string;
+    endTime: string;
+    projectId?: string;
+    taskId?: string;
+    billable?: boolean;
+    hourlyRate?: number;
+    phase?: string;
+    notes?: string;
+};
+
+async function validateTimeEntryLinks(tenantId: string, projectId?: string, taskId?: string) {
+    if (projectId) {
+        const project = await prisma.project.findFirst({ where: { id: projectId, tenantId }, select: { id: true } });
+        if (!project) throw new Error('Project not found in this workspace');
+    }
+
+    if (taskId) {
+        const task = await prisma.task.findFirst({ where: { id: taskId, tenantId }, select: { id: true, projectId: true } });
+        if (!task) throw new Error('Task not found in this workspace');
+        if (projectId && task.projectId && task.projectId !== projectId) {
+            throw new Error('The selected task does not belong to the selected project');
+        }
+    }
+}
+
+function parseManualTimeEntry(data: ManualTimeEntryInput) {
+    const startTime = new Date(data.startTime);
+    const endTime = new Date(data.endTime);
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
+        throw new Error('A valid start and end time are required');
+    }
+    if (endTime <= startTime) throw new Error('End time must be after start time');
+
+    const duration = Math.ceil((endTime.getTime() - startTime.getTime()) / 60000);
+    if (duration > 24 * 60) throw new Error('A time entry cannot be longer than 24 hours');
+
+    const hourlyRate = data.billable === false || data.hourlyRate === undefined
+        ? null
+        : Number(data.hourlyRate);
+    if (hourlyRate !== null && (!Number.isFinite(hourlyRate) || hourlyRate < 0)) {
+        throw new Error('Hourly rate must be a positive number');
+    }
+
+    return {
+        startTime,
+        endTime,
+        duration,
+        description: data.description?.trim() || null,
+        projectId: data.projectId || null,
+        taskId: data.taskId || null,
+        billable: data.billable !== false,
+        hourlyRate,
+        phase: data.phase?.trim() || null,
+        notes: data.notes?.trim() || null,
+        status: 'COMPLETED' as const,
+    };
+}
 
 export const crewService = {
 
@@ -104,25 +162,29 @@ export const crewService = {
     // ══════════════════════════════════════════════════════════════════
     // TIME TRACKING
     // ══════════════════════════════════════════════════════════════════
-    async clockIn(employeeId: string, tenantId: string, data: { projectId?: string; taskId?: string; phase?: string; lat?: number; lng?: number; description?: string }) {
+    async clockIn(employeeId: string, tenantId: string, data: { projectId?: string; taskId?: string; phase?: string; lat?: number; lng?: number; description?: string; billable?: boolean; hourlyRate?: number }) {
         const existing = await prisma.timeEntry.findFirst({ where: { employeeId, tenantId, status: 'CLOCKED_IN' } });
         if (existing) throw new Error('Already clocked in. Please clock out first.');
+        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
         return prisma.timeEntry.create({
             data: {
                 startTime: new Date(), status: 'CLOCKED_IN', employeeId, tenantId,
                 projectId: data.projectId || null, taskId: data.taskId || null,
                 phase: data.phase || null, description: data.description || null,
+                billable: data.billable !== false,
+                hourlyRate: data.billable === false || data.hourlyRate === undefined ? null : data.hourlyRate,
                 clockInLat: data.lat || null, clockInLng: data.lng || null,
             },
             include: { project: { select: { name: true } }, task: { select: { title: true } } },
         });
     },
 
-    async clockOut(employeeId: string, tenantId: string, data: { lat?: number; lng?: number; notes?: string }) {
+    async clockOut(employeeId: string, tenantId: string, data: { lat?: number; lng?: number; notes?: string; pausedSeconds?: number }) {
         const entry = await prisma.timeEntry.findFirst({ where: { employeeId, tenantId, status: 'CLOCKED_IN' } });
         if (!entry) throw new Error('No active clock-in found');
         const endTime = new Date();
-        const duration = Math.round((endTime.getTime() - entry.startTime.getTime()) / 60000);
+        const pausedSeconds = Math.max(0, Number(data.pausedSeconds || 0));
+        const duration = Math.max(1, Math.round(((endTime.getTime() - entry.startTime.getTime()) / 1000 - pausedSeconds) / 60));
         return prisma.timeEntry.update({
             where: { id: entry.id },
             data: { endTime, duration, status: 'COMPLETED', clockOutLat: data.lat || null, clockOutLng: data.lng || null, notes: data.notes || entry.notes },
@@ -140,6 +202,35 @@ export const crewService = {
             include: { project: { select: { name: true } }, task: { select: { title: true } } },
             orderBy: { startTime: 'desc' },
         });
+    },
+
+    async createManualTimeEntry(employeeId: string, tenantId: string, data: ManualTimeEntryInput) {
+        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
+        return prisma.timeEntry.create({
+            data: { ...parseManualTimeEntry(data), employeeId, tenantId },
+            include: { project: { select: { name: true } }, task: { select: { title: true } } },
+        });
+    },
+
+    async updateManualTimeEntry(id: string, employeeId: string, tenantId: string, data: ManualTimeEntryInput) {
+        const existing = await prisma.timeEntry.findFirst({ where: { id, employeeId, tenantId } });
+        if (!existing) throw new Error('Time entry not found');
+        if (existing.status === 'CLOCKED_IN') throw new Error('Stop the active timer before editing this entry');
+
+        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
+        return prisma.timeEntry.update({
+            where: { id },
+            data: parseManualTimeEntry(data),
+            include: { project: { select: { name: true } }, task: { select: { title: true } } },
+        });
+    },
+
+    async deleteManualTimeEntry(id: string, employeeId: string, tenantId: string) {
+        const existing = await prisma.timeEntry.findFirst({ where: { id, employeeId, tenantId } });
+        if (!existing) throw new Error('Time entry not found');
+        if (existing.status === 'CLOCKED_IN') throw new Error('Stop the active timer before deleting this entry');
+        await prisma.timeEntry.delete({ where: { id } });
+        return { id };
     },
 
     async sendLocationPing(employeeId: string, data: { lat: number; lng: number; accuracy?: number; timeEntryId: string }) {

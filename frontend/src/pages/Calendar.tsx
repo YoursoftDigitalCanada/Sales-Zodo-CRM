@@ -1,6 +1,7 @@
 // src/pages/Calendar.tsx
 
 import React, { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
-import { getCalendarEvents, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "@/features/calendar";
+import { getCalendarEvents, getCalendarEventById, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "@/features/calendar";
 import { getEmployees } from "@/features/users";
 import {
   Calendar as CalendarIcon,
@@ -2088,6 +2089,7 @@ const CalendarSkeleton = () => (
 // ============================================
 const CalendarPage = () => {
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // State
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -2160,6 +2162,44 @@ const CalendarPage = () => {
   useEffect(() => {
     fetchCalendarEvents();
   }, []);
+
+  const linkedEventId = searchParams.get("event") || searchParams.get("bookingId");
+  useEffect(() => {
+    if (!linkedEventId || isLoading || (isDetailsOpen && currentEvent?.id === linkedEventId)) return;
+
+    const loadedEvent = events.find((event) => event.id === linkedEventId || event.referenceDocname === linkedEventId);
+    if (loadedEvent) {
+      setCurrentEvent(loadedEvent);
+      setCurrentDate(loadedEvent.start);
+      setIsDetailsOpen(true);
+      return;
+    }
+
+    let cancelled = false;
+    getCalendarEventById(linkedEventId)
+      .then((event) => {
+        if (cancelled) return;
+        const mapped = mapApiEvent(event);
+        setEvents((current) => [mapped, ...current.filter((item) => item.id !== mapped.id)]);
+        setCurrentEvent(mapped);
+        setCurrentDate(mapped.start);
+        setIsDetailsOpen(true);
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        toast({
+          title: "Calendar event not found",
+          description: error?.response?.data?.message || "The linked event is unavailable or you do not have access.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("event");
+        next.delete("bookingId");
+        setSearchParams(next, { replace: true });
+      });
+
+    return () => { cancelled = true; };
+  }, [currentEvent?.id, events, isDetailsOpen, isLoading, linkedEventId, searchParams, setSearchParams, toast]);
 
   // Navigation
   const navigatePrevious = () => {
@@ -2626,7 +2666,16 @@ const CalendarPage = () => {
 
       {/* Dialogs */}
       <EventFormDialog isOpen={isFormOpen} onClose={() => { setIsFormOpen(false); setCurrentEvent(null); }} event={currentEvent} selectedDate={selectedDate} onSubmit={currentEvent ? handleEditEvent : handleAddEvent} />
-      <EventDetailsDialog isOpen={isDetailsOpen} onClose={() => { setIsDetailsOpen(false); setCurrentEvent(null); }} event={currentEvent} onEdit={() => { setIsDetailsOpen(false); setIsFormOpen(true); }} onDelete={() => { setIsDeleteAlertOpen(true); }} />
+      <EventDetailsDialog isOpen={isDetailsOpen} onClose={() => {
+        setIsDetailsOpen(false);
+        setCurrentEvent(null);
+        if (searchParams.has("event") || searchParams.has("bookingId")) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("event");
+          next.delete("bookingId");
+          setSearchParams(next, { replace: true });
+        }
+      }} event={currentEvent} onEdit={() => { setIsDetailsOpen(false); setIsFormOpen(true); }} onDelete={() => { setIsDeleteAlertOpen(true); }} />
       <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>

@@ -605,7 +605,7 @@ export class AuthService {
     // Load data-level access
     const roleName = employee.role.name;
     let dataAccess: { hasFullAccess: boolean; clientIds: string[]; projectIds: string[] } = {
-      hasFullAccess: roleName === 'Owner' || roleName === 'Admin',
+      hasFullAccess: employee.role.isSystemRole && (roleName === 'Owner' || roleName === 'Admin'),
       clientIds: [],
       projectIds: [],
     };

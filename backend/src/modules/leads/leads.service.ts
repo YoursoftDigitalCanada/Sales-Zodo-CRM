@@ -154,7 +154,12 @@ export class LeadsService {
             where: {
               tenantId,
               isActive: true,
-              role: { name: { in: ['Sales Rep', 'Sales Manager', 'Owner', 'Admin'] } },
+              role: {
+                OR: [
+                  { name: { in: ['Sales Rep', 'Sales Manager'] } },
+                  { name: { in: ['Owner', 'Admin'] }, isSystemRole: true },
+                ],
+              },
             },
             select: {
               id: true,

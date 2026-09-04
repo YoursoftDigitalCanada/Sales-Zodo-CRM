@@ -21,7 +21,7 @@ const employeeInclude = {
             lastLoginAt: true,
         },
     },
-    role: { select: { id: true, name: true } },
+    role: { select: { id: true, name: true, isSystemRole: true } },
     employeeDocuments: {
         select: {
             id: true,

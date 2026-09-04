@@ -257,7 +257,7 @@ export class AutomationService {
                 where: {
                     tenantId: subscription.tenantId,
                     isActive: true,
-                    role: { name: { in: ['Admin', 'Owner'] } },
+                    role: { name: { in: ['Admin', 'Owner'] }, isSystemRole: true },
                 },
                 select: { userId: true },
             });

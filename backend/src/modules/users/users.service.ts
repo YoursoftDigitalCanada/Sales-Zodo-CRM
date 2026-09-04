@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { UserStatus } from '@prisma/client';
-import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
 import { generatePasswordResetToken } from '../../common/utils/jwt';
@@ -12,6 +12,7 @@ import {
   type CreateUserDto,
   type InviteUserDto,
   type InviteUserResponseDto,
+  type MembershipMutationActor,
   type UpdateUserDto,
   type UserListResponseDto,
   type UserQueryDto,
@@ -71,7 +72,7 @@ export class UsersService {
     return delivery.sent;
   }
 
-  async create(data: CreateUserDto, tenantId: string): Promise<UserResponseDto> {
+  async create(data: CreateUserDto, tenantId: string, actor?: MembershipMutationActor): Promise<UserResponseDto> {
     await settingsManager.assertUsageWithinPlan(tenantId, 'users');
 
     const existing = await usersRepository.findByEmail(data.email);
@@ -85,6 +86,8 @@ export class UsersService {
     if (!role) {
       throw new BadRequestError('Role not found');
     }
+    this.assertCanAssignRole(actor, role);
+    await this.assertSingleDispatcher(role.id, role.name, tenantId);
 
     const user = await usersRepository.createWithMembership(
       {
@@ -98,7 +101,7 @@ export class UsersService {
     return toUserResponseDto(user);
   }
 
-  async invite(data: InviteUserDto, tenantId: string): Promise<InviteUserResponseDto> {
+  async invite(data: InviteUserDto, tenantId: string, actor?: MembershipMutationActor): Promise<InviteUserResponseDto> {
     const existing = await usersRepository.findByEmail(data.email);
     if (existing) {
       const workspaceUser = await usersRepository.findById(existing.id, tenantId);
@@ -124,6 +127,8 @@ export class UsersService {
     if (!role) {
       throw new BadRequestError('Role not found');
     }
+    this.assertCanAssignRole(actor, role);
+    await this.assertSingleDispatcher(role.id, role.name, tenantId);
 
     const temporaryPassword = this.createTemporaryPassword();
     const firstName = data.firstName?.trim() || data.email.split('@')[0];
@@ -145,14 +150,16 @@ export class UsersService {
 
     let inviteEmailSent = false;
 
-    try {
-      inviteEmailSent = await this.sendInviteSetPasswordEmail({
-        tenantId,
-        user,
-        roleName: role.name,
-      });
-    } catch {
-      inviteEmailSent = false;
+    if (data.sendInviteEmail !== false) {
+      try {
+        inviteEmailSent = await this.sendInviteSetPasswordEmail({
+          tenantId,
+          user,
+          roleName: role.name,
+        });
+      } catch {
+        inviteEmailSent = false;
+      }
     }
 
     return {
@@ -202,11 +209,17 @@ export class UsersService {
     return toUserResponseDto(user);
   }
 
-  async updateStatus(id: string, tenantId: string, status: UserStatus): Promise<UserResponseDto> {
+  async updateStatus(
+    id: string,
+    tenantId: string,
+    status: UserStatus,
+    actor?: MembershipMutationActor,
+  ): Promise<UserResponseDto> {
     const existing = await usersRepository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    await this.assertCanModifyMembership(actor, existing, tenantId, status !== 'ACTIVE');
 
     const user = await usersRepository.updateStatus(id, tenantId, status);
     if (!user) {
@@ -215,7 +228,12 @@ export class UsersService {
     return toUserResponseDto(user);
   }
 
-  async updateRole(id: string, tenantId: string, roleId: string): Promise<UserResponseDto> {
+  async updateRole(
+    id: string,
+    tenantId: string,
+    roleId: string,
+    actor?: MembershipMutationActor,
+  ): Promise<UserResponseDto> {
     const existing = await usersRepository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
@@ -225,6 +243,9 @@ export class UsersService {
     if (!role) {
       throw new BadRequestError('Role not found');
     }
+    this.assertCanAssignRole(actor, role);
+    await this.assertCanModifyMembership(actor, existing, tenantId, existing.employees[0]?.role?.id !== role.id);
+    await this.assertSingleDispatcher(role.id, role.name, tenantId, id);
 
     const user = await usersRepository.updateRole(id, tenantId, role.id);
     if (!user) {
@@ -233,13 +254,73 @@ export class UsersService {
     return toUserResponseDto(user);
   }
 
-  async delete(id: string, tenantId: string): Promise<void> {
+  async delete(id: string, tenantId: string, actor?: MembershipMutationActor): Promise<void> {
     const existing = await usersRepository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
+    await this.assertCanModifyMembership(actor, existing, tenantId, true);
+
     await usersRepository.deactivateMembership(id, tenantId);
+  }
+
+  private isSystemOwner(actor?: MembershipMutationActor): boolean {
+    return Boolean(actor?.role?.isSystemRole && actor.role.name === 'Owner');
+  }
+
+  private assertCanAssignRole(
+    actor: MembershipMutationActor | undefined,
+    role: { name: string; isSystemRole?: boolean },
+  ): void {
+    if (role.isSystemRole && ['Owner', 'Admin'].includes(role.name) && !this.isSystemOwner(actor)) {
+      throw new ForbiddenError(
+        'Only the workspace owner can assign Owner or Admin roles',
+        ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
+      );
+    }
+  }
+
+  private async assertCanModifyMembership(
+    actor: MembershipMutationActor | undefined,
+    user: Awaited<ReturnType<typeof usersRepository.findById>>,
+    tenantId: string,
+    removesCurrentAccess: boolean,
+  ): Promise<void> {
+    const membership = user?.employees[0];
+    const role = membership?.role;
+    if (!role) return;
+
+    if (role.isSystemRole && ['Owner', 'Admin'].includes(role.name) && !this.isSystemOwner(actor)) {
+      throw new ForbiddenError(
+        'Only the workspace owner can change an Owner or Admin account',
+        ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
+      );
+    }
+
+    if (removesCurrentAccess && role.isSystemRole && role.name === 'Owner' && membership.isActive) {
+      const ownerCount = await usersRepository.countActiveSystemOwners(tenantId);
+      if (ownerCount <= 1) {
+        throw new BadRequestError('The workspace must keep at least one active Owner', ErrorCodes.INVALID_INPUT);
+      }
+    }
+  }
+
+  private async assertSingleDispatcher(
+    roleId: string,
+    roleName: string,
+    tenantId: string,
+    excludeUserId?: string,
+  ): Promise<void> {
+    if (roleName !== 'Lead Dispatcher') return;
+
+    const existingDispatchers = await usersRepository.countActiveRoleMembers(roleId, tenantId, excludeUserId);
+    if (existingDispatchers > 0) {
+      throw new BadRequestError(
+        'Only one active Lead Dispatcher can be assigned per workspace',
+        ErrorCodes.INVALID_INPUT,
+      );
+    }
   }
 }
 

@@ -25,7 +25,7 @@ jest.mock('../../src/modules/invoices/invoices.repository', () => ({
 
 jest.mock('../../src/config/database', () => ({ prisma: mockDb }));
 
-jest.mock('../../src/modules/bookkeeping/bookkeeping.service', () => ({
+jest.mock('../../src/modules/accounting-engine', () => ({
   bookkeepingService: {
     syncInvoicePayment: jest.fn(),
     createInvoicePaymentReversal: jest.fn(),
@@ -59,7 +59,7 @@ jest.mock('zod', () => require('../../node_modules/zod'), { virtual: true });
 
 import { invoicesService } from '../../src/modules/invoices/invoices.service';
 import { eventBus } from '../../src/common/events/event-bus';
-import { bookkeepingService } from '../../src/modules/bookkeeping/bookkeeping.service';
+import { bookkeepingService } from '../../src/modules/accounting-engine';
 import { CreateInvoiceSchema } from '../../../packages/contracts/invoice';
 
 const baseInvoice = {

@@ -20,6 +20,13 @@ export class PermissionsRepository {
         });
     }
 
+    async findRole(roleId: string, tenantId: string) {
+        return prisma.role.findFirst({
+            where: { id: roleId, tenantId },
+            select: { id: true, name: true, isSystemRole: true },
+        });
+    }
+
     async findRolePermissions(roleId: string, tenantId: string) {
         const role = await prisma.role.findFirst({
             where: { id: roleId, tenantId },

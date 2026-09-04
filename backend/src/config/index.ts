@@ -44,9 +44,11 @@ const envSchema = z.object({
   SMTP_FROM: z.string().optional(),
   SETTINGS_ENCRYPTION_KEY: z.string().min(16).optional(),
 
-  // Twilio Verify
+  // Twilio Verify and Programmable Messaging
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_PHONE_NUMBER: z.string().optional(),
+  TWILIO_MESSAGING_SERVICE_SID: z.string().regex(/^MG[0-9a-fA-F]{32}$/).optional(),
   TWILIO_VERIFY_SERVICE_SID: z.string().optional(),
   TWILIO_VERIFY_CHANNEL: z.enum(['sms', 'call', 'whatsapp']).default('sms'),
 
@@ -150,6 +152,8 @@ export const config = {
   twilio: {
     accountSid: parsed.data.TWILIO_ACCOUNT_SID,
     authToken: parsed.data.TWILIO_AUTH_TOKEN,
+    phoneNumber: parsed.data.TWILIO_PHONE_NUMBER,
+    messagingServiceSid: parsed.data.TWILIO_MESSAGING_SERVICE_SID,
     verifyServiceSid: parsed.data.TWILIO_VERIFY_SERVICE_SID,
     verifyChannel: parsed.data.TWILIO_VERIFY_CHANNEL,
   },

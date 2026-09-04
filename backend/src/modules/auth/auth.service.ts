@@ -636,6 +636,7 @@ export class AuthService {
         role: {
           id: employee.role.id,
           name: employee.role.name,
+          isSystemRole: employee.role.isSystemRole,
         },
       },
       tenant: {
@@ -1073,6 +1074,7 @@ export class AuthService {
       role: {
         id: string;
         name: string;
+        isSystemRole: boolean;
       };
       tenant: {
         id: string;
@@ -1101,6 +1103,7 @@ export class AuthService {
         role: {
           id: params.employee.role.id,
           name: params.employee.role.name,
+          isSystemRole: params.employee.role.isSystemRole,
         },
         department: params.employee.department || undefined,
         position: params.employee.position || undefined,

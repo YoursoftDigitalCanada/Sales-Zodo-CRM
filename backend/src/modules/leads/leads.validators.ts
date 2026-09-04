@@ -36,6 +36,12 @@ export const bulkAssignSchema = z.object({
   body: BulkAssignLeadsSchema,
 });
 
+export const assignLeadSchema = z.object({
+  body: z.object({
+    assignedToId: z.string().uuid().nullable(),
+  }),
+});
+
 export const bulkStatusSchema = z.object({
   body: BulkUpdateLeadStatusSchema,
 });

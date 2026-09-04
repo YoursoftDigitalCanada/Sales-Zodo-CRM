@@ -37,10 +37,9 @@ export class LeadsManager {
     const sourceMetadata = this.buildLeadSourceMetadata(req, data);
     const lead = await leadsService.create(tenantId, data, createdById, sourceMetadata, options);
 
-    // Notify assigned employee if different from creator
-    if (data.assignedToId && data.assignedToId !== createdById) {
-      const assignee = lead.assignedTo;
-      if (assignee) {
+    // Use the persisted assignee so source-level auto-assignment is covered too.
+    const assignee = lead.assignedTo;
+    if (assignee && assignee.id !== createdById) {
         const creatorName = `${(req.employee as any)?.user?.firstName || 'Someone'} ${(req.employee as any)?.user?.lastName || ''}`.trim();
 
         await notificationManager.notifyLeadAssigned(
@@ -50,7 +49,6 @@ export class LeadsManager {
           lead.fullName,
           creatorName
         );
-      }
     }
 
     logger.info('Lead created', {
@@ -182,7 +180,11 @@ export class LeadsManager {
     const lead = await leadsService.assign(id, tenantId, assignedToId);
 
     // Notify new assignee
-    if (assignedToId && assignedToId !== assignerEmployeeId) {
+    if (
+      assignedToId
+      && assignedToId !== existing.assignedToId
+      && assignedToId !== assignerEmployeeId
+    ) {
       const assignee = lead.assignedTo;
       if (assignee) {
         const assignerName = `${(req.employee as any)?.user?.firstName || 'Someone'} ${(req.employee as any)?.user?.lastName || ''}`.trim();
@@ -210,7 +212,12 @@ export class LeadsManager {
     assignedToId: string,
     assignerEmployeeId: string
   ): Promise<number> {
-    const count = await leadsService.bulkAssign(leadIds, tenantId, assignedToId);
+    const count = await leadsService.bulkAssign(
+      leadIds,
+      tenantId,
+      assignedToId,
+      req.dataAccess,
+    );
 
     // Notify assignee
     if (assignedToId !== assignerEmployeeId) {
@@ -222,15 +229,12 @@ export class LeadsManager {
       if (assignee) {
         const assignerName = `${(req.employee as any)?.user?.firstName || 'Someone'} ${(req.employee as any)?.user?.lastName || ''}`.trim();
 
-        await notificationManager.createNotification({
-          userId: assignee.userId,
+        await notificationManager.notifyBulkLeadsAssigned(
+          assignee.userId,
           tenantId,
-          title: 'Leads Assigned',
-          message: `${assignerName} assigned ${count} leads to you.`,
-          type: 'INFO',
-          actionUrl: '/leads?assignedToMe=true',
-          actionLabel: 'View Leads',
-        });
+          count,
+          assignerName,
+        );
       }
     }
 
@@ -252,7 +256,12 @@ export class LeadsManager {
     tenantId: string,
     status: LeadStatus
   ): Promise<number> {
-    const count = await leadsService.bulkUpdateStatus(leadIds, tenantId, status);
+    const count = await leadsService.bulkUpdateStatus(
+      leadIds,
+      tenantId,
+      status,
+      req.dataAccess,
+    );
 
     logger.info('Bulk lead status update', {
       count,
@@ -349,7 +358,7 @@ export class LeadsManager {
 
     for (let i = 0; i < leads.length; i++) {
       try {
-        await leadsService.create(tenantId, leads[i], createdById);
+        await this.createLead(req, tenantId, leads[i], createdById);
         imported++;
       } catch (error: any) {
         if (error.name === 'DuplicateLeadError') {
@@ -357,7 +366,7 @@ export class LeadsManager {
           duplicatesFound++;
           errors.push(`Row ${i + 1}: Duplicate detected (${error.duplicates?.[0]?.matchedFields?.join(', ') || 'unknown field'}), created anyway`);
           try {
-            await leadsService.create(tenantId, leads[i], createdById, undefined, { skipDuplicateCheck: true });
+            await this.createLead(req, tenantId, leads[i], createdById, { skipDuplicateCheck: true });
             imported++;
           } catch (innerErr: any) {
             failed++;
@@ -388,7 +397,11 @@ export class LeadsManager {
     tenantId: string,
     query: any
   ): Promise<any[]> {
-    const { data } = await leadsService.getMany(tenantId, { ...query, limit: 10000 });
+    const { data } = await leadsService.getMany(
+      tenantId,
+      { ...query, limit: 10000 },
+      req.dataAccess,
+    );
 
     return data;
   }

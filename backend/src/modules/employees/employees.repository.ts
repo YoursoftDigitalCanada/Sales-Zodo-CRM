@@ -17,6 +17,8 @@ const employeeInclude = {
             email: true,
             avatar: true,
             phone: true,
+            status: true,
+            lastLoginAt: true,
         },
     },
     role: { select: { id: true, name: true } },

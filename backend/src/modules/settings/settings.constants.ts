@@ -45,6 +45,7 @@ export const DEFAULT_GENERAL_SETTINGS = {
 
 export const DEFAULT_NOTIFICATION_SETTINGS = {
   emailNotifications: true,
+  smsNotifications: false,
   pushNotifications: true,
   desktopNotifications: true,
   weeklyDigest: true,

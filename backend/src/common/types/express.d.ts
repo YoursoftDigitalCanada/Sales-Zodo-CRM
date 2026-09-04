@@ -22,6 +22,7 @@ declare global {
         role: {
           id: string;
           name: string;
+          isSystemRole: boolean;
           permissions: Array<{
             permission: {
               id: string;

@@ -1,7 +1,7 @@
 // src/pages/Leads/Pipeline.tsx
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { getLeads, getLeadById, createLead, updateLead, deleteLead, updateLeadStatus, convertLead } from "@/features/leads";
+import { getLeads, getLeadById, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, convertLead } from "@/features/leads";
 import { createCalendarEvent } from "@/features/calendar";
 import { autocompleteAddress } from "@/services/address/address-service";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
@@ -324,6 +324,22 @@ const formatDate = (dateStr: string) => {
 
 const normalizeLookupKey = (value: string) =>
   value.trim().toLowerCase().replace(/\s+/g, " ");
+
+const getRequestedAssigneeId = (
+  value: unknown,
+  canAssignLeads: boolean,
+): string | null | undefined => {
+  if (!canAssignLeads || typeof value !== "string") {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  if (!normalized) {
+    return undefined;
+  }
+
+  return normalized === "unassigned" ? null : normalized;
+};
 
 const pickTagColor = (tagName: string): string => {
   const palette = ["#14B8A6", "#6637F4", "#F59E0B", "#EF4444", "#0EA5E9", "#8B5CF6"];
@@ -794,6 +810,7 @@ const Pipeline = () => {
   const location = useLocation();
   const { isMobile } = useIsMobile();
   const canCreateLeads = useCanPerformAction("leads", "create");
+  const canAssignLeads = useCanPerformAction("leads", "assign");
   const [pipeline, setPipeline] = useState<PipelineStage[]>(buildEmptyPipeline());
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTemperature, setFilterTemperature] = useState("all");
@@ -1032,12 +1049,6 @@ const Pipeline = () => {
       apiData.leadSourceId = null;
     }
 
-    if (data.assignedToId && data.assignedToId !== "unassigned" && data.assignedToId !== "") {
-      apiData.assignedToId = data.assignedToId;
-    } else if ("assignedToId" in data) {
-      apiData.assignedToId = null;
-    }
-
     const tagIds = await resolveTagIdsByNames(data.tags);
     if (tagIds.length > 0 || "tags" in data) {
       apiData.tagIds = tagIds;
@@ -1175,14 +1186,29 @@ const Pipeline = () => {
 
     try {
       const apiData = await buildLeadMutationPayload(data, { requestedStageId: pendingAddStageId });
-      const responseData = await createLead(apiData);
+      let responseData = await createLead(apiData);
+      const requestedAssigneeId = getRequestedAssigneeId(data.assignedToId, canAssignLeads);
+      let assignmentFailed = false;
+
+      if (requestedAssigneeId !== undefined) {
+        try {
+          responseData = await assignLead(responseData.id, requestedAssigneeId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Lead created but assignment failed:", assignmentError);
+        }
+      }
+
       const newLead = mapApiLeadToPipeline(responseData);
       await loadPipeline({ showSpinner: false });
       const targetStageId = statusToStageId[(newLead.status || "new").toUpperCase()] || "new";
       const stageName = pipelineStageConfig.find((stage) => stage.id === targetStageId)?.name || "the pipeline";
       toast({
-        title: "Lead Added",
-        description: `${newLead.firstName} ${newLead.lastName} was added to ${stageName}.`,
+        title: assignmentFailed ? "Lead Added, Assignment Failed" : "Lead Added",
+        description: assignmentFailed
+          ? `${newLead.firstName} ${newLead.lastName} was created, but ownership was not changed.`
+          : `${newLead.firstName} ${newLead.lastName} was added to ${stageName}.`,
+        variant: assignmentFailed ? "destructive" : undefined,
       });
       return true;
     } catch (error: any) {
@@ -1203,12 +1229,28 @@ const Pipeline = () => {
 
     try {
       const apiData = await buildLeadMutationPayload(data);
-      const responseData = await updateLead(editingLead.id, apiData as any);
+      let responseData = await updateLead(editingLead.id, apiData as any);
+      const requestedAssigneeId = getRequestedAssigneeId(data.assignedToId, canAssignLeads);
+      const currentAssigneeId = editingLead.assignedToId || null;
+      let assignmentFailed = false;
+
+      if (requestedAssigneeId !== undefined && requestedAssigneeId !== currentAssigneeId) {
+        try {
+          responseData = await assignLead(editingLead.id, requestedAssigneeId);
+        } catch (assignmentError) {
+          assignmentFailed = true;
+          console.error("Lead updated but assignment failed:", assignmentError);
+        }
+      }
+
       const updatedLead = mapApiLeadToPipeline(responseData);
       await loadPipeline({ showSpinner: false });
       toast({
-        title: "Lead Updated",
-        description: `${updatedLead.firstName} ${updatedLead.lastName} was updated successfully.`,
+        title: assignmentFailed ? "Lead Updated, Assignment Failed" : "Lead Updated",
+        description: assignmentFailed
+          ? `${updatedLead.firstName} ${updatedLead.lastName} was updated, but ownership was not changed.`
+          : `${updatedLead.firstName} ${updatedLead.lastName} was updated successfully.`,
+        variant: assignmentFailed ? "destructive" : undefined,
       });
       return true;
     } catch (error: any) {

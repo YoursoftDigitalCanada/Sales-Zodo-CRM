@@ -1,12 +1,19 @@
 import { rolesRepository } from './roles.repository';
 import { CreateRoleDto, UpdateRoleDto, RoleQueryDto, toRoleResponseDto } from './roles.dto';
-import { NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
+import { isSystemRole } from '../../common/constants/roles';
+import { permissionsRepository } from '../permissions/permissions.repository';
 
 export class RolesService {
     async create(tenantId: string, data: CreateRoleDto) {
-        const role = await rolesRepository.create(tenantId, data);
+        if (isSystemRole(data.name)) {
+            throw new BadRequestError('System role names are reserved', ErrorCodes.INVALID_INPUT);
+        }
+
+        const normalized = await this.normalizeAndValidatePermissions(data);
+        const role = await rolesRepository.create(tenantId, normalized);
         const dto = toRoleResponseDto(role);
 
         activityLogger.log({
@@ -37,7 +44,19 @@ export class RolesService {
     async update(id: string, tenantId: string, data: UpdateRoleDto) {
         const existing = await rolesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Role not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        const role = await rolesRepository.update(id, tenantId, data);
+
+        if (data.name && data.name !== existing.name && (existing.isSystemRole || isSystemRole(data.name))) {
+            throw new BadRequestError('System role names cannot be changed or reused', ErrorCodes.INVALID_INPUT);
+        }
+        if (existing.isSystemRole && data.isDefault !== undefined && data.isDefault !== existing.isDefault) {
+            throw new BadRequestError('System role defaults cannot be changed', ErrorCodes.INVALID_INPUT);
+        }
+        if (existing.isSystemRole && data.permissionIds !== undefined) {
+            throw new BadRequestError(`${existing.name} permissions are managed by the system`, ErrorCodes.INVALID_INPUT);
+        }
+
+        const normalized = await this.normalizeAndValidatePermissions(data);
+        const role = await rolesRepository.update(id, tenantId, normalized);
         const dto = toRoleResponseDto(role);
 
         activityLogger.log({
@@ -54,13 +73,40 @@ export class RolesService {
         const existing = await rolesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Role not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
+        if (existing.isSystemRole) {
+            throw new BadRequestError('System roles cannot be deleted', ErrorCodes.INVALID_INPUT);
+        }
+        if ((existing as any)._count?.employees > 0) {
+            throw new BadRequestError('Reassign this role\'s users before deleting it', ErrorCodes.INVALID_INPUT);
+        }
+        if (existing.isDefault) {
+            throw new BadRequestError('Choose another default role before deleting this role', ErrorCodes.INVALID_INPUT);
+        }
+
+        await rolesRepository.delete(id, tenantId);
+
         activityLogger.log({
             tenantId, entityType: 'Role', entityId: id,
             action: 'DELETE', module: 'roles',
             description: `Deleted role "${(existing as any).name || id}"`,
         });
 
-        await rolesRepository.delete(id, tenantId);
+    }
+
+    private async normalizeAndValidatePermissions<T extends CreateRoleDto | UpdateRoleDto>(data: T): Promise<T> {
+        if (data.permissionIds === undefined) {
+            return data;
+        }
+
+        const permissionIds = Array.from(new Set(data.permissionIds));
+        if (permissionIds.length > 0) {
+            const permissions = await permissionsRepository.findByIds(permissionIds);
+            if (permissions.length !== permissionIds.length) {
+                throw new BadRequestError('One or more permissions are invalid', ErrorCodes.INVALID_INPUT);
+            }
+        }
+
+        return { ...data, permissionIds };
     }
 }
 

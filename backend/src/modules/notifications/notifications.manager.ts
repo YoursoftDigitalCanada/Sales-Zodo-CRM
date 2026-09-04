@@ -3,6 +3,77 @@ import { notificationsService } from './notifications.service';
 import { NotificationCreateOptions } from './notifications.dto';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
+import { config } from '../../config';
+import { activityLogger } from '../../common/services/activity-logger.service';
+import { normalizeSmsPhone, smsService } from '../../common/services/sms.service';
+import { tenantMailerService } from '../../common/services/tenant-mailer.service';
+import { DEFAULT_NOTIFICATION_SETTINGS } from '../settings/settings.constants';
+
+export type LeadAssignmentChannelStatus = 'delivered' | 'failed' | 'skipped';
+
+export interface LeadAssignmentChannelResult {
+  status: LeadAssignmentChannelStatus;
+  reason?: string;
+  providerId?: string;
+  providerStatus?: string;
+}
+
+export interface LeadAssignmentNotificationResult {
+  recipientResolved: boolean;
+  channels: {
+    inApp: LeadAssignmentChannelResult;
+    email: LeadAssignmentChannelResult;
+    sms: LeadAssignmentChannelResult;
+  };
+}
+
+type LeadAssignmentNotificationInput = {
+  kind: 'single' | 'bulk';
+  assigneeUserId: string;
+  tenantId: string;
+  assignedByName: string;
+  leadId?: string;
+  leadName?: string;
+  leadCount?: number;
+};
+
+type LeadAssignmentContent = {
+  title: string;
+  message: string;
+  actionPath: string;
+  absoluteUrl: string;
+  emailSubject: string;
+  emailHtml: string;
+  emailText: string;
+  smsText: string;
+  entityId: string;
+  metadata: Record<string, string | number>;
+};
+
+const skippedChannel = (reason: string): LeadAssignmentChannelResult => ({
+  status: 'skipped',
+  reason,
+});
+
+const maskEmail = (email: string): string => {
+  const [localPart, domain] = email.split('@');
+  if (!localPart || !domain) return '***';
+  return `${localPart.slice(0, 1)}***@${domain}`;
+};
+
+const maskPhone = (phone: string): string => {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 4 ? `***${digits.slice(-4)}` : '***';
+};
+
+const escapeHtml = (value: string): string => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#039;');
+
+const errorName = (error: unknown): string => error instanceof Error ? error.name : 'UnknownError';
 
 /**
  * Notification Manager
@@ -56,16 +127,378 @@ export class NotificationsManager {
     leadId: string,
     leadName: string,
     assignedByName: string
-  ): Promise<void> {
-    await this.createNotification({
-      userId: assigneeUserId,
+  ): Promise<LeadAssignmentNotificationResult> {
+    return this.deliverLeadAssignmentNotification({
+      kind: 'single',
+      assigneeUserId,
       tenantId,
-      title: 'New Lead Assigned',
-      message: `${assignedByName} assigned lead "${leadName}" to you.`,
-      type: 'INFO',
-      actionUrl: `/leads/${leadId}`,
-      actionLabel: 'View Lead',
-      metadata: { leadId, type: 'lead_assigned' },
+      leadId,
+      leadName,
+      assignedByName,
+    });
+  }
+
+  /**
+   * Notify an employee about a bulk lead assignment through configured channels.
+   */
+  async notifyBulkLeadsAssigned(
+    assigneeUserId: string,
+    tenantId: string,
+    leadCount: number,
+    assignedByName: string
+  ): Promise<LeadAssignmentNotificationResult> {
+    return this.deliverLeadAssignmentNotification({
+      kind: 'bulk',
+      assigneeUserId,
+      tenantId,
+      leadCount,
+      assignedByName,
+    });
+  }
+
+  private async deliverLeadAssignmentNotification(
+    input: LeadAssignmentNotificationInput
+  ): Promise<LeadAssignmentNotificationResult> {
+    const result: LeadAssignmentNotificationResult = {
+      recipientResolved: false,
+      channels: {
+        inApp: skippedChannel('Assignee has not been resolved'),
+        email: skippedChannel('Assignee has not been resolved'),
+        sms: skippedChannel('Assignee has not been resolved'),
+      },
+    };
+
+    let assignee: {
+      id: string;
+      email: string;
+      phone: string | null;
+      firstName: string;
+      lastName: string;
+    } | null = null;
+
+    try {
+      assignee = await prisma.user.findFirst({
+        where: {
+          id: input.assigneeUserId,
+          status: { notIn: ['INACTIVE', 'SUSPENDED'] },
+          employees: {
+            some: {
+              tenantId: input.tenantId,
+              isActive: true,
+            },
+          },
+        },
+        select: {
+          id: true,
+          email: true,
+          phone: true,
+          firstName: true,
+          lastName: true,
+        },
+      });
+    } catch (error) {
+      logger.error('[LeadAssignmentNotification] Failed to resolve assignee', {
+        tenantId: input.tenantId,
+        assigneeUserId: input.assigneeUserId,
+        error: errorName(error),
+      });
+    }
+
+    if (!assignee) {
+      result.channels.inApp = { status: 'failed', reason: 'Assignee is not an active member of this workspace' };
+      await this.logLeadAssignmentDelivery(input, result);
+      return result;
+    }
+
+    result.recipientResolved = true;
+    const content = this.buildLeadAssignmentContent(input, assignee.firstName);
+
+    try {
+      await notificationsService.create({
+        userId: assignee.id,
+        tenantId: input.tenantId,
+        title: content.title,
+        message: content.message,
+        type: 'INFO',
+        actionUrl: content.actionPath,
+        actionLabel: input.kind === 'single' ? 'View Lead' : 'View Leads',
+        metadata: content.metadata,
+      });
+      result.channels.inApp = { status: 'delivered' };
+    } catch (error) {
+      result.channels.inApp = { status: 'failed', reason: 'In-app notification could not be persisted' };
+      logger.error('[LeadAssignmentNotification] In-app delivery failed', {
+        tenantId: input.tenantId,
+        entityId: content.entityId,
+        assigneeUserId: assignee.id,
+        error: errorName(error),
+      });
+    }
+
+    let preferences: { emailNotifications: boolean; smsNotifications: boolean } | null = null;
+    try {
+      const settingsRecord = await prisma.tenantSettings.findUnique({
+        where: { tenantId: input.tenantId },
+        select: { notificationSettings: true },
+      });
+      const rawSettings = typeof settingsRecord?.notificationSettings === 'object' && settingsRecord.notificationSettings
+        ? settingsRecord.notificationSettings as Record<string, unknown>
+        : {};
+      preferences = {
+        emailNotifications: Boolean(
+          rawSettings.emailNotifications
+          ?? rawSettings.email
+          ?? DEFAULT_NOTIFICATION_SETTINGS.emailNotifications,
+        ),
+        smsNotifications: Boolean(
+          rawSettings.smsNotifications
+          ?? DEFAULT_NOTIFICATION_SETTINGS.smsNotifications,
+        ),
+      };
+    } catch (error) {
+      logger.error('[LeadAssignmentNotification] Workspace preferences unavailable', {
+        tenantId: input.tenantId,
+        entityId: content.entityId,
+        error: errorName(error),
+      });
+    }
+
+    if (!preferences) {
+      result.channels.email = skippedChannel('Workspace notification settings are unavailable');
+      result.channels.sms = skippedChannel('Workspace notification settings are unavailable');
+    } else {
+      result.channels.email = await this.deliverLeadAssignmentEmail(
+        input,
+        assignee,
+        content,
+        preferences.emailNotifications,
+      );
+      result.channels.sms = await this.deliverLeadAssignmentSms(
+        input,
+        assignee,
+        content,
+        preferences.smsNotifications,
+      );
+    }
+
+    await this.logLeadAssignmentDelivery(input, result, {
+      email: maskEmail(assignee.email),
+      phone: assignee.phone ? maskPhone(assignee.phone) : undefined,
+    });
+    return result;
+  }
+
+  private async deliverLeadAssignmentEmail(
+    input: LeadAssignmentNotificationInput,
+    assignee: { id: string; email: string },
+    content: LeadAssignmentContent,
+    enabled: boolean,
+  ): Promise<LeadAssignmentChannelResult> {
+    if (!enabled) {
+      return skippedChannel('Workspace email notifications are disabled');
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee.email)) {
+      return skippedChannel('Assignee email address is invalid');
+    }
+
+    try {
+      const delivery = await tenantMailerService.sendSignupEmail({
+        to: assignee.email,
+        subject: content.emailSubject,
+        html: content.emailHtml,
+        text: content.emailText,
+        relatedEntityType: 'Lead',
+        relatedEntityId: content.entityId,
+      });
+
+      if (!delivery.sent) {
+        logger.error('[LeadAssignmentNotification] Email provider rejected delivery', {
+          tenantId: input.tenantId,
+          entityId: content.entityId,
+          recipient: maskEmail(assignee.email),
+        });
+        return { status: 'failed', reason: 'Email provider rejected delivery' };
+      }
+
+      return { status: 'delivered' };
+    } catch (error) {
+      logger.error('[LeadAssignmentNotification] Email delivery failed', {
+        tenantId: input.tenantId,
+        entityId: content.entityId,
+        recipient: maskEmail(assignee.email),
+        error: errorName(error),
+      });
+      return { status: 'failed', reason: 'Email delivery failed' };
+    }
+  }
+
+  private async deliverLeadAssignmentSms(
+    input: LeadAssignmentNotificationInput,
+    assignee: { id: string; phone: string | null },
+    content: LeadAssignmentContent,
+    enabled: boolean,
+  ): Promise<LeadAssignmentChannelResult> {
+    if (!enabled) {
+      return skippedChannel('Workspace SMS notifications are disabled');
+    }
+
+    const normalizedPhone = normalizeSmsPhone(assignee.phone || '');
+    if (!normalizedPhone) {
+      return skippedChannel('Assignee phone is missing or not in E.164 format');
+    }
+
+    try {
+      const delivery = await smsService.sendSmsDetailed({
+        to: normalizedPhone,
+        message: content.smsText,
+        tenantId: input.tenantId,
+        from: config.twilio.phoneNumber,
+        messagingServiceSid: config.twilio.messagingServiceSid,
+      });
+
+      if (!delivery.sent) {
+        logger.error('[LeadAssignmentNotification] SMS provider rejected delivery', {
+          tenantId: input.tenantId,
+          entityId: content.entityId,
+          recipient: maskPhone(normalizedPhone),
+          errorCode: delivery.errorCode,
+        });
+        return {
+          status: 'failed',
+          reason: 'SMS provider rejected delivery',
+          providerStatus: delivery.status,
+        };
+      }
+
+      return {
+        status: 'delivered',
+        providerId: delivery.sid,
+        providerStatus: delivery.status,
+      };
+    } catch (error) {
+      logger.error('[LeadAssignmentNotification] SMS delivery failed', {
+        tenantId: input.tenantId,
+        entityId: content.entityId,
+        recipient: maskPhone(normalizedPhone),
+        error: errorName(error),
+      });
+      return { status: 'failed', reason: 'SMS delivery failed' };
+    }
+  }
+
+  private buildLeadAssignmentContent(
+    input: LeadAssignmentNotificationInput,
+    recipientFirstName: string,
+  ): LeadAssignmentContent {
+    const assignedByName = input.assignedByName.trim() || 'A team member';
+    const firstName = recipientFirstName.trim() || 'there';
+    const frontendUrl = config.frontend.url.replace(/\/+$/, '');
+
+    if (input.kind === 'bulk') {
+      const leadCount = Math.max(0, Math.floor(input.leadCount || 0));
+      const actionPath = '/leads?assignedToMe=true';
+      const absoluteUrl = `${frontendUrl}${actionPath}`;
+      const title = 'Leads Assigned';
+      const message = `${assignedByName} assigned ${leadCount} leads to you.`;
+      const emailSubject = `${leadCount} new leads assigned to you`;
+      const emailText = `Hi ${firstName},\n\n${message}\n\nOpen your assigned leads: ${absoluteUrl}\n\nThis is an internal ZODO Sales workspace notification.`;
+
+      return {
+        title,
+        message,
+        actionPath,
+        absoluteUrl,
+        emailSubject,
+        emailText,
+        emailHtml: this.buildAssignmentEmailHtml(firstName, title, message, absoluteUrl, 'Open assigned leads'),
+        smsText: `ZODO Sales: ${message} Open: ${absoluteUrl}`,
+        entityId: `bulk-lead-assignment:${input.assigneeUserId}`,
+        metadata: { type: 'leads_assigned', leadCount },
+      };
+    }
+
+    const leadId = input.leadId || 'unknown';
+    const leadName = input.leadName?.trim() || 'Untitled lead';
+    const actionPath = `/leads/${encodeURIComponent(leadId)}`;
+    const absoluteUrl = `${frontendUrl}${actionPath}`;
+    const title = 'New Lead Assigned';
+    const message = `${assignedByName} assigned lead "${leadName}" to you.`;
+    const emailSubject = `New lead assigned: ${leadName}`;
+    const emailText = `Hi ${firstName},\n\n${message}\n\nOpen the lead in ZODO Sales: ${absoluteUrl}\n\nThis is an internal ZODO Sales workspace notification.`;
+
+    return {
+      title,
+      message,
+      actionPath,
+      absoluteUrl,
+      emailSubject,
+      emailText,
+      emailHtml: this.buildAssignmentEmailHtml(firstName, title, message, absoluteUrl, 'Open lead'),
+      smsText: `ZODO Sales: ${assignedByName} assigned ${leadName} to you. Open: ${absoluteUrl}`,
+      entityId: leadId,
+      metadata: { type: 'lead_assigned', leadId },
+    };
+  }
+
+  private buildAssignmentEmailHtml(
+    firstName: string,
+    title: string,
+    message: string,
+    absoluteUrl: string,
+    actionLabel: string,
+  ): string {
+    return `<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f4f6fb;font-family:Arial,sans-serif;color:#172033">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6fb;padding:32px 16px">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e7f0;border-radius:8px">
+            <tr><td style="padding:28px 32px 12px;font-size:14px;font-weight:700;color:#6d4aff">ZODO SALES</td></tr>
+            <tr><td style="padding:0 32px 8px;font-size:24px;font-weight:700">${escapeHtml(title)}</td></tr>
+            <tr><td style="padding:8px 32px;font-size:15px;line-height:1.6">Hi ${escapeHtml(firstName)},</td></tr>
+            <tr><td style="padding:4px 32px 24px;font-size:15px;line-height:1.6">${escapeHtml(message)}</td></tr>
+            <tr><td style="padding:0 32px 28px"><a href="${escapeHtml(absoluteUrl)}" style="display:inline-block;background:#6d4aff;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:12px 18px;border-radius:6px">${escapeHtml(actionLabel)}</a></td></tr>
+            <tr><td style="padding:20px 32px;border-top:1px solid #e3e7f0;font-size:12px;line-height:1.5;color:#697386">This is an internal workspace notification. No message was sent to the lead.</td></tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+  }
+
+  private async logLeadAssignmentDelivery(
+    input: LeadAssignmentNotificationInput,
+    result: LeadAssignmentNotificationResult,
+    recipient?: { email?: string; phone?: string },
+  ): Promise<void> {
+    const hasFailure = !result.recipientResolved
+      || Object.values(result.channels).some((channel) => channel.status === 'failed');
+    const entityId = input.kind === 'single'
+      ? input.leadId || 'unknown'
+      : `bulk-lead-assignment:${input.assigneeUserId}`;
+
+    await activityLogger.log({
+      tenantId: input.tenantId,
+      entityType: 'Lead',
+      entityId,
+      action: hasFailure ? 'UPDATE' : 'CREATE',
+      module: 'notifications',
+      description: hasFailure
+        ? 'Lead assignment notification completed with delivery failures'
+        : 'Lead assignment notification channels processed',
+      metadata: {
+        notificationType: input.kind === 'single' ? 'lead_assigned' : 'leads_assigned',
+        assigneeUserId: input.assigneeUserId,
+        recipientResolved: result.recipientResolved,
+        recipient: {
+          email: recipient?.email,
+          phone: recipient?.phone,
+        },
+        channels: result.channels,
+      },
     });
   }
 

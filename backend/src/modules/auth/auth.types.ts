@@ -52,6 +52,7 @@ export interface AuthResponse {
     role: {
       id: string;
       name: string;
+      isSystemRole: boolean;
     };
     department?: string;
     position?: string;

@@ -84,7 +84,7 @@ export class PermissionSyncService {
     const permissionIdByCode = new Map(allPermissions.map((permission) => [permission.code, permission.id]));
 
     const roles = await prisma.role.findMany({
-      select: { id: true, name: true, tenantId: true, isDefault: true },
+      select: { id: true, name: true, tenantId: true, isDefault: true, isSystemRole: true },
     });
     const roleIds = roles.map((role) => role.id);
 
@@ -118,7 +118,9 @@ export class PermissionSyncService {
       const targetRoleIds = new Set<string>();
 
       if (rule.assignToAllRoles) {
-        roleIds.forEach((roleId) => targetRoleIds.add(roleId));
+        roles
+          .filter((role) => role.isSystemRole)
+          .forEach((role) => targetRoleIds.add(role.id));
       }
 
       if (rule.copyFrom && rule.copyFrom.length > 0) {
@@ -164,6 +166,10 @@ export class PermissionSyncService {
     let baselineAssignments = 0;
 
     for (const role of roles) {
+      if (!role.isSystemRole) {
+        continue;
+      }
+
       const expectedCodes = permissionCodesByRoleName.get(role.name);
       if (!expectedCodes || expectedCodes.length === 0) {
         continue;

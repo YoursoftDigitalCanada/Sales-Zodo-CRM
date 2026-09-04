@@ -46,7 +46,7 @@ jest.mock('../../src/common/services/activity-logger.service', () => ({
 jest.mock('../../src/modules/notifications/notifications.service', () => ({
   notificationsService: { create: jest.fn() },
 }));
-jest.mock('../../src/modules/bookkeeping/bookkeeping.service', () => ({
+jest.mock('../../src/modules/accounting-engine', () => ({
   bookkeepingService: {
     syncInvoicePayment: jest.fn(),
     syncExpense: jest.fn(),
@@ -920,7 +920,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('payment.received syncs bookkeeping once and cancels reminders only when invoice is fully paid', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.invoice.findFirst.mockResolvedValueOnce({
       id: 'invoice-1',
       tenantId: 'tenant-1',
@@ -944,7 +944,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('partial payment keeps remaining reminders active and syncs bookkeeping', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.invoice.findFirst.mockResolvedValueOnce({
       id: 'invoice-1',
       tenantId: 'tenant-1',
@@ -972,7 +972,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('refund and partial refund create bookkeeping reversals without duplicating repeated events', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-refund', conditions: {}, actions: ['sync_bookkeeping_reversal'], runOncePerEntity: false },
     ]);
@@ -990,7 +990,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('failed and voided payments use bookkeeping sync so revenue is corrected', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-payment-correction', conditions: {}, actions: ['sync_bookkeeping_reversal'], runOncePerEntity: false },
     ]);
@@ -1011,7 +1011,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('expense create/update/approve events sync bookkeeping once per event and expense', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-expense-sync', conditions: {}, actions: ['sync_bookkeeping_expense'], runOncePerEntity: false },
     ]);
@@ -1034,7 +1034,7 @@ describe('SalesAutomationService', () => {
   });
 
   it('expense.deleted voids the source bookkeeping transaction once', async () => {
-    const { bookkeepingService } = require('../../src/modules/bookkeeping/bookkeeping.service');
+    const { bookkeepingService } = require('../../src/modules/accounting-engine');
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-expense-delete', conditions: {}, actions: ['void_bookkeeping_expense'], runOncePerEntity: false },
     ]);

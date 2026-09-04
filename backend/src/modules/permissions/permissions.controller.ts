@@ -14,6 +14,7 @@ export class PermissionsController {
                             ? {
                                 id: req.employee.role.id,
                                 name: req.employee.role.name,
+                                isSystemRole: req.employee.role.isSystemRole,
                             }
                             : null,
                     }

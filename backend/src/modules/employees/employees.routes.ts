@@ -2,12 +2,18 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { employeesController } from './employees.controller';
 import { employeesService } from './employees.service';
 import { authenticate, loadEmployee } from '../../common/middleware/auth.middleware';
-import { requireOwnershipOrPermission, requirePermission } from '../../common/middleware/permission.middleware';
+import {
+    requireOwnershipOrPermission,
+    requireAdmin,
+    requirePermission,
+    requirePermissionForBodyFields,
+} from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import {
     createEmployeeSchema,
     updateEmployeeSchema,
+    updateMyEmployeeSchema,
     employeeQuerySchema,
     employeeIdSchema,
     createDepartmentSchema,
@@ -35,12 +41,18 @@ router.get('/attendance/summary/my', validate(attendanceQuerySchema), employeesC
 router.get('/leave-requests/my', employeesController.getMyLeaveRequests.bind(employeesController));
 router.post('/leave-requests', validate(createLeaveRequestSchema), employeesController.createLeaveRequest.bind(employeesController));
 router.get('/me', employeesController.getMe.bind(employeesController));
-router.put('/me', validate(updateEmployeeSchema), employeesController.updateMe.bind(employeesController));
+router.put('/me', validate(updateMyEmployeeSchema), employeesController.updateMe.bind(employeesController));
 router.get('/departments/my', employeesController.getMyDepartments.bind(employeesController));
 router.get('/leave-requests', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), employeesController.getLeaveRequests.bind(employeesController));
 router.put('/leave-requests/:leaveRequestId/review', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(leaveRequestIdSchema), validate(reviewLeaveRequestSchema), employeesController.reviewLeaveRequest.bind(employeesController));
 router.get('/', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(employeeQuerySchema), employeesController.getMany.bind(employeesController));
-router.post('/', requirePermission(PERMISSIONS.EMPLOYEES_CREATE), validate(createEmployeeSchema), employeesController.create.bind(employeesController));
+router.post(
+    '/',
+    requirePermission(PERMISSIONS.EMPLOYEES_CREATE),
+    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['roleId']),
+    validate(createEmployeeSchema),
+    employeesController.create.bind(employeesController),
+);
 router.get('/attendance', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(attendanceQuerySchema), employeesController.getAttendance.bind(employeesController));
 router.get('/attendance/summary', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(attendanceQuerySchema), employeesController.getAttendanceSummary.bind(employeesController));
 router.get('/attendance/current', employeesController.getCurrentAttendance.bind(employeesController));
@@ -113,8 +125,22 @@ router.post('/create-portal-access', requirePermission(PERMISSIONS.EMPLOYEES_CRE
 router.get('/:id', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(employeeIdSchema), employeesController.getById.bind(employeesController));
 router.post('/:id/avatar', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(employeeIdSchema), uploadEmployeeAvatar, employeesController.uploadAvatar.bind(employeesController));
 router.post('/:id/documents', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(employeeIdSchema), uploadEmployeeDocument, employeesController.uploadDocument.bind(employeesController));
-router.put('/:id', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(employeeIdSchema), validate(updateEmployeeSchema), employeesController.update.bind(employeesController));
-router.delete('/:id', requirePermission(PERMISSIONS.EMPLOYEES_DELETE), validate(employeeIdSchema), employeesController.delete.bind(employeesController));
+router.put(
+    '/:id',
+    requirePermission(PERMISSIONS.EMPLOYEES_UPDATE),
+    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['roleId']),
+    requirePermissionForBodyFields(PERMISSIONS.USERS_MANAGE_STATUS, ['isActive', 'employmentStatus']),
+    validate(employeeIdSchema),
+    validate(updateEmployeeSchema),
+    employeesController.update.bind(employeesController),
+);
+router.delete(
+    '/:id',
+    requirePermission(PERMISSIONS.EMPLOYEES_DELETE),
+    requireAdmin(),
+    validate(employeeIdSchema),
+    employeesController.delete.bind(employeesController),
+);
 
 // Data-level access management
 router.get('/:id/access', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(employeeIdSchema), employeesController.getAccess.bind(employeesController));

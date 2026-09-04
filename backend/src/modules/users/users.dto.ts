@@ -21,6 +21,15 @@ export interface InviteUserDto {
   department?: string | null;
   position?: string | null;
   roleId: string;
+  sendInviteEmail?: boolean;
+}
+
+export interface MembershipMutationActor {
+  employeeId?: string;
+  role?: {
+    name: string;
+    isSystemRole: boolean;
+  } | null;
 }
 
 export interface UpdateUserDto {
@@ -28,7 +37,6 @@ export interface UpdateUserDto {
   lastName?: string;
   phone?: string | null;
   avatar?: string | null;
-  status?: UserStatus;
   department?: string | null;
   position?: string | null;
 }
@@ -54,7 +62,7 @@ export interface UserResponseDto {
   emailVerified: boolean;
   lastLoginAt: Date | null;
   employeeId: string | null;
-  role: { id: string; name: string } | null;
+  role: { id: string; name: string; isSystemRole?: boolean } | null;
   department: string | null;
   position: string | null;
   membershipStatus: 'active' | 'invited' | 'suspended';

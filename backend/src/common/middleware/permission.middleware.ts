@@ -5,8 +5,47 @@ import { logger } from '../utils/logger';
 import { hasPermissionWithAliases } from '../constants/permission-aliases';
 
 function isOwnerOrAdmin(req: Request): boolean {
-  const roleName = req.employee?.role?.name;
-  return roleName === 'Owner' || roleName === 'Admin';
+  const role = req.employee?.role;
+  return Boolean(role?.isSystemRole && (role.name === 'Owner' || role.name === 'Admin'));
+}
+
+/**
+ * Require an additional permission only when one of the protected request-body
+ * fields is present. This closes assignment and permission-management bypasses
+ * through otherwise ordinary create/update endpoints.
+ */
+export function requirePermissionForBodyFields(permissionCode: string, fieldNames: string[]) {
+  const permissionMiddleware = requirePermission(permissionCode);
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const requiresPermission = fieldNames.some((fieldName) =>
+      Object.prototype.hasOwnProperty.call(req.body || {}, fieldName)
+    );
+
+    if (!requiresPermission) {
+      next();
+      return;
+    }
+
+    await permissionMiddleware(req, res, next);
+  };
+}
+
+/** Require an additional permission when a route-specific predicate matches. */
+export function requirePermissionWhen(
+  permissionCode: string,
+  shouldRequire: (req: Request) => boolean,
+) {
+  const permissionMiddleware = requirePermission(permissionCode);
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!shouldRequire(req)) {
+      next();
+      return;
+    }
+
+    await permissionMiddleware(req, res, next);
+  };
 }
 
 /**
@@ -130,8 +169,9 @@ export function requireRole(roleName: string) {
   ): Promise<void> => {
     try {
       const userRole = req.employee?.role?.name;
+      const requiresSystemRole = roleName === 'Owner' || roleName === 'Admin';
 
-      if (userRole !== roleName) {
+      if (userRole !== roleName || (requiresSystemRole && !req.employee?.role?.isSystemRole)) {
         logger.warn('Role denied', {
           userId: req.user?.userId,
           required: roleName,
@@ -162,8 +202,13 @@ export function requireAnyRole(roleNames: string[]) {
   ): Promise<void> => {
     try {
       const userRole = req.employee?.role?.name;
+      const privilegedRoleMatch = userRole && ['Owner', 'Admin'].includes(userRole);
 
-      if (!userRole || !roleNames.includes(userRole)) {
+      if (
+        !userRole
+        || !roleNames.includes(userRole)
+        || (privilegedRoleMatch && !req.employee?.role?.isSystemRole)
+      ) {
         logger.warn('Role denied (any)', {
           userId: req.user?.userId,
           required: roleNames,

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 export interface DataAccessContext {
   hasFullAccess: boolean;
+  canAccessAllLeads: boolean;
   allowedClientIds: string[];
   allowedProjectIds: string[];
   employeeId?: string;
@@ -88,6 +89,10 @@ export function buildProjectAccessWhere(dataAccess?: DataAccessContext): Prisma.
 
 export function buildLeadAccessWhere(dataAccess?: DataAccessContext): Prisma.LeadWhereInput {
   if (!dataAccess) {
+    return {};
+  }
+
+  if (dataAccess.hasFullAccess || dataAccess.canAccessAllLeads) {
     return {};
   }
 

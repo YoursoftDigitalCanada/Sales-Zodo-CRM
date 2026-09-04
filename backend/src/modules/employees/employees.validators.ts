@@ -54,7 +54,6 @@ export const updateEmployeeSchema = z.object({
         email: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE).optional(),
         avatar: z.string().url().optional().nullable(),
         phone: z.string().trim().max(50).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
-        roleId: z.string().uuid().optional(),
         employeeCode: z.string().max(50).optional(),
         employeeNumber: z.string().max(50).optional(),
         department: z.string().max(100).optional().nullable(),
@@ -66,7 +65,18 @@ export const updateEmployeeSchema = z.object({
         skills: z.array(z.string().max(100)).optional(),
         address: employeeAddressSchema.optional().nullable(),
         emergencyContact: emergencyContactSchema.optional().nullable(),
-        isActive: z.boolean().optional(),
+    }),
+});
+
+export const updateMyEmployeeSchema = z.object({
+    body: z.object({
+        firstName: z.string().trim().min(1).max(100).refine(isValidPersonName, `First name ${PERSON_NAME_VALIDATION_MESSAGE}`).optional(),
+        lastName: z.string().trim().min(1).max(100).refine(isValidPersonName, `Last name ${PERSON_NAME_VALIDATION_MESSAGE}`).optional(),
+        avatar: z.string().url().optional().nullable(),
+        phone: z.string().trim().max(50).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
+        skills: z.array(z.string().max(100)).optional(),
+        address: employeeAddressSchema.optional().nullable(),
+        emergencyContact: emergencyContactSchema.optional().nullable(),
     }),
 });
 

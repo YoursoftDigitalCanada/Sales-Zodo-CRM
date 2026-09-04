@@ -215,8 +215,12 @@ export async function loadEmployee(
       );
     }
 
-    const employee = await prisma.employee.findUnique({
-      where: { id: req.user.employeeId },
+    const employee = await prisma.employee.findFirst({
+      where: {
+        id: req.user.employeeId,
+        tenantId: req.user.tenantId,
+        userId: req.user.userId,
+      },
       include: {
         role: {
           include: {
@@ -242,6 +246,13 @@ export async function loadEmployee(
     if (!employee.isActive) {
       throw new UnauthorizedError(
         'Employee account is inactive',
+        ErrorCodes.AUTH_USER_INACTIVE
+      );
+    }
+
+    if (employee.user.status !== 'ACTIVE') {
+      throw new UnauthorizedError(
+        'User account is inactive or suspended',
         ErrorCodes.AUTH_USER_INACTIVE
       );
     }

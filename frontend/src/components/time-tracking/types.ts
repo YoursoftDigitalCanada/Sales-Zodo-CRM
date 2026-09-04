@@ -41,6 +41,17 @@ export interface TimerState {
   isBillable: boolean;
 }
 
+export const defaultTimerState: TimerState = {
+  isRunning: false,
+  isPaused: false,
+  startTime: null,
+  pausedTime: 0,
+  projectId: null,
+  taskId: null,
+  description: "",
+  isBillable: true,
+};
+
 export interface WeeklyData {
   day: string;
   date: string;

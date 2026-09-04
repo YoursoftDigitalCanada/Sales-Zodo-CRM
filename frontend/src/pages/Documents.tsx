@@ -213,6 +213,24 @@ export default function DocumentsPage() {
   const documents = documentsQuery.data?.data || [];
   const categories = categoriesQuery.data || [];
   const folders = foldersQuery.data || [];
+
+  useEffect(() => {
+    if (!documentId || documentsQuery.isLoading || previewDoc?.id === documentId) return;
+    const document = documents.find((item) => String(item.id) === documentId);
+    if (document) {
+      setPreviewDoc(document);
+      return;
+    }
+
+    toast({
+      title: "Document not found",
+      description: "The linked document is unavailable or you do not have access.",
+      variant: "destructive",
+    });
+    const next = new URLSearchParams(searchParams);
+    next.delete("documentId");
+    setSearchParams(next, { replace: true });
+  }, [documentId, documents, documentsQuery.isLoading, previewDoc?.id, searchParams, setSearchParams, toast]);
   const folderScope = getFolderScope(folderId);
   const currentFolder = folderScope !== "all" && folderScope !== "root" ? folders.find((folder) => folder.id === folderScope) : null;
   const foldersVisibleWithFilters = categoryId === "all" && documentType === "all" && statusFilter === "all";
@@ -591,7 +609,15 @@ export default function DocumentsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(previewDoc)} onOpenChange={(open) => !open && setPreviewDoc(null)}>
+      <Dialog open={Boolean(previewDoc)} onOpenChange={(open) => {
+        if (open) return;
+        setPreviewDoc(null);
+        if (searchParams.has("documentId")) {
+          const next = new URLSearchParams(searchParams);
+          next.delete("documentId");
+          setSearchParams(next, { replace: true });
+        }
+      }}>
         <DialogContent className="sm:max-w-5xl">
           <DialogHeader><DialogTitle>{previewDoc?.name}</DialogTitle><DialogDescription>{previewDoc?.category?.name || "Document"} · {previewDoc ? formatFileSize(previewDoc.size) : ""}{previewDoc?.expiresAt ? ` · Expires ${formatDate(previewDoc.expiresAt)}` : ""}</DialogDescription></DialogHeader>
           {previewLoading ? <div className="flex h-[70vh] items-center justify-center text-sm text-[#64748B]">Loading preview...</div> : null}

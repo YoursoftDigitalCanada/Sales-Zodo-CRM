@@ -213,6 +213,20 @@ export interface CrewOption {
   memberCount?: number;
 }
 
+export interface ProjectNoteEntity {
+  id: string;
+  projectId: string;
+  content: string;
+  noteType: string;
+  mentionedUserIds: string[];
+  isInternal: boolean;
+  visibleToClient: boolean;
+  isPinned: boolean;
+  createdById?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 const STATUS_COLOR_MAP: Partial<Record<ProjectStatus, string>> = {
   DRAFT: "#64748B",
   PENDING: "#F59E0B",
@@ -306,6 +320,25 @@ export async function updateProjectStage(projectId: string | number, stageId: st
 export async function createProjectTask(projectId: string | number, data: Record<string, unknown>): Promise<Record<string, unknown>> {
   const response = await api.post(`/projects/${projectId}/tasks`, data);
   return extractApiData<Record<string, unknown>>(response.data);
+}
+
+export async function getProjectNotes(projectId: string): Promise<ProjectNoteEntity[]> {
+  const response = await api.get(`/projects/${projectId}/notes`);
+  return extractApiArray<ProjectNoteEntity>(response.data);
+}
+
+export async function createProjectNote(projectId: string, data: Record<string, unknown>): Promise<ProjectNoteEntity> {
+  const response = await api.post(`/projects/${projectId}/notes`, data);
+  return extractApiData<ProjectNoteEntity>(response.data);
+}
+
+export async function updateProjectNote(projectId: string, noteId: string, data: Record<string, unknown>): Promise<ProjectNoteEntity> {
+  const response = await api.put(`/projects/${projectId}/notes/${noteId}`, data);
+  return extractApiData<ProjectNoteEntity>(response.data);
+}
+
+export async function deleteProjectNote(projectId: string, noteId: string): Promise<void> {
+  await api.delete(`/projects/${projectId}/notes/${noteId}`);
 }
 
 export async function getProjectSummaryStats(): Promise<ProjectSummaryStats> {

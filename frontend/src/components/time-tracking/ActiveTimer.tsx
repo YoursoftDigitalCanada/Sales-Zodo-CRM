@@ -105,6 +105,7 @@ export function ActiveTimer({
             placeholder="What are you working on?"
             value={timerState.description}
             onChange={(e) => onUpdateTimer({ description: e.target.value })}
+            disabled={timerState.isRunning}
             className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 placeholder:text-[#94A3B8]"
           />
         </div>
@@ -114,6 +115,7 @@ export function ActiveTimer({
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
+              disabled={timerState.isRunning}
               className={cn(
                 "min-w-[180px] justify-between",
                 selectedProject && getProjectColor(selectedProject.color).bg
@@ -157,7 +159,7 @@ export function ActiveTimer({
         {timerState.projectId && projectTasks.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="min-w-[150px] justify-between">
+              <Button variant="outline" disabled={timerState.isRunning} className="min-w-[150px] justify-between">
                 {selectedTask ? (
                   <span className="truncate">{selectedTask.name}</span>
                 ) : (
@@ -180,15 +182,16 @@ export function ActiveTimer({
         )}
 
         {/* Billable Toggle */}
-        <div className="flex items-center gap-2 px-3 py-2 bg-white/5 rounded-md">
+        <div className="flex items-center gap-2 rounded-md bg-[#F8FAFC] px-3 py-2">
           <DollarSign
             size={16}
             className={timerState.isBillable ? "text-[#0891B2]" : "text-[#94A3B8]"}
           />
-          <Switch
-            checked={timerState.isBillable}
-            onCheckedChange={(checked) => onUpdateTimer({ isBillable: checked })}
-            className="data-[state=checked]:bg-[#0891B2]"
+            <Switch
+              checked={timerState.isBillable}
+              disabled={timerState.isRunning}
+              onCheckedChange={(checked) => onUpdateTimer({ isBillable: checked })}
+              className="data-[state=checked]:bg-[#0891B2]"
           />
         </div>
 
@@ -238,7 +241,7 @@ export function ActiveTimer({
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={onStop}
-                className="w-12 h-12 rounded-md bg-red-500 text-[#0F172A] flex items-center justify-center card-shadow shadow-red-500/30"
+                className="w-12 h-12 rounded-md bg-red-500 text-white flex items-center justify-center card-shadow shadow-red-500/30"
               >
                 <Square size={18} />
               </motion.button>

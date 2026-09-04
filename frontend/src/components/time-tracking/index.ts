@@ -6,9 +6,6 @@ export * from "./types";
 // Utilities
 export * from "./utils";
 
-// Mock Data
-export * from "./data";
-
 // Components
 export { StatsCards } from "./StatsCards";
 export { ActiveTimer } from "./ActiveTimer";

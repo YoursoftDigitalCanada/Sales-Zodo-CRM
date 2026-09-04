@@ -1322,13 +1322,13 @@ const KanbanPage: React.FC = () => {
             <span>• All rights reserved</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-end">
-            <a href="#" className="transition-colors hover:text-[#0891B2]">
+            <a href="/privacy-policy" className="transition-colors hover:text-[#0891B2]">
               Privacy
             </a>
-            <a href="#" className="transition-colors hover:text-[#0891B2]">
+            <a href="/terms-of-service" className="transition-colors hover:text-[#0891B2]">
               Terms
             </a>
-            <a href="#" className="transition-colors hover:text-[#0891B2]">
+            <a href="/help" className="transition-colors hover:text-[#0891B2]">
               Support
             </a>
           </div>

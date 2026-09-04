@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import {
   Building2,
   CalendarDays,
@@ -702,6 +703,7 @@ function DealDetailDialog({
 export default function DealsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useState<"pipeline" | "list" | "group">("pipeline");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<PipelineFilters>(defaultFilters);
@@ -786,6 +788,36 @@ export default function DealsPage() {
   });
 
   const allDeals = dealsQuery.data || [];
+  const linkedDealId = searchParams.get("dealId");
+
+  useEffect(() => {
+    if (!linkedDealId || dealsQuery.isLoading || detailDeal?.id === linkedDealId) return;
+
+    const loadedDeal = allDeals.find((deal) => String(deal.id) === linkedDealId);
+    if (loadedDeal) {
+      setDetailDeal(loadedDeal);
+      return;
+    }
+
+    let cancelled = false;
+    getProjectById(linkedDealId)
+      .then((deal) => {
+        if (!cancelled) setDetailDeal(deal);
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        toast({
+          title: "Deal not found",
+          description: error?.response?.data?.message || "The linked deal is unavailable or you do not have access.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("dealId");
+        setSearchParams(next, { replace: true });
+      });
+
+    return () => { cancelled = true; };
+  }, [allDeals, dealsQuery.isLoading, detailDeal?.id, linkedDealId, searchParams, setSearchParams, toast]);
   const filteredDeals = useMemo(() => {
     const term = query.trim().toLowerCase();
     return allDeals.filter((deal) => {
@@ -1061,7 +1093,15 @@ export default function DealsPage() {
       <DealDetailDialog
         deal={detailDeal}
         open={Boolean(detailDeal)}
-        onOpenChange={(open) => !open && setDetailDeal(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setDetailDeal(null);
+          if (searchParams.has("dealId")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("dealId");
+            setSearchParams(next, { replace: true });
+          }
+        }}
         onEdit={openEdit}
         onStageAction={requestStageMove}
         onCreateTask={(deal) => taskMutation.mutate(deal)}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ArrowDownUp, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FilterX, Landmark, MoreHorizontal, Plus, RefreshCw, Search, Upload, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -70,6 +71,7 @@ const money = (value: unknown, currency = "CAD") =>
 
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+const BOOKKEEPING_TABS = ["overview", "transactions", "bank", "credit-cards", "accounts", "categories", "vendors", "reconciliation", "recurring", "reports", "ai-assistant"] as const;
 
 function syncStatusBadge(tx: BookkeepingRecord) {
   const syncStatus = String(tx.metadata?.syncStatus || tx.syncStatus || "").toLowerCase();
@@ -347,9 +349,15 @@ function SimpleCreateDialog({ title, fields, onSubmit, trigger }: { title: strin
 }
 
 export default function BookkeepingPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [activeTab, setActiveTab] = useState("overview");
+  const requestedTabValue = searchParams.get("tab");
+  const requestedTab = BOOKKEEPING_TABS.includes(requestedTabValue as (typeof BOOKKEEPING_TABS)[number])
+    ? requestedTabValue!
+    : "overview";
+  const [activeTab, setActiveTab] = useState(requestedTab);
+  const handledDeepLink = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -508,6 +516,42 @@ export default function BookkeepingPage() {
   useEffect(() => {
     if (ledgerPage > ledgerPageCount) setLedgerPage(ledgerPageCount);
   }, [ledgerPage, ledgerPageCount]);
+
+  useEffect(() => {
+    const expenseId = searchParams.get("expenseId");
+    const transactionId = searchParams.get("transactionId");
+    const paymentId = searchParams.get("paymentId");
+    const invoiceId = searchParams.get("invoiceId");
+    const deepLinkKey = transactionId
+      ? `transaction:${transactionId}`
+      : expenseId
+        ? `expense:${expenseId}`
+        : paymentId
+          ? `payment:${paymentId}`
+          : invoiceId
+            ? `invoice:${invoiceId}`
+            : null;
+    if (!deepLinkKey || handledDeepLink.current === deepLinkKey || transactions.length === 0) return;
+
+    const transaction = transactions.find((item) => {
+      if (transactionId) return item.id === transactionId;
+      if (expenseId) return item.expenseId === expenseId;
+      if (paymentId) return item.paymentId === paymentId || item.metadata?.paymentId === paymentId;
+      return item.invoiceId === invoiceId;
+    });
+    handledDeepLink.current = deepLinkKey;
+    setActiveTab("transactions");
+    if (searchParams.get("tab") !== "transactions") {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", "transactions");
+      setSearchParams(next, { replace: true });
+    }
+    if (transaction) {
+      setTimelineTarget(transaction.id);
+    } else {
+      toast.info("The linked finance record is not present in the current bookkeeping ledger.");
+    }
+  }, [searchParams, setSearchParams, transactions]);
 
   const kpiCards = useMemo(() => {
     const activeTransactions = transactions.filter((tx) => String(tx.status || "").toUpperCase() !== "VOID");
@@ -704,44 +748,42 @@ export default function BookkeepingPage() {
           <Button variant="outline" onClick={reload} disabled={loading} className="rounded-xl h-10"><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); setSearchParams((current) => { const next = new URLSearchParams(current); next.set("tab", tab); return next; }, { replace: true }); }} className="space-y-6">
           <TabsList className="flex h-auto min-h-12 flex-wrap justify-start gap-1 rounded-xl bg-white border border-[rgba(15,23,42,0.06)] p-1 shadow-sm">
-            {["overview", "transactions", "bank", "credit-cards", "accounts", "categories", "vendors", "reconciliation", "recurring", "reports", "ai-assistant"].map((tab) => (
+            {BOOKKEEPING_TABS.map((tab) => (
               <TabsTrigger key={tab} value={tab} className="capitalize rounded-lg px-4 py-2 text-sm font-medium data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-sm transition-all">{tab.replace("-", " ")}</TabsTrigger>
             ))}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
-            <Panel className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="rounded-full bg-[#E0F2FE] p-4 mb-4">
-                <Search className="h-8 w-8 text-[#0284C7]" />
-              </div>
-              <h2 className="text-2xl font-bold text-[#0F172A] mb-2">🚧 Coming Soon</h2>
-              <p className="text-[#64748B] max-w-md">This overview dashboard feature is currently under process. Check back later!</p>
-            </Panel>
-            
-            {false && (
-              <>
-                <div className="grid gap-4 md:grid-cols-4">
-                  {[
-                    ["Unpaid invoices", dashboard.totals?.unpaidInvoices || 0, "text-amber-600"],
-                    ["Overdue invoices", dashboard.totals?.overdueInvoices || 0, "text-rose-600"],
-                    ["Pending expenses", dashboard.totals?.pendingExpenses || 0, "text-slate-700"],
-                    ["Bookkeeping accounts", accounts.length, "text-[#0891B2]"],
-                  ].map(([label, value, tone]) => (
-                    <Panel key={String(label)}>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">{label}</p>
-                      <p className={`mt-3 text-3xl font-bold tracking-tight ${tone}`}>{value}</p>
-                    </Panel>
-                  ))}
-                </div>
-
-                <Panel>
-                  <h2 className="mb-4 text-lg font-semibold text-[#0F172A]">Recent Transactions</h2>
-                  <TransactionTable rows={transactions.slice(0, 8)} accountName={accountName} categoryName={categoryName} vendorName={vendorName} onVoid={voidLedgerTransaction} onReceipt={attachReceiptToTransaction} onToggleReconcile={toggleReconciled} onEdit={setEditingTx} onDelete={setDeleteTarget} onBulkDelete={async (ids) => { const result = await bulkDeleteTransactions(ids); reload(); return result; }} onTimeline={setTimelineTarget} />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ["Unpaid invoices", dashboard.totals?.unpaidInvoices || 0, "text-amber-600"],
+                ["Overdue invoices", dashboard.totals?.overdueInvoices || 0, "text-rose-600"],
+                ["Pending expenses", dashboard.totals?.pendingExpenses || 0, "text-slate-700"],
+                ["Bookkeeping accounts", accounts.length, "text-[#0891B2]"],
+              ].map(([label, value, tone]) => (
+                <Panel key={String(label)}>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">{label}</p>
+                  <p className={`mt-3 text-3xl font-bold tracking-tight ${tone}`}>{value}</p>
                 </Panel>
-              </>
-            )}
+              ))}
+            </div>
+
+            <Panel>
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-[#0F172A]">Recent Transactions</h2>
+                  <p className="mt-1 text-sm text-[#64748B]">Latest activity synchronized from invoices, payments, and expenses.</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setActiveTab("transactions")}>View ledger</Button>
+              </div>
+              {transactions.length ? (
+                <TransactionTable rows={transactions.slice(0, 8)} accountName={accountName} categoryName={categoryName} vendorName={vendorName} onVoid={voidLedgerTransaction} onReceipt={attachReceiptToTransaction} onToggleReconcile={toggleReconciled} onEdit={setEditingTx} onDelete={setDeleteTarget} onBulkDelete={async (ids) => { const result = await bulkDeleteTransactions(ids); reload(); return result; }} onTimeline={setTimelineTarget} />
+              ) : (
+                <EmptyState title="No bookkeeping transactions yet. Sync finance records or add a transaction to begin." />
+              )}
+            </Panel>
           </TabsContent>
 
           <TabsContent value="transactions" className="space-y-5">

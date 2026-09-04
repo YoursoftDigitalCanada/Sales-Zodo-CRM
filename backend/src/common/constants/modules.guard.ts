@@ -37,7 +37,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
 
     // Operations
     'projects': ['projects'],
-    'inspections': ['roofing-automation'],
+    'inspections': ['leads'],
     'tasks': ['tasks'],
     'calendar': ['calendar'],
     'timeline': ['tasks'],
@@ -69,7 +69,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'employees': ['team'],
     'roles': ['team'],
     'permissions': ['team'],
-    'crew': ['team'],
+    'crew': ['team', 'time-tracking'],
 
     // Analytics
     'analytics': ['analytics'],
@@ -114,6 +114,7 @@ export const DEFAULT_ENABLED_MODULES: string[] = [
     'analytics',
     'automation',
     'team',
+    'time-tracking',
     'roof-estimator',
     'ai-assistant',
 ];

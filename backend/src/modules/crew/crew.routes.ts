@@ -1,5 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { crewService } from './crew.service';
+import { requirePermission } from '../../common/middleware/permission.middleware';
+import { PERMISSIONS } from '../../common/constants/permissions';
 
 const router = Router();
 
@@ -30,19 +32,31 @@ router.post('/jobs/:id/notes', async (req: Request, res: Response, next: NextFun
 });
 
 // ── Time Tracking ─────────────────────────────────────────────────
-router.post('/time/clock-in', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/clock-in', requirePermission(PERMISSIONS.TIME_TRACKING_CREATE), async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.clockIn(empId(req), tid(req), req.body), 'Clocked in'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.post('/time/clock-out', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/clock-out', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.clockOut(empId(req), tid(req), req.body), 'Clocked out'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.get('/time/entries', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/time/entries', requirePermission(PERMISSIONS.TIME_TRACKING_VIEW), async (req: Request, res: Response, next: NextFunction) => {
     try { const d = await crewService.getMyTimeEntries(empId(req), tid(req), (req.query.range as any) || 'week'); ok(res, d, `${d.length} entries`); } catch (e) { next(e); }
 });
 
-router.post('/time/location-ping', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/entries', requirePermission(PERMISSIONS.TIME_TRACKING_CREATE), async (req: Request, res: Response, next: NextFunction) => {
+    try { ok(res, await crewService.createManualTimeEntry(empId(req), tid(req), req.body), 'Time entry created'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
+});
+
+router.put('/time/entries/:id', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
+    try { ok(res, await crewService.updateManualTimeEntry(req.params.id, empId(req), tid(req), req.body), 'Time entry updated'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
+});
+
+router.delete('/time/entries/:id', requirePermission(PERMISSIONS.TIME_TRACKING_DELETE), async (req: Request, res: Response, next: NextFunction) => {
+    try { ok(res, await crewService.deleteManualTimeEntry(req.params.id, empId(req), tid(req)), 'Time entry deleted'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
+});
+
+router.post('/time/location-ping', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.sendLocationPing(empId(req), req.body), 'Ping recorded'); } catch (e) { next(e); }
 });
 

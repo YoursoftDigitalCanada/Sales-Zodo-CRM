@@ -1,49 +1,13 @@
-// src/components/time-tracking/TimeEntriesTable.tsx
-
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Search,
-  Filter,
-  MoreHorizontal,
-  Edit3,
-  Trash2,
-  Copy,
-  Play,
-  DollarSign,
-  Clock,
-  Calendar,
-  ChevronDown,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Calendar, ChevronDown, Clock, Copy, DollarSign, Edit3, MoreHorizontal, Play, Search, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Checkbox } from "@/components/ui/checkbox";
-import { TimeEntry, Project, Task, FilterPeriod } from "./types";
-import {
-  formatDuration,
-  formatTime,
-  formatDate,
-  formatCurrency,
-  getProjectColor,
-  isToday,
-  isYesterday,
-} from "./utils";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Table, TableBody, TableCell } from "@/components/ui/table";
+import type { FilterPeriod, Project, Task, TimeEntry } from "./types";
+import { formatCurrency, formatDate, formatDuration, formatTime, getProjectColor, isToday, isYesterday } from "./utils";
 
 interface TimeEntriesTableProps {
   entries: TimeEntry[];
@@ -53,6 +17,21 @@ interface TimeEntriesTableProps {
   onDelete: (entryId: string) => void;
   onDuplicate: (entry: TimeEntry) => void;
   onContinue: (entry: TimeEntry) => void;
+  canCreate?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+}
+
+function periodStart(period: FilterPeriod, now: Date) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const thisWeek = new Date(today);
+  thisWeek.setDate(today.getDate() - today.getDay());
+
+  if (period === "today") return { start: today, end: new Date(today.getTime() + 86_400_000) };
+  if (period === "yesterday") return { start: new Date(today.getTime() - 86_400_000), end: today };
+  if (period === "lastWeek") return { start: new Date(thisWeek.getTime() - 7 * 86_400_000), end: thisWeek };
+  if (period === "thisMonth") return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: null };
+  return { start: thisWeek, end: null };
 }
 
 export function TimeEntriesTable({
@@ -63,126 +42,72 @@ export function TimeEntriesTable({
   onDelete,
   onDuplicate,
   onContinue,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
 }: TimeEntriesTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPeriod, setFilterPeriod] = useState<FilterPeriod>("thisWeek");
-  const [selectedEntries, setSelectedEntries] = useState<string[]>([]);
 
-  // Group entries by date
-  const groupedEntries = entries.reduce((groups, entry) => {
-    let dateKey: string;
-    if (isToday(entry.startTime)) {
-      dateKey = "Today";
-    } else if (isYesterday(entry.startTime)) {
-      dateKey = "Yesterday";
-    } else {
-      dateKey = formatDate(entry.startTime);
-    }
+  const filteredEntries = useMemo(() => {
+    const { start, end } = periodStart(filterPeriod, new Date());
+    const term = searchQuery.trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (entry.startTime < start || (end && entry.startTime >= end)) return false;
+      if (!term) return true;
+      const project = projects.find((item) => item.id === entry.projectId);
+      const task = tasks.find((item) => item.id === entry.taskId);
+      return `${entry.description} ${project?.name || ""} ${task?.name || ""}`.toLowerCase().includes(term);
+    });
+  }, [entries, filterPeriod, projects, searchQuery, tasks]);
 
-    if (!groups[dateKey]) {
-      groups[dateKey] = [];
-    }
-    groups[dateKey].push(entry);
+  const groupedEntries = filteredEntries.reduce((groups, entry) => {
+    const dateKey = isToday(entry.startTime)
+      ? "Today"
+      : isYesterday(entry.startTime)
+        ? "Yesterday"
+        : formatDate(entry.startTime);
+    (groups[dateKey] ||= []).push(entry);
     return groups;
   }, {} as Record<string, TimeEntry[]>);
 
-  const getProject = (projectId: string) => projects.find((p) => p.id === projectId);
-  const getTask = (taskId?: string) => tasks.find((t) => t.id === taskId);
-
-  const toggleSelectAll = (dateEntries: TimeEntry[]) => {
-    const allSelected = dateEntries.every((e) => selectedEntries.includes(e.id));
-    if (allSelected) {
-      setSelectedEntries((prev) => prev.filter((id) => !dateEntries.map((e) => e.id).includes(id)));
-    } else {
-      setSelectedEntries((prev) => [...new Set([...prev, ...dateEntries.map((e) => e.id)])]);
-    }
-  };
-
-  const toggleSelect = (entryId: string) => {
-    setSelectedEntries((prev) =>
-      prev.includes(entryId) ? prev.filter((id) => id !== entryId) : [...prev, entryId]
-    );
-  };
+  const getProject = (projectId: string) => projects.find((project) => project.id === projectId);
+  const getTask = (taskId?: string) => tasks.find((task) => task.id === taskId);
+  const hasRowActions = canCreate || canEdit || canDelete;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)]"
-    >
-      {/* Header */}
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
+      <div className="border-b border-[rgba(15,23,42,0.06)] p-4">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <h3 className="text-lg font-semibold text-[#0F172A]">Time Entries</h3>
-
-          <div className="flex items-center gap-3">
-            {/* Search */}
-            <div className="relative">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative min-w-0">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-              <Input
-                type="text"
-                placeholder="Search entries..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 w-[200px]"
-              />
+              <Input type="search" placeholder="Search entries..." value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="w-full pl-9 sm:w-[210px]" />
             </div>
-
-            {/* Period Filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="gap-2">
-                  <Calendar size={16} />
-                  <span className="capitalize">{filterPeriod.replace(/([A-Z])/g, " $1").trim()}</span>
-                  <ChevronDown size={16} />
-                </Button>
+                <Button variant="outline" className="justify-between gap-2 sm:justify-center"><Calendar size={16} /><span className="capitalize">{filterPeriod.replace(/([A-Z])/g, " $1").trim()}</span><ChevronDown size={16} /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {(["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"] as FilterPeriod[]).map(
-                  (period) => (
-                    <DropdownMenuItem
-                      key={period}
-                      onClick={() => setFilterPeriod(period)}
-                      className="capitalize"
-                    >
-                      {period.replace(/([A-Z])/g, " $1").trim()}
-                    </DropdownMenuItem>
-                  )
-                )}
+                {(["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"] as FilterPeriod[]).map((period) => (
+                  <DropdownMenuItem key={period} onClick={() => setFilterPeriod(period)} className="capitalize">{period.replace(/([A-Z])/g, " $1").trim()}</DropdownMenuItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
-
-            {/* Filter Button */}
-            <Button variant="outline" className="gap-2">
-              <Filter size={16} />
-              Filters
-            </Button>
           </div>
         </div>
       </div>
 
-      {/* Table */}
       <div className="overflow-x-auto">
         {Object.entries(groupedEntries).map(([date, dateEntries]) => {
-          const totalDuration = dateEntries.reduce((acc, e) => acc + e.duration, 0);
-          const allSelected = dateEntries.every((e) => selectedEntries.includes(e.id));
-
+          const totalDuration = dateEntries.reduce((total, entry) => total + entry.duration, 0);
           return (
             <div key={date}>
-              {/* Date Header */}
-              <div className="px-4 py-3 bg-white/5 border-b border-[rgba(15,23,42,0.06)] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    checked={allSelected}
-                    onCheckedChange={() => toggleSelectAll(dateEntries)}
-                  />
-                  <span className="font-medium text-slate-200">{date}</span>
-                  <span className="text-sm text-[#475569]">({dateEntries.length} entries)</span>
-                </div>
+              <div className="flex items-center justify-between border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3">
+                <div className="flex items-center gap-3"><span className="font-medium text-[#0F172A]">{date}</span><span className="text-sm text-[#475569]">({dateEntries.length} entries)</span></div>
                 <span className="font-semibold text-[#0F172A]">{formatDuration(totalDuration)}</span>
               </div>
-
-              {/* Entries */}
               <Table>
                 <TableBody>
                   <AnimatePresence>
@@ -190,117 +115,31 @@ export function TimeEntriesTable({
                       const project = getProject(entry.projectId);
                       const task = getTask(entry.taskId);
                       const colors = project ? getProjectColor(project.color) : null;
-                      const earnings = entry.isBillable && entry.hourlyRate
-                        ? (entry.duration / 3600) * entry.hourlyRate
-                        : 0;
-
+                      const earnings = entry.isBillable && entry.hourlyRate ? (entry.duration / 3600) * entry.hourlyRate : 0;
                       return (
-                        <motion.tr
-                          key={entry.id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ delay: index * 0.05 }}
-                          className="group hover:bg-white/5 transition-colors"
-                        >
-                          <TableCell className="w-12">
-                            <Checkbox
-                              checked={selectedEntries.includes(entry.id)}
-                              onCheckedChange={() => toggleSelect(entry.id)}
-                            />
-                          </TableCell>
-
-                          <TableCell className="min-w-[300px]">
-                            <div>
-                              <p className="font-medium text-[#0F172A]">
-                                {entry.description || "No description"}
-                              </p>
-                              <div className="flex items-center gap-2 mt-1">
-                                {project && (
-                                  <span
-                                    className={cn(
-                                      "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium",
-                                      colors?.bg,
-                                      colors?.text
-                                    )}
-                                  >
-                                    <div
-                                      className="w-1.5 h-1.5 rounded-full"
-                                      style={{
-                                        backgroundColor:
-                                          project.color === "teal" ? "#22D3EE" : project.color,
-                                      }}
-                                    />
-                                    {project.name}
-                                  </span>
-                                )}
-                                {task && (
-                                  <span className="text-xs text-[#475569]">• {task.name}</span>
-                                )}
-                              </div>
+                        <motion.tr key={entry.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: index * 0.03 }} className="group transition-colors hover:bg-[#F8FAFC]">
+                          <TableCell className="min-w-[260px]">
+                            <p className="font-medium text-[#0F172A]">{entry.description || "No description"}</p>
+                            <div className="mt-1 flex items-center gap-2">
+                              {project && <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium", colors?.bg, colors?.text)}><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: project.color }} />{project.name}</span>}
+                              {task && <span className="text-xs text-[#475569]">{task.name}</span>}
                             </div>
                           </TableCell>
-
-                          <TableCell>
-                            <div className="flex items-center gap-1 text-sm text-[#475569]">
-                              <Clock size={14} className="text-[#94A3B8]" />
-                              {formatTime(entry.startTime)}
-                              <span className="text-[#94A3B8]">-</span>
-                              {entry.endTime ? formatTime(entry.endTime) : "Running"}
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            {entry.isBillable ? (
-                              <div className="flex items-center gap-1 text-[#0891B2]">
-                                <DollarSign size={14} />
-                                <span className="text-sm font-medium">Billable</span>
-                              </div>
-                            ) : (
-                              <span className="text-sm text-[#475569]">Non-billable</span>
-                            )}
-                          </TableCell>
-
-                          <TableCell className="text-right">
-                            <p className="font-semibold text-[#0F172A]">
-                              {formatDuration(entry.duration)}
-                            </p>
-                            {earnings > 0 && (
-                              <p className="text-xs text-[#0891B2]">{formatCurrency(earnings)}</p>
-                            )}
-                          </TableCell>
-
-                          <TableCell className="w-12">
+                          <TableCell className="min-w-[150px]"><div className="flex items-center gap-1 text-sm text-[#475569]"><Clock size={14} className="text-[#94A3B8]" />{formatTime(entry.startTime)}<span className="text-[#94A3B8]">-</span>{entry.endTime ? formatTime(entry.endTime) : "Running"}</div></TableCell>
+                          <TableCell>{entry.isBillable ? <div className="flex items-center gap-1 text-[#0891B2]"><DollarSign size={14} /><span className="text-sm font-medium">Billable</span></div> : <span className="text-sm text-[#475569]">Non-billable</span>}</TableCell>
+                          <TableCell className="text-right"><p className="font-semibold text-[#0F172A]">{formatDuration(entry.duration)}</p>{earnings > 0 && <p className="text-xs text-[#0891B2]">{formatCurrency(earnings)}</p>}</TableCell>
+                          {hasRowActions && <TableCell className="w-12">
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button className="p-1.5 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded-md transition-all">
-                                  <MoreHorizontal size={16} className="text-[#475569]" />
-                                </button>
-                              </DropdownMenuTrigger>
+                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-[#E2E8F0] sm:opacity-0 sm:group-hover:opacity-100" aria-label="Time entry actions"><MoreHorizontal size={16} className="text-[#475569]" /></button></DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => onContinue(entry)}>
-                                  <Play size={14} className="mr-2" />
-                                  Continue
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => onEdit(entry)}>
-                                  <Edit3 size={14} className="mr-2" />
-                                  Edit
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => onDuplicate(entry)}>
-                                  <Copy size={14} className="mr-2" />
-                                  Duplicate
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onClick={() => onDelete(entry.id)}
-                                  className="text-red-600"
-                                >
-                                  <Trash2 size={14} className="mr-2" />
-                                  Delete
-                                </DropdownMenuItem>
+                                {canCreate && canEdit && <DropdownMenuItem onClick={() => onContinue(entry)}><Play size={14} className="mr-2" />Continue</DropdownMenuItem>}
+                                {canEdit && <DropdownMenuItem onClick={() => onEdit(entry)}><Edit3 size={14} className="mr-2" />Edit</DropdownMenuItem>}
+                                {canCreate && <DropdownMenuItem onClick={() => onDuplicate(entry)}><Copy size={14} className="mr-2" />Duplicate</DropdownMenuItem>}
+                                {canDelete && <DropdownMenuSeparator />}
+                                {canDelete && <DropdownMenuItem onClick={() => onDelete(entry.id)} className="text-red-600"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>}
                               </DropdownMenuContent>
                             </DropdownMenu>
-                          </TableCell>
+                          </TableCell>}
                         </motion.tr>
                       );
                     })}
@@ -312,16 +151,7 @@ export function TimeEntriesTable({
         })}
       </div>
 
-      {/* Empty State */}
-      {Object.keys(groupedEntries).length === 0 && (
-        <div className="p-12 text-center">
-          <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Clock size={24} className="text-[#94A3B8]" />
-          </div>
-          <p className="text-[#475569] font-medium">No time entries found</p>
-          <p className="text-sm text-[#94A3B8] mt-1">Start tracking your time to see entries here</p>
-        </div>
-      )}
+      {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F1F5F9]"><Clock size={24} className="text-[#94A3B8]" /></div><p className="font-medium text-[#475569]">No time entries found</p><p className="mt-1 text-sm text-[#94A3B8]">Try a different date range or search term.</p></div>}
     </motion.div>
   );
 }

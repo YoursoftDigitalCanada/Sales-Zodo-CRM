@@ -61,6 +61,7 @@ const BAR_COLORS = ["#0891B2", "#0E7490", "#14B8A6", "#06B6D4", "#22D3EE", "#67E
 export default function ReportsPage() {
   const location = useLocation();
   const isRevenueReport = location.pathname.includes("/reports/revenue");
+  const isCustomReport = location.pathname.includes("/reports/custom");
 
   // State
   const [loading, setLoading] = useState(true);
@@ -178,9 +179,9 @@ export default function ReportsPage() {
               <BarChart3 size={22} className="text-[#0891B2]" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">{isRevenueReport ? "Revenue Report" : "Sales Performance"}</h1>
+              <h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">{isRevenueReport ? "Revenue Report" : isCustomReport ? "Custom Sales Report" : "Sales Performance"}</h1>
               <p className="text-sm text-[#64748B]">
-                {isRevenueReport ? "Revenue trends across completed jobs and top-producing reps" : "Real-time insights across your pipeline"}
+                {isRevenueReport ? "Revenue trends across completed jobs and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
               </p>
             </div>
           </div>

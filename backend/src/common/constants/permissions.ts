@@ -81,6 +81,12 @@ export const PERMISSIONS = {
   TASK_PIPELINE_UPDATE: 'task_pipeline.update',
   TASK_PIPELINE_DELETE: 'task_pipeline.delete',
 
+  // Time Tracking
+  TIME_TRACKING_VIEW: 'time-tracking.view',
+  TIME_TRACKING_CREATE: 'time-tracking.create',
+  TIME_TRACKING_UPDATE: 'time-tracking.update',
+  TIME_TRACKING_DELETE: 'time-tracking.delete',
+
   // Projects
   PROJECTS_VIEW: 'projects.view',
   PROJECTS_CREATE: 'projects.create',
@@ -399,6 +405,12 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { code: PERMISSIONS.TASK_PIPELINE_CREATE, name: 'Create Pipeline Tasks', description: 'Create tasks from the pipeline board', module: 'task_pipeline', action: 'create' },
   { code: PERMISSIONS.TASK_PIPELINE_UPDATE, name: 'Update Task Pipeline', description: 'Move or update tasks on the pipeline board', module: 'task_pipeline', action: 'update' },
   { code: PERMISSIONS.TASK_PIPELINE_DELETE, name: 'Delete Pipeline Tasks', description: 'Remove tasks from the pipeline board', module: 'task_pipeline', action: 'delete' },
+
+  // Time Tracking
+  { code: PERMISSIONS.TIME_TRACKING_VIEW, name: 'View Time Tracking', description: 'View personal time entries and totals', module: 'time-tracking', action: 'view' },
+  { code: PERMISSIONS.TIME_TRACKING_CREATE, name: 'Create Time Entries', description: 'Clock in and add personal time entries', module: 'time-tracking', action: 'create' },
+  { code: PERMISSIONS.TIME_TRACKING_UPDATE, name: 'Update Time Entries', description: 'Clock out and edit personal time entries', module: 'time-tracking', action: 'update' },
+  { code: PERMISSIONS.TIME_TRACKING_DELETE, name: 'Delete Time Entries', description: 'Remove personal time entries', module: 'time-tracking', action: 'delete' },
 
   // Deals
   { code: PERMISSIONS.PROJECTS_VIEW, name: 'View Deals', description: 'View deal listings', module: 'projects', action: 'view' },

@@ -1,26 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import {
   getCurrentTenantPlan,
-  getWhatsAppConnections,
   getWhatsAppPlanAccess,
-  subscribeWhatsAppIntegration,
+  type WhatsAppConnection,
 } from "./whatsapp-store";
 
 export function useWhatsAppIntegration() {
-  const [connections, setConnections] = useState(() => getWhatsAppConnections());
-
-  useEffect(() => {
-    setConnections(getWhatsAppConnections());
-
-    return subscribeWhatsAppIntegration(() => {
-      setConnections(getWhatsAppConnections());
-    });
-  }, []);
-
   return useMemo(() => {
     const plan = getCurrentTenantPlan();
     const access = getWhatsAppPlanAccess(plan);
+    const connections: WhatsAppConnection[] = [];
 
     return {
       plan,
@@ -30,5 +20,5 @@ export function useWhatsAppIntegration() {
       isConnected: connections.length > 0,
       hasCapacity: connections.length < access.maxNumbers,
     };
-  }, [connections]);
+  }, []);
 }

@@ -1,11 +1,11 @@
 // src/pages/Tasks.tsx
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { getTasks as fetchTasksApi, createTask as createTaskApi, updateTask as updateTaskApi, deleteTask as deleteTaskApi, updateTaskStatus } from "@/features/tasks";
+import { getTasks as fetchTasksApi, getTaskById, createTask as createTaskApi, updateTask as updateTaskApi, deleteTask as deleteTaskApi, updateTaskStatus } from "@/features/tasks";
 import api from "@/lib/axios";
 import { extractApiArray } from "@/types/api";
 import { getUsers } from "@/features/users";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getTaskInsights } from "@/components/ai/AiInsightBadge";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
@@ -2407,6 +2407,7 @@ const TaskSidebar = ({
 const TasksPage = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // State
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -2469,6 +2470,41 @@ const TasksPage = () => {
   useEffect(() => {
     void loadTasks(true);
   }, [loadTasks]);
+
+  const linkedTaskId = searchParams.get("taskId");
+  useEffect(() => {
+    if (!linkedTaskId || isLoading || (isDetailsOpen && currentTask?.id === linkedTaskId)) return;
+
+    const loadedTask = tasks.find((task) => task.id === linkedTaskId);
+    if (loadedTask) {
+      setCurrentTask(loadedTask);
+      setIsDetailsOpen(true);
+      return;
+    }
+
+    let cancelled = false;
+    getTaskById(linkedTaskId)
+      .then((task) => {
+        if (cancelled) return;
+        const mapped = mapApiTaskToTask(task);
+        setTasks((current) => [mapped, ...current.filter((item) => item.id !== mapped.id)]);
+        setCurrentTask(mapped);
+        setIsDetailsOpen(true);
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        toast({
+          title: "Task not found",
+          description: error?.response?.data?.message || "The linked task is unavailable or you do not have access.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("taskId");
+        setSearchParams(next, { replace: true });
+      });
+
+    return () => { cancelled = true; };
+  }, [currentTask?.id, isDetailsOpen, isLoading, linkedTaskId, searchParams, setSearchParams, tasks, toast]);
 
   const syncTaskIntoState = useCallback((nextTask: Task) => {
     setTasks((prev) => prev.map((task) => (task.id === nextTask.id ? nextTask : task)));
@@ -2768,7 +2804,7 @@ const TasksPage = () => {
 
   const handleOpenRelatedRecord = (task: Task) => {
     if (task.projectId) {
-      navigate(`/deals/${task.projectId}`);
+      navigate(`/deals?dealId=${encodeURIComponent(task.projectId)}`);
       return;
     }
 
@@ -2785,14 +2821,14 @@ const TasksPage = () => {
     const routeByType: Record<string, string> = {
       Lead: `/leads/${referenceId}`,
       "CRM Lead": `/leads/${referenceId}`,
-      Contact: `/contacts/${referenceId}`,
-      Organization: `/organizations/${referenceId}`,
-      "CRM Organization": `/organizations/${referenceId}`,
-      Deal: `/deals/${referenceId}`,
-      "CRM Deal": `/deals/${referenceId}`,
-      Proposal: `/proposals/${referenceId}`,
-      Contract: `/contracts/${referenceId}`,
-      Invoice: `/invoices/${referenceId}`,
+      Contact: `/contacts?contactId=${encodeURIComponent(referenceId)}`,
+      Organization: `/organizations?organizationId=${encodeURIComponent(referenceId)}`,
+      "CRM Organization": `/organizations?organizationId=${encodeURIComponent(referenceId)}`,
+      Deal: `/deals?dealId=${encodeURIComponent(referenceId)}`,
+      "CRM Deal": `/deals?dealId=${encodeURIComponent(referenceId)}`,
+      Proposal: `/proposals?proposalId=${encodeURIComponent(referenceId)}`,
+      Contract: `/contracts?contractId=${encodeURIComponent(referenceId)}`,
+      Invoice: `/invoice/${encodeURIComponent(referenceId)}`,
     };
 
     const route = routeByType[referenceType];
@@ -3200,6 +3236,11 @@ const TasksPage = () => {
         onClose={() => {
           setIsDetailsOpen(false);
           setCurrentTask(null);
+          if (searchParams.has("taskId")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("taskId");
+            setSearchParams(next, { replace: true });
+          }
         }}
         task={currentTask}
         onEdit={() => {

@@ -89,6 +89,10 @@ const envSchema = z.object({
   // Super Admin
   ADMIN_JWT_SECRET: z.string().min(32).optional(),
   ADMIN_JWT_EXPIRY: z.string().default('4h'),
+
+  // Trusted website demo lead integration
+  DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64: z.string().min(32).optional(),
+  DEMO_LEAD_OWNER_EMAIL: z.string().email().default('admin@zodo.ca'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -195,6 +199,10 @@ export const config = {
   admin: {
     jwtSecret: parsed.data.ADMIN_JWT_SECRET || parsed.data.JWT_ACCESS_SECRET,
     jwtExpiry: parsed.data.ADMIN_JWT_EXPIRY,
+  },
+  demoLeadIntegration: {
+    signingPublicKeyBase64: parsed.data.DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64,
+    ownerEmail: parsed.data.DEMO_LEAD_OWNER_EMAIL,
   },
 } as const;
 

@@ -13,6 +13,13 @@ git reset --hard "origin/$BRANCH"
 
 echo "Installing backend dependencies..."
 cd "$APP_DIR/backend"
+touch .env
+grep -v -E '^(DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64|DEMO_LEAD_OWNER_EMAIL)=' .env > .env.tmp || true
+mv .env.tmp .env
+{
+  echo "DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64=LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQU5ZZG44cWtzWlVjS0pjY1RtdkNmclNjbjdWWmRmeE5PZHpsRGJsTXhWb009Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
+  echo "DEMO_LEAD_OWNER_EMAIL=admin@zodo.ca"
+} >> .env
 npm ci --include=dev
 
 echo "Generating Prisma client and applying migrations..."

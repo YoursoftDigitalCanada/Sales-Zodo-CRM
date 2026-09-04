@@ -65,6 +65,7 @@ export const updateEmployeeSchema = z.object({
         skills: z.array(z.string().max(100)).optional(),
         address: employeeAddressSchema.optional().nullable(),
         emergencyContact: emergencyContactSchema.optional().nullable(),
+        isActive: z.boolean().optional(),
     }),
 });
 

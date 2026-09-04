@@ -103,6 +103,7 @@ import crewRoutes from '../modules/crew/crew.routes';
 // Support Tickets module
 import supportTicketsRoutes from '../modules/support-tickets/support-tickets.routes';
 import automationRoutes from '../modules/automation/automation.routes';
+import demoLeadsIntegrationRoutes from '../modules/integrations/demo-leads.routes';
 
 /**
  * Register all API routes
@@ -132,6 +133,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.get('/public/files/:shareLink/download', filesController.downloadByShareLink.bind(filesController));
   apiRouter.use('/webhooks/leads', leadSourceWebhooksRoutes);
   apiRouter.use('/webhooks', eagleViewWebhookRouter);
+  apiRouter.use('/integrations/demo-leads', demoLeadsIntegrationRoutes);
 
   // =========================================================================
   // SUPER ADMIN ROUTES (separate auth — NOT behind CRM middleware)

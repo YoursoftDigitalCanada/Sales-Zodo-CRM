@@ -896,7 +896,7 @@ export class EmployeesService {
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
         const employeeName = `${existing.user.firstName} ${existing.user.lastName}`.trim();
 
-        if (existing.role.name === 'Owner') {
+        if (existing.role.isSystemRole && existing.role.name === 'Owner') {
             const ownerCount = await prisma.employee.count({
                 where: {
                     tenantId,

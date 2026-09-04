@@ -414,6 +414,7 @@ export class MailboxRepository {
               role: {
                 select: {
                   name: true,
+                  isSystemRole: true,
                 },
               },
             },
@@ -427,6 +428,7 @@ export class MailboxRepository {
       if (
         preferredRuntime?.tenantId === tenantId
         && hasConfiguredSmtp(preferredRuntime)
+        && preferred?.employees[0]?.role?.isSystemRole === true
         && normalizedRoleNames.includes(preferredRole)
       ) {
         return preferredRuntime;
@@ -468,6 +470,7 @@ export class MailboxRepository {
             role: {
               select: {
                 name: true,
+                isSystemRole: true,
               },
             },
           },
@@ -477,6 +480,7 @@ export class MailboxRepository {
 
     for (const user of users) {
       const userRoleNames = user.employees
+        .filter((employee) => employee.role.isSystemRole)
         .map((employee) => employee.role.name.trim().toLowerCase())
         .filter(Boolean);
       if (!userRoleNames.some((roleName) => normalizedRoleNames.includes(roleName))) {

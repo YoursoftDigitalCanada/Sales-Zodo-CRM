@@ -2468,7 +2468,11 @@ class SalesAutomationService {
 
   private async notifyAdmins(tenantId: string, title: string, message: string, actionUrl?: string) {
     const admins = await prisma.employee.findMany({
-      where: { tenantId, isActive: true, role: { name: { in: ['Owner', 'Admin', 'OWNER', 'ADMIN'] } } },
+      where: {
+        tenantId,
+        isActive: true,
+        role: { name: { in: ['Owner', 'Admin'] }, isSystemRole: true },
+      },
       include: { user: true },
       take: 20,
     });

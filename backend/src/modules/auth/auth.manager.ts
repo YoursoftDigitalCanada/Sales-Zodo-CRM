@@ -339,16 +339,25 @@ export class AuthManager {
    * Check if user is an owner of the tenant
    */
   async isOwner(userId: string, tenantId: string): Promise<boolean> {
-    const role = await this.getUserRole(userId, tenantId);
-    return role === 'Owner';
+    const employee = await prisma.employee.findUnique({
+      where: { tenantId_userId: { tenantId, userId } },
+      select: { role: { select: { name: true, isSystemRole: true } } },
+    });
+    return Boolean(employee?.role.isSystemRole && employee.role.name === 'Owner');
   }
 
   /**
    * Check if user is an admin of the tenant
    */
   async isAdmin(userId: string, tenantId: string): Promise<boolean> {
-    const role = await this.getUserRole(userId, tenantId);
-    return role === 'Owner' || role === 'Admin';
+    const employee = await prisma.employee.findUnique({
+      where: { tenantId_userId: { tenantId, userId } },
+      select: { role: { select: { name: true, isSystemRole: true } } },
+    });
+    return Boolean(
+      employee?.role.isSystemRole
+      && (employee.role.name === 'Owner' || employee.role.name === 'Admin')
+    );
   }
 
   /**

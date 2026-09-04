@@ -194,7 +194,7 @@ function readStoredOwnerOrAdmin(): boolean {
 
     const employee = JSON.parse(storedEmployee);
     const roleName = employee?.role?.name || employee?.roleName || "";
-    return ["Owner", "Admin", "Super Admin"].includes(roleName);
+    return employee?.role?.isSystemRole === true && ["Owner", "Admin"].includes(roleName);
   } catch {
     return false;
   }

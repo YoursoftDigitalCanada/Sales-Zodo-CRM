@@ -535,7 +535,7 @@ export class Stage5ConversionWorkflowService {
         const admins = await prisma.employee.findMany({
             where: {
                 tenantId: event.tenantId,
-                role: { name: { in: ['Admin', 'Super Admin', 'ADMIN', 'SUPER_ADMIN'] } },
+                role: { name: { in: ['Admin', 'Owner'] }, isSystemRole: true },
             },
             select: { userId: true },
         });

@@ -42,20 +42,32 @@ export class SmsService {
   }
 
   /**
-   * Preserve the existing boolean API while using the configured Twilio sender.
+   * Preserve the legacy boolean API as a simulation.
+   *
+   * Existing roofing workflows were built against a log-only SMS stub. They
+   * must opt in to sendSmsDetailed (and their own preference/consent checks)
+   * before they are allowed to contact Twilio.
    */
   async sendSms(opts: {
     to: string;
     message: string;
     tenantId?: string;
   }): Promise<boolean> {
-    const result = await this.sendSmsDetailed({
-      ...opts,
-      from: config.twilio.phoneNumber,
-      messagingServiceSid: config.twilio.messagingServiceSid,
-      requireE164: false,
+    const cleanPhone = opts.to.replace(/[^+\d]/g, '');
+    if (!cleanPhone || cleanPhone.length < 7 || !opts.message.trim()) {
+      logger.warn('[SMS] Invalid legacy SMS request, skipping', {
+        to: maskPhone(opts.to),
+        tenantId: opts.tenantId,
+      });
+      return false;
+    }
+
+    logger.info('[SMS] Legacy SMS simulated; live delivery requires explicit opt-in', {
+      to: maskPhone(cleanPhone),
+      messageLength: opts.message.length,
+      tenantId: opts.tenantId,
     });
-    return result.sent;
+    return true;
   }
 
   async sendSmsDetailed(opts: {

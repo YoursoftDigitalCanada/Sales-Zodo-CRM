@@ -54,6 +54,18 @@ describe('SmsService', () => {
     expect(result).toEqual({ sent: true, sid: 'SM-test', status: 'queued' });
   });
 
+  it('keeps the legacy helper simulated until a workflow explicitly opts in', async () => {
+    const service = new SmsService();
+    const sent = await service.sendSms({
+      to: '+15552223333',
+      message: 'Legacy workflow message.',
+      tenantId: 'tenant-1',
+    });
+
+    expect(sent).toBe(true);
+    expect(createMessage).not.toHaveBeenCalled();
+  });
+
   it('does not call Twilio for an invalid destination', async () => {
     const service = new SmsService();
     const result = await service.sendSmsDetailed({

@@ -140,6 +140,7 @@ export class EmployeesRepository {
                     || data.email !== undefined
                     || data.avatar !== undefined
                     || data.phone !== undefined
+                    || data.isActive !== undefined
                         ? {
                             user: {
                                 update: {
@@ -148,6 +149,7 @@ export class EmployeesRepository {
                                     ...(data.email !== undefined ? { email: data.email.toLowerCase() } : {}),
                                     ...(data.avatar !== undefined ? { avatar: data.avatar || null } : {}),
                                     ...(data.phone !== undefined ? { phone: data.phone || null } : {}),
+                                    ...(data.isActive !== undefined ? { status: data.isActive ? 'ACTIVE' : 'INACTIVE' } : {}),
                                 },
                             },
                         }

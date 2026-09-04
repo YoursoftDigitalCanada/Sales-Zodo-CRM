@@ -822,8 +822,21 @@ export class EmployeesService {
         const existing = await employeesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
 
-        if (data.roleId) {
-            await usersService.assertRoleAssignmentAllowed(data.roleId, tenantId, actor, existing.userId);
+        const membershipUpdate: UpdateEmployeeDto = { ...data };
+        if (data.employmentStatus === 'inactive') {
+            membershipUpdate.isActive = false;
+        } else if (data.employmentStatus === 'active') {
+            membershipUpdate.isActive = true;
+        }
+
+        if (membershipUpdate.roleId) {
+            await usersService.assertRoleAssignmentAllowed(membershipUpdate.roleId, tenantId, actor, existing.userId);
+        }
+
+        if (membershipUpdate.isActive === false && existing.isActive) {
+            await usersService.assertMembershipRemovalAllowed(existing.userId, tenantId, actor);
+        } else if (membershipUpdate.isActive === true && !existing.isActive) {
+            await usersService.assertRoleAssignmentAllowed(existing.role.id, tenantId, actor, existing.userId);
         }
 
         if (data.email && data.email.toLowerCase() !== existing.user.email.toLowerCase()) {
@@ -840,7 +853,13 @@ export class EmployeesService {
             }
         }
 
-        const emp = await employeesRepository.update(id, tenantId, data);
+        const emp = await employeesRepository.update(id, tenantId, membershipUpdate);
+        if (membershipUpdate.isActive === false) {
+            await prisma.refreshToken.updateMany({
+                where: { userId: existing.userId, revokedAt: null },
+                data: { revokedAt: new Date(), revokedReason: 'EMPLOYEE_DEACTIVATED' },
+            });
+        }
         const dto = toEmployeeResponseDto(emp);
         const employeeName = `${emp.user.firstName} ${emp.user.lastName}`.trim();
 
@@ -848,7 +867,7 @@ export class EmployeesService {
             tenantId, entityType: 'Employee', entityId: dto.id,
             action: 'UPDATE', module: 'employees',
             description: `Updated employee "${employeeName}"`,
-            metadata: { updatedFields: Object.keys(data) },
+            metadata: { updatedFields: Object.keys(membershipUpdate) },
         });
 
         return dto;

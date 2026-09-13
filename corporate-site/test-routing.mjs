@@ -24,6 +24,7 @@ assert.throws(() => addPublicInclude('server { listen 443 ssl; server_name sales
 const snippet = renderPublicLocations(`/var/www/sales-zodo-public-releases/${"a".repeat(40)}`);
 assert.match(snippet, /location = \/ \{\s+root [^;]+;\s+try_files \/index\.html =404;/);
 assert.match(snippet, /location = \/product\/ \{\s+root [^;]+;\s+try_files \/product\/index\.html =404;/);
+assert.match(snippet, /location = \/product \{[^}]*default_type text\/html;/);
 for (const route of protectedRoutes) assert.ok(!snippet.includes(`location = ${route} `));
 assert.throws(() => renderPublicLocations("/var/www/zodo-crm"));
 console.log(`Verified ${publicRoutes.size} public paths, ${protectedRoutes.length} CRM/auth isolation paths, traversal protection, nginx scoping and idempotency.`);

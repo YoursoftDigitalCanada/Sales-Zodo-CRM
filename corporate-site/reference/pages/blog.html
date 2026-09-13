@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blog - ZODO</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" href="../zodofavicon512by512gg.svg" />
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Styles -->
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body class="blog-page-body">
+
+  <!-- ==================== NAVBAR ==================== -->
+  <div class="navbar-container">
+    <nav class="navbar">
+      <div class="nav-logo">
+        <a href="../index.html">
+          <img src="../zodofavicon512by512.svg" alt="Zodo Logo" width="150" height="30"
+            style="display:block; object-fit:contain;">
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="product.html">Product</a>
+        <a href="whats-new.html">What's New</a>
+        <a href="contact-us.html">Contact Us</a>
+        <a href="about-us.html">About Us</a>
+        <a href="blog.html" class="active-nav">Blog</a>
+        <div class="nav-item nav-item--industries">
+          <a href="#" class="nav-link nav-link--dropdown" aria-haspopup="true" aria-expanded="false">
+            Industries
+            <svg class="nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a href="sign-in.html" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo">Get demo</button>
+        <div class="hamburger" id="productHamburger">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <main class="blog-page">
+    
+    <!-- Hero Section -->
+    <section class="blog-hero">
+      <div class="blog-hero-inner">
+        <div class="blog-hero-content">
+          <span class="blog-badge">ZODO Blog</span>
+          <h1 class="blog-title">Insights to help businesses work <span class="pp-hero-title-accent">smarter</span></h1>
+          <p class="blog-desc">Tips, guides, and updates on CRM, automation, sales, and how modern businesses grow with ZODO.</p>
+          
+          <div class="blog-search-container">
+            <i data-lucide="search" class="blog-search-icon"></i>
+            <input type="text" class="blog-search-input" placeholder="Search articles...">
+            <i data-lucide="search" class="blog-search-icon-right"></i>
+          </div>
+        </div>
+        
+        <div class="blog-hero-visual">
+          <div class="blog-hero-dash-wrap">
+            <img src="../zododashboard.svg" alt="Zodo Dashboard" class="blog-hero-dash-img">
+            
+            <div class="blog-floating-badge blog-badge-crm">
+              <span>CRM</span>
+            </div>
+            
+            <div class="blog-floating-badge blog-badge-sales">
+              <i data-lucide="check-circle-2"></i>
+              <span>Sales</span>
+            </div>
+            
+            <div class="blog-floating-badge blog-badge-ai">
+              <i data-lucide="check-circle-2"></i>
+              <span>AI & Automation</span>
+            </div>
+            
+            <div class="blog-floating-badge blog-badge-prod">
+              <i data-lucide="clock"></i>
+              <span>Productivity</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+
+    <!-- Main Content Layout -->
+    <section class="blog-main-layout">
+      <div class="blog-main-inner">
+        
+        <!-- Left Content -->
+        <div class="blog-content-left">
+          <div class="blog-featured-inner">
+        <div class="blog-featured-card">
+          <div class="blog-featured-img-wrap">
+            <div class="blog-featured-tag">Featured</div>
+            <img src="../roofinghousemeasurement.png" alt="Roofing CRM" class="blog-featured-img">
+            
+            <!-- Workflow Overlays -->
+            <div class="blog-stat-card blog-stat-jobs">
+              <span class="blog-stat-label">Job pipeline</span>
+              <span class="blog-stat-value">Tracked</span>
+              <svg width="40" height="20" viewBox="0 0 40 20" fill="none" class="blog-stat-chart">
+                <path d="M2 18L10 10L18 14L30 4L38 8" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            
+            <div class="blog-stat-card blog-stat-leads">
+              <span class="blog-stat-label">Lead follow-up</span>
+              <span class="blog-stat-value text-dark">Scheduled</span>
+              <svg width="40" height="20" viewBox="0 0 40 20" fill="none" class="blog-stat-chart">
+                <path d="M2 18L10 12L18 16L30 6L38 10" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+          
+          <div class="blog-featured-content">
+            <span class="blog-cat-label text-blue">ROOFING CRM</span>
+            <h2 class="blog-featured-title">How Roofing Companies Close More Jobs with a Smart CRM</h2>
+            <p class="blog-featured-desc">Discover the key features roofing businesses use to manage leads, estimates, follow-ups, and projects — all in one place.</p>
+            
+            <div class="blog-meta-footer">
+              <div class="blog-author-info">
+                <div class="blog-avatars">
+                  <img src="https://i.pravatar.cc/100?img=1" alt="Avatar" class="blog-avatar">
+                  <img src="https://i.pravatar.cc/100?img=2" alt="Avatar" class="blog-avatar avatar-overlap">
+                </div>
+                <span class="blog-meta-text">ZODO Team &bull; Jul 14, 2026 &bull; 6 min read</span>
+              </div>
+              <button class="blog-arrow-btn">
+                <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+          <!-- Category Filter -->
+          <div class="blog-category-filter">
+            <button class="blog-cat-pill active">All</button>
+            <button class="blog-cat-pill">Product</button>
+            <button class="blog-cat-pill">CRM</button>
+            <button class="blog-cat-pill">Sales</button>
+            <button class="blog-cat-pill">Automation</button>
+            <button class="blog-cat-pill">Company</button>
+            <button class="blog-cat-pill">Best Practices</button>
+          </div>
+          
+          <!-- Blog List -->
+          <div class="blog-list">
+            
+            <!-- Card 1 -->
+            <div class="blog-card">
+              <div class="blog-card-img-wrap blog-bg-green">
+                <!-- SVG Illustration -->
+                <img src="../sales-blog-zodo.png" alt="Sales" class="blog-illus-img">
+              </div>
+              <div class="blog-card-content">
+                <span class="blog-cat-label text-green">SALES</span>
+                <h3 class="blog-card-title">Sales Pipeline Best Practices That Actually Work</h3>
+                <p class="blog-card-desc">Simple pipeline strategies that help sales teams convert more leads and stay organized.</p>
+                <div class="blog-meta-footer">
+                  <span class="blog-meta-text">Jul 10, 2026 &bull; 5 min read</span>
+                  <button class="blog-arrow-btn">
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Card 2 -->
+            <div class="blog-card">
+              <div class="blog-card-img-wrap blog-bg-purple">
+                 <!-- Image Illustration -->
+                 <img src="../automation_blog-zodo.png" alt="Automation" class="blog-illus-img">
+              </div>
+              <div class="blog-card-content">
+                <span class="blog-cat-label text-purple">AUTOMATION</span>
+                <h3 class="blog-card-title">Automate the Busywork, Focus on What Matters</h3>
+                <p class="blog-card-desc">How automation in ZODO saves hours every week for your team.</p>
+                <div class="blog-meta-footer">
+                  <span class="blog-meta-text">Jul 07, 2026 &bull; 4 min read</span>
+                  <button class="blog-arrow-btn">
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Card 3 -->
+            <div class="blog-card">
+              <div class="blog-card-img-wrap blog-bg-purple">
+                 <!-- Image Illustration -->
+                 <img src="../product-update-zodo.png" alt="Product Update" class="blog-illus-img">
+              </div>
+              <div class="blog-card-content">
+                <span class="blog-cat-label text-orange">PRODUCT</span>
+                <h3 class="blog-card-title">What's New in ZODO: Latest Updates</h3>
+                <p class="blog-card-desc">A roundup of the newest features and improvements we shipped this month.</p>
+                <div class="blog-meta-footer">
+                  <span class="blog-meta-text">Jul 01, 2026 &bull; 3 min read</span>
+                  <button class="blog-arrow-btn">
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Card 4 -->
+            <div class="blog-card">
+              <div class="blog-card-img-wrap blog-bg-blue">
+                  <!-- Image Illustration -->
+                  <img src="../zodo-communication.svg" alt="Client Communication" class="blog-illus-img"> 
+              </div>
+              <div class="blog-card-content">
+                <span class="blog-cat-label text-blue">BEST PRACTICES</span>
+                <h3 class="blog-card-title">Client Communication Tips That Build Long-term Relationships</h3>
+                <p class="blog-card-desc">Practical tips to keep clients informed, happy, and coming back.</p>
+                <div class="blog-meta-footer">
+                  <span class="blog-meta-text">Jun 28, 2026 &bull; 6 min read</span>
+                  <button class="blog-arrow-btn">
+                    <i data-lucide="arrow-right"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pagination -->
+            <div class="blog-pagination">
+              <button class="blog-page-btn"><i data-lucide="chevron-left"></i></button>
+              <button class="blog-page-btn active">1</button>
+              <button class="blog-page-btn">2</button>
+              <button class="blog-page-btn">3</button>
+              <button class="blog-page-btn blog-page-dots">...</button>
+              <button class="blog-page-btn">12</button>
+              <button class="blog-page-btn"><i data-lucide="chevron-right"></i></button>
+            </div>
+            
+          </div>
+        </div>
+
+        <!-- Sidebar -->
+        <aside class="blog-sidebar">
+         
+          <!-- Categories -->
+          <div class="blog-sidebar-section">
+            <h3 class="blog-sidebar-title">Categories</h3>
+            <ul class="blog-sidebar-list">
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="home" class="text-green"></i>
+                    <span>Roofing CRM</span>
+                  </div>
+                  <span class="blog-cat-count">(12)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="bar-chart-2" class="text-blue"></i>
+                    <span>Sales</span>
+                  </div>
+                  <span class="blog-cat-count">(10)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="bot" class="text-purple"></i>
+                    <span>Automation</span>
+                  </div>
+                  <span class="blog-cat-count">(8)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="award" class="text-orange"></i>
+                    <span>Best Practices</span>
+                  </div>
+                  <span class="blog-cat-count">(6)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="box" class="text-green"></i>
+                    <span>Product Updates</span>
+                  </div>
+                  <span class="blog-cat-count">(7)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="users" class="text-blue"></i>
+                    <span>Company</span>
+                  </div>
+                  <span class="blog-cat-count">(4)</span>
+                </a>
+              </li>
+            </ul>
+          </div> 
+         
+ <!-- Popular Posts -->
+          <div class="blog-sidebar-section">
+            <h3 class="blog-sidebar-title">Popular Posts</h3>
+            <div class="blog-popular-posts">
+              <a href="#" class="blog-popular-post">
+                <div class="blog-pp-img blog-bg-dark">
+                 <img src="../roof.png" alt="Roofing CRM" class="blog-pp-img-inner">
+                </div>
+                <div class="blog-pp-content">
+                  <h4>ROI of Using a CRM for Roofing Businesses</h4>
+                  <span>7 min read</span>
+                </div>
+              </a>
+              <a href="#" class="blog-popular-post">
+                <div class="blog-pp-img blog-bg-blue">
+                 <img src="../tracking-leads.svg" alt="Roofing CRM" class="blog-pp-img-inner">
+                </div>
+                <div class="blog-pp-content">
+                  <h4>How to Track Leads That Actually Convert</h4>
+                  <span>5 min read</span>
+                </div>
+              </a>
+              <a href="#" class="blog-popular-post">
+                <div class="blog-pp-img blog-bg-purple">
+                  <img src="../ai-miniicon.svg" alt="AI CRM" class="blog-pp-img-inner">
+                </div>
+                <div class="blog-pp-content">
+                  <h4>AI in CRM: What's Hype and What's Real</h4>
+                  <span>6 min read</span>
+                </div>
+              </a>
+              <a href="#" class="blog-popular-post">
+                <div class="blog-pp-img blog-bg-light">
+                   <img src="../notes-miniicon.svg" alt="growth Faster" class="blog-pp-img-inner">
+                </div>
+                <div class="blog-pp-content">
+                  <h4>Estimate Faster, Win More: A Smarter Process</h4>
+                  <span>4 min read</span>
+                </div>
+              </a>
+            </div>
+            <a href="#" class="blog-view-all">View all posts <i data-lucide="arrow-right"></i></a>
+          </div>
+          <!-- Newsletter -->
+          <div class="blog-newsletter">
+            <h3 class="blog-nl-title">Stay in the loop</h3>
+            <p class="blog-nl-desc">Get the latest insights, product updates, and tips—straight to your inbox.</p>
+            <form class="blog-nl-form">
+              <input type="email" placeholder="Enter your email" required class="blog-nl-input">
+              <button type="submit" class="blog-nl-btn">Subscribe</button>
+            </form>
+            <span class="blog-nl-spam">No spam. Unsubscribe anytime.</span>
+          </div>
+
+        </aside>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <section class="section-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <img src="../zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-nav-icon">
+          <span class="logo-text">Zodo</span>
+        </div>
+        <h3 class="footer-heading">Stay organized and boost your productivity</h3>
+      </div>
+      <div class="footer-nav">
+        <div class="footer-col">
+          <a href="#">→ About Us</a>
+          <a href="#">→ Contact</a>
+          <a href="#">→ What's New</a>
+          <a href="#">→ Careers</a>
+        </div>
+        <div class="footer-col">
+          <a href="#">→ Product</a>
+          <a href="#">→ Solutions</a>
+          <a href="#">→ Integrations</a>
+          <a href="#">→ Price</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Icons -->
+    <div class="footer-icons-section">
+      <img src="../footer/message.svg" alt="Chat" class="message-icon">
+      <img src="../footer/20.svg" alt="schedule" class="schedule-icon">
+      <img src="../footer/flag.svg" alt="flagblue" class="flag-icon">
+      <img src="../footer/calender.svg" alt="calender" class="calender-icon">
+      <img src="../footer/bulb.svg" alt="idea" class="bulb-icon">
+      <img src="../footer/bluetick.svg" alt="tick" class="bluetick-icon">
+      <img src="../footer/blackclock.svg" alt="clock" class="blackclock-icon">
+      <img src="../footer/glasshour.svg" alt="timer" class="glasshour-icon">
+      <img src="../footer/realclock.svg" alt="whiteclock" class="realclock-icon">
+      <img src="../footer/doublearrowblue.svg" alt="bluearrow" class="doublearrowblue-icon">
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026. All rights reserved.</span>
+      <div class="footer-legal">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+      </div>
+    </div>
+  </section>
+
+  <script src="../js/script.js"></script>
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+</html>

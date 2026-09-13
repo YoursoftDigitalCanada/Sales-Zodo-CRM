@@ -1,0 +1,438 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width,initial-scale=1" />
+	<title>Book a Demo — ZODO</title>
+
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="icon" href="../zodofavicon512by512gg.svg" />
+	<link rel="stylesheet" href="../styles.css">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+	<script src="https://unpkg.com/lucide@latest" defer></script>
+	<style>html{scroll-behavior:smooth}</style>
+</head>
+<body>
+
+
+  <!-- ==================== NAVBAR ==================== -->
+  <div class="navbar-container">
+    <nav class="navbar">
+      <div class="nav-logo">
+        <a href="../index.html">
+          <img src="../zodofavicon512by512.svg" alt="Zodo Logo" width="150" height="30"
+            style="display:block; object-fit:contain;">
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="product.html" class="active-nav">Product</a>
+        <a href="#">What's New</a>
+        <a href="#">Contact Us</a>
+        <a href="#">About Us</a>
+        <div class="nav-item nav-item--industries">
+          <a href="#" class="nav-link nav-link--dropdown" aria-haspopup="true" aria-expanded="false">
+            Industries
+            <svg class="nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a href="#" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo">Get demo</button>
+        <div class="hamburger" id="productHamburger">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+<main class="bd-page">
+	<!-- HERO / FORM ROW -->
+	<section class="bd-hero">
+		<div class="bd-hero-inner">
+			<div class="bd-hero-left">
+				<div class="bd-label">BOOK A DEMO</div>
+				<h1 class="bd-title">See how <span class="bd-accent">ZODO CRM</span> Fits Your Business</h1>
+				<p class="bd-sub">Book a personalized demo and see how ZODO connects customer relationships, team workflows, and follow-up in one platform.</p>
+
+				<ul class="bd-benefits">
+					<li>
+						<span class="bd-ib-icon"><i class="fa-regular fa-calendar-check"></i></span>
+						<div><strong>Personalized demo</strong><span class="diffsize">Tailored to your business needs and goals.</span></div>
+					</li>
+					<li>
+						<span class="bd-ib-icon"><i class="fa-solid fa-users-gear"></i></span>
+						<div><strong>See real workflows</strong><span class="diffsize">Explore how ZODO fits your sales and operations.</span></div>
+					</li>
+					<li>
+						<span class="bd-ib-icon"><i class="fa-solid fa-chart-line"></i></span>
+						<div><strong>Get your questions answered</strong><span class="diffsize">Our experts are here to help.</span></div>
+					</li>
+				</ul>
+			</div>
+
+			<aside class="bd-form-card bd-form-card--shadow" aria-labelledby="book-demo-title">
+				<div class="bd-booking-progress" aria-label="Demo booking progress">
+					<span class="bd-progress-step is-active" data-demo-progress="details"><b>1</b> Details</span>
+					<span class="bd-progress-line" aria-hidden="true"></span>
+					<span class="bd-progress-step" data-demo-progress="schedule"><b>2</b> Schedule</span>
+					<span class="bd-progress-line" aria-hidden="true"></span>
+					<span class="bd-progress-step" data-demo-progress="confirmed"><b>3</b> Confirmed</span>
+				</div>
+
+				<form id="bookDemoForm" class="bd-form" novalidate data-demo-step="details">
+					<h2 id="book-demo-title" tabindex="-1">Tell us about your team</h2>
+					<p class="bd-form-desc">We'll tailor the walkthrough, then you can choose a time with sales.</p>
+
+					<div class="bd-grid bd-grid-2">
+						<label class="bd-field">
+							<span class="bd-label-small">First name</span>
+							<input type="text" name="firstName" autocomplete="given-name" placeholder="First name" required>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">Last name</span>
+							<input type="text" name="lastName" autocomplete="family-name" placeholder="Last name" required>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">Work email</span>
+							<input type="email" name="email" autocomplete="email" placeholder="you@company.com" required>
+						</label>
+						<label class="bd-field bd-phone-field">
+							<span class="bd-label-small">Phone number <small>(optional)</small></span>
+							<div class="bd-phone-inner">
+								<button type="button" id="countryBtn" class="bd-country-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose country calling code">
+									<span class="bd-flag" aria-hidden="true">CA</span>
+									<span class="bd-country-code">+1</span>
+								</button>
+								<input type="tel" name="phone" autocomplete="tel" placeholder="250 123 4567">
+							</div>
+							<div id="countryDropdown" class="bd-country-dd" hidden role="listbox">
+								<button type="button" class="bd-country-opt" data-code="+1" data-flag="CA">Canada / US +1</button>
+								<button type="button" class="bd-country-opt" data-code="+44" data-flag="GB">United Kingdom +44</button>
+								<button type="button" class="bd-country-opt" data-code="+61" data-flag="AU">Australia +61</button>
+								<button type="button" class="bd-country-opt" data-code="+91" data-flag="IN">India +91</button>
+							</div>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">Company name</span>
+							<input type="text" name="company" autocomplete="organization" placeholder="Your company" required>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">What best describes you?</span>
+							<select name="role" autocomplete="organization-title" required>
+								<option value="">Select your role</option>
+								<option value="owner-founder">Owner / Founder</option>
+								<option value="sales">Sales</option>
+								<option value="operations">Operations</option>
+								<option value="office-admin">Office / Administration</option>
+								<option value="other">Other</option>
+							</select>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">Team size</span>
+							<select name="teamSize" required>
+								<option value="">Select team size</option>
+								<option value="1-5">1-5 people</option>
+								<option value="6-15">6-15 people</option>
+								<option value="16-50">16-50 people</option>
+								<option value="51-100">51-100 people</option>
+								<option value="101+">101+ people</option>
+							</select>
+						</label>
+						<label class="bd-field">
+							<span class="bd-label-small">How did you hear about us?</span>
+							<select name="source">
+								<option value="">Select an option</option>
+								<option value="google">Google</option>
+								<option value="social">Social media</option>
+								<option value="referral">Referral</option>
+								<option value="event">Industry event</option>
+								<option value="partner">Partner</option>
+								<option value="other">Other</option>
+							</select>
+						</label>
+					</div>
+
+					<fieldset class="bd-interest">
+						<legend class="bd-label-small pbottom">Which CRM would you like to see?</legend>
+						<div class="bd-interest-grid bd-interest-grid--four" role="radiogroup" aria-label="CRM interest">
+							<button type="button" class="bd-int-card bd-int-card--active" data-value="roofing" role="radio" aria-checked="true">
+								<span class="bd-int-icon"><i class="fa-solid fa-house" aria-hidden="true"></i></span>
+								Roofing CRM
+							</button>
+							<button type="button" class="bd-int-card" data-value="sales" role="radio" aria-checked="false">
+								<span class="bd-int-icon"><i class="fa-solid fa-chart-line" aria-hidden="true"></i></span>
+								Sales CRM
+							</button>
+							<button type="button" class="bd-int-card" data-value="recruiter" role="radio" aria-checked="false">
+								<span class="bd-int-icon"><i class="fa-solid fa-user-group" aria-hidden="true"></i></span>
+								Recruiter CRM
+							</button>
+							<button type="button" class="bd-int-card" data-value="not-sure" role="radio" aria-checked="false">
+								<span class="bd-int-icon bd-int-icon--logo"><img src="../zodofavicon512by512gg.svg" alt=""></span>
+								Help me choose
+							</button>
+						</div>
+						<input type="hidden" id="interestVal" name="interest" value="roofing">
+					</fieldset>
+
+					<label class="bd-field">
+						<span class="bd-label-small">What would you like us to cover?</span>
+						<textarea name="notes" placeholder="Tell us about your workflow, goals, or challenges..."></textarea>
+					</label>
+
+					<div class="bd-consent-group">
+						<label class="bd-consent-row">
+							<input type="checkbox" name="contactConsent" required>
+							<span>I agree that ZODO may use these details to contact me and arrange this demo. See our <a href="/privacy-policy">Privacy Policy</a>.</span>
+						</label>
+						<label class="bd-consent-row">
+							<input type="checkbox" name="smsConsent">
+							<span>Text me about this demo, including confirmation and reminders. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. This is optional. See our <a href="/terms-of-service">Terms</a>.</span>
+						</label>
+						<label class="bd-consent-row" data-whatsapp-opt-in>
+							<input type="checkbox" name="whatsappConsent">
+							<span>Message me on WhatsApp about this demo, including confirmation and reminders. Message frequency varies. Reply STOP to opt out. This is optional. See our <a href="/terms-of-service">Terms</a>.</span>
+						</label>
+						<label class="bd-consent-row">
+							<input type="checkbox" name="marketingConsent">
+							<span>Also send me occasional ZODO product updates. This is optional.</span>
+						</label>
+					</div>
+
+					<div class="bd-form-foot">
+						<button id="submitBtn" class="bd-btn-primary" type="submit">
+							<span>Continue to scheduling</span>
+							<i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+						</button>
+						<div class="bd-privacy">
+							<i class="fa-solid fa-lock" aria-hidden="true"></i>
+							<small>Your details are securely saved before scheduling.</small>
+						</div>
+					</div>
+				</form>
+
+				<section id="demoScheduleStep" class="bd-schedule-step" data-demo-step="schedule" hidden aria-labelledby="demo-schedule-title">
+					<div class="bd-schedule-heading">
+						<span class="bd-saved-badge"><i class="fa-solid fa-check" aria-hidden="true"></i> Details saved</span>
+						<h2 id="demo-schedule-title" tabindex="-1">Choose a time</h2>
+						<p class="bd-form-desc">Select a 30-minute time for your personalized walkthrough.</p>
+					</div>
+					<label class="bd-field">
+						<span class="bd-label-small">Times shown in</span>
+						<select id="demoTimezone" name="timezone" aria-label="Meeting timezone"></select>
+					</label>
+					<div id="demoSlots" class="bd-slots" aria-live="polite">
+						<div class="bd-slots-loading"><span class="bd-spinner" aria-hidden="true"></span> Finding available times...</div>
+					</div>
+					<div class="bd-form-foot">
+						<button id="confirmDemoSlot" class="bd-btn-primary" type="button" disabled>
+							<span>Confirm this time</span>
+							<i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+						</button>
+						<button id="retryDemoSlots" class="bd-secondary-action" type="button" hidden>Refresh available times</button>
+					</div>
+				</section>
+
+				<section id="demoConfirmedStep" class="bd-confirmed-step" data-demo-step="confirmed" hidden aria-labelledby="demo-confirmed-title">
+					<div class="bd-confirmed-icon" aria-hidden="true"><i class="fa-solid fa-check"></i></div>
+					<p class="bd-saved-badge">Meeting confirmed</p>
+					<h2 id="demo-confirmed-title" tabindex="-1">Your demo is booked</h2>
+					<p id="demoConfirmedDelivery" class="bd-form-desc">We sent the meeting details and calendar invitation to your work email.</p>
+					<div class="bd-confirmed-summary">
+						<strong id="demoConfirmedProduct">ZODO CRM demo</strong>
+						<span id="demoConfirmedTime"></span>
+						<span id="demoConfirmedLocation">Online video call</span>
+					</div>
+					<div class="bd-confirmed-actions">
+						<a id="demoCalendarLink" class="bd-btn-primary" href="#" download><span>Add to calendar</span><i class="fa-regular fa-calendar-plus" aria-hidden="true"></i></a>
+						<a class="bd-secondary-action" href="/product">Explore ZODO while you wait</a>
+					</div>
+				</section>
+			</aside>
+		</div>
+	</section>
+
+	<!-- DEMO OPTIONS -->
+	<section class="bd-demos" id="demos">
+		<h3 class="bd-section-heading">Choose the demo that's right for you</h3>
+		<div class="bd-demos-grid">
+			<article class="bd-demo-card bd-demo-card--blue">
+				<div class="bd-demo-head">
+					<span class="bd-demo-icon bd-demo-icon--blue"><img src="/roof.png" alt="Roof icon"></span>
+					<h4>Roofing CRM Demo</h4>
+				</div>
+				<p class="bd-demo-desc">See how ZODO helps roofing companies win more jobs and run projects profitably.</p>
+				<ul class="bd-demo-list">
+					<li>Lead management &amp; pipelines</li>
+					<li>Estimates &amp; proposals</li>
+					<li>Project &amp; crew management</li>
+					<li>Invoicing &amp; payments</li>
+					<li>Customer communication</li>
+					<li>Reporting &amp; insights</li>
+				</ul>
+				<div class="bd-demo-visual"><img loading="lazy" src="/getdemoroofing.png" alt="Roofing CRM dashboard"></div>
+			</article>
+
+			<article class="bd-demo-card bd-demo-card--green">
+				<div class="bd-demo-head">
+					<span class="bd-demo-icon bd-demo-icon--green"><img src="../sales.svg" alt="Chart icon"></span>
+					<h4>For Sales Teams</h4>
+				</div>
+				<p class="bd-demo-desc">See how ZODO helps sales teams stay organized, track deals, and close more business.</p>
+				<ul class="bd-demo-list">
+					<li>Lead capture &amp; tracking</li>
+					<li>Follow-ups &amp; reminders</li>
+					<li>Quotes &amp; proposals</li>
+					<li>Deal pipeline management</li>
+					<li>Activity &amp; call logging</li>
+					<li>Performance dashboards</li>
+				</ul>
+				<div class="bd-demo-visual"><img loading="lazy" src="../getdemosales.png" alt="Sales dashboard preview"></div>
+			</article>
+
+			<article class="bd-demo-card bd-demo-card--amber">
+				<div class="bd-demo-head">
+					<span class="bd-demo-icon bd-demo-icon--amber"><img src="../zodofavicon512by512gg.svg" alt="Overview icon"></span>
+					<h4>ZODO Overview</h4>
+				</div>
+				<p class="bd-demo-desc">Learn about ZODO, our platform, and how we build software that helps businesses grow.</p>
+				<ul class="bd-demo-list">
+					<li>ZODO products &amp; solutions</li>
+					<li>Platform capabilities</li>
+					<li>Integrations &amp; scalability</li>
+					<li>Security &amp; compliance</li>
+					<li>Roadmap &amp; future updates</li>
+					<li>Partnership opportunities</li>
+				</ul>
+				<div class="bd-demo-visual"><img loading="lazy" src="../getdemozodo.png" alt="Overview dashboard"></div>
+			</article>
+		</div>
+	</section>
+
+	<!-- WHAT TO EXPECT + TESTIMONIAL + CTA -->
+	<section class="bd-what">
+		<div class="bd-what-inner">
+			<div class="bd-what-row">
+				<div class="bd-what-top">
+					<h3 class="bd-what-heading">What to expect in your demo</h3>
+					<div class="bd-timeline" aria-label="Demo process steps">
+						<div class="bd-tl-step">
+							<div class="bd-tl-num">1</div>
+							<div class="bd-tl-icon"><i class="fa-regular fa-calendar" aria-hidden="true"></i></div>
+							<div class="bd-tl-meta"><strong>Schedule</strong><span>Pick a time that works for you.</span></div>
+						</div>
+						<div class="bd-tl-step">
+							<div class="bd-tl-num">2</div>
+							<div class="bd-tl-icon"><i class="fa-solid fa-users" aria-hidden="true"></i></div>
+							<div class="bd-tl-meta"><strong>Demo</strong><span>See ZODO in action with an expert.</span></div>
+						</div>
+						<div class="bd-tl-step">
+							<div class="bd-tl-num">3</div>
+							<div class="bd-tl-icon"><i class="fa-regular fa-comments" aria-hidden="true"></i></div>
+							<div class="bd-tl-meta"><strong>Discuss</strong><span>We'll understand your needs and goals.</span></div>
+						</div>
+						<div class="bd-tl-step">
+							<div class="bd-tl-num">4</div>
+							<div class="bd-tl-icon"><i class="fa-solid fa-bullseye" aria-hidden="true"></i></div>
+							<div class="bd-tl-meta"><strong>Next Steps</strong><span>Get a tailored plan to move forward.</span></div>
+						</div>
+					</div>
+				</div>
+
+				<aside class="bd-testimonial bd-testi-card bd-product-proof">
+					<p class="bd-testi-label">A workflow-first product tour</p>
+					<div class="bd-capability-flow" aria-label="Lead to billing workflow">
+						<span>Leads</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+						<span>Estimates</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+						<span>Jobs</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+						<span>Billing</span>
+					</div>
+					<p class="bd-quote">Bring your current process and questions. We'll show how ZODO keeps customer, job, and financial work connected without pretending one workflow fits every team.</p>
+					<div class="bd-testimonial-footer">
+						<div class="bd-testimonial-brand">
+							<div class="bd-testimonial-logo"><img src="../zodofavicon512by512gg.svg" alt="ZODO logo"></div>
+							<div>
+								<strong>ZODO PRODUCT WALKTHROUGH</strong>
+								<span>Your process, your questions</span>
+							</div>
+						</div>
+						<a href="#book-demo-title" class="bd-testi-link">Choose a time →</a>
+					</div>
+				</aside>
+			</div>
+
+			<div class="bd-cta-inner">
+				<div class="bd-cta-visual">
+					<img src="../footer/calender.svg" alt="" aria-hidden="true">
+				</div>
+				<div class="bd-cta-copy">
+					<h3>Ready to see ZODO in action?</h3>
+					<p>Book your demo today and discover how ZODO can help your roofing business grow.</p>
+				</div>
+				<a href="#book-demo-title" class="bd-cta-btn">Book your demo →</a>
+			</div>
+		</div>
+	</section>
+
+</main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <section class="section-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <img src="../zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-nav-icon">
+          <span class="logo-text">Zodo</span>
+        </div>
+        <h3 class="footer-heading">Stay organized and boost your productivity</h3>
+      </div>
+      <div class="footer-nav">
+        <div class="footer-col">
+          <a href="#">→ About Us</a>
+          <a href="#">→ Contact</a>
+          <a href="#">→ What's New</a>
+          <a href="#">→ Careers</a>
+        </div>
+        <div class="footer-col">
+          <a href="#">→ Product</a>
+          <a href="#">→ Solutions</a>
+          <a href="#">→ Integrations</a>
+          <a href="#">→ Price</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Icons -->
+    <div class="footer-icons-section">
+      <img src="../footer/message.svg" alt="Chat" class="message-icon">
+      <img src="../footer/20.svg" alt="schedule" class="schedule-icon">
+      <img src="../footer/flag.svg" alt="flagblue" class="flag-icon">
+      <img src="../footer/calender.svg" alt="calender" class="calender-icon">
+      <img src="../footer/bulb.svg" alt="idea" class="bulb-icon">
+      <img src="../footer/bluetick.svg" alt="tick" class="bluetick-icon">
+      <img src="../footer/blackclock.svg" alt="clock" class="blackclock-icon">
+      <img src="../footer/glasshour.svg" alt="timer" class="glasshour-icon">
+      <img src="../footer/realclock.svg" alt="whiteclock" class="realclock-icon">
+      <img src="../footer/doublearrowblue.svg" alt="bluearrow" class="doublearrowblue-icon">
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026. All rights reserved.</span>
+      <div class="footer-legal">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blog Details - ZODO</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="icon" href="zodofavicon512by512gg.svg" />
+  
+  <!-- Styles -->
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body class="blog-details-page-body">
+
+  <!-- ==================== NAVBAR ==================== -->
+  <div class="navbar-container">
+    <nav class="navbar">
+      <div class="nav-logo">
+        <a href="../index.html">
+          <img src="../zodofavicon512by512.svg" alt="Zodo Logo" width="150" height="30"
+            style="display:block; object-fit:contain;">
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="product.html">Product</a>
+        <a href="whats-new.html">What's New</a>
+        <a href="contact-us.html">Contact Us</a>
+        <a href="about-us.html">About Us</a>
+        <a href="blog.html">Blog</a>
+        <a href="roofin-blog-details.html" class="active-nav">Blog Details</a>
+        <div class="nav-item nav-item--industries">
+          <a href="#" class="nav-link nav-link--dropdown" aria-haspopup="true" aria-expanded="false">
+            Industries
+            <svg class="nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a href="sign-in.html" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo">Get demo</button>
+        <div class="hamburger" id="productHamburger">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <main class="blog-details-page">
+    
+    <!-- Hero Section -->
+    <section class="blog-details-hero">
+      <div class="blog-details-hero-inner">
+        <!-- Breadcrumb -->
+        <div class="blog-details-breadcrumb">
+          <a href="../index.html">Home</a>
+          <i data-lucide="chevron-right"></i>
+          <a href="blog.html">Blog</a>
+          <i data-lucide="chevron-right"></i>
+          <a href="#">Roofing CRM</a>
+          <i data-lucide="chevron-right"></i>
+          <span>How Roofing Companies Close More Jobs with a Smart CRM</span>
+        </div>
+        
+        <div class="blog-details-hero-grid">
+          <!-- Left Column -->
+          <div class="blog-details-hero-left">
+            <span class="pp-hero-label">ROOFING CRM</span>
+            <h1 class="blog-details-title">How Roofing Companies Close More Jobs with a <span class="pp-hero-title-accent">Smart CRM</span></h1>
+            <p class="blog-details-desc">Discover the key features roofing businesses use to manage leads, estimate, follow-ups, and projects — all in one place.</p>
+            
+            <div class="blog-details-author-row">
+              <div class="blog-details-author">
+                <img src="../zodofavicon512by512gg.svg" alt="ZODO Logo" class="blog-details-author-img">
+                <span class="blog-details-author-name">ZODO Team</span>
+              </div>
+              <span class="blog-details-meta-dot">&bull;</span>
+              <span class="blog-details-meta-text">Jul 14, 2025</span>
+              <span class="blog-details-meta-dot">&bull;</span>
+              <span class="blog-details-meta-text">6 min read</span>
+            </div>
+            
+            <div class="blog-details-share">
+              <span class="blog-details-share-label">Share:</span>
+              <a href="#" class="blog-details-share-btn"><i class="fa-brands fa-linkedin-in"></i></a>
+              <a href="#" class="blog-details-share-btn"><i class="fa-brands fa-facebook-f"></i></a>
+              <a href="#" class="blog-details-share-btn"><i class="fa-brands fa-x-twitter"></i></a>
+              <a href="#" class="blog-details-share-btn"><i data-lucide="link"></i></a>
+            </div>
+          </div>
+          
+          <!-- Right Column -->
+          <div class="blog-details-hero-right">
+            <div class="blog-details-hero-img-wrap">
+              <img src="../bigroofhouse.png" alt="Roofing Image" class="blog-details-hero-img">
+              
+              <!-- Floating Workflow Card -->
+              <div class="blog-details-float-card">
+                <div class="blog-details-float-item">
+                  <span class="blog-details-float-label">Lead follow-up</span>
+                  <div class="blog-details-float-val-row">
+                    <span class="blog-details-float-val text-dark">Automated</span>
+                    <svg width="35" height="35" viewBox="0 0 24 24" fill="none" class="blog-details-float-chart text-green">
+                      <path d="M4 16L10 10L14 14L20 6M20 6H14M20 6V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                </div>
+                
+                <div class="blog-details-float-divider"></div>
+                
+                <div class="blog-details-float-item">
+                  <span class="blog-details-float-label">Job stages</span>
+                  <div class="blog-details-float-val-row">
+                    <span class="blog-details-float-val text-dark">Visible</span>
+                    <svg width="35" height="35" viewBox="0 0 24 24" fill="none" class="blog-details-float-chart text-green">
+                      <path d="M12 4V20M12 20L6 14M12 20L18 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                </div>
+                
+                <div class="blog-details-float-divider"></div>
+                
+                <div class="blog-details-float-item">
+                  <span class="blog-details-float-label">Billing status</span>
+                  <div class="blog-details-float-val-row">
+                    <span class="blog-details-float-val text-dark">Connected</span>
+                    <svg width="35" height="35" viewBox="0 0 24 24" fill="none" class="blog-details-float-chart text-green">
+                      <path d="M4 16L10 10L14 14L20 6M20 6H14M20 6V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content Layout -->
+    <section class="blog-content-wrapper">
+      <div class="blog-content-inner">
+        
+        <!-- Left + Center: Main Column -->
+        <div class="blog-main-column">
+          
+          <div class="blog-intro-section">
+            <!-- TOC Sidebar -->
+            <aside class="blog-toc-sidebar">
+              <div class="blog-toc-card">
+                <h3 class="blog-toc-title">In this article</h3>
+                <ul class="blog-toc-list">
+                  <li><a href="#section-1" class="blog-toc-link active"><i data-lucide="chevron-right"></i> Why Roofing Companies Need a CRM</a></li>
+                  <li><a href="#section-2" class="blog-toc-link"><i data-lucide="chevron-right"></i> The Challenges of Managing Roofing Business Without a CRM</a></li>
+                  <li><a href="#section-3" class="blog-toc-link"><i data-lucide="chevron-right"></i> How ZODO Roofing CRM Helps You Close More Jobs</a></li>
+                  <li><a href="#section-4" class="blog-toc-link"><i data-lucide="chevron-right"></i> Key Features That Drive Results</a></li>
+                  <li><a href="#section-5" class="blog-toc-link"><i data-lucide="chevron-right"></i> A Connected Roofing Workflow</a></li>
+                  <li><a href="#section-6" class="blog-toc-link"><i data-lucide="chevron-right"></i> Best Practices to Get the Most Out of Your CRM</a></li>
+                  <li><a href="#section-7" class="blog-toc-link"><i data-lucide="chevron-right"></i> Final Thoughts</a></li>
+                </ul>
+              </div>
+            </aside>
+
+            <!-- Intro Text -->
+            <div class="blog-intro-text">
+              <p class="blog-content-p">Roofing is a competitive business. Customers have more options, expect faster responses, and want clear communication.</p>
+              <p class="blog-content-p">If you're still managing leads in spreadsheets and sticky notes, you're leaving money on the table.</p>
+              <p class="blog-content-p">A smart CRM brings everything together — so you can focus on what matters: closing more jobs and growing your business.</p>
+            </div>
+          </div>
+
+          <!-- Main Article Content -->
+          <article class="blog-main-content">
+            
+            <!-- Section 1 -->
+            <h2 id="section-1" class="blog-content-h2">1. Why Roofing Companies Need a CRM</h2>
+            <p class="blog-content-p">From the first inquiry to the final invoice, there are many moving parts in a roofing job. A CRM helps you organize and automate these processes so nothing falls through the cracks.</p>
+            
+            <div class="blog-feature-grid">
+              <div class="blog-feature-item">
+                <div class="blog-feature-icon-wrap blog-bg-blue">
+                  <i data-lucide="users" class="text-blue"></i>
+                </div>
+                <h4 class="blog-feature-title">Manage Leads Efficiently</h4>
+                <p class="blog-feature-desc">Capture leads from multiple sources and never miss an opportunity.</p>
+              </div>
+              
+              <div class="blog-feature-item">
+                <div class="blog-feature-icon-wrap blog-bg-green">
+                  <i data-lucide="clipboard-check" class="text-green"></i>
+                </div>
+                <h4 class="blog-feature-title">Send Accurate Estimates</h4>
+                <p class="blog-feature-desc">Create professional estimates in minutes and impress customers.</p>
+              </div>
+              
+              <div class="blog-feature-item">
+                <div class="blog-feature-icon-wrap blog-bg-orange">
+                  <i data-lucide="bell" class="text-orange"></i>
+                </div>
+                <h4 class="blog-feature-title">Follow Up Automatically</h4>
+                <p class="blog-feature-desc">Automate reminders and follow-ups to close more jobs.</p>
+              </div>
+              
+              <div class="blog-feature-item">
+                <div class="blog-feature-icon-wrap blog-bg-purple">
+                  <i data-lucide="bar-chart-2" class="text-purple"></i>
+                </div>
+                <h4 class="blog-feature-title">Track Jobs & Team Performance</h4>
+                <p class="blog-feature-desc">Monitor progress, team productivity, and business performance in real-time.</p>
+              </div>
+            </div>
+            
+            <hr class="blog-content-hr">
+
+            <!-- Section 2 -->
+            <h2 id="section-2" class="blog-content-h2">2. The Challenges of Managing Roofing Business Without a CRM</h2>
+            <p class="blog-content-p">Without the right system, roofing businesses often face:</p>
+            
+            <div class="blog-challenges-layout">
+              <ul class="blog-challenges-list">
+                <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#2563EB"/><path d="M6 10.5L8.5 13L14 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Lost leads and missed follow-ups</li>
+                <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#2563EB"/><path d="M6 10.5L8.5 13L14 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Disorganized communication</li>
+                <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#2563EB"/><path d="M6 10.5L8.5 13L14 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Inaccurate estimates and delayed proposals</li>
+                <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#2563EB"/><path d="M6 10.5L8.5 13L14 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> No clear visibility into job status and team workload</li>
+                <li><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#2563EB"/><path d="M6 10.5L8.5 13L14 7" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Difficulty tracking payments and profitability</li>
+              </ul>
+              
+              <div class="blog-challenges-img-wrap blog-bg-orange">
+                <!-- CRM workflow/challenge illustration -->
+                <img src="../nocrm.png" alt="CRM Challenges Illustration" class="blog-challenges-img">
+              </div>
+            </div>
+            
+            <!-- Section 3 -->
+            <h2 id="section-3" class="blog-content-h2">3. How ZODO Roofing CRM Helps You Close More Jobs</h2>
+            <p class="blog-content-p">ZODO is built specifically for roofing companies. It streamlines your entire workflow so you can sell more, deliver better, and grow faster.</p>
+            
+            <div class="blog-dashboard-preview">
+              <img src="../zodoroofingdashboard.png" alt="Zodo Dashboard Preview" class="blog-dashboard-img">
+            </div>
+            
+            <p class="blog-content-p">From lead capture to final payment, ZODO gives you complete visibility and control.</p>
+
+            <div id="section-4"></div>
+            <div id="section-5"></div>
+            <div id="section-6"></div>
+            <div id="section-7"></div>
+            
+          </article>
+        </div>
+
+        <!-- Right: Sidebar -->
+        <aside class="blog-details-sidebar">
+          
+          <!-- About the author -->
+          <div class="blog-sidebar-card blog-author-card">
+            <h3 class="blog-sidebar-title">About the author</h3>
+            <div class="blog-author-header">
+              <img src="../zodofavicon512by512gg.svg" alt="ZODO Logo" class="blog-author-avatar">
+              <span class="blog-author-name">ZODO Team</span>
+            </div>
+            <p class="blog-author-desc">We're a team of product enthusiasts helping businesses automate, organize, and grow with intelligent software.</p>
+            <a href="#" class="blog-author-link">View all posts <i data-lucide="arrow-right"></i></a>
+          </div>
+          
+          <!-- Categories -->
+          <div class="blog-sidebar-section">
+            <h3 class="blog-sidebar-title">Categories</h3>
+            <ul class="blog-sidebar-list">
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="home" class="text-green"></i>
+                    <span>Roofing CRM</span>
+                  </div>
+                  <span class="blog-cat-count">(12)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="bar-chart-2" class="text-blue"></i>
+                    <span>Sales</span>
+                  </div>
+                  <span class="blog-cat-count">(10)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="bot" class="text-purple"></i>
+                    <span>Automation</span>
+                  </div>
+                  <span class="blog-cat-count">(8)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="award" class="text-orange"></i>
+                    <span>Best Practices</span>
+                  </div>
+                  <span class="blog-cat-count">(6)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="box" class="text-green"></i>
+                    <span>Product Updates</span>
+                  </div>
+                  <span class="blog-cat-count">(7)</span>
+                </a>
+              </li>
+              <li>
+                <a href="#" class="blog-sidebar-cat-link">
+                  <div class="blog-cat-left">
+                    <i data-lucide="users" class="text-blue"></i>
+                    <span>Company</span>
+                  </div>
+                  <span class="blog-cat-count">(4)</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+          
+          <!-- Related Posts -->
+          <div class="blog-sidebar-section">
+            <h3 class="blog-sidebar-title">Related Posts</h3>
+            <div class="blog-related-posts">
+              <a href="#" class="blog-related-post">
+                <div class="blog-rp-img blog-bg-dark">
+                  <!-- Custom SVG for house -->
+               <img src="../roof.png" alt="House" class="blog-rp-illus">
+                </div>
+                <div class="blog-rp-content">
+                  <h4>7 Ways to Improve Lead Response Time in Roofing</h4>
+                  <span>5 min read</span>
+                </div>
+              </a>
+              <a href="#" class="blog-related-post">
+                <div class="blog-rp-img blog-bg-blue">
+                   <!-- Custom SVG for estimating -->
+                   <img src="../ai-miniicon.svg" alt="Estimate" class="blog-rp-illus">
+                </div>
+                <div class="blog-rp-content">
+                  <h4>Roofing Estimates: Best Practices That Win More Jobs</h4>
+                  <span>6 min read</span>
+                </div>
+              </a>
+              <a href="#" class="blog-related-post">
+                <div class="blog-rp-img blog-bg-light">
+                   <!-- Custom SVG for team -->
+                   <img src="../teamwork.svg" alt="Team" class="blog-rp-illus">
+                </div>
+                <div class="blog-rp-content">
+                  <h4>How to Build a High-Performing Roofing Team</h4>
+                  <span>7 min read</span>
+                </div>
+              </a>
+            </div>
+            <a href="#" class="blog-author-link">View all posts <i data-lucide="arrow-right"></i></a>
+          </div>
+          
+          <!-- CTA Card -->
+          <div class="blog-cta-card">
+            <h3 class="blog-cta-title">Ready to close more jobs?</h3>
+            <p class="blog-cta-desc">See how ZODO Roofing CRM can help you grow your business.</p>
+            <button class="blog-cta-btn">Book a demo <i data-lucide="arrow-right"></i></button>
+            <div class="blog-cta-illus">
+              <img src="../roofing-house.svg" alt="House">
+            </div>
+          </div>
+          
+        </aside>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <section class="section-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <img src="../zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-nav-icon">
+          <span class="logo-text">Zodo</span>
+        </div>
+        <h3 class="footer-heading">Stay organized and boost your productivity</h3>
+      </div>
+      <div class="footer-nav">
+        <div class="footer-col">
+          <a href="#">→ About Us</a>
+          <a href="#">→ Contact</a>
+          <a href="#">→ What's New</a>
+          <a href="#">→ Careers</a>
+        </div>
+        <div class="footer-col">
+          <a href="#">→ Product</a>
+          <a href="#">→ Solutions</a>
+          <a href="#">→ Integrations</a>
+          <a href="#">→ Price</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Icons -->
+    <div class="footer-icons-section">
+      <img src="../footer/message.svg" alt="Chat" class="message-icon">
+      <img src="../footer/20.svg" alt="schedule" class="schedule-icon">
+      <img src="../footer/flag.svg" alt="flagblue" class="flag-icon">
+      <img src="../footer/calender.svg" alt="calender" class="calender-icon">
+      <img src="../footer/bulb.svg" alt="idea" class="bulb-icon">
+      <img src="../footer/bluetick.svg" alt="tick" class="bluetick-icon">
+      <img src="../footer/blackclock.svg" alt="clock" class="blackclock-icon">
+      <img src="../footer/glasshour.svg" alt="timer" class="glasshour-icon">
+      <img src="../footer/realclock.svg" alt="whiteclock" class="realclock-icon">
+      <img src="../footer/doublearrowblue.svg" alt="bluearrow" class="doublearrowblue-icon">
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026. All rights reserved.</span>
+      <div class="footer-legal">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+      </div>
+    </div>
+  </section>
+
+  <script src="../js/script.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      // (Re)create lucide icons
+      if (window.lucide && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+      }
+
+      // Force SVG icons to inherit currentColor for stroke/fill so mobile displays them correctly
+      function forceIconColor(selector) {
+        document.querySelectorAll(selector).forEach(function (svg) {
+          try {
+            svg.setAttribute('stroke', 'currentColor');
+            // Keep fill none by default to avoid unwanted solid fills; update children if they have explicit fills
+            if (!svg.getAttribute('fill')) svg.setAttribute('fill', 'none');
+            svg.querySelectorAll('*').forEach(function (el) {
+              var tag = el.tagName.toLowerCase();
+              if (tag === 'path' || tag === 'circle' || tag === 'rect' || tag === 'polygon' || tag === 'line') {
+                el.setAttribute('stroke', 'currentColor');
+                var f = el.getAttribute('fill');
+                if (f && f !== 'none') el.setAttribute('fill', 'currentColor');
+              }
+            });
+          } catch (e) {
+            // ignore
+          }
+        });
+      }
+
+      // Apply to feature icons, sidebar/category icons and TOC icons
+      forceIconColor('.blog-feature-icon-wrap svg');
+      forceIconColor('.blog-cat-left svg');
+      forceIconColor('.blog-toc-link svg');
+      forceIconColor('.blog-details-share-btn svg');
+    });
+  </script>
+</body>
+</html>

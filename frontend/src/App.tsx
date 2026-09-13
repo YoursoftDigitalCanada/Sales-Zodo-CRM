@@ -25,6 +25,7 @@ import { isOnboardingRequired } from "@/lib/enabled-features";
 import { isRoofingPublicMarketingEnabled } from "@/lib/public-product-config";
 import { toast } from "@/hooks/use-toast";
 import useIsMobile from "@/hooks/useIsMobile";
+import { publicRoutes } from "../../corporate-site/public-routes.mjs";
 import {
   closeAiShortcutPanel,
   openAiShortcutPanel,
@@ -290,6 +291,7 @@ const PUBLIC_SITE_PATHS = new Set([
 ]);
 
 const isPublicPath = (pathname: string): boolean => {
+  if (publicRoutes.has(pathname)) return true;
   if (PUBLIC_SITE_PATHS.has(pathname)) {
     return true;
   }
@@ -334,6 +336,11 @@ const AppRoutes = () => {
   const storedTenantName = getStoredTenant()?.name?.trim();
   const companyName = branding?.companyName?.trim() || storedTenantName || "Sales CRM";
   const companyLogoUrl = branding?.logoUrl || null;
+
+  useEffect(() => {
+    // React links leaving the CRM must load the isolated public document, not the old marketing component.
+    if (publicRoutes.has(location.pathname)) window.location.replace(window.location.href);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (typeof document === "undefined") {
@@ -641,6 +648,8 @@ const AppRoutes = () => {
   if (onboardingLocked) {
     return <Navigate to="/onboarding" replace />;
   }
+
+  if (publicRoutes.has(location.pathname)) return null;
 
   const routesContent = (
     <SidebarSuppressionContext.Provider value={showPersistentSidebar}>

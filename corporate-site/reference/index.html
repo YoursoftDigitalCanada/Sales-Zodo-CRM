@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZODO - Think, plan, and track all in one place</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@400;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" /> 
+  <link rel="script" href="js/script.js" />
+  <link rel="icon" href="zodofavicon512by512gg.svg" />
+   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+</head>
+
+<body>
+  <div class="navbar-container">
+    <nav class="navbar">
+      <div class="nav-logo">
+        <img src="zodofavicon512by512.svg" alt="Zodo Logo" width="150" height="30"
+          style="display:block; object-fit:contain;">
+      </div>
+      <div class="nav-links">
+        <a href="pages/product.html">Product</a>
+        <a href="pages/whats-new.html">What's New</a>
+        <a href="pages/contact-us.html">Contact Us</a>
+        <a href="pages/about-us.html">About Us</a>
+        <a href="pages/blog.html">Blog</a>
+        <a href="pages/roofin-blog-details.html">Blog details</a>
+        <div class="nav-item nav-item--industries">
+          <a href="#" class="nav-link nav-link--dropdown" aria-haspopup="true" aria-expanded="false">
+            Industries
+            <svg class="nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a href="pages/sign-in.html" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo" onclick="window.location.href='pages/book-demo.html'">
+    Get demo
+</button>
+
+        <div class="hamburger">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+
+      </div>
+    </nav>
+
+  <div class="industries-mega-menu" id="industriesMegaMenu" aria-hidden="true">
+    <div class="industries-mega-inner">
+      <div class="industries-mega-intro">
+        <h3>Find the right CRM for your industry</h3>
+        <p>Industry-specific CRM solutions to help you work smarter and grow faster.</p>
+        <a href="#" class="industries-view-all">
+          View all industries
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </a>
+      </div>
+
+      <div class="industries-mega-list">
+        <button type="button" class="industry-list-item" data-industry="sales">
+          <span class="industry-icon industry-icon--sales">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M3 14V8M7 14V5M11 14V9M15 14V3" stroke="#2563EB" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Sales CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="industry-list-item active" data-industry="roofing">
+          <span class="industry-icon industry-icon--roofing">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M2 8L9 2L16 8V15H2V8Z" stroke="#EA580C" stroke-width="1.5" stroke-linejoin="round" />
+              <path d="M7 15V10H11V15" stroke="#EA580C" stroke-width="1.5" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Roofing CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="industry-list-item" data-industry="realestate">
+          <span class="industry-icon industry-icon--realestate">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <rect x="3" y="5" width="12" height="11" rx="1" stroke="#16A34A" stroke-width="1.5" />
+              <path d="M6 5V3H12V5" stroke="#16A34A" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M6 9H12M6 12H9" stroke="#16A34A" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Real Estate CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="industry-list-item" data-industry="recruiter">
+          <span class="industry-icon industry-icon--recruiter">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <circle cx="7" cy="6" r="3" stroke="#7C3AED" stroke-width="1.5" />
+              <path d="M2 16c0-3 2.5-5 5-5s5 2 5 5" stroke="#7C3AED" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M13 8V12M11 10H15" stroke="#7C3AED" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Recruiter CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="industry-list-item" data-industry="clinic">
+          <span class="industry-icon industry-icon--clinic">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <rect x="3" y="3" width="12" height="12" rx="2" stroke="#0D9488" stroke-width="1.5" />
+              <path d="M9 6V12M6 9H12" stroke="#0D9488" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Clinic CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="industry-list-item" data-industry="automotive">
+          <span class="industry-icon industry-icon--automotive">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M2 11H16L14 6H4L2 11Z" stroke="#2563EB" stroke-width="1.5" stroke-linejoin="round" />
+              <circle cx="5" cy="12" r="1.5" fill="#2563EB" />
+              <circle cx="13" cy="12" r="1.5" fill="#2563EB" />
+            </svg>
+          </span>
+          <span class="industry-list-label">Automotive CRM</span>
+          <svg class="industry-list-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M5 3L9 7L5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="industries-mega-preview">
+        <div class="industry-preview-panel" data-panel="sales">
+          <div class="industry-preview-content">
+            <h4>Sales CRM</h4>
+            <p>Manage leads, deals and close more business with a CRM built for sales teams.</p>
+            <ul class="industry-preview-features">
+              <li>Lead &amp; pipeline management</li>
+              <li>Deal tracking &amp; forecasting</li>
+              <li>Email &amp; call integration</li>
+              <li>Reporting &amp; analytics</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Sales CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=420&h=320&fit=crop&q=80"
+              alt="Sales team collaboration" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Deals Closed</span>
+              <span class="preview-card-value">24 This Month</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="industry-preview-panel active" data-panel="roofing">
+          <div class="industry-preview-content">
+            <span class="industry-preview-badge">Popular</span>
+            <h4>Roofing CRM</h4>
+            <p>From lead capture to project management, everything a roofing business needs.</p>
+            <ul class="industry-preview-features">
+              <li>Lead &amp; estimate management</li>
+              <li>Job tracking &amp; scheduling</li>
+              <li>Crew &amp; material management</li>
+              <li>Invoicing &amp; payments</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Roofing CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=420&h=320&fit=crop&q=80"
+              alt="Modern house for roofing CRM" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Active Jobs</span>
+              <span class="preview-card-value">12 This Week</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="industry-preview-panel" data-panel="realestate">
+          <div class="industry-preview-content">
+            <h4>Real Estate CRM</h4>
+            <p>Manage properties, clients and close deals efficiently with purpose-built tools.</p>
+            <ul class="industry-preview-features">
+              <li>Property &amp; listing management</li>
+              <li>Client relationship tracking</li>
+              <li>Showing &amp; appointment scheduling</li>
+              <li>Commission &amp; contract tracking</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Real Estate CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=420&h=320&fit=crop&q=80"
+              alt="Real estate property" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Listings Active</span>
+              <span class="preview-card-value">38 Properties</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="industry-preview-panel" data-panel="recruiter">
+          <div class="industry-preview-content">
+            <h4>Recruiter CRM</h4>
+            <p>Streamline candidate sourcing, placement and client relationships in one place.</p>
+            <ul class="industry-preview-features">
+              <li>Candidate pipeline management</li>
+              <li>Job order tracking</li>
+              <li>Interview scheduling</li>
+              <li>Placement &amp; commission tracking</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Recruiter CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=420&h=320&fit=crop&q=80"
+              alt="Recruitment team" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Placements</span>
+              <span class="preview-card-value">16 This Month</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="industry-preview-panel" data-panel="clinic">
+          <div class="industry-preview-content">
+            <h4>Clinic CRM</h4>
+            <p>Manage patients, appointments and improve care delivery with smart automation.</p>
+            <ul class="industry-preview-features">
+              <li>Patient record management</li>
+              <li>Appointment scheduling</li>
+              <li>Treatment plan tracking</li>
+              <li>Billing &amp; insurance integration</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Clinic CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=420&h=320&fit=crop&q=80"
+              alt="Healthcare clinic" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Appointments</span>
+              <span class="preview-card-value">47 Today</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="industry-preview-panel" data-panel="automotive">
+          <div class="industry-preview-content">
+            <h4>Automotive CRM</h4>
+            <p>Drive sales and service with smart automation built for automotive businesses.</p>
+            <ul class="industry-preview-features">
+              <li>Lead &amp; inventory management</li>
+              <li>Service appointment scheduling</li>
+              <li>Customer follow-up automation</li>
+              <li>Sales &amp; service reporting</li>
+            </ul>
+            <a href="#" class="industry-preview-btn">Explore Automotive CRM
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+          <div class="industry-preview-visual">
+            <img src="https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=420&h=320&fit=crop&q=80"
+              alt="Automotive dealership" />
+            <div class="industry-preview-card">
+              <span class="preview-card-label">Vehicles Sold</span>
+              <span class="preview-card-value">8 This Week</span>
+              <span class="preview-card-badge preview-card-badge--up">Sample data</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="mobile-nav-overlay" id="mobileNavOverlay" aria-hidden="true">
+    <div class="mobile-nav-inner">
+      <div class="mobile-nav-top">
+        <div class="mobile-nav-brand">
+          <img src="zodofavicon512by512gg.svg" alt="Zodo Logo" class="mobile-nav-logo">
+          <span class="mobile-nav-label">All Industries</span>
+        </div>
+        <button class="mobile-nav-close" type="button" aria-label="Close menu">×</button>
+      </div>
+      <div class="mobile-nav-actions-row">
+        <a href="#" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo">Get demo</button>
+      </div>
+      <div class="mobile-nav-copy">
+        <h2>All Industries</h2>
+        <p class="explore">Explore how ZODO CRM helps businesses across industries grow, manage and succeed.</p>
+      </div>
+      <div class="mobile-nav-grid">
+        <div class="mobile-nav-list">
+          <a href="#" class="active">All Industries</a>
+          <a href="#">Sales CRM</a>
+          <a href="#">Roofing CRM</a>
+          <a href="#">Real Estate CRM</a>
+          <a href="#">Recruiter CRM</a>
+          <a href="#">Clinic CRM</a>
+          <a href="#">Automotive CRM</a>
+          <a href="#">Interior Design CRM</a>
+          <a href="#">Education CRM</a>
+        </div>
+        <div class="mobile-nav-cards">
+          <div class="mobile-nav-card featured-card">
+            <div class="mobile-nav-card-icon">Z</div>
+            <div>
+              <h3>All Industries</h3>
+              <p>One platform for every business across industries.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">👥</div>
+            <div>
+              <h3>Sales CRM</h3>
+              <p>Manage leads, deals and close more business.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">🏠</div>
+            <div>
+              <h3>Roofing CRM</h3>
+              <p>All-in-one CRM for roofing businesses.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">🏢</div>
+            <div>
+              <h3>Real Estate CRM</h3>
+              <p>Manage properties, clients and close deals efficiently.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">🎓</div>
+            <div>
+              <h3>Education CRM</h3>
+              <p>Manage students, courses and communication.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">➕</div>
+            <div>
+              <h3>Clinic CRM</h3>
+              <p>Manage patients, appointments and improve care.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">🚗</div>
+            <div>
+              <h3>Automotive CRM</h3>
+              <p>Drive sales and service with smart automation.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+          <div class="mobile-nav-card">
+            <div class="mobile-nav-card-icon">🖥️</div>
+            <div>
+              <h3>Interior Design CRM</h3>
+              <p>Manage projects, clients and design workflows.</p>
+              <a href="#">Explore →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <a href="#" class="mobile-nav-view-all">View all solutions →</a>
+    </div>
+  </div>
+
+  <!-- ==================== SECTION 1: HERO ==================== -->
+  <section class="section-hero">
+    <!-- Navigation -->
+
+
+    <!-- Hero Content -->
+    <div class="hero-wrapper">
+      <!-- Floating Cards -->
+
+      <!-- STICKY NOTE GROUP - Top Left: uses notes.svg + blue tick.svg -->
+      <div class="sticky-group">
+        <img src="svg graphics/notes.svg" alt="Notes sticky note" class="hero-notes-svg" />
+      </div>
+      <div class="leftoverlaycard">
+        <img src="svg graphics/hero left box.svg" alt="left overlay card" class="leftoverlaycard-svg" />
+      </div>
+      <div class="bluetick">
+        <img src="svg graphics/blue tick.svg" alt="left overlay card" class="leftoverlaycard-svg bluetickgraphic" />
+      </div>
+      <!-- REMINDERS GROUP - Top Right: uses reminder.svg -->
+
+      <div class="reminders-group">
+        <img src="svg graphics/clock.svg" alt="clock" class="clock" />
+
+        <img src="svg graphics/reminder.svg" alt="Reminders card" class="hero-reminder-svg" />
+        <div class="rightoverlaycard">
+          <img src="svg graphics/hero right blank cut.svg" alt="right overlay card" class="rightoverlaycard-svg blankcutbox" />
+        </div>
+      </div>
+
+      <!-- TODAY'S TASKS CARD - Bottom Left: uses hero left box.svg as backdrop with task content -->
+      <div class="tasks-group-svg">
+
+        <img src="svg graphics/bottomleft.svg" alt="todaystasks card" class="hero-tasks-svg" />
+      </div>
+
+      <!-- 100+ INTEGRATIONS ROADMAP CARD - Bottom Right -->
+      <div class="integrations-svg-group">
+        <img src="svg graphics/100plusintegrations.svg" alt="100+ integrations planned" class="hero-integrations-svg" />
+        <span class="hero-integration-roadmap-badge">Planned</span>
+      </div>
+
+      <!-- Center Hero Text -->
+      <div class="hero-center">
+        <div class="hero-center-logo-card">
+          <img src="zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-center-icon">
+        </div>
+        <h1 class="hero-title">
+          <span class="hero-title-dark">Think, Plan, and Track</span>
+          <span class="hero-title-light">all in one place</span>
+        </h1>
+        <p class="hero-sub">Efficiently manage your tasks and boost productivity.</p>
+        <button class="btn-cta  getfreedmobile">Get free demo</button>
+        <div class="hero-center-textai5">
+          <div class="centertext4">
+
+            <div class="centertext3555">
+              <img src="svg graphics/ai.svg" alt="AI" class="ai-icon">
+            </div>
+
+            <div style="text-align:left;">
+              <div class="hero-center-textai2">
+                AI ZODO OPERATING SYSTEM
+              </div>
+
+              <div class="hero-center-textai">
+                <strong>ZODO</strong> provides a complete <strong>AI Business Operating System</strong> for small and
+                mid-sized businesses across Canada.
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: SOLUTIONS ==================== -->
+  <section class="section-solutions">
+    <div class="solutions-top">
+      <span class="pill-btn solns">Solutions</span>
+      <h2 class="section-heading">Solve your team's biggest challenges</h2>
+      <div class="solutions-features">
+        <div class="sol-feature">
+          <div class="sol-icon orange-icon">
+            <img src="svg graphics/taskshare.svg" alt="task share" class="taskshare-icon">
+          </div>
+          <div class="sol-feature-copy">
+            <h3>Keep everyone aligned</h3>
+            <p>Ensure your team is always on the same page with task-sharing and transparent updates.</p>
+          </div>
+        </div>
+        <div class="sol-feature">
+          <div class="sol-icon orange-icon">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" class="tasksharee-icon">
+              <rect x="3" y="3" width="16" height="16" rx="3" stroke="#F97316" stroke-width="2" />
+              <path d="M7 8h8M7 11h6M7 14h4" stroke="#F97316" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="sol-feature-copy">
+            <h3>Focus on what matters</h3>
+            <p>Prioritize and manage tasks effectively so your team can focus on what matters most.</p>
+          </div>
+        </div>
+        <div class="sol-feature">
+          <div class="sol-icon orange-icon">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" class="tasksharee2-icon">
+              <circle cx="9" cy="8" r="4" stroke="#F97316" stroke-width="2" />
+              <path d="M2 19c0-4 3-6 7-6s7 2 7 6" stroke="#F97316" stroke-width="2" stroke-linecap="round" />
+              <path d="M16 8v6M13 11h6" stroke="#F97316" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="sol-feature-copy">
+            <h3>Make ownership clear</h3>
+            <p>Hold everyone accountable without the need for constant check-ins.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashboard Preview -->
+    <div class="dashboard-preview">
+      <img src="zododashboard.svg" alt="Zodo Dashboard Preview" class="dashboard-img" />
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3: FEATURES ==================== -->
+  <section class="section-features">
+    <span class="pill-btn">Features</span>
+    <h2 class="section-heading">Keep everything in one place</h2>
+    <p class="section-sub">Forget complex project management tools.</p>
+
+    <!-- ROW 1: Two equal cards -->
+    <div class="features-row-1">
+      <!-- Seamless Collaboration -->
+      <div class="feat-card">
+        <div class="feat-card-images">
+          <img src="features svg images/myworkspace.svg" alt="my workspace" class="feat-img-workspace">
+          <img src="features svg images/marketingteam.svg" alt="marketing team" class="feat-img-marketing">
+        </div>
+        <div class="feat-card-text">
+          <h3 class="feat-card-title">Seamless Collaboration</h3>
+          <p class="feat-card-desc">Work together with your team effortlessly, share, <br> and update progress in
+            real-time.</p>
+        </div>
+      </div>
+
+      <!-- Time Management Tools -->
+      <div class="feat-card2">
+        <div class="feat-card-images feat-time-images">
+          <img src="features svg images/weeklydaily.svg" alt="weekly daily" class="feat-img-weekly">
+          <img src="features svg images/meetingslist.svg" alt="meeting list" class="feat-img-meetings">
+          <img src="features svg images/75percent.svg" alt="75 percent" class="feat-img-percent">
+        </div>
+        <div class="feat-card-text2">
+          <h3 class="feat-card-title">Time Management Tools</h3>
+          <p class="feat-card-desc">Optimize your time with integrated tools like timers, reminders, and schedules.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 2: Three-column layout -->
+    <div class="features-row-2">
+      <!-- Left: Advanced Task Tracking -->
+      <div class="feat-row2-left">
+        <div class="feat-row2-left-inner">
+          <div class="">
+            <img src="svg graphics/doublearrow.svg" alt="double arrow" class="doublearrow">
+          </div>
+          <div class="feat-row2-cards">
+            <img src="features svg images/projecttimeline.svg" alt="project timeline" class="feat-img-timeline">
+            <img src="features svg images/tasks.svg" alt="tasks" class="feat-img-tasks">
+          </div>
+          <div class="feat-row2-text">
+            <h3 class="feat-card-title advancetexts">Advanced task tracking</h3>
+            <p class="feat-card-desc">A birds eye view of your entire behaviour and productivity</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Customizable Workspaces -->
+
+      <img src="features svg images/customizeworkspaces.svg" alt="customizable workspaces" class="feat-img-customize">
+
+    </div>
+
+    <p class="features-more-text">and a lot more features...</p>
+  </section>
+
+  <!-- ==================== SECTION 4: INTEGRATIONS ==================== -->
+  <section class="section-integrations">
+    <span class="pill-btn">Integrations</span>
+    <h2 class="section-heading">Connect integrations<br> you use every day</h2>
+
+    <div class="integrations-display">
+      <!-- Center ZODO icon -->
+      <div class="int-center-icon">
+        <img src="zodofavicon512by512gg.svg" alt="Zodo" class="zodo-int-icon" />
+      </div>
+
+      <div class="int-row">
+        <div class="int-item"><img src="connectintegrationsicons/Adobe_Creative_Cloud_rainbow_icon.svg"
+            alt="Adobe CC" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/adobe-illustrator-cc-3.svg" alt="Illustrator" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/adobe-photoshop-2.svg" alt="Photoshop" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/figma-icon.svg" alt="Figma" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/freshdesk-icon.svg" alt="Freshdesk" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/gmailicon-svg.svg" alt="Gmail" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/google-calendar-icon-2020-.svg"
+            alt="Google Calendar" /></div>
+      </div>
+
+      <div class="int-row">
+        <div class="int-item"><img src="connectintegrationsicons/googledrivesvgicon.svg" alt="Google Drive" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/hubspot-1.svg" alt="HubSpot" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/intercom-2.svg" alt="Intercom" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/jira-1.svg" alt="Jira" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/microsoft-outlook-1.svg" alt="Outlook" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/salesforce-2.svg" alt="Salesforce" /></div>
+        <div class="int-item"><img src="connectintegrationsicons/slack-svgrepo-com.svg" alt="Slack" /></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 5: HOW IT WORKS ==================== -->
+  <section class="section-testimonials section-how-it-works">
+  <span class="pill-btn">How it works</span>
+    <h2 class="section-heading-people">Lead-to-job <span style="color:#008aff;font-weight:800;">automation</span></h2>
+    <p class="section-sub">The most complete automation path follows a roofing sales opportunity from intake through estimation, proposal, conversion, project execution, billing, and follow-up.</p>
+
+    <div class="hiw-main-grid">
+      <!-- LEFT: Workflow Flow Card -->
+      <div class="hiw-flow-card">
+        <!-- Workflow Flow Badge -->
+        <div class="hiw-flow-badge">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="8" cy="8" r="3" stroke="#1666ff" stroke-width="2"/><circle cx="16" cy="16" r="3" stroke="#1666ff" stroke-width="2"/><path d="M11 8h2a4 4 0 014 4v1" stroke="#1666ff" stroke-width="2" stroke-linecap="round"/><path d="M13 16h-2a4 4 0 01-4-4v-1" stroke="#1666ff" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Workflow</span>
+        </div>
+
+        <!-- Row 1 -->
+        <div class="hiw-flow-row">
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--blue">
+            <img src="how-it-workssvg/lead-created.svg" alt="leadcreated" class="leadcreated">  <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="#2563eb" stroke-width="2"/><path d="M22 21v-2a4 4 0 00-3-3.87" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/><path d="M16 3.13a4 4 0 010 7.75" stroke="#2563eb" stroke-width="2" stroke-linecap="round"/>
+            </span>
+            <span>Lead created</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--green">
+             <img src="how-it-workssvg/lead-qualified.svg" alt="qualified" class="qualified">  <path d="M20 6L9 17l-5-5" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </span>
+            <span>Lead qualified</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--amber">
+               <img src="how-it-workssvg/insai-estimator.svg" alt="Ai estimator" class="Aiestimator"> <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="#d97706" stroke-width="2"/><path d="M9 22V12h6v10" stroke="#d97706" stroke-width="2"/>
+            </span>
+            <span>Inspection / AI estimate</span>
+          </div>
+        </div>
+
+        <!-- Row 2 -->
+        <div class="hiw-flow-row">
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--teal">
+              <img src="how-it-workssvg/report-ready.svg" alt="report-ready" class="report-ready"><rect x="3" y="3" width="18" height="18" rx="2" stroke="#0d9488" stroke-width="2"/><path d="M3 9h18" stroke="#0d9488" stroke-width="2"/><path d="M9 21V9" stroke="#0d9488" stroke-width="2"/>
+            </span>
+            <span>Reports ready</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--orange">
+              <img src="how-it-workssvg/proposal-generated.svg" alt="proposal-generated" class="proposal-generated"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" stroke="#ea580c" stroke-width="2"/><path d="M14 2v6h6" stroke="#ea580c" stroke-width="2"/><path d="M16 13H8M16 17H8M10 9H8" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/>
+            </span>
+            <span>Proposal generated</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--violet">
+                 <img src="how-it-workssvg/prposal-sent-svg.svg" alt="prposal-sent" class="prposal-sent"><path d="M22 2L11 13" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/><path d="M22 2l-7 20-4-9-9-4 20-7z" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round"/>
+            </span>
+            <span>Proposal sent</span>
+          </div>
+        </div>
+
+
+        <!-- Row 3 -->
+        <div class="hiw-flow-row">
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--emerald">
+               <img src="how-it-workssvg/accepted.svg" alt="accepted" class="accepted"><path d="M22 11.08V12a10 10 0 11-5.93-9.14" stroke="#059669" stroke-width="2" stroke-linecap="round"/><path d="M22 4L12 14.01l-3-3" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </span>
+            <span>Accepted / declined</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--indigo">
+              <img src="how-it-workssvg/project.svg" alt="project" class="project"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" stroke="#4f46e5" stroke-width="2"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" stroke="#4f46e5" stroke-width="2"/>
+            </span>
+            <span>Project</span>
+          </div>
+          <span class="hiw-flow-arrow">→</span>
+          <div class="hiw-step-box">
+            <span class="hiw-step-icon hiw-step-icon--blue">
+              <img src="how-it-workssvg/invoice-svg.svg" alt="invoice" class="invoice"><path d="M2 10h20" stroke="#2563eb" stroke-width="2"/></svg>
+            </span>
+            <span>Invoice</span>
+          </div>
+        </div>
+
+        <!-- House + Summary -->
+        <div class="hiw-flow-bottom">
+          <div class="hiw-house-illustration">
+             <img src="leadtojobhome.svg" alt="house" class="house">
+          </div>
+          <p class="hiw-flow-summary">A single, visual path ensures every opportunity moves forward with <strong>automation at each handoff</strong> — <strong>from intake to billing and aftercare.</strong></p>
+        </div>
+      </div>
+
+      <!-- RIGHT: Stages List -->
+      <div class="hiw-stages-list">
+        <div class="hiw-stage-item">
+          <div class="stage-badge">01</div>
+          <div class="hiw-stage-icon hiw-stage-icon--blue">
+           <img src="how-it-workssvg/lead-created.svg" alt="leadcreated" class="leadcreated"> <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="#fff" stroke-width="2"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Lead intake</h3>
+            <p>Follow-up task, calendar event, assignment notification.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">02</div>
+          <div class="hiw-stage-icon hiw-stage-icon--blue">
+          <img src="how-it-workssvg/lead-qualified.svg" alt="qualified" class="qualified"><path d="M20 6L9 17l-5-5" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Qualification</h3>
+            <p>Choose physical inspection, AI estimation, or both.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">03</div>
+          <div class="hiw-stage-icon hiw-stage-icon--green">
+             <img src="how-it-workssvg/insai-estimator.svg" alt="Ai estimator" class="Aiestimator"> <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="#fff" stroke-width="2"/><path d="M9 22V12h6v10" stroke="#fff" stroke-width="2"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Estimation</h3>
+            <p>Collect inspection/AI results and mark reports ready.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">04</div>
+          <div class="hiw-stage-icon hiw-stage-icon--indigo">
+                <img src="how-it-workssvg/proposalleads.svg" alt="proposal-leads" class="proposal-leads"><path d="M3 9h18M9 21V9" stroke="#fff" stroke-width="2"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Proposal</h3>
+            <p>Generate, send, track views, and schedule reminders.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">05</div>
+          <div class="hiw-stage-icon hiw-stage-icon--emerald">
+             <img src="how-it-workssvg/accepted.svg" alt="accepted" class="accepted"><path d="M22 11.08V12a10 10 0 11-5.93-9.14" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M22 4L12 14.01l-3-3" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Acceptance</h3>
+            <p>Convert or link the client, create project records and onboarding work.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">06</div>
+          <div class="hiw-stage-icon hiw-stage-icon--blue">
+            <img src="how-it-workssvg/project.svg" alt="project" class="project"><rect x="2" y="7" width="20" height="14" rx="2" stroke="#fff" stroke-width="2"/><path d="M16 7V5a4 4 0 00-8 0v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>Execution</h3>
+            <p>Stage-specific tasks, staff notifications, inspections, billing, and follow-ups.</p>
+          </div>
+        </div>
+
+        <div class="hiw-stage-item">
+          <div class="stage-badge">07</div>
+          <div class="hiw-stage-icon hiw-stage-icon--blue">
+            <img src="how-it-workssvg/howitworkscompleted.svg" alt="completed" class="completed"><rect x="2" y="7" width="20" height="14" rx="2" stroke="#fff" stroke-width="2"/><path d="M16 7V5a4 4 0 00-8 0v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          </div>
+          <div class="hiw-stage-copy">
+            <h3>completion</h3>
+            <p>Complete documentation, process final payments, and close the job successfully.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Stats Bar -->
+    <div class="hiw-bottom-bar">
+      <div class="hiw-bottom-item">
+        <div class="hiw-bottom-icon hiw-bottom-icon--green">
+           <img src="how-it-workssvg/save8hours.svg" alt="save8hours" class="save8hours"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </div>
+        <div class="hiw-bottom-copy">
+          <h4>Reduce repetitive admin</h4>
+          <p>Use connected steps and automation to keep work moving.</p>
+        </div>
+      </div>
+      <div class="hiw-bottom-item">
+        <div class="hiw-bottom-icon hiw-bottom-icon--blue">
+         <img src="how-it-workssvg/closemolredeals.svg" alt="closemolredeals" class="closemolredeals"> <path d="M12 20V10M18 20V4M6 20v-4" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round"/>
+        </div>
+        <div class="hiw-bottom-copy">
+          <h4>Close more deals</h4>
+          <p>Consistent follow-ups and timely proposals win more jobs.</p>
+        </div>
+      </div>
+      <div class="hiw-bottom-item">
+        <div class="hiw-bottom-icon hiw-bottom-icon--orange">
+          <img src="how-it-workssvg/track-everything.svg" alt="track-everything" class="track-everything"> <path d="M12 20V10M18 20V4M6 20v-4" stroke="#ea580c" stroke-width="2.5" stroke-linecap="round"/>
+        </div>
+        <div class="hiw-bottom-copy">
+          <h4>Track everything</h4>
+          <p>Full visibility from lead to job completion.</p>
+        </div>
+      </div>
+      <div class="hiw-bottom-item">
+        <div class="hiw-bottom-icon hiw-bottom-icon--pink">
+         <img src="how-it-workssvg/purple-heart.svg" alt="happier-customer" class="happier-customer"> <path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" fill="#ec4899" stroke="#ec4899" stroke-width="1.5"/>
+        </div>
+        <div class="hiw-bottom-copy">
+          <h4>Happier customers</h4>
+          <p>Faster communication and smooth project experience.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 6: PRICING ==================== -->
+  <section class="section-pricing">
+    <span class="pill-btn">Pricing</span>
+    <h2 class="section-heading">Simple pricing plans</h2>
+
+    <input type="radio" id="pricing-monthly" name="pricing-cycle" checked>
+    <input type="radio" id="pricing-yearly" name="pricing-cycle">
+
+    <div class="pricing-toggle">
+      <div class="pricing-toggle-pill">
+        <label for="pricing-monthly">Monthly</label>
+        <label for="pricing-yearly">Yearly</label>
+      </div>
+      <div class="pricing-note">Yearly billing shows discounted price with original amount crossed out.</div>
+    </div>
+
+    <div class="pricing-grid">
+      <!-- Basic -->
+      <div class="pricing-card">
+        <div class="pc-header">
+          <h3 class="pc-name">Basic plan</h3>
+          <p class="pc-tagline">Perfect for individuals.</p>
+          <div class="price-block monthly-price">
+            <span class="price-label">Monthly price</span>
+            <div class="price-main">
+              <span class="price-amount">$149</span>
+              <span class="price-unit">/mo</span>
+            </div>
+          </div>
+          <div class="price-block yearly-price">
+            <span class="price-label">Real price</span>
+            <div class="price-original-wrap">
+              <span class="price-original">$1,788</span>
+              <span class="price-badge">20% OFF</span>
+            </div>
+            <div class="price-main">
+              <span class="price-current">$1,609</span>
+              <span class="price-unit">/year</span>
+            </div>
+            <span class="price-sub">Billed yearly</span>
+          </div>
+          <button class="btn-getstarted blue">Get started</button>
+        </div>
+        <ul class="pc-features">
+          <li><span class="check-icon">✓</span> All product features</li>
+          <li><span class="check-icon">✓</span> Unlimited lists &amp; tasks</li>
+          <li><span class="check-icon">✓</span> Priority support</li>
+          <li><span class="check-icon">✓</span> Unlimited tasks</li>
+          <li><span class="check-icon">✓</span> Unlimited file storage</li>
+          <li><span class="check-icon">✓</span> Unlimited projects</li>
+        </ul>
+        <a href="#" class="pc-learn">Learn more</a>
+      </div>
+
+      <!-- Pro -->
+      <div class="pricing-card pro-card">
+        <div class="pro-bolt">
+          <svg width="52" height="45" viewBox="0 0 20 20" fill="none">
+            <path d="M11 2L5 11h4l-1 7 7-9h-4l1-7z" fill="#FCD34D" />
+          </svg>
+        </div>
+        <div class="pc-header">
+          <h3 class="pc-name">Pro plan</h3>
+          <p class="pc-tagline">Ideal for small teams.</p>
+          <div class="price-block monthly-price">
+            <span class="price-label">Monthly price</span>
+            <div class="price-main">
+              <span class="price-amount">$249</span>
+              <span class="price-unit">/mo</span>
+            </div>
+          </div>
+          <div class="price-block yearly-price">
+            <span class="price-label">Real price</span>
+            <div class="price-original-wrap">
+              <span class="price-original" style="color: #ffffff !important;">$2,388</span>
+              <span class="price-badge">20% OFF</span>
+            </div>
+            <div class="price-main">
+              <span class="price-current">$2,689</span>
+              <span class="price-unit">/year</span>
+            </div>
+            <span class="price-sub protext">Billed yearly</span>
+          </div>
+          <div class="pc-best">Best choice</div>
+          <button class="btn-getstarted white">Get started</button>
+        </div>
+        <ul class="pc-features">
+          <li><span class="check-icon">✓</span> All product features</li>
+          <li><span class="check-icon">✓</span> Unlimited lists &amp; tasks</li>
+          <li><span class="check-icon">✓</span> Priority support</li>
+          <li><span class="check-icon">✓</span> Unlimited tasks</li>
+          <li><span class="check-icon">✓</span> Unlimited file storage</li>
+          <li><span class="check-icon">✓</span> Unlimited projects</li>
+        </ul>
+        <a href="#" class="pc-learn">Learn more</a>
+      </div>
+
+      <!-- Advanced -->
+      <div class="pricing-card">
+        <div class="pc-header">
+          <h3 class="pc-name">Advanced plan</h3>
+          <p class="pc-tagline">Best for large organizations.</p>
+          <div class="price-block monthly-price">
+            <span class="price-label">Monthly price</span>
+            <div class="price-main">
+              <span class="price-amount">$399</span>
+              <span class="price-unit">/mo</span>
+            </div>
+          </div>
+          <div class="price-block yearly-price">
+            <span class="price-label">Real price</span>
+            <div class="price-original-wrap">
+              <span class="price-original">$4,788</span>
+              <span class="price-badge">10% OFF</span>
+            </div>
+            <div class="price-main">
+              <span class="price-current">$4,309</span>
+              <span class="price-unit">/year</span>
+            </div>
+            <span class="price-sub">Billed yearly</span>
+          </div>
+          <button class="btn-getstarted blue">Get started</button>
+        </div>
+        <ul class="pc-features">
+          <li><span class="check-icon">✓</span> All product features</li>
+          <li><span class="check-icon">✓</span> Unlimited lists &amp; tasks</li>
+          <li><span class="check-icon">✓</span> Priority support</li>
+          <li><span class="check-icon">✓</span> Unlimited tasks</li>
+          <li><span class="check-icon">✓</span> Unlimited file storage</li>
+          <li><span class="check-icon">✓</span> Unlimited projects</li>
+        </ul>
+        <a href="#" class="pc-learn">Learn more</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 7: FOOTER ==================== -->
+  <section class="section-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <img src="zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-nav-icon">
+          <span class="logo-text">Zodo</span>
+        </div>
+        <h3 class="footer-heading">Stay organized and boost your productivity</h3>
+      </div>
+      <div class="footer-nav">
+        <div class="footer-col">
+          <a href="#">→ About Us</a>
+          <a href="#">→ Contact</a>
+          <a href="#">→ What's New</a>
+          <a href="#">→ Careers</a>
+        </div>
+        <div class="footer-col">
+          <a href="#">→ Product</a>
+          <a href="#">→ Solutions</a>
+          <a href="#">→ Integrations</a>
+          <a href="#">→ Price</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Icons -->
+    <div class="footer-icons-section">
+      <img src="footer/message.svg" alt="Chat" class="message-icon">
+      <img src="footer/20.svg" alt="schedule" class="schedule-icon">
+      <img src="footer/flag.svg" alt="flagblue" class="flag-icon">
+      <img src="footer/calender.svg" alt="calender" class="calender-icon">
+      <img src="footer/bulb.svg" alt="idea" class="bulb-icon">
+      <img src="footer/bluetick.svg" alt="tick" class="bluetick-icon">
+      <img src="footer/blackclock.svg" alt="clock" class="blackclock-icon">
+      <img src="footer/glasshour.svg" alt="timer" class="glasshour-icon">
+      <img src="footer/realclock.svg" alt="whiteclock" class="realclock-icon">
+      <img src="footer/doublearrowblue.svg" alt="bluearrow" class="doublearrowblue-icon">
+
+
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026. All rights reserved.</span>
+      <div class="footer-legal">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+      </div>
+    </div>
+  </section>
+  <script>
+    (function () {
+      const navbarContainer = document.querySelector('.navbar-container');
+      const navItem = document.querySelector('.nav-item--industries');
+      const industryItems = document.querySelectorAll('.industry-list-item');
+      const previewPanels = document.querySelectorAll('.industry-preview-panel');
+      const industriesLink = document.querySelector('.nav-link--dropdown');
+      const megaMenu = document.getElementById('industriesMegaMenu');
+      const isDesktop = () => window.matchMedia('(min-width: 769px)').matches;
+
+      let overTrigger = false;
+      let overMenu = false;
+      let closeTimer;
+
+      function setActiveIndustry(industryId) {
+        industryItems.forEach((item) => {
+          item.classList.toggle('active', item.dataset.industry === industryId);
+        });
+        previewPanels.forEach((panel) => {
+          panel.classList.toggle('active', panel.dataset.panel === industryId);
+        });
+      }
+
+      function setMenuOpen(isOpen) {
+        if (!navbarContainer || !megaMenu || !industriesLink) return;
+        navbarContainer.classList.toggle('industries-open', isOpen);
+        megaMenu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        industriesLink.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+
+      function syncMenuState() {
+        if (!isDesktop()) {
+          setMenuOpen(false);
+          return;
+        }
+        setMenuOpen(overTrigger || overMenu);
+      }
+
+      function openMenu() {
+        if (!isDesktop()) return;
+        clearTimeout(closeTimer);
+        syncMenuState();
+      }
+
+      function scheduleClose() {
+        if (!isDesktop()) return;
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(syncMenuState, 220);
+      }
+
+      industryItems.forEach((item) => {
+        item.addEventListener('mouseenter', () => {
+          if (isDesktop()) {
+            overMenu = true;
+            clearTimeout(closeTimer);
+            setActiveIndustry(item.dataset.industry);
+            syncMenuState();
+          }
+        });
+      });
+
+      if (industriesLink) {
+        industriesLink.addEventListener('click', (e) => e.preventDefault());
+      }
+
+      if (navItem && megaMenu && navbarContainer) {
+        navItem.addEventListener('mouseenter', () => {
+          overTrigger = true;
+          openMenu();
+        });
+
+        megaMenu.addEventListener('mouseenter', () => {
+          overMenu = true;
+          openMenu();
+        });
+
+        navItem.addEventListener('mouseleave', () => {
+          overTrigger = false;
+          scheduleClose();
+        });
+
+        megaMenu.addEventListener('mouseleave', () => {
+          overMenu = false;
+          scheduleClose();
+        });
+
+        navbarContainer.addEventListener('mouseleave', () => {
+          overTrigger = false;
+          overMenu = false;
+          clearTimeout(closeTimer);
+          setMenuOpen(false);
+        });
+      }
+    })();
+  </script>
+
+  <!-- 
+  <script>
+    const mobileNavOverlay = document.getElementById('mobileNavOverlay');
+    const hamburger = document.querySelector('.hamburger');
+    const mobileNavClose = document.querySelector('.mobile-nav-close');
+
+    function openMobileNav() {
+      mobileNavOverlay.classList.add('active');
+      mobileNavOverlay.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeMobileNav() {
+      mobileNavOverlay.classList.remove('active');
+      mobileNavOverlay.setAttribute('aria-hidden', 'true');
+    }
+
+    if (hamburger) {
+      hamburger.addEventListener('click', openMobileNav);
+    }
+    if (mobileNavClose) {
+      mobileNavClose.addEventListener('click', closeMobileNav);
+    }
+
+    mobileNavOverlay.addEventListener('click', (event) => {
+      if (event.target === mobileNavOverlay) {
+        closeMobileNav();
+      }
+    });
+  </script> -->
+
+</body>
+
+</html>

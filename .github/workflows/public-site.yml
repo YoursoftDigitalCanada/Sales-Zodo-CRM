@@ -1,0 +1,41 @@
+name: Publish Sales public website
+on:
+  push:
+    branches: [main]
+    paths: ['corporate-site/**', 'deploy/install-public-site.mjs', 'deploy/publish-public-site.sh', '.github/workflows/public-site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sales-zodo-public-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify exact public site copy
+        run: |
+          node corporate-site/build.mjs
+          node corporate-site/test-build.mjs
+          node corporate-site/test-routing.mjs
+          bash -n deploy/publish-public-site.sh
+          tar -czf /tmp/sales-public.tgz -C corporate-site/dist .
+      - name: Install SSH transport
+        run: sudo apt-get update -qq && sudo apt-get install -y sshpass
+      - name: Publish public pages without rebuilding CRM or restarting APIs
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS="-o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          TARGET="root@82.197.94.229"
+          STAGING="/tmp/sales-public-$GITHUB_SHA"
+          sshpass -e ssh $SSH_OPTIONS "$TARGET" "mkdir -p '$STAGING/deploy' '$STAGING/corporate-site'"
+          sshpass -e scp $SSH_OPTIONS /tmp/sales-public.tgz "$TARGET:$STAGING/site.tgz"
+          sshpass -e scp $SSH_OPTIONS deploy/install-public-site.mjs deploy/publish-public-site.sh "$TARGET:$STAGING/deploy/"
+          sshpass -e scp $SSH_OPTIONS corporate-site/public-routes.mjs "$TARGET:$STAGING/corporate-site/"
+          sshpass -e ssh $SSH_OPTIONS "$TARGET" "bash '$STAGING/deploy/publish-public-site.sh' '$GITHUB_SHA' '$STAGING'"

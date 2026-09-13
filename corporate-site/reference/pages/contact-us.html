@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact Us - ZODO</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Styles -->
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body class="contact-page">
+
+  <!-- ==================== NAVBAR ==================== -->
+  <div class="navbar-container">
+    <nav class="navbar">
+      <div class="nav-logo">
+        <a href="../index.html">
+          <img src="../zodofavicon512by512.svg" alt="Zodo Logo" width="150" height="30"
+            style="display:block; object-fit:contain;">
+        </a>
+      </div>
+      <div class="nav-links">
+        <a href="product.html">Product</a>
+        <a href="whats-new.html">What's New</a>
+        <a href="contact-us.html" class="active-nav">Contact Us</a>
+        <a href="about-us.html">About Us</a>
+        <div class="nav-item nav-item--industries">
+          <a href="#" class="nav-link nav-link--dropdown" aria-haspopup="true" aria-expanded="false">
+            Industries
+            <svg class="nav-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a href="#" class="nav-signin">Sign in</a>
+        <button class="btn-getdemo">Get demo</button>
+        <div class="hamburger" id="productHamburger">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Main Content Wrapper -->
+  <main class="contact-main">
+    
+    <!-- Hero & Form Section -->
+    <section class="cp-hero">
+      <div class="cp-hero-bg-pattern"></div>
+      <div class="cp-container">
+        <div class="cp-hero-inner">
+          
+          <!-- Left: Contact Info -->
+          <div class="cp-hero-text">
+            <span class="cp-label">CONTACT US</span>
+            <h1 class="cp-title">Let's build<br>something <span class="pp-hero-title-accent">great</span><br>together.</h1>
+            <p class="cp-desc">Have a question, need a demo, or want to explore how our products can help your business grow? We're here to help!</p>
+            
+            <ul class="cp-benefits">
+              <li>
+                <div class="cp-check-icon"><i data-lucide="check"></i></div>
+                <span>Quick response from our team</span>
+              </li>
+              <li>
+                <div class="cp-check-icon"><i data-lucide="check"></i></div>
+                <span>Personalized solution for your business</span>
+              </li>
+              <li>
+                <div class="cp-check-icon"><i data-lucide="check"></i></div>
+                <span>No obligation, just a conversation</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Right: Contact Form -->
+          <div class="cp-hero-form">
+            <div class="cp-form-card">
+              <h2 class="cp-form-title">Send us a message</h2>
+              <form class="cp-form" action="#" method="POST">
+                
+                <div class="cp-form-row">
+                  <div class="cp-form-group">
+                    <label>First Name <span class="cp-required">*</span></label>
+                    <input type="text" placeholder="John" required>
+                  </div>
+                  <div class="cp-form-group">
+                    <label>Last Name <span class="cp-required">*</span></label>
+                    <input type="text" placeholder="Doe" required>
+                  </div>
+                </div>
+
+                <div class="cp-form-row">
+                  <div class="cp-form-group">
+                    <label>Work Email <span class="cp-required">*</span></label>
+                    <input type="email" placeholder="john@company.com" required>
+                  </div>
+                  <div class="cp-form-group">
+                    <label>Phone Number</label>
+                    <input type="tel" placeholder="(416) 123-4567">
+                  </div>
+                </div>
+
+                <div class="cp-form-group">
+                  <label>Company Name</label>
+                  <input type="text" placeholder="Your Company">
+                </div>
+
+                <div class="cp-form-group">
+                  <label>What can we help you with? <span class="cp-required">*</span></label>
+                  <div class="cp-select-wrapper">
+                    <select required>
+                      <option value="" disabled selected>Select an option</option>
+                      <option value="sales">Sales Inquiry</option>
+                      <option value="support">Customer Support</option>
+                      <option value="partnership">Partnership</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <i data-lucide="chevron-down" class="cp-select-icon"></i>
+                  </div>
+                </div>
+
+                <div class="cp-form-group">
+                  <label>Message <span class="cp-required">*</span></label>
+                  <textarea rows="4" placeholder="Tell us more about your question or what you're looking for..." required></textarea>
+                  <div class="cp-char-count">0/500</div>
+                </div>
+
+                <div class="cp-form-footer">
+                  <label class="cp-checkbox-label">
+                    <input type="checkbox" required>
+                    <span class="cp-checkbox-custom"></span>
+                    <span class="cp-checkbox-text">I agree to the <a href="#">Privacy Policy</a> and <a href="#">Terms of Service</a>.</span>
+                  </label>
+                  <button type="submit" class="cp-btn-primary">Send Message <i data-lucide="send"></i></button>
+                </div>
+
+              </form>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Other Ways To Reach Us -->
+    <section class="cp-methods">
+      <div class="cp-container">
+        <h2 class="cp-section-title">Other ways to reach us</h2>
+        
+        <div class="cp-methods-grid">
+          <!-- Live Chat -->
+          <div class="cp-method-card">
+            <div class="cp-method-icon green">
+              <i data-lucide="message-circle"></i>
+            </div>
+            <h3 class="cp-method-title">Live Chat</h3>
+            <p class="cp-method-desc">Chat with our support team in real time.</p>
+            <a href="#" class="cp-method-link">Start Chat <i data-lucide="arrow-right"></i></a>
+          </div>
+
+          <!-- Email Us -->
+          <div class="cp-method-card">
+            <div class="cp-method-icon blue">
+              <i data-lucide="mail"></i>
+            </div>
+            <h3 class="cp-method-title">Email Us</h3>
+            <p class="cp-method-desc">We typically respond within a few hours.</p>
+            <a href="mailto:hello@yoursoftdigital.com" class="cp-method-link">hello@yoursoftdigital.com</a>
+          </div>
+
+          <!-- Call Us -->
+          <div class="cp-method-card">
+            <div class="cp-method-icon green">
+              <i data-lucide="phone"></i>
+            </div>
+            <h3 class="cp-method-title">Call Us</h3>
+            <p class="cp-method-desc">Mon - Fri, 9:00 AM - 6:00 PM EST</p>
+            <a href="tel:+16471234567" class="cp-method-link">+1 (647) 123-4567</a>
+          </div>
+
+          <!-- Schedule a Demo -->
+          <div class="cp-method-card">
+            <div class="cp-method-icon blue">
+              <i data-lucide="calendar"></i>
+            </div>
+            <h3 class="cp-method-title">Schedule a Demo</h3>
+            <p class="cp-method-desc">See how our solutions can work for you.</p>
+            <a href="/book-demo" class="cp-method-link">Book a Demo <i data-lucide="arrow-right"></i></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Map, Office, FAQ, CTA Section -->
+    <section class="cp-bottom">
+      <div class="cp-container">
+        <div class="cp-bottom-grid">
+          
+          <!-- Map Section -->
+          <div class="cp-map-section">
+            <div class="cp-map-wrapper">
+              <img src="https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&q=80&w=1200&h=700" alt="Map Location" class="cp-map-img">
+              <div class="cp-map-overlay"></div>
+              <div class="cp-map-marker">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 21C16 16.8 19 12.8637 19 9.5C19 5.35786 15.866 2 12 2C8.13401 2 5 5.35786 5 9.5C5 12.8637 8 16.8 12 21Z" fill="#2563EB"/>
+                  <circle cx="12" cy="9.5" r="3.5" fill="white"/>
+                </svg>
+              </div>
+              <div class="cp-map-card">
+                <h4 class="cp-map-card-title">YourSoft Digital Inc.</h4>
+                <p class="cp-map-card-address">100 University Ave, Suite 800<br>Toronto, ON M5J 1V6, Canada</p>
+                <a href="#" class="cp-map-card-link">Get Directions <i data-lucide="arrow-right"></i></a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Office Details -->
+          <div class="cp-office-section">
+            <div class="cp-office-card">
+              <h3 class="cp-office-title">Our Office</h3>
+              
+              <ul class="cp-office-list">
+                <li>
+                  <i data-lucide="map-pin"></i>
+                  <div>
+                    <strong>YourSoft Digital Inc.</strong>
+                    <p>100 University Ave, Suite 800<br>Toronto, ON M5J 1V6, Canada</p>
+                  </div>
+                </li>
+                <li>
+                  <i data-lucide="mail"></i>
+                  <span>hello@yoursoftdigital.com</span>
+                </li>
+                <li>
+                  <i data-lucide="phone"></i>
+                  <span>+1 (647) 123-4567</span>
+                </li>
+              </ul>
+
+              <div class="cp-social-links">
+                <a href="#" class="cp-social-icon"><i class="fa-brands fa-linkedin-in"></i></a>
+                <a href="#" class="cp-social-icon"><i class="fa-brands fa-twitter"></i></a>
+                <a href="#" class="cp-social-icon"><i class="fa-brands fa-facebook-f"></i></a>
+                <a href="#" class="cp-social-icon"><i class="fa-brands fa-youtube"></i></a>
+              </div>
+            </div>
+          </div>
+
+          <!-- FAQ Section -->
+          <div class="cp-faq-section">
+            <h3 class="cp-faq-title">Frequently Asked Questions</h3>
+            <div class="cp-faq-accordion" id="cpFaqAccordion">
+              
+              <div class="cp-faq-item">
+                <button class="cp-faq-trigger" aria-expanded="false">
+                  How quickly will I hear back?
+                  <i data-lucide="chevron-down" class="cp-faq-icon"></i>
+                </button>
+                <div class="cp-faq-content">
+                  <p>We typically respond to all inquiries within 2-4 hours during regular business hours (Mon-Fri, 9AM-6PM EST).</p>
+                </div>
+              </div>
+
+              <div class="cp-faq-item">
+                <button class="cp-faq-trigger" aria-expanded="false">
+                  Can I get a demo of your product?
+                  <i data-lucide="chevron-down" class="cp-faq-icon"></i>
+                </button>
+                <div class="cp-faq-content">
+                  <p>Absolutely! You can use the "Schedule a Demo" button above to book a personalized walkthrough with our sales team.</p>
+                </div>
+              </div>
+
+              <div class="cp-faq-item">
+                <button class="cp-faq-trigger" aria-expanded="false">
+                  Do you offer onboarding and support?
+                  <i data-lucide="chevron-down" class="cp-faq-icon"></i>
+                </button>
+                <div class="cp-faq-content">
+                  <p>Yes, all our plans include dedicated onboarding assistance and access to our priority customer support team.</p>
+                </div>
+              </div>
+
+            </div>
+            <a href="#" class="cp-view-all">View all FAQs <i data-lucide="arrow-right"></i></a>
+          </div>
+
+          <!-- CTA Section -->
+          <div class="cp-cta-section">
+            <div class="cp-cta-card">
+              <div class="cp-cta-icon-wrapper">
+                <i data-lucide="send"></i>
+              </div>
+              <div class="cp-cta-content">
+                <h3 class="cp-cta-title">Ready to transform your business?</h3>
+                <p class="cp-cta-desc">Book a personalized demo and see how we can help you achieve more.</p>
+                <a href="/book-demo" class="cp-btn-primary">Book a Demo <i data-lucide="arrow-right"></i></a>
+              </div>
+              <div class="cp-cta-pattern"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== FOOTER ==================== -->
+  <section class="section-footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <img src="../zodofavicon512by512gg.svg" alt="Zodo Icon" class="zodo-nav-icon">
+          <span class="logo-text">Zodo</span>
+        </div>
+        <h3 class="footer-heading">Stay organized and boost your productivity</h3>
+      </div>
+      <div class="footer-nav">
+        <div class="footer-col">
+          <a href="#">→ About Us</a>
+          <a href="#">→ Contact</a>
+          <a href="#">→ What's New</a>
+          <a href="#">→ Careers</a>
+        </div>
+        <div class="footer-col">
+          <a href="#">→ Product</a>
+          <a href="#">→ Solutions</a>
+          <a href="#">→ Integrations</a>
+          <a href="#">→ Price</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Icons -->
+    <div class="footer-icons-section">
+      <img src="../footer/message.svg" alt="Chat" class="message-icon">
+      <img src="../footer/20.svg" alt="schedule" class="schedule-icon">
+      <img src="../footer/flag.svg" alt="flagblue" class="flag-icon">
+      <img src="../footer/calender.svg" alt="calender" class="calender-icon">
+      <img src="../footer/bulb.svg" alt="idea" class="bulb-icon">
+      <img src="../footer/bluetick.svg" alt="tick" class="bluetick-icon">
+      <img src="../footer/blackclock.svg" alt="clock" class="blackclock-icon">
+      <img src="../footer/glasshour.svg" alt="timer" class="glasshour-icon">
+      <img src="../footer/realclock.svg" alt="whiteclock" class="realclock-icon">
+      <img src="../footer/doublearrowblue.svg" alt="bluearrow" class="doublearrowblue-icon">
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026. All rights reserved.</span>
+      <div class="footer-legal">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/script.js"></script>
+  <script>
+    lucide.createIcons();
+    
+    // FAQ Accordion Logic
+    document.addEventListener('DOMContentLoaded', () => {
+      const faqItems = document.querySelectorAll('.cp-faq-item');
+      
+      faqItems.forEach(item => {
+        const trigger = item.querySelector('.cp-faq-trigger');
+        trigger.addEventListener('click', () => {
+          const isExpanded = trigger.getAttribute('aria-expanded') === 'true';
+          
+          // Close all other items (optional, depends on preference)
+          faqItems.forEach(otherItem => {
+            if(otherItem !== item) {
+              otherItem.querySelector('.cp-faq-trigger').setAttribute('aria-expanded', 'false');
+            }
+          });
+          
+          // Toggle current item
+          trigger.setAttribute('aria-expanded', !isExpanded);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

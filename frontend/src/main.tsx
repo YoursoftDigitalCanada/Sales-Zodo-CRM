@@ -23,7 +23,7 @@ const startBuildVersionWatcher = () => {
     checking = true;
 
     try {
-      const response = await fetch("/", { cache: "no-store", credentials: "same-origin" });
+      const response = await fetch("/login", { cache: "no-store", credentials: "same-origin" });
       const html = await response.text();
       const latestEntryPath = extractLatestEntryPath(html);
 

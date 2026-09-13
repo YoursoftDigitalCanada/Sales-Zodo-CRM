@@ -1,0 +1,98 @@
+/* Corporate-only references: Roofing retains its own hero composition. */
+.industries-mega-menu .preview-card-badge--up { color: #047857; }
+.section-solutions .solns {
+  position: static; display: block; width: max-content; padding: 13px 18px; margin: 0 auto 28px;
+  border: 1px solid #bcbcbc; border-radius: 999px;
+  background: #f3f4f6; color: #6b7280;
+  box-shadow: 0 12px 20px -6px currentColor;
+  font-size: 18px; font-weight: 200; line-height: 1.5; letter-spacing: 0;
+}
+.pp-cta-inner { position: relative; overflow: hidden; isolation: isolate; }
+.pp-cta-inner::after {
+  content: ""; position: absolute; inset: 0 0 0 auto; width: 220px;
+  background-image: radial-gradient(rgb(255 255 255 / 25%) 2px, transparent 3px);
+  background-size: 16px 16px; pointer-events: none; z-index: -1;
+}
+:is(.pp-btn-primary, .pp-btn-secondary, .pp-cta-btn, .cp-cta-btn, .pricing-plan-btn) { min-height: 44px; touch-action: manipulation; }
+#pp-features { scroll-margin-top: 88px; }
+:is(.privacy-breadcrumb, .terms-breadcrumb) [aria-current="page"] { color: #2563eb; font-weight: 600; }
+:is(.privacy-section, .terms-section) > h2 { padding: 10px 12px; border-left: 3px solid transparent; }
+:is(.privacy-section, .terms-section)[data-active="true"] > h2 { color: #2563eb; background: #eff6ff; border-left-color: #2563eb; }
+:is(.privacy-section, .terms-section) > h2 button { color: inherit; }
+body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
+@media (min-width: 821px) {
+  :is(.privacy-sidebar, .terms-sidebar) { position: sticky; top: 88px; align-self: start; }
+  :is(.privacy-nav, .terms-nav) { max-height: calc(100dvh - 112px); overflow-y: auto; }
+}
+.section-hero .hero-center-textai5 {
+  display: flex !important; position: absolute; left: 50%; top: calc(100% + 16px);
+  bottom: auto; width: min(660px, 100%); margin: 0; padding: 0; transform: translateX(-50%);
+}
+.section-hero .centertext4 { width: 100%; min-width: 0; max-width: none; padding: 14px 18px; gap: 14px; }
+.section-hero .centertext3555 { position: relative; isolation: isolate; width: 52px; height: 52px; flex: 0 0 52px; display: grid; place-items: center; }
+.section-hero .centertext3555::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fde047; border-radius: 14px 20px 12px 18px; transform: rotate(-7deg); }
+.section-hero .centertext3555 img { width: 44px; height: 44px; margin: 0; object-fit: contain; }
+.section-hero .hero-center-textai2 { font-size: 11px; }
+.section-hero :is(.hero-center-textai, .hero-center-textai strong) { font-size: 13px; line-height: 1.4; }
+@media (min-width: 1200px) and (max-height: 740px) {
+  .section-hero .hero-center { top: 42%; }
+  .section-hero .hero-center-textai5 { top: calc(100% + 10px); }
+  .section-hero .centertext4 { padding: 10px 14px; }
+}
+@media (min-width: 769px) and (max-width: 1199px) {
+  .section-hero .hero-center-textai5 { position: static; transform: none; margin: 16px auto 0; }
+}
+@media (max-width: 768px) {
+  .section-solutions .solns { padding: 8px 12px; }
+  .pricing-plan-switcher { padding-left: 16px !important; padding-right: 16px !important; gap: 12px; }
+  .pricing-plan-switcher select { max-width: 55%; min-width: 0; }
+  .section-hero .hero-wrapper { position: relative; grid-template-rows: 190px auto 154px 86px; gap: 12px; padding: 10px 8px; }
+  .section-hero .hero-center { grid-row: 2; position: static; }
+  .section-hero .hero-center-logo-card { position: absolute; top: 78px; left: 50%; width: 76px; height: 76px; margin: 0; transform: translateX(-50%); }
+  .section-hero .hero-center-logo-card img { width: 72px; height: 72px; }
+  .section-hero :is(.hero-title-dark, .hero-title-light) { font-size: 28px; line-height: 1.15; letter-spacing: 0; }
+  .section-hero .hero-sub { font-size: 14px; max-width: 390px; margin: 0 auto 16px; }
+  .section-hero :is(.sticky-group, .reminders-group) { grid-area: auto; }
+  .section-hero .sticky-group { position: absolute !important; inset: 26px auto auto 0 !important; width: 34% !important; max-width: 215px; height: 154px !important; }
+  .section-hero .reminders-group { position: absolute !important; inset: 52px -12px auto auto !important; width: 35% !important; height: 170px !important; }
+  .section-hero :is(.leftoverlaycard, .rightoverlaycard, .bluetick, .clock) { display: block !important; pointer-events: none; }
+  .section-hero .leftoverlaycard { position: absolute; left: -18px; top: 68px; width: 28%; height: 138px; }
+  .section-hero .bluetick { position: absolute; left: 8px; top: 153px; width: 44px; height: 44px; }
+  .section-hero :is(.leftoverlaycard, .rightoverlaycard, .bluetick) img { position: static; width: 100%; height: 100%; margin: 0; transform: none; object-fit: contain; }
+  .section-hero .reminders-group .clock { position: absolute !important; inset: 26px auto auto -30px !important; width: 48px !important; height: 48px !important; margin: 0; transform: none; }
+  .section-hero .rightoverlaycard { position: absolute; inset: 110px -38px auto auto; width: 96px; height: 138px; }
+  .section-hero :is(.tasks-group-svg, .integrations-svg-group) { grid-row: 3; height: 154px !important; max-width: 230px; }
+  .section-hero .tasks-group-svg { justify-self: start; }
+  .section-hero .integrations-svg-group { justify-self: end; }
+  .section-hero .hero-integration-roadmap-badge { bottom: 5px; right: 8px; font-size: 8px; }
+  .section-hero .hero-center-textai5 { position: absolute; inset: auto 8px 8px; width: auto; transform: none; margin: 0; }
+  .section-hero .centertext4 { padding: 12px; gap: 12px; }
+  .section-hero .hero-center-textai2 { font-size: 10px; }
+  .section-hero :is(.hero-center-textai, .hero-center-textai strong) { font-size: 11px; }
+  .section-features .section-heading { font-size: 22px !important; line-height: 1.3; }
+  .section-features .feat-card-images:not(.feat-time-images) { display: block !important; position: relative; aspect-ratio: 1.22; }
+  .section-features .feat-card-images:not(.feat-time-images) > img { position: absolute !important; width: 59% !important; }
+  .section-features .feat-card-images .feat-img-workspace { inset: 0 auto auto 8% !important; }
+  .section-features .feat-card-images .feat-img-marketing { inset: 23% 3% auto auto !important; }
+  .section-features .feat-time-images { display: flex !important; justify-content: space-between; overflow: hidden; }
+  .section-features .feat-time-images .feat-img-meetings { display: none !important; }
+  .section-features .feat-time-images > :is(.feat-img-weekly, .feat-img-percent) { width: calc(50% + 20px) !important; max-width: none !important; }
+  .section-features .feat-time-images .feat-img-weekly { margin-left: -20px !important; }
+  .section-features .feat-time-images .feat-img-percent { margin-right: -20px !important; }
+  .section-features .feat-row2-left-inner > :first-child { padding: 0 32px; }
+  .section-features .doublearrow { width: 64px; }
+  .section-features .feat-row2-text { padding: 0 32px !important; margin-top: 16px !important; }
+  .section-features .feat-row2-cards { display: block !important; position: relative; aspect-ratio: 1.4; }
+  .section-features .feat-row2-cards > img { position: absolute !important; margin: 0 !important; }
+  .section-features .feat-row2-cards .feat-img-timeline { inset: 0 -8px auto auto !important; width: 78% !important; }
+  .section-features .feat-row2-cards .feat-img-tasks { inset: 34% -8px auto auto !important; width: 86% !important; }
+}
+@media (max-width: 359px) {
+  .section-hero .hero-wrapper { grid-template-rows: 166px auto 130px 96px; }
+  .section-hero :is(.hero-title-dark, .hero-title-light) { font-size: 24px; }
+  .section-hero .hero-center-logo-card { width: 64px; height: 64px; top: 72px; }
+  .section-hero .hero-center-logo-card img { width: 60px; height: 60px; }
+  .section-hero .bluetick { width: 36px; height: 36px; top: 137px; }
+  .section-hero :is(.tasks-group-svg, .integrations-svg-group) { height: 130px !important; }
+  .section-hero .centertext3555 { width: 44px; height: 44px; flex-basis: 44px; }
+}

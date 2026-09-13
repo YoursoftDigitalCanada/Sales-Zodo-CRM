@@ -22,6 +22,8 @@ assert.ok(result.source.includes('location / { try_files $uri $uri/ /index.html;
 assert.ok(result.source.endsWith('server { listen 443 ssl; server_name roofing.zodo.ca; location / { return 200 "roofing {}"; } }'));
 assert.throws(() => addPublicInclude('server { listen 443 ssl; server_name sales.zodo.ca roofing.zodo.ca; }', include));
 const snippet = renderPublicLocations(`/var/www/sales-zodo-public-releases/${"a".repeat(40)}`);
+assert.match(snippet, /location = \/ \{\s+root [^;]+;\s+try_files \/index\.html =404;/);
+assert.match(snippet, /location = \/product\/ \{\s+root [^;]+;\s+try_files \/product\/index\.html =404;/);
 for (const route of protectedRoutes) assert.ok(!snippet.includes(`location = ${route} `));
 assert.throws(() => renderPublicLocations("/var/www/zodo-crm"));
 console.log(`Verified ${publicRoutes.size} public paths, ${protectedRoutes.length} CRM/auth isolation paths, traversal protection, nginx scoping and idempotency.`);

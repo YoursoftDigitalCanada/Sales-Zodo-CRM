@@ -3,6 +3,12 @@ name: Deploy to VPS
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'corporate-site/**'
+      - 'deploy/install-public-site.mjs'
+      - 'deploy/publish-public-site.sh'
+      - '.github/workflows/public-site.yml'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 jobs:

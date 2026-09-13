@@ -42,7 +42,7 @@ export function addPublicInclude(source, includePath) {
 
 export function renderPublicLocations(publicDir) {
   if (!/^\/var\/www\/sales-zodo-public-releases\/[a-f0-9]{40}$/.test(publicDir)) throw new Error("Invalid public release directory");
-  const routes = [...publicRoutes].map(([route, relative]) => `location = ${route} {\n    alias ${publicDir}/${relative};\n    expires -1;\n}`);
+  const routes = [...publicRoutes].map(([route, relative]) => `location = ${route} {\n    root ${publicDir};\n    try_files /${relative} =404;\n    expires -1;\n}`);
   return `# Generated Sales marketing routes. All other locations remain unchanged.\n${routes.join("\n")}\nlocation ^~ /zodo-site/assets/ {\n    alias ${publicDir}/assets/;\n    expires 1h;\n}\n`;
 }
 

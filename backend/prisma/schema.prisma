@@ -1428,7 +1428,8 @@ model Lead {
   hoaRestrictions String? @db.Text
 
   // ── Stage 2: Sales Assessment ──────────────────────────────────────────
-  leadScore                 Int? // 1-10
+  leadScore                 Int? // New scores are 0-100; historical scale may be unknown
+  leadScoreScale            Int? // 100 for new score writes; null preserves historical ambiguity
   estimationMethod          EstimationMethod?
   disqualifiedReason        String?
   nextStep                  String? // Schedule Inspection, Send Info, Follow Up, Dead Lead

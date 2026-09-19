@@ -35,6 +35,7 @@ import {
   LeadSourceRequestMetadata,
 } from './lead-source-detector';
 import { duplicateDetectionService } from './duplicate-detection.service';
+import { findLeadContact } from './lead-contact-matching';
 
 // Custom error class for duplicate detection
 export class DuplicateLeadError extends Error {
@@ -295,35 +296,16 @@ export class LeadsService {
         },
       });
 
-      const contactSearch: Prisma.ContactWhereInput[] = [];
-      if (email) contactSearch.push({ email });
-      if (phone) {
-        contactSearch.push({ mobilePhone: phone }, { officePhone: phone });
-      }
-      if (fullName) contactSearch.push({ AND: [{ contactName: fullName }, { companyId: client.id }] });
-
-      const existingContact = lead.convertedToContactId
-        ? await tx.contact.findFirst({ where: { id: lead.convertedToContactId, tenantId } })
-        : contactSearch.length
-          ? await tx.contact.findFirst({
-            where: {
-              tenantId,
-              OR: contactSearch,
-            },
-          })
-          : null;
-
-      const accountPrimaryContact = existingContact
-        ? await tx.contact.findFirst({
+      const existingContact = await findLeadContact(tx, tenantId, client.id, lead);
+      const accountPrimaryContact = await tx.contact.findFirst({
           where: {
             tenantId,
             companyId: client.id,
             isPrimaryContact: true,
-            id: { not: existingContact.id },
+            ...(existingContact ? { id: { not: existingContact.id } } : {}),
           },
           select: { id: true },
-        })
-        : null;
+        });
 
       const contact = existingContact
         ? await tx.contact.update({
@@ -356,7 +338,7 @@ export class LeadsService {
             preferredContactMethod: lead.preferredContactMethod || null,
             assignedToId: lead.assignedToId || null,
             notes: lead.notes || lead.useCase || null,
-            isPrimaryContact: true,
+            isPrimaryContact: !accountPrimaryContact,
           },
         });
 
@@ -1424,22 +1406,17 @@ export class LeadsService {
         },
       });
 
-      // 2. Create/reuse primary contact, then link it to the account.
-      let contact = lead.convertedToContactId
-        ? await tx.contact.findFirst({ where: { id: lead.convertedToContactId, tenantId } })
-        : null;
-
-      if (!contact && (lead.email || lead.phone || lead.mobileNo || lead.firstName || lead.lastName)) {
-        contact = await tx.contact.findFirst({
-          where: {
-            tenantId,
-            OR: [
-              ...(lead.email ? [{ email: lead.email }] : []),
-              { contactName: leadFullName },
-            ],
-          },
-        });
-      }
+      // 2. Link the lead's contact without replacing an existing account primary.
+      let contact = await findLeadContact(tx, tenantId, client.id, lead);
+      const accountPrimaryContact = await tx.contact.findFirst({
+        where: {
+          tenantId,
+          companyId: client.id,
+          isPrimaryContact: true,
+          ...(contact ? { id: { not: contact.id } } : {}),
+        },
+        select: { id: true },
+      });
 
       if (!contact) {
         contact = await tx.contact.create({
@@ -1452,7 +1429,7 @@ export class LeadsService {
             officePhone: lead.phone,
             mobilePhone: lead.mobileNo,
             jobTitle: lead.jobTitle,
-            isPrimaryContact: true,
+            isPrimaryContact: !accountPrimaryContact,
           },
         });
       } else if (contact.companyId !== client.id || !contact.isPrimaryContact) {
@@ -1460,7 +1437,7 @@ export class LeadsService {
           where: { id: contact.id },
           data: {
             companyId: contact.companyId || client.id,
-            isPrimaryContact: contact.isPrimaryContact || true,
+            isPrimaryContact: contact.isPrimaryContact || !accountPrimaryContact,
             jobTitle: contact.jobTitle || lead.jobTitle || undefined,
             mobilePhone: contact.mobilePhone || lead.mobileNo || undefined,
             officePhone: contact.officePhone || lead.phone || undefined,

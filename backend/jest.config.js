@@ -8,6 +8,7 @@ module.exports = {
   clearMocks: true,
   moduleNameMapper: {
     '^@contracts/(.*)$': '<rootDir>/../packages/contracts/$1',
+    '^zod$': '<rootDir>/node_modules/zod',
   },
   modulePathIgnorePatterns: ['<rootDir>/dist'],
   testPathIgnorePatterns: ['/node_modules/'],

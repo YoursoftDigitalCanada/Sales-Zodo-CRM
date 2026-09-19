@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { getLeadById, updateLead, updateLeadStatus, convertLead } from "@/features/leads";
+import { formatLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
 import { getFiles, getDownloadUrl } from "@/features/files/services/files-service";
 import { getProjects } from "@/features/projects/services/projects-service";
 import { getTasks } from "@/features/tasks/services/tasks-service";
@@ -120,6 +121,7 @@ interface LeadData {
     hoaRestrictions?: string | null;
     // Stage 2: Assessment
     leadScore?: number | null;
+    leadScoreScale?: number | null;
     disqualifiedReason?: string | null;
     nextStep?: string | null;
     followUpDateTime?: string | null;
@@ -858,7 +860,7 @@ const LeadDetailPage = () => {
                     <div className="mb-3 flex items-center justify-between">
                         <div>
                             <h3 className="text-sm font-semibold text-[#0F172A]">Automation Links</h3>
-                            <p className="text-xs text-[#64748B]">New leads prepare the account, primary contact, and first follow-up. A deal is created only after qualification.</p>
+                            <p className="text-xs text-[#64748B]">New leads prepare the account, lead contact, and first follow-up. A deal is created only after qualification.</p>
                         </div>
                         <span className="rounded-full bg-[#F0FDFA] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#0F766E]">Sales flow</span>
                     </div>
@@ -869,7 +871,7 @@ const LeadDetailPage = () => {
                             {lead.convertedToClientId ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open account</Link> : <p className="mt-2 text-xs text-[#64748B]">Created/reused when lead is saved.</p>}
                         </div>
                         <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                            <p className="text-[11px] font-semibold uppercase text-[#64748B]">Primary Contact</p>
+                            <p className="text-[11px] font-semibold uppercase text-[#64748B]">Lead Contact</p>
                             <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToContact?.contactName || fullName || "Preparing contact"}</p>
                             <p className="mt-2 text-xs text-[#64748B]">{lead.convertedToContact?.email || lead.email || "Linked to the organization"}</p>
                         </div>
@@ -1001,7 +1003,7 @@ const LeadDetailPage = () => {
                         </div>
                         <div className="space-y-0">
                             {[
-                                { l: "Lead Score", v: lead.leadScore != null ? `${lead.leadScore}/10` : undefined },
+                                { l: "Lead Score", v: formatLeadScore(lead.leadScore, lead.leadScoreScale) },
                                 { l: "Next Step", v: lead.nextStep }, { l: "Follow-Up", v: lead.followUpDateTime ? formatDate(lead.followUpDateTime) : undefined },
                             ].filter(r => r.v).map((r, i, arr) => (
                                 <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-[#F1F5F9]' : ''}`}>
@@ -1143,7 +1145,7 @@ const LeadDetailPage = () => {
                         </div>
                         {notes.length === 0 ? <p className="text-center text-xs text-[#9CA3AF] py-4">No notes yet</p> :
                             <div className="space-y-2 max-h-[200px] overflow-y-auto">{notes.map(note => (
-                                <div key={note.id} className="bg-[#FFFBEB] p-3 rounded-lg border border-[#FDE68A]/50"><p className="text-sm text-[#111827] whitespace-pre-wrap">{note.content}</p><p className="text-[10px] text-[#9CA3AF] mt-1">{note.author} · {note.date}</p></div>
+                                <div key={note.id} className="bg-[#FFFBEB] p-3 rounded-lg border border-[#FDE68A]/50"><p className="text-sm text-[#111827] whitespace-pre-wrap">{getVisibleLeadNotes(note.content)}</p><p className="text-[10px] text-[#9CA3AF] mt-1">{note.author} · {note.date}</p></div>
                             ))}</div>}
                     </div>
 

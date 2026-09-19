@@ -10,6 +10,7 @@ const assetsDir = path.join(outputDir, "assets");
 const runtimeSource = await readFile(path.join(siteDir, "site-runtime.js"));
 const responsiveSource = await readFile(path.join(siteDir, "responsive-overrides.css"));
 const refinementSource = await readFile(path.join(siteDir, "support-refinements.css"));
+const salesAutomationSource = await readFile(path.join(siteDir, "sales-automation.css"));
 const sharedMobilePath = path.join(siteDir, "support-mobile.css");
 const sharedMobileSource = await readFile(sharedMobilePath);
 const sharedAssetVersion = createHash("sha256")
@@ -17,6 +18,7 @@ const sharedAssetVersion = createHash("sha256")
   .update(responsiveSource)
   .update(sharedMobileSource)
   .update(refinementSource)
+  .update(salesAutomationSource)
   .digest("hex")
   .slice(0, 12);
 const whatsappEnabled = process.env.ZODO_WHATSAPP_ENABLED === "true";
@@ -243,6 +245,9 @@ const transformPage = async ({ source, output, route }) => {
   }
   markup = await rewriteAttributes(markup, source);
   markup = upsertMeta(markup, route);
+  if (route === "/") {
+    markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/sales-automation.css?v=${sharedAssetVersion}">\n</head>`);
+  }
 
   if (!markup.includes('/assets/js/script.js')) {
     markup = markup.replace(/<\/body>/i, '  <script defer src="/assets/js/script.js"></script>\n</body>');
@@ -279,6 +284,7 @@ await cp(referenceDir, assetsDir, {
   },
 });
 await cp(path.join(siteDir, "site-runtime.js"), path.join(assetsDir, "site-runtime.js"));
+await writeFile(path.join(assetsDir, "sales-automation.css"), salesAutomationSource);
 await writeFile(path.join(assetsDir, "responsive-overrides.css"), Buffer.concat([responsiveSource, Buffer.from("\n"), sharedMobileSource, Buffer.from("\n"), refinementSource]));
 
 const faviconPng = await readFile(path.join(referenceDir, "favicon.png"));

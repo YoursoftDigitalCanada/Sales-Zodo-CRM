@@ -4,6 +4,7 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
 import { llmAdapterService } from '../copilot/llm-adapter.service';
+import { getLeadScore } from '../leads/lead-scoring';
 
 const db = prisma as any;
 
@@ -87,38 +88,11 @@ export class SalesAIService {
   async scoreLead(tenantId: string, data: Record<string, any>, userId?: string) {
     const leadId = data.leadId;
     if (!leadId) throw new BadRequestError('leadId is required', ErrorCodes.VALIDATION_FAILED);
-    const lead = await prisma.lead.findFirst({
-      where: { id: leadId, tenantId },
-      include: { leadSource: true, assignedTo: { include: { user: true } } },
-    });
-    if (!lead) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
-
-    const [tasks, emails, calls, meetings] = await Promise.all([
-      prisma.task.count({ where: { tenantId, leadId } }),
-      prisma.email.count({ where: { tenantId, leadId } }),
-      db.salesCall.count({ where: { tenantId, leadId } }),
-      prisma.calendarEvent.count({ where: { tenantId, leadId } }),
-    ]);
-
-    const reasons: string[] = [];
-    let score = 20;
-    if (lead.leadSourceId) { score += 8; reasons.push(`Known source: ${lead.leadSource?.name || 'tracked lead source'}.`); }
-    if (lead.companySize && !/^1.?10$/i.test(lead.companySize)) { score += 10; reasons.push(`Company size suggests B2B fit (${lead.companySize}).`); }
-    if (lead.industry) { score += 6; reasons.push(`Industry is captured for segmentation.`); }
-    if (lead.budgetRange || lead.potentialValue) { score += 14; reasons.push(`Budget or potential value is known.`); }
-    if (String(lead.buyingIntent || '').toLowerCase() === 'high') { score += 18; reasons.push('Buying intent is high.'); }
-    if (/immediate|1.?3|asap/i.test(String(lead.purchaseTimeline || lead.workTimeline || ''))) { score += 14; reasons.push('Timeline is urgent enough for sales follow-up.'); }
-    if (lead.productInterest || lead.useCase) { score += 10; reasons.push('Product interest or use case is documented.'); }
-    if (tasks + emails + calls + meetings > 0) { score += Math.min(12, (tasks + emails + calls + meetings) * 3); reasons.push('There is engagement history with this lead.'); }
-    if (!lead.email || !lead.phone) { score -= 8; reasons.push('Missing email or phone lowers reachability.'); }
-    score = Math.max(0, Math.min(100, score));
-    const temperature = score >= 75 ? 'HOT' : score >= 45 ? 'WARM' : 'COLD';
-    const recommendedNextAction = score >= 75 ? 'Call today and book the next sales conversation.' : score >= 45 ? 'Send a personalized follow-up and qualify budget/timeline.' : 'Run a light nurture sequence and gather missing qualification data.';
-
-    const result = { score, temperature, reasons, recommendedNextAction, engagement: { tasks, emails, calls, meetings }, aiAvailable: llmAdapterService.isAvailable() };
+    const result = { ...await getLeadScore(tenantId, leadId), aiAvailable: llmAdapterService.isAvailable() };
+    const { score, temperature, recommendedNextAction } = result;
     if (data.confirmUpdate === true || data.autoUpdate === true) {
-      await prisma.lead.update({ where: { id: lead.id }, data: { leadScore: score, temperature: temperature as any, nextStep: recommendedNextAction } });
-      await this.log(tenantId, 'Lead', lead.id, 'AI lead score updated', userId, result);
+      await prisma.lead.update({ where: { id: leadId, tenantId }, data: { leadScore: score, leadScoreScale: 100, temperature: temperature as any, nextStep: recommendedNextAction } });
+      await this.log(tenantId, 'Lead', leadId, 'Lead score updated', userId, result);
     }
     return result;
   }

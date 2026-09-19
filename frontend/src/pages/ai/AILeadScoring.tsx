@@ -1,28 +1,72 @@
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Target } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiRecordPicker, type AiRecordOption } from "@/features/sales-ai/components/AiRecordPicker";
-import { getLeads } from "@/features/leads/services/leads-service";
+import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
+import { formatLeadScore } from "@/features/leads/lead-presentation";
 import { scoreLead } from "@/features/sales-ai";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+
+function ScoringResult({ leadId, available }: { leadId: string; available: boolean }) {
+  const queryClient = useQueryClient();
+  const canUpdate = useCanPerformAction("leads", "update");
+  const mutation = useMutation({
+    mutationFn: (confirmUpdate: boolean) => scoreLead({ leadId, confirmUpdate }),
+    onSuccess: (_result, confirmed) => {
+      if (confirmed) void queryClient.invalidateQueries({ queryKey: ["ai-records", "leads"] });
+    },
+  });
+  const result = mutation.data;
+  return (
+    <div className="space-y-5">
+      <Button onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
+        {mutation.isPending ? "Scoring..." : "Re-score Lead"}
+      </Button>
+      {mutation.isError ? <p role="alert" className="text-sm text-red-700">Unable to score this lead. Please try again.</p> : null}
+      {result ? (
+        <section className="space-y-4 border-t border-[#E2E8F0] pt-5">
+          <div><p className="text-4xl font-semibold text-[#0891B2]">{formatLeadScore(result.score, result.scoreMax)}</p><p className="mt-1 text-sm font-medium text-[#0F172A]">{result.temperature}</p></div>
+          <p className="text-sm text-[#334155]">{result.recommendedNextAction}</p>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-[#64748B]">{(result.reasons || []).map((reason: string) => <li key={reason}>{reason}</li>)}</ul>
+          {canUpdate ? <Button onClick={() => mutation.mutate(true)} disabled={mutation.isPending || (mutation.isSuccess && mutation.variables === true)}>Apply Score to Lead</Button> : null}
+          {mutation.isSuccess && mutation.variables === true ? <p role="status" className="text-sm text-emerald-700">Score applied to lead.</p> : null}
+        </section>
+      ) : null}
+    </div>
+  );
+}
 
 export default function AILeadScoringPage() {
-  const [leadId, setLeadId] = useState("");
-  const [result, setResult] = useState<any>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const leadId = searchParams.get("leadId") || "";
   const leadsQuery = useQuery({ queryKey: ["ai-records", "leads"], queryFn: () => getLeads({ limit: 200 }) });
-  const leadOptions = (leadsQuery.data || []).map((lead: any) => ({
+  const selectedLeadQuery = useQuery({
+    queryKey: ["ai-records", "leads", leadId],
+    queryFn: () => getLeadById(leadId),
+    enabled: Boolean(leadId),
+  });
+  const records = [...(leadsQuery.data || [])];
+  if (selectedLeadQuery.data && !records.some((lead) => String(lead.id) === leadId)) records.unshift(selectedLeadQuery.data);
+  const leadOptions = records.map((lead) => ({
     id: String(lead.id),
-    label: [lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.fullName || lead.email || "Lead",
+    label: [lead.firstName, lead.lastName].filter(Boolean).join(" ") || String(lead.fullName || lead.email || "Lead"),
     detail: [lead.email, lead.organization || lead.companyName].filter(Boolean).join(" · "),
   } satisfies AiRecordOption));
-  const mutation = useMutation({ mutationFn: () => scoreLead({ leadId }), onSuccess: setResult });
-  const applyMutation = useMutation({ mutationFn: () => scoreLead({ leadId, confirmUpdate: true }), onSuccess: setResult });
+  const backLabel = leadId ? "Back to lead" : "Back to leads";
   return (
     <div className="min-h-screen bg-[#F8FAFC] px-4 py-8">
       <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex items-center gap-3"><div className="rounded-lg bg-[#0891B2]/10 p-2 text-[#0891B2]"><Target /></div><div><h1 className="text-2xl font-semibold text-[#0F172A]">Lead Scoring AI</h1><p className="text-sm text-[#64748B]">Score a lead using source, budget, intent, timeline, product fit, and engagement.</p></div></div>
-        <section className="rounded-md border border-[#E2E8F0] bg-white p-5"><div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={setLeadId} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading} /><Button onClick={() => mutation.mutate()} disabled={!leadId || mutation.isPending}>Re-score Lead</Button></div></section>
-        {result ? <section className="rounded-lg border border-[#E2E8F0] bg-white p-5"><p className="text-5xl font-semibold text-[#0891B2]">{result.score}</p><p className="mt-1 text-sm font-medium text-[#0F172A]">{result.temperature}</p><p className="mt-4 text-sm text-[#334155]">{result.recommendedNextAction}</p><ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-[#64748B]">{(result.reasons || []).map((reason: string) => <li key={reason}>{reason}</li>)}</ul><Button className="mt-5 bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => applyMutation.mutate()} disabled={applyMutation.isPending}>Apply Score to Lead</Button></section> : null}
+        <div className="flex items-center gap-3">
+          <Button asChild variant="ghost" size="icon" className="shrink-0" title={backLabel}><Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} aria-label={backLabel}><ArrowLeft className="h-5 w-5" /></Link></Button>
+          <Target className="h-6 w-6 shrink-0 text-[#0891B2]" />
+          <h1 className="text-2xl font-semibold text-[#0F172A]">Lead Scoring</h1>
+        </div>
+        <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
+          setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });
+        }} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading && !selectedLeadQuery.data} />
+        {leadsQuery.isError || selectedLeadQuery.isError ? <p role="alert" className="text-sm text-red-700">Unable to load lead information. Please refresh and try again.</p> : null}
+        <ScoringResult key={leadId} leadId={leadId} available={Boolean(selectedLeadQuery.data)} />
       </div>
     </div>
   );

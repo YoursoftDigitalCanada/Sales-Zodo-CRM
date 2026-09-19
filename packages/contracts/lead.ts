@@ -169,7 +169,7 @@ export const CreateLeadSchema = z.object({
   topPriority: z.string().max(100).optional().nullable(),
   isHOA: z.enum(["Yes", "No", "Not Sure"]).optional().nullable(),
   hoaRestrictions: z.string().max(500).optional().nullable(),
-  leadScore: z.number().int().min(1).max(10).optional().nullable(),
+  leadScore: z.number().int().min(0).max(100).optional().nullable(),
   disqualifiedReason: z.string().max(200).optional().nullable(),
   nextStep: z.string().max(200).optional().nullable(),
   followUpDateTime: nullableDateTime,

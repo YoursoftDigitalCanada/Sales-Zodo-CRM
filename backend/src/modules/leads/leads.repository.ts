@@ -66,6 +66,7 @@ export class LeadsRepository {
       data: {
         ...leadData,
         tenantId,
+        leadScoreScale: data.leadScore == null ? null : 100,
         createdById,
         companyName: data.companyName || data.organization || '',
         organization: data.organization || data.companyName || null,
@@ -194,6 +195,7 @@ export class LeadsRepository {
     if (!existing) throw new Error('Lead not found or access denied');
 
     const { tagIds, ...leadData } = data;
+    const scoreChanged = data.leadScore !== undefined && data.leadScore !== existing.leadScore;
 
     // If tagIds provided, update tags
     if (tagIds !== undefined) {
@@ -217,6 +219,9 @@ export class LeadsRepository {
       where: { id_tenantId: { id, tenantId } },
       data: {
         ...leadData,
+        // Full-payload saves must not overwrite a concurrent score or its provenance.
+        leadScore: scoreChanged ? data.leadScore : undefined,
+        leadScoreScale: scoreChanged ? (data.leadScore === null ? null : 100) : undefined,
         companyName: data.companyName !== undefined || data.organization !== undefined
           ? data.companyName || data.organization || null
           : undefined,

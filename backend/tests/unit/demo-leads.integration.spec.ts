@@ -138,6 +138,20 @@ describe('DemoLeadsIntegrationService', () => {
     expect((updateData.notes as string).match(/ZODO_DEMO_REQUEST:11111111-1111-4111-8111-111111111111:START/g)).toHaveLength(1);
     expect(result).toEqual({ leadId: 'lead-1', tenantId: 'tenant-sales', created: false });
   });
+
+  it('retains request markers for idempotent updates while preserving sales notes', async () => {
+    await service.sync(baseInput());
+    const originalNotes = leads.create.mock.calls[0][1].notes;
+    (database.lead.findFirst as jest.Mock).mockResolvedValue({ id: 'lead-1', notes: `Sales note\n\n${originalNotes}` });
+    await service.sync(baseInput({ notes: 'Updated demo topics' }));
+    const updated = String(leads.update.mock.calls[0][2].notes);
+    expect(updated).toContain('Sales note');
+    expect(updated).toContain('Updated demo topics');
+    expect(updated).not.toContain('Show estimating and job workflows.');
+    expect(updated.match(/:START\]/g)).toHaveLength(1);
+    expect(updated.match(/:END\]/g)).toHaveLength(1);
+    expect(leads.create).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('verifyDemoLeadSignature', () => {

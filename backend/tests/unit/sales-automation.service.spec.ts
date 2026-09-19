@@ -31,7 +31,10 @@ const mockDb = {
   contract: { findFirst: jest.fn(), create: jest.fn() },
   invoice: { findFirst: jest.fn(), create: jest.fn() },
   invoicePayment: { findFirst: jest.fn() },
-  task: { findFirst: jest.fn(), create: jest.fn() },
+  task: { findFirst: jest.fn(), create: jest.fn(), count: jest.fn() },
+  email: { count: jest.fn() },
+  salesCall: { count: jest.fn() },
+  calendarEvent: { count: jest.fn() },
   project: { findFirst: jest.fn(), update: jest.fn() },
   client: { findFirst: jest.fn() },
   contact: { updateMany: jest.fn() },
@@ -102,6 +105,10 @@ describe('SalesAutomationService', () => {
     });
     mockDb.tenant.findUnique.mockResolvedValue({ id: 'tenant-1', settings: {} });
     mockDb.task.findFirst.mockResolvedValue(null);
+    mockDb.task.count.mockResolvedValue(0);
+    mockDb.email.count.mockResolvedValue(0);
+    mockDb.salesCall.count.mockResolvedValue(0);
+    mockDb.calendarEvent.count.mockResolvedValue(0);
     mockDb.task.create.mockImplementation(({ data }) => Promise.resolve({ id: 'task-1', ...data }));
     mockDb.salesReminderSchedule.updateMany.mockResolvedValue({ count: 1 });
     mockDb.salesReminderSchedule.upsert.mockImplementation(({ create }) => Promise.resolve({ id: `${create.reminderType}-${create.channel}`, ...create }));
@@ -238,6 +245,10 @@ describe('SalesAutomationService', () => {
         description: expect.not.stringMatching(/roof|inspection|property|claim/i),
       }),
     }));
+    expect(mockDb.lead.update).toHaveBeenCalledWith({
+      where: { id: 'lead-1', tenantId: 'tenant-1' },
+      data: { leadScore: 12, leadScoreScale: 100 },
+    });
   });
 
   it('publishing the same lead.created event twice creates one follow-up task and one notification', async () => {

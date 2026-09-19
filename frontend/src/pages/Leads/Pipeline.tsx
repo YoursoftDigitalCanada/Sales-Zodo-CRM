@@ -5,6 +5,7 @@ import { getLeads, getLeadById, createLead, updateLead, assignLead, deleteLead, 
 import { createCalendarEvent } from "@/features/calendar";
 import { autocompleteAddress } from "@/services/address/address-service";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
+import { formatLeadScore, getLeadScorePercent, getStoredLeadScore } from "@/features/leads/lead-presentation";
 import { LeadFormDialog } from "@/pages/Leads/AllLeads";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
@@ -117,7 +118,9 @@ interface Lead {
   location: string;
   source: string;
   status: string;
-  score: number;
+  score: number | null;
+  scoreScale: number | null;
+  scorePercent: number | null;
   temperature: "hot" | "warm" | "cold";
   value: number;
   currency: string;
@@ -182,7 +185,9 @@ function mapApiLeadToPipeline(apiLead: any): Lead {
     location: "",
     source: apiLead.leadSource?.name || "",
     status: (apiLead.status || "NEW").toLowerCase(),
-    score: apiLead.score ?? 50,
+    score: getStoredLeadScore(apiLead.leadScore),
+    scoreScale: apiLead.leadScoreScale ?? null,
+    scorePercent: getLeadScorePercent(apiLead.leadScore, apiLead.leadScoreScale),
     temperature: (apiLead.temperature || "warm").toLowerCase() as "hot" | "warm" | "cold",
     value: apiLead.potentialValue || 0,
     currency: "CAD",
@@ -215,7 +220,7 @@ function mapApiLeadToDialogLead(apiLead: any): NonNullable<LeadFormLead> {
     location: apiLead.location || apiLead.propertyAddress || "",
     leadSourceName: (apiLead.leadSource?.name || "other").toLowerCase().replace(/\s+/g, "_"),
     status: apiLead.status || "NEW",
-    displayScore: apiLead.leadScore != null ? Math.min(apiLead.leadScore * 10, 100) : 50,
+    displayScore: getLeadScorePercent(apiLead.leadScore, apiLead.leadScoreScale),
     temperature: apiLead.temperature || "WARM",
     potentialValue: apiLead.potentialValue || 0,
     currency: "CAD",
@@ -277,7 +282,8 @@ function mapApiLeadToDialogLead(apiLead: any): NonNullable<LeadFormLead> {
     topPriority: apiLead.topPriority || "",
     isHOA: apiLead.isHOA || "",
     hoaRestrictions: apiLead.hoaRestrictions || "",
-    leadScore: apiLead.leadScore || undefined,
+    leadScore: getStoredLeadScore(apiLead.leadScore),
+    leadScoreScale: apiLead.leadScoreScale ?? null,
     disqualifiedReason: apiLead.disqualifiedReason || "",
     nextStep: apiLead.nextStep || "",
     followUpDateTime: apiLead.followUpDateTime || "",
@@ -309,7 +315,8 @@ const getTemperatureInfo = (temp: string) => {
 const getInitials = (firstName: string, lastName: string): string =>
   `${(firstName || "?")[0]}${(lastName || "?")[0]} `.toUpperCase();
 
-const getScoreColor = (score: number): string => {
+const getScoreColor = (score: number | null): string => {
+  if (score == null) return "#64748B";
   if (score >= 80) return "#10B981";
   if (score >= 60) return "#F59E0B";
   if (score >= 40) return "#F97316";
@@ -458,16 +465,16 @@ const PipelineLeadCard = ({
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1">
           <span className="text-xs text-[#475569]">Score</span>
-          <span className="text-xs font-semibold" style={{ color: getScoreColor(lead.score) }}>
-            {lead.score}%
+          <span className="text-xs font-semibold" style={{ color: getScoreColor(lead.scorePercent) }}>
+            {formatLeadScore(lead.score, lead.scoreScale)}
           </span>
         </div>
-        <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+        {lead.scorePercent !== null && <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
           <div
             className="h-full rounded-full transition-all"
-            style={{ width: `${lead.score}% `, backgroundColor: getScoreColor(lead.score) }}
+            style={{ width: `${lead.scorePercent}%`, backgroundColor: getScoreColor(lead.scorePercent) }}
           />
-        </div>
+        </div>}
       </div>
 
       {/* Meta */}
@@ -702,7 +709,7 @@ const LeadDetailPanel = ({
               <Target size={14} className="text-[#6637F4]" />
               <span className="text-xs text-[#6637F4] font-medium">Lead Score</span>
             </div>
-            <p className="text-xl font-bold" style={{ color: getScoreColor(lead.score) }}>{lead.score}%</p>
+            <p className="text-xl font-bold" style={{ color: getScoreColor(lead.scorePercent) }}>{formatLeadScore(lead.score, lead.scoreScale)}</p>
           </div>
         </div>
 

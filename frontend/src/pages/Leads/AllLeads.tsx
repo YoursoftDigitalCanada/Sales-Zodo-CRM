@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getLeads, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, checkDuplicates, mergeLeads } from "@/features/leads";
+import { formatLeadScore, getLeadScorePercent, getStoredLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadStatus, LeadTemperature } from "@/types/lead-contracts";
 import { createCalendarEvent } from "@/features/calendar";
@@ -214,7 +215,7 @@ interface Lead {
   location: string;
   leadSourceName: string;
   status: LeadStatus;
-  displayScore: number;
+  displayScore: number | null;
   temperature: LeadTemperature;
   potentialValue: number;
   currency: string;
@@ -300,7 +301,8 @@ interface Lead {
   hoaRestrictions?: string;
 
   // ── Stage 2: Sales Assessment ────────────────────────────────────────
-  leadScore?: number;
+  leadScore?: number | null;
+  leadScoreScale?: number | null;
   disqualifiedReason?: string;
   nextStep?: string;
   followUpDateTime?: string;
@@ -609,7 +611,8 @@ const getInitials = (firstName: string, lastName: string): string => {
   return `${firstName[0]}${lastName[0]}`.toUpperCase();
 };
 
-const getScoreColor = (score: number): string => {
+const getScoreColor = (score: number | null | undefined): string => {
+  if (score == null) return "#64748B";
   if (score >= 80) return "#10B981";
   if (score >= 60) return "#F59E0B";
   if (score >= 40) return "#F97316";
@@ -886,19 +889,19 @@ const LeadCard = ({
         <div className="mb-4">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-[#94A3B8]">Lead Score</span>
-            <span className="text-sm font-bold" style={{ color: getScoreColor(lead.leadScore) }}>
-              {lead.leadScore}%
+            <span className="text-sm font-bold" style={{ color: getScoreColor(lead.displayScore) }}>
+              {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
             </span>
           </div>
-          <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+          {lead.displayScore !== null && <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
-              animate={{ width: `${lead.leadScore}%` }}
+              animate={{ width: `${lead.displayScore}%` }}
               transition={{ duration: 1, ease: "easeOut" }}
               className="h-full rounded-full"
-              style={{ backgroundColor: getScoreColor(lead.leadScore) }}
+              style={{ backgroundColor: getScoreColor(lead.displayScore) }}
             />
-          </div>
+          </div>}
         </div>
 
         {/* Value */}
@@ -1208,19 +1211,19 @@ const LeadRow = ({
         <div className="flex items-center gap-2">
           <div className="flex-1 max-w-[80px]">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-sm font-medium" style={{ color: getScoreColor(lead.leadScore) }}>
-                {lead.leadScore}
+              <span className="text-sm font-medium" style={{ color: getScoreColor(lead.displayScore) }}>
+                {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
               </span>
             </div>
-            <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+            {lead.displayScore !== null && <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
-                  width: `${lead.leadScore}%`,
-                  backgroundColor: getScoreColor(lead.leadScore),
+                  width: `${lead.displayScore}%`,
+                  backgroundColor: getScoreColor(lead.displayScore),
                 }}
               />
-            </div>
+            </div>}
           </div>
           <span
             className="p-1 rounded-md"
@@ -1447,6 +1450,7 @@ export const LeadFormDialog = ({
     qualificationCallNotes: "",
   });
   const [saving, setSaving] = useState(false);
+  const [leadScoreEdited, setLeadScoreEdited] = useState(false);
   const [activeTab, setActiveTab] = useState("basic");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
@@ -1524,8 +1528,8 @@ export const LeadFormDialog = ({
           ? "Number of other vendors must be a whole number between 0 and 10."
           : null;
       case "leadScore":
-        return trimmed && (!Number.isInteger(numberValue) || numberValue < 1 || numberValue > 10)
-          ? "Lead score must be a whole number between 1 and 10."
+        return trimmed && (!Number.isInteger(numberValue) || numberValue < 0 || numberValue > 100)
+          ? "Lead score must be a whole number between 0 and 100."
           : null;
       case "potentialValue":
         return trimmed && (Number.isNaN(numberValue) || numberValue < 0)
@@ -1680,8 +1684,8 @@ export const LeadFormDialog = ({
       case "assessment":
         if (formData.leadScore.trim()) {
           const leadScore = Number(formData.leadScore);
-          if (!Number.isInteger(leadScore) || leadScore < 1 || leadScore > 10) {
-            nextErrors.leadScore = "Lead score must be a whole number between 1 and 10.";
+          if (!Number.isInteger(leadScore) || leadScore < 0 || leadScore > 100) {
+            nextErrors.leadScore = "Lead score must be a whole number between 0 and 100.";
           }
         }
         break;
@@ -1792,6 +1796,7 @@ export const LeadFormDialog = ({
   }, [canAssignLeads, isOpen]);
 
   useEffect(() => {
+    setLeadScoreEdited(false);
     if (lead) {
       setFormData({
         salutation: lead.salutation || "",
@@ -1954,6 +1959,8 @@ export const LeadFormDialog = ({
         delete submissionData.assignedToId;
       }
 
+      // Do not silently label an untouched legacy score as a new 0-100 score.
+      if (lead && !leadScoreEdited) delete submissionData.leadScore;
       const didSave = await onSubmit(submissionData);
 
       if (didSave) {
@@ -1962,7 +1969,7 @@ export const LeadFormDialog = ({
     } finally {
       setSaving(false);
     }
-  }, [canAssignLeads, formData, onClose, onSubmit, tabOrder, validateTab]);
+  }, [canAssignLeads, formData, lead, leadScoreEdited, onClose, onSubmit, tabOrder, validateTab]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2781,14 +2788,14 @@ export const LeadFormDialog = ({
             <TabsContent value="assessment" className="space-y-4 mt-0">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Lead Score (1-10)</Label>
+                  <Label className="text-sm font-medium text-[#475569]">Lead Score (0-100)</Label>
                   <Input
                     type="number"
-                    min={1}
-                    max={10}
+                    min={0}
+                    max={100}
                     value={formData.leadScore}
-                    onChange={(e) => setFieldValue("leadScore", e.target.value)}
-                    placeholder="1-10"
+                    onChange={(e) => { setLeadScoreEdited(true); setFieldValue("leadScore", e.target.value); }}
+                    placeholder="Not scored"
                     className={cn("h-11 rounded-md", getFieldErrorClass("leadScore"))}
                   />
                   {renderFieldError("leadScore")}
@@ -3233,21 +3240,21 @@ const LeadDetailsDialog = ({
               <p className="text-xs text-[#475569] mb-2">Lead Score</p>
               <div className="flex items-center gap-3">
                 <span
-                  className="text-3xl font-bold"
-                  style={{ color: getScoreColor(lead.leadScore) }}
+                  className="text-lg font-bold break-words"
+                  style={{ color: getScoreColor(lead.displayScore) }}
                 >
-                  {lead.leadScore}
+                  {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
                 </span>
                 <div className="flex-1">
-                  <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  {lead.displayScore !== null && <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full"
                       style={{
-                        width: `${lead.leadScore}%`,
-                        backgroundColor: getScoreColor(lead.leadScore),
+                        width: `${lead.displayScore}%`,
+                        backgroundColor: getScoreColor(lead.displayScore),
                       }}
                     />
-                  </div>
+                  </div>}
                 </div>
               </div>
             </div>
@@ -3427,7 +3434,7 @@ const LeadDetailsDialog = ({
             <div>
               <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Notes</h3>
               <div className="p-4 bg-[#F7F7FB] rounded-md">
-                <p className="text-sm text-[#475569]">{lead.notes}</p>
+                <p className="text-sm text-[#475569]">{getVisibleLeadNotes(lead.notes)}</p>
               </div>
             </div>
           )}
@@ -3449,11 +3456,13 @@ const LeadDetailsDialog = ({
                     ))}
                   </div>
                   <p className="text-[11px] text-[#475569] leading-relaxed">
-                    {lead.leadScore >= 80
-                      ? `High-value lead with ${lead.leadScore}% score. Recommend prioritizing engagement.`
+                    {lead.leadScore == null ? "This lead has not been scored."
+                      : lead.displayScore === null ? "Score scale unknown."
+                      : lead.leadScore >= 80
+                      ? `High-value lead with ${formatLeadScore(lead.leadScore, lead.leadScoreScale)} score. Recommend prioritizing engagement.`
                       : lead.leadScore >= 50
-                        ? `Moderate lead score (${lead.leadScore}%). Consider nurturing through targeted outreach.`
-                        : `Lead needs attention — score at ${lead.leadScore}%. Review qualification criteria.`}
+                        ? `Moderate lead score (${formatLeadScore(lead.leadScore, lead.leadScoreScale)}). Consider nurturing through targeted outreach.`
+                        : `Lead needs attention — score at ${formatLeadScore(lead.leadScore, lead.leadScoreScale)}. Review qualification criteria.`}
                   </p>
                 </div>
               </div>
@@ -3890,20 +3899,7 @@ const mapApiLead = (apiLead: any): Lead => ({
   location: apiLead.location || "",
   leadSourceName: (apiLead.leadSource?.name || "other").toLowerCase().replace(/\s+/g, "_"),
   status: (apiLead.status || "NEW") as LeadStatus,
-  displayScore: (() => {
-    if (apiLead.leadScore != null) return Math.min(apiLead.leadScore * 10, 100);
-    let s = 20;
-    if (apiLead.email) s += 10;
-    if (apiLead.phone) s += 10;
-    if (apiLead.companyName) s += 5;
-    if (apiLead.location) s += 10;
-    if (apiLead.productInterest) s += 10;
-    if (apiLead.potentialValue && Number(apiLead.potentialValue) > 0) s += 10;
-    if (apiLead.temperature === "HOT") s += 15;
-    else if (apiLead.temperature === "WARM") s += 5;
-    if (apiLead.assignedToId) s += 5;
-    return Math.min(s, 100);
-  })(),
+  displayScore: getLeadScorePercent(apiLead.leadScore, apiLead.leadScoreScale),
   temperature: (apiLead.temperature || "WARM") as LeadTemperature,
   potentialValue: apiLead.potentialValue || 0,
   currency: "CAD",
@@ -3987,7 +3983,8 @@ const mapApiLead = (apiLead: any): Lead => ({
   hoaRestrictions: apiLead.hoaRestrictions || "",
 
   // ── Stage 2: Sales Assessment ─────────────────────────────────────
-  leadScore: apiLead.leadScore || undefined,
+  leadScore: getStoredLeadScore(apiLead.leadScore),
+  leadScoreScale: apiLead.leadScoreScale ?? null,
   disqualifiedReason: apiLead.disqualifiedReason || "",
   nextStep: apiLead.nextStep || "",
   followUpDateTime: apiLead.followUpDateTime || "",
@@ -4214,7 +4211,7 @@ const AllLeads = () => {
           comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           break;
         case "score":
-          comparison = (a.leadScore ?? a.displayScore ?? 0) - (b.leadScore ?? b.displayScore ?? 0);
+          comparison = (a.displayScore ?? -1) - (b.displayScore ?? -1);
           break;
         case "value":
           comparison = a.potentialValue - b.potentialValue;
@@ -6452,8 +6449,8 @@ const AllLeads = () => {
                       <TempIcon size={12} />
                       {tempInfo.label}
                     </span>
-                    <span className="ml-auto text-sm font-semibold" style={{ color: getScoreColor(lead.leadScore) }}>
-                      Score: {lead.leadScore}
+                    <span className="ml-auto text-sm font-semibold" style={{ color: getScoreColor(lead.displayScore) }}>
+                      Score: {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
                     </span>
                   </div>
 
@@ -6546,7 +6543,7 @@ const AllLeads = () => {
                   {lead.notes && (
                     <div className="space-y-2">
                       <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Notes</h4>
-                      <p className="text-sm text-[#475569] whitespace-pre-line">{lead.notes}</p>
+                      <p className="text-sm text-[#475569] whitespace-pre-line">{getVisibleLeadNotes(lead.notes)}</p>
                     </div>
                   )}
 

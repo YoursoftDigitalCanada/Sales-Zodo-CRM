@@ -125,6 +125,44 @@ assert.match(homepage, /rel="canonical" href="https:\/\/sales\.zodo\.ca\/"/);
 assert.doesNotMatch(homepage, /\/zodo-site\/zodo-site\//);
 assert.doesNotMatch(homepage, /The Smart AI Platform for Roofing Contractors/i);
 
+const salesWorkflow = homepage.match(/<section\b[^>]*\bsection-how-it-works\b[^>]*>[\s\S]*?<\/section>/)?.[0];
+assert.ok(salesWorkflow, "Sales homepage is missing its workflow section");
+const salesStages = [
+  "Lead", "Contacted", "Qualified", "Contact + Organization Created", "Deal Created",
+  "Proposal Sent", "Proposal Accepted", "Contract Sent", "Contract Signed", "Invoice Sent",
+  "Payment Received", "Bookkeeping Synced", "Documents Stored", "Customer Success Follow-up", "Closed / Customer",
+];
+const stageTitles = [...salesWorkflow.matchAll(/class="hiw-stage-copy">\s*<h3>([^<]+)<\/h3>/g)].map((match) => match[1]);
+assert.deepEqual(stageTitles, salesStages, "Sales workflow must retain all 15 stages in order");
+const stageNumbers = [...salesWorkflow.matchAll(/class="stage-badge">(\d+)<\/div>/g)].map((match) => Number(match[1]));
+assert.deepEqual(stageNumbers, Array.from({ length: 15 }, (_, index) => index + 1));
+assert.equal((salesWorkflow.match(/class="hiw-step-box"/g) || []).length, 15);
+assert.equal((salesWorkflow.match(/class="hiw-automation-panel"/g) || []).length, 1);
+assert.match(salesWorkflow, /Every handoff, already in motion/);
+assert.match(salesWorkflow, /Workflow preview/);
+assert.match(salesWorkflow, /SAMPLE ACTIVITY/);
+assert.match(salesWorkflow, /NEXT BEST ACTION/);
+assert.match(salesWorkflow, /HANDOFF COVERAGE/);
+assert.match(salesWorkflow, /<b>15<\/b> connected stages/);
+assert.doesNotMatch(salesWorkflow, /LIVE ACTIVITY|Updating now|Save 8\+ hours/);
+for (const image of salesWorkflow.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)) {
+  assert.ok(image[1].startsWith("/zodo-site/assets/"), `Workflow image was not resolved: ${image[1]}`);
+}
+assert.match(homepage, /\/zodo-site\/assets\/sales-automation\.css\?v=[a-f0-9]{12}/);
+assert.ok(homepage.indexOf("/sales-automation.css?") > homepage.indexOf("/responsive-overrides.css?"), "Workflow styles must follow shared responsive styles");
+
+const salesAutomationCss = await readFile(path.join(dist, "assets/sales-automation.css"), "utf8");
+assert.equal(salesAutomationCss, await readFile(path.join(siteDir, "sales-automation.css"), "utf8"));
+assert.match(salesAutomationCss, /@media \(max-width: 1024px\)/);
+assert.match(salesAutomationCss, /@media \(max-width: 768px\)/);
+assert.match(salesAutomationCss, /@media \(max-width: 480px\)/);
+assert.match(salesAutomationCss, /\.hiw-automation-actions\s*\{\s*flex-direction: column;/);
+assert.match(salesAutomationCss, /\.hiw-automation-dashboard,\s*\.hiw-automation-command-center\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/);
+assert.match(salesAutomationCss, /overflow-wrap: anywhere/);
+for (const route of primaryPageRoutes.filter((route) => route !== "index.html")) {
+  assert.doesNotMatch(await readFile(path.join(dist, route), "utf8"), /sales-automation\.css/, `${route} must not load homepage-only workflow styles`);
+}
+
 const contact = await readFile(path.join(dist, "contact/index.html"), "utf8");
 assert.match(contact, /class="cp-form"/);
 assert.match(contact, /<link rel="icon" type="image\/png" href="\/zodo-site\/favicon\.png">/);

@@ -2,7 +2,11 @@
 
 Exact public website copy of the deployed ZODO corporate site at commit
 `96b5e7369356df306d0ebdab8e4f71f2e4d3d59c` in the Roofing repository.
-Reference HTML, CSS, fonts, SVGs and bitmap graphics are retained unchanged.
+Reference fonts, SVGs and bitmap graphics are retained. The Sales homepage
+how-it-works section uses the supplied September 2026 Sales archive's 15-stage
+lead-to-customer workflow and automation panel. Homepage-only styles live in
+`sales-automation.css`, including responsive layout rules. Dashboard activity
+in that graphic is explicitly an illustrative preview, not live account data.
 Shared responsive fixes and functional booking/contact runtime are included.
 
 ## Route Map

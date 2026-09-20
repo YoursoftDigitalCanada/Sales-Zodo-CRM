@@ -45,11 +45,18 @@ describe('lead contact identity matching', () => {
   });
 
   it('keeps explicit links tenant/account scoped and never moves another company contact', async () => {
-    tx.contact.findFirst.mockResolvedValue({ id: 'linked-contact' });
+    tx.contact.findFirst.mockResolvedValue({ id: 'linked-contact', email: lead.email });
     await expect(findLeadContact(tx as any, 'tenant-1', 'company-1', { ...lead, convertedToContactId: 'linked-contact' })).resolves.toMatchObject({ id: 'linked-contact' });
     expect(tx.contact.findFirst).toHaveBeenCalledWith({ where: {
       id: 'linked-contact', tenantId: 'tenant-1', OR: [{ companyId: 'company-1' }, { companyId: null }],
     } });
     expect(tx.contact.findMany).not.toHaveBeenCalled();
+  });
+
+  it('does not preserve a legacy link to a different email identity', async () => {
+    tx.contact.findFirst.mockResolvedValue({ id: 'wrong-person', email: 'other@example.com' });
+    tx.contact.findMany.mockResolvedValue([{ id: 'correct-person', email: lead.email }]);
+    await expect(findLeadContact(tx as any, 'tenant-1', 'company-1', { ...lead, convertedToContactId: 'wrong-person' }))
+      .resolves.toMatchObject({ id: 'correct-person' });
   });
 });

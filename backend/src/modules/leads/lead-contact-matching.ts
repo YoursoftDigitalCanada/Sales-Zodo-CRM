@@ -21,7 +21,9 @@ export async function findLeadContact(
     const linked = await tx.contact.findFirst({
       where: { ...accountScope, id: lead.convertedToContactId },
     });
-    if (linked) return linked;
+    // Older phone-based automation could attach another person at the company.
+    // A retained link must not override an available, conflicting email identity.
+    if (linked && (!lead.email?.trim() || linked.email?.trim().toLowerCase() === lead.email.trim().toLowerCase())) return linked;
   }
 
   const email = lead.email?.trim();

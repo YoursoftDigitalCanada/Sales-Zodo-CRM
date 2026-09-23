@@ -8,6 +8,7 @@ const dist = path.join(siteDir, "dist");
 const expectedRoutes = [
   "index.html",
   "product/index.html",
+  "solutions/index.html",
   "whats-new/index.html",
   "contact/index.html",
   "about/index.html",
@@ -31,6 +32,7 @@ const expectedRoutes = [
 const primaryPageRoutes = [
   "index.html",
   "product/index.html",
+  "solutions/index.html",
   "whats-new/index.html",
   "contact/index.html",
   "about/index.html",
@@ -43,6 +45,15 @@ const primaryPageRoutes = [
 ];
 
 for (const route of expectedRoutes) await access(path.join(dist, route));
+const solutions = await readFile(path.join(dist, "solutions/index.html"), "utf8");
+assert.match(solutions, /<h1>ZODO Sales CRM Solutions<\/h1>/);
+assert.doesNotMatch(solutions, /http-equiv="refresh"/);
+assert.match(solutions, /href="https:\/\/sales\.zodo\.ca\/solutions"/);
+assert.match(solutions, /href="\/book-demo\?crm=sales"/);
+assert.match(solutions, /Lead capture and assignment/);
+assert.match(solutions, /zodosalesdashboard\.svg/);
+const landing = await readFile(path.join(dist, "index.html"), "utf8");
+assert.match(landing, /href="\/solutions"[^>]*>\s*→\s*Solutions/);
 
 const favicon = await readFile(path.join(dist, "favicon.ico"));
 assert.equal(favicon.readUInt16LE(0), 0);

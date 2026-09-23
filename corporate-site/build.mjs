@@ -26,6 +26,7 @@ const whatsappEnabled = process.env.ZODO_WHATSAPP_ENABLED === "true";
 const pages = [
   { source: "index.html", output: "index.html", route: "/" },
   { source: "pages/product.html", output: "product/index.html", route: "/product" },
+  { source: "pages/sales-solutions.html", output: "solutions/index.html", route: "/solutions" },
   { source: "pages/whats-new.html", output: "whats-new/index.html", route: "/whats-new" },
   { source: "pages/contact-us.html", output: "contact/index.html", route: "/contact" },
   { source: "pages/about-us.html", output: "about/index.html", route: "/about" },
@@ -40,6 +41,7 @@ const pages = [
 const routeByHtmlName = new Map([
   ["index.html", "/"],
   ["product.html", "/product"],
+  ["sales-solutions.html", "/solutions"],
   ["whats-new.html", "/whats-new"],
   ["contact-us.html", "/contact"],
   ["about-us.html", "/about"],
@@ -54,6 +56,7 @@ const routeByHtmlName = new Map([
 ]);
 
 const pageMeta = new Map([
+  ["/solutions", ["Sales CRM Solutions | ZODO Sales", "Connect lead capture, sales assignments, follow-ups, pipelines, proposals and reporting with ZODO Sales CRM."]],
   ["/", ["ZODO - Think, plan, and track all in one place", "ZODO brings leads, projects, invoices, payments, and automation into one business operating system."]],
   ["/product", ["Product - ZODO", "Explore the ZODO business operating system for leads, projects, invoicing, automation, and collaboration."]],
   ["/whats-new", ["What's New - ZODO", "See the latest ZODO product updates, improvements, and releases."]],
@@ -231,6 +234,11 @@ const upsertMeta = (markup, route) => {
 
 const transformPage = async ({ source, output, route }) => {
   let markup = await readFile(path.join(referenceDir, source), "utf8");
+  if (route === "/solutions") {
+    const footer = homepageMarkup.match(/<section class="section-footer">[\s\S]*?<\/section>/)?.[0];
+    if (!footer) throw new Error("Missing shared homepage footer");
+    markup = markup.replace('<!-- shared-footer -->', await rewriteAttributes(footer, "index.html"));
+  }
   markup = replaceDivElement(markup, navbarPattern, sharedNavbar);
   // The shared runtime owns menu behavior on every page, including keyboard access.
   markup = markup.replace(/<script>([\s\S]*?)<\/script>/gi, (full, script) =>
@@ -240,6 +248,7 @@ const transformPage = async ({ source, output, route }) => {
     .replace(/<div\s+class=(['"])hamburger\1([^>]*)>([\s\S]*?)<\/div>/gi, '<button type="button" class="hamburger"$2 aria-label="Open menu" aria-expanded="false">$3</button>')
     .replace(/<link\s+rel=(['"])script\1\s+href=(['"])(.*?)\2\s*\/?\s*>/gi, '<script defer src="$3"></script>');
   markup = normalizePrimaryNavigation(markup, route);
+  markup = markup.replace(/(<a\b[^>]*href=["'])(?:#|\/#solutions)(["'][^>]*>\s*(?:→\s*)?Solutions\s*<\/a>)/gi, "$1/solutions$2");
   if (!whatsappEnabled) {
     markup = markup.replace(/\s*<label\b[^>]*data-whatsapp-opt-in[^>]*>[\s\S]*?<\/label>/gi, "");
   }
@@ -316,7 +325,6 @@ const redirects = [
   ["book-demo.html", "/book-demo", "Book a ZODO Demo"],
   ["demo/index.html", "https://roofing.zodo.ca/demo", "Explore ZODO"],
   ["features/index.html", "/#features", "ZODO Features"],
-  ["solutions/index.html", "/#solutions", "ZODO Solutions"],
 ];
 for (const [output, destination, title] of redirects) await writeRedirect(output, destination, title);
 

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sales CRM Solutions | ZODO Sales</title>
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    .sales-solutions { color: #111827; }
+    .sales-solutions h1, .sales-solutions h2, .sales-solutions h3 { letter-spacing: 0; }
+    .sales-solutions section { padding: 56px 24px; }
+    .sales-solutions-inner { width: min(100%, 1120px); margin: auto; }
+    .sales-solutions-hero { text-align: center; background: #f7f9fc; }
+    .sales-solutions-hero .sales-eyebrow { color: #2563eb; font-size: 14px; margin-bottom: 16px; font-weight: 600; }
+    .sales-solutions h1 { font-size: 48px; line-height: 1.15; font-weight: 600; margin: 0 0 20px; }
+    .sales-solutions h2 { font-size: 32px; line-height: 1.25; margin: 0 0 16px; }
+    .sales-solutions h3 { font-size: 20px; line-height: 1.3; margin: 0 0 12px; }
+    .sales-solutions p { font-size: 16px; line-height: 1.65; color: #526075; }
+    .sales-solutions-hero p { max-width: 680px; margin: 0 auto 24px; }
+    .sales-solutions-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 24px 0; }
+    .sales-solutions-actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 12px 20px; border: 1px solid #2563eb; border-radius: 8px; text-decoration: none; color: #2563eb; font-weight: 600; }
+    .sales-solutions-actions a:first-child { background: #2563eb; color: #fff; }
+    .sales-solutions-actions a:hover { box-shadow: 0 3px 10px #2563eb22; }
+    .sales-solutions-actions a:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+    .sales-solutions-hero img { display: block; width: 100%; height: 320px; object-fit: contain; margin: 32px auto 0; }
+    .sales-solutions-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 32px; margin-top: 32px; }
+    .sales-solutions-grid article { border-top: 1px solid #dce1e8; padding-top: 24px; }
+    .sales-solutions-grid img { width: 40px; height: 40px; object-fit: contain; margin-bottom: 16px; }
+    .sales-solutions-flow { background: #f7f9fc; }
+    .sales-solutions-flow ol { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 24px; margin: 32px 0 0; padding: 0; list-style: none; counter-reset: sales-step; }
+    .sales-solutions-flow li { counter-increment: sales-step; border-top: 2px solid #2563eb; padding-top: 18px; }
+    .sales-solutions-flow li::before { content: "0" counter(sales-step); display: block; color: #2563eb; font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+    .sales-solutions-close { text-align: center; }
+    @media (max-width: 768px) {
+      .sales-solutions section { padding: 36px 20px; }
+      .sales-solutions h1 { font-size: 32px; }
+      .sales-solutions h2 { font-size: 26px; }
+      .sales-solutions-hero img { height: 230px; }
+      .sales-solutions-grid, .sales-solutions-flow ol { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
+    }
+    @media (max-width: 480px) {
+      .sales-solutions h1 { font-size: 28px; }
+      .sales-solutions-grid { grid-template-columns: minmax(0,1fr); }
+      .sales-solutions-flow ol { gap: 24px 16px; }
+      .sales-solutions h3 { font-size: 18px; }
+      .sales-solutions-hero img { height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="navbar-container"></div>
+  <main class="sales-solutions">
+    <section class="sales-solutions-hero">
+      <div class="sales-solutions-inner">
+        <p class="sales-eyebrow">From first enquiry to customer relationship</p>
+        <h1>ZODO Sales CRM Solutions</h1>
+        <p>Bring leads, people, conversations and deals into one workspace. Give every opportunity an owner and every follow-up a next step.</p>
+        <div class="sales-solutions-actions"><a href="/book-demo?crm=sales">Get a sales demo</a><a href="#sales-workflow">Explore the sales workflow</a></div>
+        <img src="../zodosalesdashboard.svg" alt="ZODO Sales CRM dashboard and pipeline preview" width="1200" height="640">
+      </div>
+    </section>
+    <section aria-labelledby="sales-teams-heading">
+      <div class="sales-solutions-inner">
+        <h2 id="sales-teams-heading">Keep your sales team connected</h2>
+        <p>One customer record, from the first enquiry through proposals, delivery and follow-up.</p>
+        <div class="sales-solutions-grid">
+          <article><img src="../how-it-workssvg/lead-created.svg" alt="" loading="lazy"><h3>Lead capture and assignment</h3><p>Organize incoming enquiries, assign a team member and keep customer details and notes together.</p></article>
+          <article><img src="../how-it-workssvg/lead-qualified.svg" alt="" loading="lazy"><h3>Pipeline management</h3><p>Track opportunities through sales stages and see which deals need attention next.</p></article>
+          <article><img src="../how-it-workssvg/proposal-generated.svg" alt="" loading="lazy"><h3>Tasks and follow-ups</h3><p>Connect next actions, meetings and customer conversations so important commitments stay visible.</p></article>
+          <article><h3>Proposals and invoicing</h3><p>Keep quotations, approvals and invoices connected to the customer and sales opportunity.</p></article>
+          <article><h3>Team access and ownership</h3><p>Use roles and permissions to give each person appropriate access while keeping assignments clear.</p></article>
+          <article><h3>Sales reporting</h3><p>Review pipeline activity, team performance and revenue trends to plan the next action.</p></article>
+        </div>
+      </div>
+    </section>
+    <section id="sales-workflow" class="sales-solutions-flow" aria-labelledby="sales-workflow-heading">
+      <div class="sales-solutions-inner">
+        <h2 id="sales-workflow-heading">A connected sales workflow</h2>
+        <ol>
+          <li><h3>Capture</h3><p>Record the enquiry, source and customer requirements.</p></li>
+          <li><h3>Qualify</h3><p>Assign an owner, review the opportunity and schedule follow-up.</p></li>
+          <li><h3>Propose</h3><p>Prepare a quotation, discuss the details and track the decision.</p></li>
+          <li><h3>Grow</h3><p>Connect the customer, delivery, invoicing and future conversations.</p></li>
+        </ol>
+      </div>
+    </section>
+    <section class="sales-solutions-close"><div class="sales-solutions-inner"><h2>See ZODO Sales with your team</h2><p>Choose a time for a walkthrough tailored to your sales process.</p><div class="sales-solutions-actions"><a href="/book-demo?crm=sales">Book a demo</a><a href="/contact">Talk to sales</a></div></div></section>
+  </main>
+  <!-- shared-footer -->
+</body>
+</html>

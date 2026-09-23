@@ -74,9 +74,9 @@
     ["what's new", "/whats-new"],
     ["blog", "/blog"],
     ["product", "/product"],
-    ["solutions", "/#solutions"],
-    ["view all solutions", "/#solutions"],
-    ["view all solutions we offer", "/#solutions"],
+    ["solutions", "/solutions"],
+    ["view all solutions", "/solutions"],
+    ["view all solutions we offer", "/solutions"],
     ["integrations", "/#integrations"],
     ["automation", "/#automation"],
     ["price", "/pricing"],
@@ -206,6 +206,11 @@
   const wireDemoForm = () => {
     const form = document.querySelector("#bookDemoForm");
     if (!form) return;
+
+    const requestedCrm = new URLSearchParams(window.location.search).get("crm");
+    const interestCard = [...form.querySelectorAll(".bd-int-card")]
+      .find((card) => card.dataset.value === requestedCrm);
+    interestCard?.click();
 
     const scheduleStep = document.querySelector("#demoScheduleStep");
     const confirmedStep = document.querySelector("#demoConfirmedStep");

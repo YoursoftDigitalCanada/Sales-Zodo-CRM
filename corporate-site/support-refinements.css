@@ -48,7 +48,8 @@ body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
   .pricing-plan-switcher select { max-width: 55%; min-width: 0; }
   .section-hero .hero-wrapper { position: relative; grid-template-rows: 190px auto 154px 86px; gap: 12px; padding: 10px 8px; }
   .section-hero .hero-center { grid-row: 2; position: static; }
-  .section-hero .hero-center-logo-card { position: absolute; top: 78px; left: 50%; width: 76px; height: 76px; margin: 0; transform: translateX(-50%); }
+  .section-hero .hero-brand-pair { position: absolute; top: 78px; left: 50%; margin: 0; transform: translateX(-50%); }
+  .section-hero .hero-center-logo-card { position: static; inset: auto; margin: 0; transform: none; }
   .section-hero .hero-center-logo-card img { width: 72px; height: 72px; }
   .section-hero :is(.hero-title-dark, .hero-title-light) { font-size: 28px; line-height: 1.15; letter-spacing: 0; }
   .section-hero .hero-sub { font-size: 14px; max-width: 390px; margin: 0 auto 16px; }
@@ -59,7 +60,7 @@ body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
   .section-hero .leftoverlaycard { position: absolute; left: -18px; top: 68px; width: 28%; height: 138px; }
   .section-hero .bluetick { position: absolute; left: 8px; top: 153px; width: 44px; height: 44px; }
   .section-hero :is(.leftoverlaycard, .rightoverlaycard, .bluetick) img { position: static; width: 100%; height: 100%; margin: 0; transform: none; object-fit: contain; }
-  .section-hero .reminders-group .clock { position: absolute !important; inset: 26px auto auto -30px !important; width: 48px !important; height: 48px !important; margin: 0; transform: none; }
+  .section-hero .reminders-group .clock { position: absolute !important; inset: 26px auto auto 12px !important; width: 40px !important; height: 40px !important; margin: 0; transform: none; }
   .section-hero .rightoverlaycard { position: absolute; inset: 110px -38px auto auto; width: 96px; height: 138px; }
   .section-hero :is(.tasks-group-svg, .integrations-svg-group) { grid-row: 3; height: 154px !important; max-width: 230px; }
   .section-hero .tasks-group-svg { justify-self: start; }
@@ -90,7 +91,8 @@ body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
 @media (max-width: 359px) {
   .section-hero .hero-wrapper { grid-template-rows: 166px auto 130px 96px; }
   .section-hero :is(.hero-title-dark, .hero-title-light) { font-size: 24px; }
-  .section-hero .hero-center-logo-card { width: 64px; height: 64px; top: 72px; }
+  .section-hero .hero-brand-pair { top: 72px; }
+  .section-hero .reminders-group .clock { left: 32px !important; }
   .section-hero .hero-center-logo-card img { width: 60px; height: 60px; }
   .section-hero .bluetick { width: 36px; height: 36px; top: 137px; }
   .section-hero :is(.tasks-group-svg, .integrations-svg-group) { height: 130px !important; }

@@ -205,4 +205,9 @@ assert.match(runtime, /data-mobile-industry-search-input/);
 assert.match(runtime, /data-mobile-industry-card/);
 assert.match(runtime, /window\.matchMedia\("\(min-width: 769px\)"\)/);
 
+const heroPage = await readFile(path.join(dist, 'index.html'), 'utf8');
+assert.match(heroPage, /class="hero-brand-pair"/);
+assert.match(heroPage, /\/zodo-site\/assets\/proudly-canadian-90px\.svg" alt="Proudly a Canadian company"/);
+assert.ok((await readFile(path.join(dist, 'assets/proudly-canadian-90px.svg'))).length > 0);
+
 console.log(`Verified ${htmlFiles.length} generated HTML files and ${expectedRoutes.length} required outputs.`);

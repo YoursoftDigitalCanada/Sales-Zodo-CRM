@@ -42,7 +42,12 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().optional(),
-  SETTINGS_ENCRYPTION_KEY: z.string().min(16).optional(),
+  SETTINGS_ENCRYPTION_KEY: z.string().min(32).optional(),
+  SUPPORT_EMAIL: z.string().email().default('support@zodo.ca'),
+
+  // Public form spam verification (optional)
+  RECAPTCHA_SECRET_KEY: z.string().min(10).optional(),
+  TURNSTILE_SECRET_KEY: z.string().min(10).optional(),
 
   // Twilio Verify and Programmable Messaging
   TWILIO_ACCOUNT_SID: z.string().optional(),
@@ -91,6 +96,8 @@ const envSchema = z.object({
   // Super Admin
   ADMIN_JWT_SECRET: z.string().min(32).optional(),
   ADMIN_JWT_EXPIRY: z.string().default('4h'),
+  SUPER_ADMIN_EMAIL: z.string().email().optional(),
+  SUPER_ADMIN_PASSWORD: z.string().min(12).optional(),
 
   // Trusted website demo lead integration
   DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64: z.string().min(32).optional(),
@@ -102,6 +109,33 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   console.error('❌ Invalid environment variables:', parsed.error.flatten().fieldErrors);
   process.exit(1);
+}
+
+if (parsed.data.NODE_ENV === 'production') {
+  const requiredSecrets = {
+    JWT_ACCESS_SECRET: parsed.data.JWT_ACCESS_SECRET,
+    JWT_REFRESH_SECRET: parsed.data.JWT_REFRESH_SECRET,
+    ADMIN_JWT_SECRET: parsed.data.ADMIN_JWT_SECRET,
+    SETTINGS_ENCRYPTION_KEY: parsed.data.SETTINGS_ENCRYPTION_KEY,
+  };
+  const placeholderPattern = /(replace[-_ ]?with|change[-_ ]?me|your[-_ ]?super[-_ ]?secret|example|password|secret[-_ ]?key)/i;
+  const missing = Object.entries(requiredSecrets)
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  const placeholders = Object.entries(requiredSecrets)
+    .filter(([, value]) => typeof value === 'string' && placeholderPattern.test(value))
+    .map(([name]) => name);
+  const configuredValues = Object.values(requiredSecrets).filter((value): value is string => Boolean(value));
+  const hasSharedSecret = new Set(configuredValues).size !== configuredValues.length;
+
+  if (missing.length || placeholders.length || hasSharedSecret) {
+    console.error('❌ Unsafe production secret configuration', {
+      missing,
+      placeholders,
+      sharedSecretDetected: hasSharedSecret,
+    });
+    process.exit(1);
+  }
 }
 
 export const config = {
@@ -148,6 +182,13 @@ export const config = {
   },
   settings: {
     encryptionKey: parsed.data.SETTINGS_ENCRYPTION_KEY || parsed.data.JWT_ACCESS_SECRET,
+  },
+  support: {
+    email: parsed.data.SUPPORT_EMAIL,
+  },
+  spamProtection: {
+    recaptchaSecretKey: parsed.data.RECAPTCHA_SECRET_KEY,
+    turnstileSecretKey: parsed.data.TURNSTILE_SECRET_KEY,
   },
   twilio: {
     accountSid: parsed.data.TWILIO_ACCOUNT_SID,
@@ -203,6 +244,8 @@ export const config = {
   admin: {
     jwtSecret: parsed.data.ADMIN_JWT_SECRET || parsed.data.JWT_ACCESS_SECRET,
     jwtExpiry: parsed.data.ADMIN_JWT_EXPIRY,
+    bootstrapEmail: parsed.data.SUPER_ADMIN_EMAIL,
+    bootstrapPassword: parsed.data.SUPER_ADMIN_PASSWORD,
   },
   demoLeadIntegration: {
     signingPublicKeyBase64: parsed.data.DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64,

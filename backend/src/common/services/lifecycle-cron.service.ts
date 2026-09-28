@@ -28,6 +28,8 @@ class LifecycleCronService {
      * Call once at application startup, after automation service initialization.
      */
     start(): void {
+        if (this.intervalId) return;
+
         const intervalMs = Number(process.env.LIFECYCLE_CRON_INTERVAL_MS) || DEFAULT_INTERVAL_MS;
 
         // Run immediately on startup (deferred via setImmediate to not block boot)

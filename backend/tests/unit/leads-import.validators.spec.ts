@@ -1,5 +1,3 @@
-jest.mock('zod', () => require('../../node_modules/zod'), { virtual: true });
-
 import { importLeadsSchema } from '../../src/modules/leads/leads.validators';
 
 const validLead = {

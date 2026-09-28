@@ -5,6 +5,7 @@ import {
   Download, Eye, File, FileArchive, FileImage, FileSpreadsheet, FileText, FileVideo,
   FolderOpen, Globe, Grid2X2, Link2, List, MoreVertical, Pencil, RefreshCw, Search,
   Share2, Star, StarOff, Trash2, Upload, X, FolderPlus,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/use-toast";
+import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { cn } from "@/lib/utils";
 import type { FolderResponse } from "@/features/files/services/files-service";
 import {
@@ -35,7 +37,7 @@ import {
   type BusinessDocument,
 } from "@/features/documents";
 
-const typeIcons: Record<string, any> = {
+const typeIcons: Record<string, LucideIcon> = {
   pdf: FileText,
   proposal_pdf: FileText,
   accepted_proposal_pdf: FileText,
@@ -89,6 +91,9 @@ const documentTypeOptions = [
   { value: "other", label: "Other" },
 ];
 
+const EMPTY_DOCUMENTS: BusinessDocument[] = [];
+const EMPTY_FOLDERS: FolderResponse[] = [];
+
 function getFolderScope(folderId: string) {
   if (folderId === "all") return "all";
   if (folderId === "root") return "root";
@@ -125,6 +130,10 @@ export default function DocumentsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const canCreate = useCanPerformAction("files", "create");
+  const canUpdate = useCanPerformAction("files", "update");
+  const canDelete = useCanPerformAction("files", "delete");
+  const canDownload = useHasPermission("files.download");
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("all");
   const [documentType, setDocumentType] = useState("all");
@@ -135,6 +144,7 @@ export default function DocumentsPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [folderOpen, setFolderOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<BusinessDocument | null>(null);
+  const previewDocId = previewDoc?.id;
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -144,7 +154,7 @@ export default function DocumentsPage() {
   const [uploadFileValue, setUploadFileValue] = useState<File | null>(null);
 
   useEffect(() => {
-    if (!previewDoc) {
+    if (!previewDocId) {
       setPreviewBlobUrl(null);
       setPreviewError(null);
       return;
@@ -155,7 +165,7 @@ export default function DocumentsPage() {
     setPreviewLoading(true);
     setPreviewError(null);
 
-    fetchDocumentPreviewBlob(previewDoc.id)
+    fetchDocumentPreviewBlob(previewDocId)
       .then((url) => {
         objectUrl = url;
         if (!cancelled) setPreviewBlobUrl(url);
@@ -171,7 +181,7 @@ export default function DocumentsPage() {
       cancelled = true;
       if (objectUrl) window.URL.revokeObjectURL(objectUrl);
     };
-  }, [previewDoc?.id]);
+  }, [previewDocId]);
 
   const openDownload = async (doc: BusinessDocument) => {
     try {
@@ -185,7 +195,7 @@ export default function DocumentsPage() {
     }
   };
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadForm, setUploadForm] = useState({ description: "", categoryId: "", documentType: "document", folderId: "", visibleToClient: false, requiresSignature: false, expiresAt: "" });
+  const [uploadForm, setUploadForm] = useState({ description: "", categoryId: "", documentType: "document", folderId: "", visibleToClient: false, requiresSignature: false, expiresAt: "", linkedEntityType: "", linkedEntityId: "" });
   const [folderForm, setFolderForm] = useState({ name: "", parentId: "" });
   const [editForm, setEditForm] = useState({ name: "", description: "", categoryId: "", documentType: "document", version: 1, visibleToClient: false, requiresSignature: false, expiresAt: "" });
   const [linkForm, setLinkForm] = useState({ linkedEntityType: "Client", linkedEntityId: "" });
@@ -210,12 +220,12 @@ export default function DocumentsPage() {
   const categoriesQuery = useQuery({ queryKey: ["documents", "categories"], queryFn: getDocumentCategories });
   const foldersQuery = useQuery({ queryKey: ["documents", "folders"], queryFn: () => getDocumentFolders({ limit: 100 }) });
 
-  const documents = documentsQuery.data?.data || [];
+  const documents = documentsQuery.data?.data || EMPTY_DOCUMENTS;
   const categories = categoriesQuery.data || [];
-  const folders = foldersQuery.data || [];
+  const folders = foldersQuery.data || EMPTY_FOLDERS;
 
   useEffect(() => {
-    if (!documentId || documentsQuery.isLoading || previewDoc?.id === documentId) return;
+    if (!documentId || documentsQuery.isLoading || documentsQuery.isError || previewDocId === documentId) return;
     const document = documents.find((item) => String(item.id) === documentId);
     if (document) {
       setPreviewDoc(document);
@@ -230,7 +240,7 @@ export default function DocumentsPage() {
     const next = new URLSearchParams(searchParams);
     next.delete("documentId");
     setSearchParams(next, { replace: true });
-  }, [documentId, documents, documentsQuery.isLoading, previewDoc?.id, searchParams, setSearchParams, toast]);
+  }, [documentId, documents, documentsQuery.isError, documentsQuery.isLoading, previewDocId, searchParams, setSearchParams, toast]);
   const folderScope = getFolderScope(folderId);
   const currentFolder = folderScope !== "all" && folderScope !== "root" ? folders.find((folder) => folder.id === folderScope) : null;
   const foldersVisibleWithFilters = categoryId === "all" && documentType === "all" && statusFilter === "all";
@@ -269,9 +279,27 @@ export default function DocumentsPage() {
   };
 
   const openUploadDialog = () => {
-    setUploadForm((prev) => ({ ...prev, folderId: currentFolderId() }));
+    if (Boolean(linkedEntityType) !== Boolean(linkedEntityId)) {
+      toast({ title: "Document link incomplete", description: "Choose a record before uploading a linked document.", variant: "destructive" });
+      return;
+    }
+    setUploadForm((prev) => ({ ...prev, folderId: currentFolderId(), linkedEntityType: linkedEntityType || "", linkedEntityId: linkedEntityId || "" }));
     setUploadOpen(true);
   };
+
+  useEffect(() => {
+    if (searchParams.get("upload") !== "1" || !canCreate) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("upload");
+    setSearchParams(next, { replace: true });
+    if (!linkedEntityType || !linkedEntityId) {
+      toast({ title: "Document link incomplete", description: "Choose a record before uploading a linked document.", variant: "destructive" });
+      return;
+    }
+    const scope = getFolderScope(folderId);
+    setUploadForm((prev) => ({ ...prev, folderId: scope !== "all" && scope !== "root" ? scope : "", linkedEntityType, linkedEntityId }));
+    setUploadOpen(true);
+  }, [canCreate, folderId, linkedEntityId, linkedEntityType, searchParams, setSearchParams, toast]);
 
   const openFolderDialog = () => {
     setFolderForm((prev) => ({ ...prev, parentId: currentFolderId() }));
@@ -281,14 +309,21 @@ export default function DocumentsPage() {
   const uploadMutation = useMutation({
     mutationFn: async () => {
       if (!uploadFileValue) throw new Error("Choose a file first");
-      return uploadDocument(uploadFileValue, uploadForm, setUploadProgress);
+      const fileRelation = uploadForm.linkedEntityType === "Client"
+        ? { clientId: uploadForm.linkedEntityId }
+        : uploadForm.linkedEntityType === "Deal"
+          ? { projectId: uploadForm.linkedEntityId }
+          : uploadForm.linkedEntityType === "Lead"
+            ? { leadId: uploadForm.linkedEntityId }
+            : {};
+      return uploadDocument(uploadFileValue, { ...uploadForm, ...fileRelation }, setUploadProgress);
     },
     onSuccess: () => {
       toast({ title: "Document uploaded" });
       setUploadOpen(false);
       setUploadFileValue(null);
       setUploadProgress(0);
-      setUploadForm({ description: "", categoryId: "", documentType: "document", folderId: "", visibleToClient: false, requiresSignature: false, expiresAt: "" });
+      setUploadForm({ description: "", categoryId: "", documentType: "document", folderId: "", visibleToClient: false, requiresSignature: false, expiresAt: "", linkedEntityType: "", linkedEntityId: "" });
       invalidate();
     },
     onError: (error: any) => toast({ title: "Upload failed", description: error?.message || "Try again.", variant: "destructive" }),
@@ -360,22 +395,22 @@ export default function DocumentsPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => invalidate()}><RefreshCw size={16} className="mr-2" />Refresh</Button>
-            <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />New Folder</Button>
-            <Button className="bg-[#0891B2] text-white hover:bg-[#0E7490]" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>
+            {canCreate && <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />New Folder</Button>}
+            {canCreate && <Button className="bg-[#0891B2] text-white hover:bg-[#0E7490]" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>}
           </div>
         </header>
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            ["Documents", stats.count, FileText, "bg-[#0891B2]/10 text-[#0891B2]"],
-            ["Storage", formatFileSize(stats.size), FolderOpen, "bg-purple-50 text-purple-600"],
-            ["Shared", stats.shared, Share2, "bg-green-50 text-green-600"],
-            ["Starred", stats.starred, Star, "bg-amber-50 text-amber-600"],
-          ].map(([label, value, Icon, color]) => (
-            <div key={String(label)} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+            { label: "Documents", value: documentsQuery.isError ? "-" : stats.count, Icon: FileText, color: "bg-[#0891B2]/10 text-[#0891B2]" },
+            { label: "Storage", value: documentsQuery.isError ? "-" : formatFileSize(stats.size), Icon: FolderOpen, color: "bg-purple-50 text-purple-600" },
+            { label: "Shared", value: documentsQuery.isError ? "-" : stats.shared, Icon: Share2, color: "bg-green-50 text-green-600" },
+            { label: "Starred", value: documentsQuery.isError ? "-" : stats.starred, Icon: Star, color: "bg-amber-50 text-amber-600" },
+          ].map(({ label, value, Icon, color }) => (
+            <div key={label} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
               <div className="flex items-center justify-between">
                 <div><p className="text-xs text-[#64748B]">{label}</p><p className="mt-1 text-2xl font-semibold text-[#0F172A]">{String(value)}</p></div>
-                <div className={cn("flex h-10 w-10 items-center justify-center rounded-md", String(color))}><Icon size={18} /></div>
+                <div className={cn("flex h-10 w-10 items-center justify-center rounded-md", color)}><Icon size={18} /></div>
               </div>
             </div>
           ))}
@@ -414,7 +449,7 @@ export default function DocumentsPage() {
               <button className={cn("p-2", viewMode === "grid" ? "bg-[#0891B2] text-white" : "text-[#64748B]")} onClick={() => setViewMode("grid")}><Grid2X2 size={16} /></button>
             </div>
           </div>
-          {selected.size ? (
+          {canDelete && selected.size ? (
             <div className="mt-3 flex items-center gap-3 border-t pt-3 text-sm text-[#475569]">
               <span>{selected.size} selected</span>
               <Button size="sm" variant="outline" onClick={() => selected.forEach((id) => deleteMutation.mutate(id))}><Trash2 size={14} className="mr-2" />Delete selected</Button>
@@ -438,22 +473,28 @@ export default function DocumentsPage() {
 
         {documentsQuery.isLoading || foldersQuery.isLoading ? (
           <div className="rounded-md border bg-white p-12 text-center text-[#64748B]">Loading documents...</div>
+        ) : documentsQuery.isError || foldersQuery.isError ? (
+          <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-8 text-center text-red-800">
+            <p className="font-semibold">Documents unavailable</p>
+            <p className="mt-1 text-sm">The document list could not be loaded. Your files have not been changed.</p>
+            <Button variant="outline" className="mt-4" onClick={() => { void documentsQuery.refetch(); void foldersQuery.refetch(); }}>Retry</Button>
+          </div>
         ) : !hasItems ? (
           <div className="rounded-md border border-dashed bg-white p-12 text-center">
             <FolderOpen size={42} className="mx-auto text-[#94A3B8]" />
             <h2 className="mt-4 text-lg font-semibold text-[#0F172A]">{currentFolder ? "This folder is empty" : "No documents found"}</h2>
             <p className="mt-1 text-sm text-[#64748B]">{currentFolder ? "Upload a document here or create a subfolder." : "Upload a contract, proposal, invoice, report, or client file."}</p>
-            <div className="mt-4 flex justify-center gap-2">
+            {canCreate && <div className="mt-4 flex justify-center gap-2">
               <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />Create Folder</Button>
               <Button className="bg-[#0891B2] text-white hover:bg-[#0E7490]" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>
-            </div>
+            </div>}
           </div>
         ) : viewMode === "list" ? (
-          <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
-            <table className="w-full">
+          <div className="overflow-x-auto rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
+            <table className="w-full min-w-[840px]">
               <thead className="bg-[#F8FAFC] text-left text-xs uppercase tracking-wide text-[#64748B]">
                 <tr>
-                  <th className="w-10 px-4 py-3"><Checkbox checked={selected.size === documents.length} onCheckedChange={(checked) => setSelected(checked ? new Set(documents.map((doc) => doc.id)) : new Set())} /></th>
+                  {canDelete && <th className="w-10 px-4 py-3"><Checkbox checked={selected.size === documents.length} onCheckedChange={(checked) => setSelected(checked ? new Set(documents.map((doc) => doc.id)) : new Set())} /></th>}
                   <th className="px-4 py-3">Name</th>
                   <th className="px-4 py-3">Category</th>
                   <th className="px-4 py-3">Automation</th>
@@ -466,7 +507,7 @@ export default function DocumentsPage() {
               <tbody>
                 {visibleFolders.map((folder) => (
                   <tr key={`folder-${folder.id}`} className="border-t hover:bg-[#F8FAFC]">
-                    <td className="px-4 py-3" />
+                    {canDelete && <td className="px-4 py-3" />}
                     <td className="px-4 py-3">
                       <button className="flex max-w-[440px] items-center gap-3 text-left" onClick={() => setFolderId(folder.id)}>
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#ECFEFF] text-[#0891B2]"><FolderOpen size={18} /></span>
@@ -487,7 +528,7 @@ export default function DocumentsPage() {
                   const Icon = IconFor(doc);
                   return (
                     <tr key={doc.id} className="border-t hover:bg-[#F8FAFC]">
-                      <td className="px-4 py-3"><Checkbox checked={selected.has(doc.id)} onCheckedChange={(checked) => { const next = new Set(selected); checked ? next.add(doc.id) : next.delete(doc.id); setSelected(next); }} /></td>
+                      {canDelete && <td className="px-4 py-3"><Checkbox checked={selected.has(doc.id)} onCheckedChange={(checked) => { const next = new Set(selected); if (checked) next.add(doc.id); else next.delete(doc.id); setSelected(next); }} /></td>}
                       <td className="px-4 py-3">
                         <button className="flex max-w-[440px] items-center gap-3 text-left" onClick={() => setPreviewDoc(doc)}>
                           <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-md", styleFor(doc))}><Icon size={18} /></span>
@@ -506,7 +547,7 @@ export default function DocumentsPage() {
                       <td className="px-4 py-3 text-sm text-[#475569]">{formatFileSize(doc.size)}</td>
                       <td className="px-4 py-3 text-sm text-[#475569]">{formatDate(doc.updatedAt)}</td>
                       <td className="px-4 py-3 text-right">
-                        <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={(item) => shareMutation.mutate(item)} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={setLinkDoc} />
+                        <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={(item) => shareMutation.mutate(item)} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={setLinkDoc} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
                       </td>
                     </tr>
                   );
@@ -530,7 +571,7 @@ export default function DocumentsPage() {
                 <div key={doc.id} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 transition hover:border-[#22D3EE]/40 hover:shadow-md">
                   <div className="flex items-start justify-between">
                     <button className={cn("flex h-12 w-12 items-center justify-center rounded-md", styleFor(doc))} onClick={() => setPreviewDoc(doc)}><Icon size={22} /></button>
-                    <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={(item) => shareMutation.mutate(item)} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={setLinkDoc} />
+                    <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={(item) => shareMutation.mutate(item)} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={setLinkDoc} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
                   </div>
                   <button className="mt-4 block w-full text-left" onClick={() => setPreviewDoc(doc)}>
                     <p className="truncate font-medium text-[#0F172A]">{doc.name}</p>
@@ -549,10 +590,11 @@ export default function DocumentsPage() {
         )}
       </div>
 
-      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+      {canCreate && <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader><DialogTitle>Upload Document</DialogTitle><DialogDescription>Upload into the existing CRM file storage and add business metadata.</DialogDescription></DialogHeader>
           <div className="space-y-4">
+            {uploadForm.linkedEntityType && uploadForm.linkedEntityId ? <p className="rounded-md border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm text-cyan-800">Link to {uploadForm.linkedEntityType}: {uploadForm.linkedEntityId}</p> : null}
             <Input
               type="file"
               onChange={(event) => {
@@ -581,9 +623,9 @@ export default function DocumentsPage() {
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button><Button disabled={!uploadFileValue || uploadMutation.isPending} onClick={() => uploadMutation.mutate()} className="bg-[#0891B2] text-white hover:bg-[#0E7490]">Upload</Button></DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
-      <Dialog open={folderOpen} onOpenChange={setFolderOpen}>
+      {canCreate && <Dialog open={folderOpen} onOpenChange={setFolderOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create Folder</DialogTitle>
@@ -607,7 +649,7 @@ export default function DocumentsPage() {
             <Button disabled={!folderForm.name.trim() || createFolderMutation.isPending} onClick={() => createFolderMutation.mutate()} className="bg-[#0891B2] text-white hover:bg-[#0E7490]">Create Folder</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       <Dialog open={Boolean(previewDoc)} onOpenChange={(open) => {
         if (open) return;
@@ -623,11 +665,11 @@ export default function DocumentsPage() {
           {previewLoading ? <div className="flex h-[70vh] items-center justify-center text-sm text-[#64748B]">Loading preview...</div> : null}
           {previewError ? <div className="flex h-[70vh] items-center justify-center px-8 text-center text-sm text-[#64748B]">{previewError}</div> : null}
           {previewDoc && previewBlobUrl && !previewLoading && !previewError ? <iframe title={previewDoc.name} src={previewBlobUrl} className="h-[70vh] w-full rounded-md border bg-white" /> : null}
-          <DialogFooter><Button variant="outline" onClick={() => previewDoc && openDownload(previewDoc)}><Download size={16} className="mr-2" />Download</Button></DialogFooter>
+          {canDownload && <DialogFooter><Button variant="outline" onClick={() => previewDoc && openDownload(previewDoc)}><Download size={16} className="mr-2" />Download</Button></DialogFooter>}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(editDoc)} onOpenChange={(open) => !open && setEditDoc(null)}>
+      {canUpdate && <Dialog open={Boolean(editDoc)} onOpenChange={(open) => !open && setEditDoc(null)}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader><DialogTitle>Edit Metadata</DialogTitle><DialogDescription>Update the document name, category, and business settings.</DialogDescription></DialogHeader>
           <div className="space-y-4">
@@ -643,9 +685,9 @@ export default function DocumentsPage() {
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setEditDoc(null)}>Cancel</Button><Button onClick={() => editDoc && updateMutation.mutate({ id: editDoc.id, data: editForm })} className="bg-[#0891B2] text-white hover:bg-[#0E7490]">Save</Button></DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
-      <Dialog open={Boolean(linkDoc)} onOpenChange={(open) => !open && setLinkDoc(null)}>
+      {canUpdate && <Dialog open={Boolean(linkDoc)} onOpenChange={(open) => !open && setLinkDoc(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Link Document</DialogTitle><DialogDescription>Attach this file to a CRM record by type and ID.</DialogDescription></DialogHeader>
           <div className="space-y-4">
@@ -654,19 +696,19 @@ export default function DocumentsPage() {
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setLinkDoc(null)}>Cancel</Button><Button disabled={!linkForm.linkedEntityId} onClick={() => linkDoc && updateMutation.mutate({ id: linkDoc.id, data: linkForm })} className="bg-[#0891B2] text-white hover:bg-[#0E7490]">Link</Button></DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
-      <AlertDialog open={Boolean(deleteId)} onOpenChange={() => setDeleteId(null)}>
+      {canDelete && <AlertDialog open={Boolean(deleteId)} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Delete document?</AlertDialogTitle><AlertDialogDescription>This moves the underlying file to trash.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => deleteId && deleteMutation.mutate(deleteId)}>Delete</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
+      </AlertDialog>}
     </div>
   );
 }
 
-function DocumentActions({ doc, onPreview, onEdit, onDownload, onShare, onDelete, onStar, onLink }: {
+function DocumentActions({ doc, onPreview, onEdit, onDownload, onShare, onDelete, onStar, onLink, canUpdate, canDelete, canDownload }: {
   doc: BusinessDocument;
   onPreview: (doc: BusinessDocument) => void;
   onEdit: (doc: BusinessDocument) => void;
@@ -675,20 +717,23 @@ function DocumentActions({ doc, onPreview, onEdit, onDownload, onShare, onDelete
   onDelete: (id: string) => void;
   onStar: (doc: BusinessDocument) => void;
   onLink: (doc: BusinessDocument) => void;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canDownload: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreVertical size={16} /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuItem onClick={() => onPreview(doc)}><Eye size={14} className="mr-2" />Preview</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onDownload(doc)}><Download size={14} className="mr-2" />Download</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onEdit(doc)}><Pencil size={14} className="mr-2" />Edit metadata</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onStar(doc)}>{doc.isStarred ? <StarOff size={14} className="mr-2" /> : <Star size={14} className="mr-2" />}{doc.isStarred ? "Unstar" : "Star"}</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onShare(doc)}><Share2 size={14} className="mr-2" />{doc.isShared ? "Revoke share" : "Create share link"}</DropdownMenuItem>
+        {canDownload && <DropdownMenuItem onClick={() => onDownload(doc)}><Download size={14} className="mr-2" />Download</DropdownMenuItem>}
+        {canUpdate && <DropdownMenuItem onClick={() => onEdit(doc)}><Pencil size={14} className="mr-2" />Edit metadata</DropdownMenuItem>}
+        {canUpdate && <DropdownMenuItem onClick={() => onStar(doc)}>{doc.isStarred ? <StarOff size={14} className="mr-2" /> : <Star size={14} className="mr-2" />}{doc.isStarred ? "Unstar" : "Star"}</DropdownMenuItem>}
+        {canUpdate && <DropdownMenuItem onClick={() => onShare(doc)}><Share2 size={14} className="mr-2" />{doc.isShared ? "Revoke share" : "Create share link"}</DropdownMenuItem>}
         {doc.isShared && doc.shareLink ? <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(getDocumentShareUrl(doc.shareLink || ""))}><Link2 size={14} className="mr-2" />Copy share link</DropdownMenuItem> : null}
-        <DropdownMenuItem onClick={() => onLink(doc)}><Link2 size={14} className="mr-2" />Link to record</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-red-600" onClick={() => onDelete(doc.id)}><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>
+        {canUpdate && <DropdownMenuItem onClick={() => onLink(doc)}><Link2 size={14} className="mr-2" />Link to record</DropdownMenuItem>}
+        {canDelete && <DropdownMenuSeparator />}
+        {canDelete && <DropdownMenuItem className="text-red-600" onClick={() => onDelete(doc.id)}><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

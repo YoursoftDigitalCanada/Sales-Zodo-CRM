@@ -5,6 +5,7 @@ import { authenticate, loadEmployee } from '../../common/middleware/auth.middlew
 import {
     requireOwnershipOrPermission,
     requireAdmin,
+    requireAllPermissions,
     requirePermission,
     requirePermissionForBodyFields,
 } from '../../common/middleware/permission.middleware';
@@ -74,13 +75,16 @@ router.post('/departments', requirePermission(PERMISSIONS.EMPLOYEES_CREATE), val
 router.put('/departments/:departmentId', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(departmentIdSchema), validate(updateDepartmentSchema), employeesController.updateDepartment.bind(employeesController));
 router.delete('/departments/:departmentId', requirePermission(PERMISSIONS.EMPLOYEES_DELETE), validate(departmentIdSchema), employeesController.deleteDepartment.bind(employeesController));
 
-// Create crew portal access (User + Employee in same tenant)
-router.post('/create-portal-access', requirePermission(PERMISSIONS.EMPLOYEES_CREATE), validate(createPortalAccessSchema), async (req: Request, res: Response, next: NextFunction) => {
+// Create a CRM team membership and send the employee a set-password invite.
+router.post('/create-portal-access', requireAllPermissions([
+    PERMISSIONS.EMPLOYEES_CREATE,
+    PERMISSIONS.USERS_CREATE,
+    PERMISSIONS.ROLES_ASSIGN_PERMISSIONS,
+]), validate(createPortalAccessSchema), async (req: Request, res: Response, next: NextFunction) => {
     try {
         const tenantId = (req as any).context?.tenantId;
         const {
             email,
-            password,
             firstName,
             lastName,
             phone,
@@ -95,13 +99,12 @@ router.post('/create-portal-access', requirePermission(PERMISSIONS.EMPLOYEES_CRE
             emergencyContact,
         } = req.body;
 
-        if (!email || !password || !firstName || !lastName) {
-            return res.status(400).json({ success: false, message: 'email, password, firstName, and lastName are required' });
+        if (!email || !firstName || !lastName) {
+            return res.status(400).json({ success: false, message: 'email, firstName, and lastName are required' });
         }
 
         const result = await employeesService.createPortalAccess(tenantId, {
             email,
-            password,
             firstName,
             lastName,
             phone,
@@ -114,6 +117,14 @@ router.post('/create-portal-access', requirePermission(PERMISSIONS.EMPLOYEES_CRE
             skills,
             address,
             emergencyContact,
+        }, {
+            employeeId: req.employee?.id,
+            role: req.employee?.role
+                ? {
+                    name: req.employee.role.name,
+                    isSystemRole: req.employee.role.isSystemRole,
+                }
+                : null,
         });
 
         return res.status(201).json(result);

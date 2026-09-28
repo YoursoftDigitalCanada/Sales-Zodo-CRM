@@ -12,15 +12,16 @@ export const postingWorker = QueueManager.createWorker(QUEUES.POSTING, async (jo
     where: { id: rawTransactionId }
   });
 
-  if (!rawTx || rawTx.status === 'POSTED') return;
+  if (!rawTx || rawTx.tenantId !== tenantId || rawTx.transactionId) return;
 
-  // Delegate double-entry creation to the deterministic engine
-  const transactionId = await deterministicAccountingService.processAndPost(rawTransactionId, tenantId) ? rawTransactionId : null;
-
-  await prisma.rawTransaction.update({
-    where: { id: rawTransactionId },
-    data: { status: 'POSTED', transactionId }
+  const posted = await deterministicAccountingService.processAndPost(rawTransactionId, tenantId);
+  if (!posted) return;
+  const finalized = await prisma.rawTransaction.findFirst({
+    where: { id: rawTransactionId, tenantId, status: 'FINALIZED' },
+    select: { transactionId: true },
   });
+  if (!finalized?.transactionId) throw new Error('Ledger posting did not retain its transaction ID');
+  const transactionId = finalized.transactionId;
 
   await eventStoreService.appendEvent({
     tenantId,

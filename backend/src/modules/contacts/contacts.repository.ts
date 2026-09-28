@@ -1,6 +1,7 @@
 import { Prisma, ContactType } from '@prisma/client';
 import { CreateContactDto, UpdateContactDto, ContactQueryDto } from './contacts.dto';
 import { prisma } from '../../config/database';
+import { DataAccessContext, buildContactAccessWhere, mergeWhereWithAccess } from '../../common/access/data-access';
 const contactInclude = {
     company: { select: { id: true, clientName: true } },
     assignedTo: {
@@ -63,13 +64,14 @@ export class ContactsRepository {
         });
     }
 
-    async findById(id: string, tenantId: string) {
-        return prisma.contact.findFirst({ where: { id, tenantId }, include: contactInclude });
+    async findById(id: string, tenantId: string, dataAccess?: DataAccessContext) {
+        const where = mergeWhereWithAccess({ id, tenantId }, buildContactAccessWhere(dataAccess));
+        return prisma.contact.findFirst({ where, include: contactInclude });
     }
 
-    async findMany(tenantId: string, query: ContactQueryDto) {
+    async findMany(tenantId: string, query: ContactQueryDto, dataAccess?: DataAccessContext) {
         const { page = 1, limit = 20, search, companyId, type, isPrimaryContact, sortBy = 'contactName', sortOrder = 'asc' } = query;
-        const where: Prisma.ContactWhereInput = {
+        const baseWhere: Prisma.ContactWhereInput = {
             tenantId,
             ...(companyId && { companyId }),
             ...(type && { type }),
@@ -81,6 +83,7 @@ export class ContactsRepository {
                 ],
             }),
         };
+        const where = mergeWhereWithAccess(baseWhere, buildContactAccessWhere(dataAccess));
         const [data, total] = await Promise.all([
             prisma.contact.findMany({ where, include: contactInclude, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
             prisma.contact.count({ where }),
@@ -88,9 +91,9 @@ export class ContactsRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateContactDto) {
+    async update(id: string, tenantId: string, data: UpdateContactDto, dataAccess?: DataAccessContext) {
         // Verify tenant ownership
-        const existing = await prisma.contact.findFirst({ where: { id, tenantId } });
+        const existing = await this.findById(id, tenantId, dataAccess);
         if (!existing) throw new Error('Contact not found or access denied');
 
         return prisma.contact.update({
@@ -144,9 +147,9 @@ export class ContactsRepository {
         });
     }
 
-    async delete(id: string, tenantId: string) {
+    async delete(id: string, tenantId: string, dataAccess?: DataAccessContext) {
         // Tenant-scoped delete
-        const existing = await prisma.contact.findFirst({ where: { id, tenantId } });
+        const existing = await this.findById(id, tenantId, dataAccess);
         if (!existing) throw new Error('Contact not found or access denied');
         return prisma.contact.delete({ where: { id_tenantId: { id, tenantId } } });
     }

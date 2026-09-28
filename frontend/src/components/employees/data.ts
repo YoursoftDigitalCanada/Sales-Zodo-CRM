@@ -420,7 +420,9 @@ export const generateAttendanceRecords = (): AttendanceRecord[] => {
           date,
           status: 'weekend',
           workHours: 0,
+          workMinutes: 0,
           overtime: 0,
+          overtimeMinutes: 0,
           isRemote: false,
         });
         continue;
@@ -476,7 +478,9 @@ export const generateAttendanceRecords = (): AttendanceRecord[] => {
         checkOut,
         status,
         workHours,
+        workMinutes: Math.round(workHours * 60),
         overtime,
+        overtimeMinutes: Math.round(overtime * 60),
         isRemote,
         location: isRemote ? 'Remote' : 'Head Office',
         notes,

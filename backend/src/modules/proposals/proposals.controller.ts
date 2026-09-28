@@ -126,14 +126,11 @@ export class ProposalsController {
                 res.status(400).json({ success: false, message: 'signedByName is required' });
                 return;
             }
-            const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
-                || req.socket?.remoteAddress
-                || 'unknown';
             const result = await proposalsService.signProposal(req.params.token, {
                 signedByName,
                 signatureData,
                 initials,
-                ipAddress,
+                ipAddress: req.ip,
             });
             res.json(result);
         } catch (err) { next(err); }
@@ -150,7 +147,11 @@ export class ProposalsController {
     // Stage 4: Tracking pixel (1x1 transparent GIF)
     async trackView(req: Request, res: Response): Promise<void> {
         // Fire-and-forget tracking — always return the pixel
-        proposalsService.trackView(req.params.token).catch(() => { });
+        proposalsService.trackView(req.params.token).catch((error) => {
+            logger.warn('[ProposalsController] Tracking pixel update failed', {
+                error: error instanceof Error ? error.message : String(error),
+            });
+        });
 
         // Return 1x1 transparent GIF
         const pixel = Buffer.from(

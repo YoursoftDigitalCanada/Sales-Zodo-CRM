@@ -17,12 +17,14 @@ import { calculateLeadScore, getLeadScore } from '../../src/modules/leads/lead-s
 import { SalesAIService } from '../../src/modules/sales-ai/sales-ai.service';
 import { LeadAutomationService } from '../../src/modules/leads/lead-automation.service';
 import { UpdateLeadSchema } from '@contracts/lead';
+import { activityLogger } from '../../src/common/services/activity-logger.service';
+import { eventBus } from '../../src/common/events/event-bus';
 
 const db = prisma as any;
 const noActivity = { tasks: 0, emails: 0, calls: 0, meetings: 0 };
 const demoLead = {
   id: 'lead-1', email: 'demo@example.com', phone: '+14165550100',
-  companySize: '1-5', buyingIntent: 'High', productInterest: 'Roofing CRM',
+  companySize: '1-5', buyingIntent: 'High', productInterest: 'Sales CRM',
   potentialValue: new Prisma.Decimal(0),
 };
 
@@ -82,6 +84,21 @@ describe('shared lead scoring', () => {
     expect(db.lead.update).toHaveBeenNthCalledWith(2, {
       where: { id: 'lead-1', tenantId: 'tenant-1' }, data: { leadScore: result.score, leadScoreScale: 100 },
     });
+  });
+
+  it('uses the owner User ID for automatic scoring audit records', async () => {
+    const service = new SalesAIService();
+    const on = jest.spyOn(eventBus, 'on').mockImplementation(() => eventBus);
+    service.initializeAutomation();
+    const leadCreated = on.mock.calls.find(([name]) => name === 'lead.created')?.[1];
+    expect(leadCreated).toBeDefined();
+
+    await leadCreated!({ tenantId: 'tenant-1', leadId: 'lead-1', leadName: 'QA Lead', ownerId: 'employee-1', ownerUserId: 'user-1' });
+
+    expect(activityLogger.log).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: 'tenant-1', entityId: 'lead-1', userId: 'user-1',
+    }));
+    on.mockRestore();
   });
 
   it.each([0, 1, 10, 64, 100])('accepts a persisted score of %s in ordinary updates', (leadScore) => {

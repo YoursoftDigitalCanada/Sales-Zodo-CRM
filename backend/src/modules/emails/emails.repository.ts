@@ -336,23 +336,68 @@ export class EmailsRepository {
         return prisma.email.delete({ where: { id } });
     }
 
-    async findScheduledDraftsDue() {
-        return prisma.email.findMany({
+    async claimScheduledDraftsDue(
+        workerId: string,
+        limit: number = 25,
+        stuckAfterMs: number = 15 * 60 * 1000,
+    ) {
+        const now = new Date();
+        const staleBefore = new Date(now.getTime() - stuckAfterMs);
+        const candidates = await prisma.email.findMany({
             where: {
                 deletedAt: null,
-                status: 'DRAFT',
                 folder: 'DRAFTS',
                 mailboxOwnerUserId: { not: null },
-                scheduledFor: { lte: new Date() },
+                scheduledFor: { lte: now },
+                OR: [
+                    { status: 'DRAFT' },
+                    { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
+                ],
             },
-            include: emailInclude,
             orderBy: { scheduledFor: 'asc' },
-            take: 25,
+            take: Math.max(limit * 2, limit),
+            select: { id: true },
         });
+
+        const claimed = [];
+        for (const candidate of candidates) {
+            if (claimed.length >= limit) break;
+
+            const result = await prisma.email.updateMany({
+                where: {
+                    id: candidate.id,
+                    deletedAt: null,
+                    folder: 'DRAFTS',
+                    scheduledFor: { lte: now },
+                    OR: [
+                        { status: 'DRAFT' },
+                        { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
+                    ],
+                },
+                data: {
+                    status: 'PROCESSING',
+                    claimedAt: now,
+                    claimedBy: workerId,
+                    processingStartedAt: now,
+                    lastError: null,
+                    sendAttempts: { increment: 1 },
+                },
+            });
+            if (result.count !== 1) continue;
+
+            const email = await prisma.email.findFirst({
+                where: { id: candidate.id, status: 'PROCESSING', claimedBy: workerId },
+                include: emailInclude,
+            });
+            if (email) claimed.push(email);
+        }
+
+        return claimed;
     }
 
     async markDraftSent(
         id: string,
+        workerId: string,
         data: {
             fromName: string;
             fromAddress: string;
@@ -360,8 +405,8 @@ export class EmailsRepository {
             messageId?: string;
         },
     ) {
-        return prisma.email.update({
-            where: { id },
+        const updated = await prisma.email.updateMany({
+            where: { id, status: 'PROCESSING', claimedBy: workerId },
             data: {
                 folder: 'SENT',
                 status: 'SENT',
@@ -371,8 +416,26 @@ export class EmailsRepository {
                 receivedAt: data.sentAt,
                 sentAt: data.sentAt,
                 scheduledFor: null,
+                claimedAt: null,
+                claimedBy: null,
+                processingStartedAt: null,
+                lastError: null,
             },
-            include: emailInclude,
+        });
+        if (updated.count !== 1) throw new Error('Scheduled email claim was lost before marking sent');
+        return prisma.email.findUniqueOrThrow({ where: { id }, include: emailInclude });
+    }
+
+    async markDraftFailed(id: string, workerId: string, error: string) {
+        return prisma.email.updateMany({
+            where: { id, status: 'PROCESSING', claimedBy: workerId },
+            data: {
+                status: 'FAILED',
+                lastError: error.slice(0, 4000),
+                claimedAt: null,
+                claimedBy: null,
+                processingStartedAt: null,
+            },
         });
     }
 }

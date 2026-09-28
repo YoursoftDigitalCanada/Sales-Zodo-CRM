@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/database';
+import { AppError } from '../../../common/errors/AppError';
 import { aiCategorizationService } from '../ai-brain/ai-categorization.service';
 import { bookkeepingService } from '../ledger/bookkeeping.service';
 
@@ -98,6 +99,15 @@ class DeterministicAccountingEngine {
       }
     }
 
+    const transferDirection = norm.type === 'CREDIT' ? 'IN' : norm.type === 'DEBIT' ? 'OUT' : null;
+    if (txType === 'TRANSFER' && !transferDirection) {
+      await prisma.rawTransaction.update({
+        where: { id: rawTxId },
+        data: { status: 'NEEDS_REVIEW', requiresReview: true, validationStatus: ['Transfer statement direction is missing'] },
+      });
+      return false;
+    }
+
     const categoryType = txType === 'INCOME' || txType === 'REFUND' ? 'INCOME' : 'EXPENSE';
     const requestedCategory = String(overrides.category || rawTx.aiCategory || '').trim();
     const categoryName = requestedCategory && requestedCategory.toLowerCase() !== 'uncategorized'
@@ -150,30 +160,41 @@ class DeterministicAccountingEngine {
       return false;
     }
 
-    const bkTx = await bookkeepingService.createTransaction(tenantId, {
-      accountId,
-      categoryId: category.id,
-      vendorId: vendor?.id || null,
-      transactionDate: norm.date,
-      amount: Math.abs(Number(norm.amount)),
-      type: txType,
-      currency: norm.currency || 'CAD',
-      description: norm.description,
-      reference: norm.reference || null,
-      status: 'POSTED',
-      sourceType: 'CSV_IMPORT',
-      sourceId: rawTxId,
-      metadata: {
-        syncStatus: 'synced',
-        importSessionId: rawTx.sessionId,
-        uploadedFileId: rawTx.uploadedFileId,
-        rawTransactionId: rawTxId,
-        provider: rawTx.uploadedFile?.provider || null,
-        aiConfidence: rawTx.aiConfidence,
-        aiReason: rawTx.aiReason,
-        taxTreatment: rawTx.taxTreatment,
-      },
-    }, actorUserId);
+    let bkTx;
+    try {
+      bkTx = await bookkeepingService.createTransaction(tenantId, {
+        accountId,
+        categoryId: category.id,
+        vendorId: vendor?.id || null,
+        transactionDate: norm.date,
+        amount: Math.abs(Number(norm.amount)),
+        type: txType,
+        currency: norm.currency || 'CAD',
+        description: norm.description,
+        reference: norm.reference || null,
+        status: 'POSTED',
+        sourceType: 'CSV_IMPORT',
+        sourceId: rawTxId,
+        metadata: {
+          syncStatus: 'synced',
+          importSessionId: rawTx.sessionId,
+          uploadedFileId: rawTx.uploadedFileId,
+          rawTransactionId: rawTxId,
+          provider: rawTx.uploadedFile?.provider || null,
+          aiConfidence: rawTx.aiConfidence,
+          aiReason: rawTx.aiReason,
+          taxTreatment: rawTx.taxTreatment,
+          ...(txType === 'TRANSFER' ? { transferDirection } : {}),
+        },
+      }, actorUserId);
+    } catch (error) {
+      if (!(error instanceof AppError) || error.statusCode !== 400) throw error;
+      await prisma.rawTransaction.update({
+        where: { id: rawTxId },
+        data: { status: 'NEEDS_REVIEW', requiresReview: true, validationStatus: [error.message] },
+      });
+      return false;
+    }
 
     await prisma.$transaction([
       prisma.bookkeepingTransaction.update({

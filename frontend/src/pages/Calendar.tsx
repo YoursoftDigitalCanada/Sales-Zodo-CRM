@@ -1,7 +1,7 @@
 // src/pages/Calendar.tsx
 
 import React, { useState, useEffect, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -18,14 +18,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -58,8 +50,16 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
-import { getCalendarEvents, getCalendarEventById, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from "@/features/calendar";
+import {
+  createCalendarEvent,
+  deleteCalendarEvent,
+  getCalendarEventById,
+  getCalendarEvents,
+  type CalendarApiSurface,
+  updateCalendarEvent,
+} from "@/features/calendar";
 import { getEmployees } from "@/features/users";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -453,9 +453,13 @@ const MiniCalendar = ({
 const UpcomingEvents = ({
   events,
   onEventClick,
+  onCreateEvent,
+  entityLabel = "Event",
 }: {
   events: CalendarEvent[];
   onEventClick: (event: CalendarEvent) => void;
+  onCreateEvent?: () => void;
+  entityLabel?: "Event" | "Meeting";
 }) => {
   const upcomingEvents = events
     .filter((e) => e.start >= new Date() && e.status !== "cancelled")
@@ -464,22 +468,24 @@ const UpcomingEvents = ({
 
   return (
     <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-      <h3 className="font-semibold text-[#0F172A] mb-4">Upcoming Events</h3>
+      <h3 className="font-semibold text-[#0F172A] mb-4">Upcoming {entityLabel}s</h3>
 
       {upcomingEvents.length === 0 ? (
         <div className="text-center py-8 px-4 bg-gradient-to-b from-[#F0EEFF] to-white rounded-xl">
           <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#6637F4]/10 flex items-center justify-center">
             <CalendarIcon size={32} className="text-[#6637F4]" />
           </div>
-          <p className="text-sm font-semibold text-[#0F172A] mb-1">No upcoming events</p>
+          <p className="text-sm font-semibold text-[#0F172A] mb-1">No upcoming {entityLabel.toLowerCase()}s</p>
           <p className="text-xs text-[#94A3B8] mb-4">Your schedule is clear!</p>
-          <button
-            onClick={() => onEventClick({} as CalendarEvent)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#6637F4] hover:bg-[#6637F4]/90 text-white text-sm font-medium rounded-lg transition-colors duration-150"
-          >
-            <Plus size={14} />
-            Schedule Event
-          </button>
+          {onCreateEvent && (
+            <button
+              onClick={onCreateEvent}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#6637F4] hover:bg-[#6637F4]/90 text-white text-sm font-medium rounded-lg transition-colors duration-150"
+            >
+              <Plus size={14} />
+              Schedule {entityLabel}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -1282,12 +1288,14 @@ const EventFormDialog = ({
   event,
   selectedDate,
   onSubmit,
+  meetingOnly = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
   event: CalendarEvent | null;
   selectedDate: Date;
   onSubmit: (data: Partial<CalendarEvent>) => void;
+  meetingOnly?: boolean;
 }) => {
   const [formData, setFormData] = useState({
     title: "",
@@ -1297,8 +1305,8 @@ const EventFormDialog = ({
     endDate: "",
     endTime: "10:00",
     allDay: false,
-    category: "work",
-    color: "#3B82F6",
+    category: meetingOnly ? "meeting" : "work",
+    color: meetingOnly ? "#8B5CF6" : "#3B82F6",
     location: "",
     meetingLink: "",
     attending: "Yes" as CalendarEvent["attending"],
@@ -1363,8 +1371,8 @@ const EventFormDialog = ({
         endDate: dateStr,
         endTime: "10:00",
         allDay: false,
-        category: "work",
-        color: "#3B82F6",
+        category: meetingOnly ? "meeting" : "work",
+        color: meetingOnly ? "#8B5CF6" : "#3B82F6",
         location: "",
         meetingLink: "",
         attending: "Yes",
@@ -1376,7 +1384,7 @@ const EventFormDialog = ({
       });
       setSelectedAttendees([]);
     }
-  }, [event, selectedDate, isOpen]);
+  }, [event, isOpen, meetingOnly, selectedDate]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1401,7 +1409,7 @@ const EventFormDialog = ({
       isPrivate: formData.isPrivate,
       notes: formData.notes,
       attendees: selectedAttendees,
-      type: formData.category === "meeting" ? "meeting" : "event",
+      type: meetingOnly || formData.category === "meeting" ? "meeting" : "event",
       status: "scheduled",
     });
 
@@ -1422,10 +1430,12 @@ const EventFormDialog = ({
         <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0EEFF] sticky top-0 bg-white z-10">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-[#0F172A]">
-              {event ? "Edit Event" : "Create Event"}
+              {event ? `Edit ${meetingOnly ? "Meeting" : "Event"}` : `Create ${meetingOnly ? "Meeting" : "Event"}`}
             </DialogTitle>
             <DialogDescription className="text-[#94A3B8]">
-              {event ? "Update event details" : "Add a new event to your calendar"}
+              {event
+                ? `Update ${meetingOnly ? "meeting" : "event"} details`
+                : `Add a new ${meetingOnly ? "meeting" : "event"} to your schedule`}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -1434,12 +1444,12 @@ const EventFormDialog = ({
           {/* Title */}
           <div className="space-y-2">
             <Label className="text-sm font-medium text-[#475569]">
-              Event Title <span className="text-red-500">*</span>
+              {meetingOnly ? "Meeting" : "Event"} Title <span className="text-red-500">*</span>
             </Label>
             <Input
               value={formData.title}
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="Enter event title"
+              placeholder={`Enter ${meetingOnly ? "meeting" : "event"} title`}
               required
               className="h-11 rounded-md"
             />
@@ -1788,11 +1798,11 @@ const EventFormDialog = ({
             >
               {event ? (
                 <>
-                  <Check size={16} className="mr-2" /> Update Event
+                  <Check size={16} className="mr-2" /> Update {meetingOnly ? "Meeting" : "Event"}
                 </>
               ) : (
                 <>
-                  <Plus size={16} className="mr-2" /> Create Event
+                  <Plus size={16} className="mr-2" /> Create {meetingOnly ? "Meeting" : "Event"}
                 </>
               )}
             </Button>
@@ -1813,12 +1823,18 @@ const EventDetailsDialog = ({
   event,
   onEdit,
   onDelete,
+  canEdit,
+  canDelete,
+  entityLabel = "Event",
 }: {
   isOpen: boolean;
   onClose: () => void;
   event: CalendarEvent | null;
   onEdit: () => void;
   onDelete: () => void;
+  canEdit: boolean;
+  canDelete: boolean;
+  entityLabel?: "Event" | "Meeting";
 }) => {
   if (!event) return null;
 
@@ -1998,23 +2014,29 @@ const EventDetailsDialog = ({
           </div>
         </div>
 
-        <DialogFooter className="p-6 pt-0 gap-3 border-t border-[rgba(15,23,42,0.06)]">
-          <Button
-            variant="outline"
-            onClick={onDelete}
-            className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
-          >
-            <Trash2 size={16} className="mr-2" />
-            Delete
-          </Button>
-          <Button
-            onClick={onEdit}
-            className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
-          >
-            <Pencil size={16} className="mr-2" />
-            Edit Event
-          </Button>
-        </DialogFooter>
+        {(canEdit || canDelete) && (
+          <DialogFooter className="p-6 pt-0 gap-3 border-t border-[rgba(15,23,42,0.06)]">
+            {canDelete && (
+              <Button
+                variant="outline"
+                onClick={onDelete}
+                className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
+              >
+                <Trash2 size={16} className="mr-2" />
+                Delete
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                onClick={onEdit}
+                className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+              >
+                <Pencil size={16} className="mr-2" />
+                Edit {entityLabel}
+              </Button>
+            )}
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -2089,7 +2111,15 @@ const CalendarSkeleton = () => (
 // ============================================
 const CalendarPage = () => {
   const { toast } = useToast();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMeetingsPage = location.pathname === "/meetings";
+  const apiSurface: CalendarApiSurface = isMeetingsPage ? "meetings" : "calendar";
+  const permissionModule = isMeetingsPage ? "meetings" : "calendar";
+  const entityLabel: "Meeting" | "Event" = isMeetingsPage ? "Meeting" : "Event";
+  const canCreate = useCanPerformAction(permissionModule, "create");
+  const canUpdate = useCanPerformAction(permissionModule, "update");
+  const canDelete = useCanPerformAction(permissionModule, "delete");
 
   // State
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -2109,9 +2139,10 @@ const CalendarPage = () => {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   const [currentEvent, setCurrentEvent] = useState<CalendarEvent | null>(null);
+  const fetchRequestIdRef = React.useRef(0);
 
   // Helper: map API response to frontend CalendarEvent type
-  const mapApiEvent = (e: any): CalendarEvent => ({
+  const mapApiEvent = React.useCallback((e: any): CalendarEvent => ({
     id: e.id,
     title: e.title,
     description: e.description || '',
@@ -2142,26 +2173,39 @@ const CalendarPage = () => {
     notes: e.notes || undefined,
     leadId: e.leadId || undefined,
     clientId: e.clientId || undefined,
-  });
+  }), []);
 
   // Fetch events from calendar API
-  const fetchCalendarEvents = async () => {
+  const fetchCalendarEvents = React.useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
     try {
       setIsLoading(true);
-      const data = await getCalendarEvents({ limit: 200 }) as any[];
+      const data = await getCalendarEvents({ limit: 200 }, apiSurface) as any[];
+      if (requestId !== fetchRequestIdRef.current) return;
       const calendarEvents: CalendarEvent[] = data.map(mapApiEvent);
       setEvents(calendarEvents);
     } catch (error) {
+      if (requestId !== fetchRequestIdRef.current) return;
       console.error('Failed to fetch calendar events:', error);
       setEvents([]);
     } finally {
-      setIsLoading(false);
+      if (requestId === fetchRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, [apiSurface, mapApiEvent]);
 
   useEffect(() => {
+    setEvents([]);
+    setCurrentEvent(null);
+    setIsFormOpen(false);
+    setIsDetailsOpen(false);
+    setIsDeleteAlertOpen(false);
     fetchCalendarEvents();
-  }, []);
+    return () => {
+      fetchRequestIdRef.current += 1;
+    };
+  }, [apiSurface, fetchCalendarEvents]);
 
   const linkedEventId = searchParams.get("event") || searchParams.get("bookingId");
   useEffect(() => {
@@ -2176,7 +2220,7 @@ const CalendarPage = () => {
     }
 
     let cancelled = false;
-    getCalendarEventById(linkedEventId)
+    getCalendarEventById(linkedEventId, apiSurface)
       .then((event) => {
         if (cancelled) return;
         const mapped = mapApiEvent(event);
@@ -2199,7 +2243,17 @@ const CalendarPage = () => {
       });
 
     return () => { cancelled = true; };
-  }, [currentEvent?.id, events, isDetailsOpen, isLoading, linkedEventId, searchParams, setSearchParams, toast]);
+  }, [apiSurface, currentEvent?.id, events, isDetailsOpen, isLoading, linkedEventId, mapApiEvent, searchParams, setSearchParams, toast]);
+
+  useEffect(() => {
+    const formActionAllowed = currentEvent ? canUpdate : canCreate;
+    if (isFormOpen && !formActionAllowed) {
+      setIsFormOpen(false);
+    }
+    if (isDeleteAlertOpen && !canDelete) {
+      setIsDeleteAlertOpen(false);
+    }
+  }, [canCreate, canDelete, canUpdate, currentEvent, isDeleteAlertOpen, isFormOpen]);
 
   // Navigation
   const navigatePrevious = () => {
@@ -2260,7 +2314,26 @@ const CalendarPage = () => {
     setIsDetailsOpen(true);
   };
 
+  const openCreateEvent = (date: Date = selectedDate) => {
+    if (!canCreate) return;
+    setSelectedDate(date);
+    setCurrentEvent(null);
+    setIsFormOpen(true);
+  };
+
+  const openEditEvent = () => {
+    if (!canUpdate || !currentEvent) return;
+    setIsDetailsOpen(false);
+    setIsFormOpen(true);
+  };
+
+  const openDeleteEvent = () => {
+    if (!canDelete || !currentEvent) return;
+    setIsDeleteAlertOpen(true);
+  };
+
   const handleAddEvent = async (data: Partial<CalendarEvent>) => {
+    if (!canCreate) return;
     try {
       const payload = {
         title: data.title!,
@@ -2268,7 +2341,7 @@ const CalendarPage = () => {
         startTime: data.start!.toISOString(),
         endTime: data.end!.toISOString(),
         isAllDay: data.allDay || false,
-        eventType: toBackendEventType(data),
+        eventType: isMeetingsPage ? "MEETING" : toBackendEventType(data),
         category: data.category || 'work',
         color: data.color || '#3B82F6',
         location: data.location || null,
@@ -2283,7 +2356,7 @@ const CalendarPage = () => {
         leadId: data.leadId || null,
         clientId: data.clientId || null,
       };
-      const created = await createCalendarEvent(payload) as any;
+      const created = await createCalendarEvent(payload, apiSurface) as any;
       if (created) setEvents((prev) => [...prev, mapApiEvent(created)]);
       toast({ title: "Event Created", description: `${data.title} has been added to your calendar.` });
     } catch (error: any) {
@@ -2293,7 +2366,7 @@ const CalendarPage = () => {
   };
 
   const handleEditEvent = async (data: Partial<CalendarEvent>) => {
-    if (!currentEvent) return;
+    if (!currentEvent || !canUpdate) return;
     try {
       const payload: any = {};
       if (data.title !== undefined) payload.title = data.title;
@@ -2311,12 +2384,13 @@ const CalendarPage = () => {
       if (data.attending !== undefined) payload.attending = data.attending || "Yes";
       if (data.referenceDoctype !== undefined) payload.referenceDoctype = data.referenceDoctype || null;
       if (data.referenceDocname !== undefined) payload.referenceDocname = data.referenceDocname || null;
-      if (data.type || data.category) payload.eventType = toBackendEventType({ ...currentEvent, ...data });
+      if (isMeetingsPage) payload.eventType = "MEETING";
+      else if (data.type || data.category) payload.eventType = toBackendEventType({ ...currentEvent, ...data });
       if (data.attendees) payload.attendeeIds = data.attendees.map((a) => a.id);
       if (data.leadId !== undefined) payload.leadId = data.leadId || null;
       if (data.clientId !== undefined) payload.clientId = data.clientId || null;
 
-      const updated = await updateCalendarEvent(currentEvent.id, payload) as any;
+      const updated = await updateCalendarEvent(currentEvent.id, payload, apiSurface) as any;
       if (updated) setEvents((prev) => prev.map((e) => (e.id === currentEvent.id ? mapApiEvent(updated) : e)));
       toast({ title: "Event Updated", description: "The event has been updated successfully." });
     } catch (error: any) {
@@ -2326,9 +2400,9 @@ const CalendarPage = () => {
   };
 
   const handleDeleteEvent = async () => {
-    if (!currentEvent) return;
+    if (!currentEvent || !canDelete) return;
     try {
-      await deleteCalendarEvent(currentEvent.id);
+      await deleteCalendarEvent(currentEvent.id, apiSurface);
       setEvents((prev) => prev.filter((e) => e.id !== currentEvent.id));
       setIsDeleteAlertOpen(false);
       setIsDetailsOpen(false);
@@ -2442,19 +2516,13 @@ const CalendarPage = () => {
                 </div>
                 <div className="crm-toolbar-search w-full sm:w-56 lg:w-64">
                   <Search size={16} className="crm-toolbar-search-icon z-10" />
-                  <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search events..." className="crm-toolbar-search-input" />
+                  <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={`Search ${entityLabel.toLowerCase()}s...`} className="crm-toolbar-search-input" />
                 </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button className="crm-toolbar-button crm-toolbar-button-primary"><Plus size={18} />Add Event<ChevronRight size={14} className="rotate-90 ml-0.5" /></Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="rounded-lg w-48">
-                    <DropdownMenuItem onClick={() => { setCurrentEvent(null); setIsFormOpen(true); }} className="gap-2 cursor-pointer"><CalendarIcon size={15} className="text-[#3B82F6]" />Add Event</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => { setCurrentEvent(null); setIsFormOpen(true); }} className="gap-2 cursor-pointer"><CheckCircle2 size={15} className="text-[#10B981]" />Add Task</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => { setCurrentEvent(null); setIsFormOpen(true); }} className="gap-2 cursor-pointer"><Users size={15} className="text-[#8B5CF6]" />Add Meeting</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => { setCurrentEvent(null); setIsFormOpen(true); }} className="gap-2 cursor-pointer"><Bell size={15} className="text-[#F59E0B]" />Add Reminder</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                {canCreate && (
+                  <Button className="crm-toolbar-button crm-toolbar-button-primary" onClick={() => openCreateEvent()}>
+                    <Plus size={18} />Add {entityLabel}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -2530,7 +2598,7 @@ const CalendarPage = () => {
                 <AnimatePresence mode="wait">
                   {viewMode === "month" && (
                     <motion.div key="month" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <MonthView currentDate={currentDate} events={filteredEvents} onDateClick={handleDateClick} onEventClick={handleEventClick} onAddEvent={(date) => { setSelectedDate(date); setCurrentEvent(null); setIsFormOpen(true); }} selectedCategories={selectedCategories} />
+                      <MonthView currentDate={currentDate} events={filteredEvents} onDateClick={handleDateClick} onEventClick={handleEventClick} onAddEvent={canCreate ? openCreateEvent : undefined} selectedCategories={selectedCategories} />
                     </motion.div>
                   )}
                   {viewMode === "week" && (
@@ -2626,9 +2694,9 @@ const CalendarPage = () => {
                         <suggestion.icon size={13} className="text-[#6637F4] mt-0.5 flex-shrink-0" />
                         <div className="flex-1 min-w-0">
                           <p className="text-[11px] text-[#475569] leading-relaxed">{suggestion.text}</p>
-                          {suggestion.action && (
+                          {suggestion.action && canCreate && (
                             <div className="flex items-center gap-2 mt-1.5">
-                              <button onClick={() => { setCurrentEvent(null); setIsFormOpen(true); toast({ title: "Accepted", description: suggestion.text }); }} className="text-[10px] font-medium text-white bg-[#6637F4] hover:bg-[#6637F4]/90 px-2.5 py-1 rounded-md transition-colors duration-150">Accept</button>
+                              <button onClick={() => { openCreateEvent(); toast({ title: "Accepted", description: suggestion.text }); }} className="text-[10px] font-medium text-white bg-[#6637F4] hover:bg-[#6637F4]/90 px-2.5 py-1 rounded-md transition-colors duration-150">Accept</button>
                               <button onClick={() => { toast({ title: "Reschedule", description: "Opening reschedule options..." }); }} className="text-[10px] font-medium text-[#475569] hover:text-[#0F172A] bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-md transition-colors duration-150">Reschedule</button>
                             </div>
                           )}
@@ -2651,7 +2719,7 @@ const CalendarPage = () => {
 
                 {/* Upcoming Events */}
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                  <UpcomingEvents events={filteredEvents} onEventClick={handleEventClick} />
+                  <UpcomingEvents events={filteredEvents} onEventClick={handleEventClick} onCreateEvent={canCreate ? () => openCreateEvent() : undefined} entityLabel={entityLabel} />
                 </motion.div>
 
                 {/* Category Filter */}
@@ -2665,7 +2733,14 @@ const CalendarPage = () => {
       </main>
 
       {/* Dialogs */}
-      <EventFormDialog isOpen={isFormOpen} onClose={() => { setIsFormOpen(false); setCurrentEvent(null); }} event={currentEvent} selectedDate={selectedDate} onSubmit={currentEvent ? handleEditEvent : handleAddEvent} />
+      <EventFormDialog
+        isOpen={isFormOpen && (currentEvent ? canUpdate : canCreate)}
+        onClose={() => { setIsFormOpen(false); setCurrentEvent(null); }}
+        event={currentEvent}
+        selectedDate={selectedDate}
+        onSubmit={currentEvent ? handleEditEvent : handleAddEvent}
+        meetingOnly={isMeetingsPage}
+      />
       <EventDetailsDialog isOpen={isDetailsOpen} onClose={() => {
         setIsDetailsOpen(false);
         setCurrentEvent(null);
@@ -2675,11 +2750,11 @@ const CalendarPage = () => {
           next.delete("bookingId");
           setSearchParams(next, { replace: true });
         }
-      }} event={currentEvent} onEdit={() => { setIsDetailsOpen(false); setIsFormOpen(true); }} onDelete={() => { setIsDeleteAlertOpen(true); }} />
-      <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
+      }} event={currentEvent} onEdit={openEditEvent} onDelete={openDeleteEvent} canEdit={canUpdate} canDelete={canDelete} entityLabel={entityLabel} />
+      <AlertDialog open={isDeleteAlertOpen && canDelete} onOpenChange={setIsDeleteAlertOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Event</AlertDialogTitle>
+            <AlertDialogTitle>Delete {entityLabel}</AlertDialogTitle>
             <AlertDialogDescription>Are you sure you want to delete "{currentEvent?.title}"? This action cannot be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

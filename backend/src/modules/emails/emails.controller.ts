@@ -19,6 +19,20 @@ export class EmailsController {
         } catch (e) { next(e); }
     }
 
+    async downloadAttachment(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const attachment = await emailsService.downloadAttachment(
+                req.params.id,
+                req.params.attachmentId,
+                req.context.tenantId,
+                req.context.userId,
+            );
+            res.setHeader('Content-Type', attachment.mimeType);
+            res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`);
+            res.sendFile(attachment.filePath);
+        } catch (e) { next(e); }
+    }
+
     async sendEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const files = ((req as any).files as Express.Multer.File[] | undefined) || [];

@@ -97,7 +97,7 @@ class ImportSessionController {
 
   updateRawTransaction = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await importSessionService.updateRawTransaction(req.params.rawTxId, tenant(req), req.body);
+      const result = await importSessionService.updateRawTransaction(req.params.sessionId, req.params.rawTxId, tenant(req), req.body);
       sendSuccess(res, result, 'Raw transaction updated');
     } catch (error) { next(error); }
   };
@@ -111,14 +111,14 @@ class ImportSessionController {
 
   confirmMatch = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await transferMatchingService.confirmMatch(req.params.rawTxId, req.body.matchedRawTxId, tenant(req));
+      await transferMatchingService.confirmMatch(req.params.sessionId, req.params.rawTxId, req.body.matchedRawTxId, tenant(req));
       sendSuccess(res, null, 'Match confirmed');
     } catch (error) { next(error); }
   };
 
   rejectMatch = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await transferMatchingService.rejectMatch(req.params.rawTxId, tenant(req));
+      await transferMatchingService.rejectMatch(req.params.sessionId, req.params.rawTxId, tenant(req));
       sendSuccess(res, null, 'Match rejected');
     } catch (error) { next(error); }
   };

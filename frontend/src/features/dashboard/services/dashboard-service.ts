@@ -132,6 +132,10 @@ export interface DashboardPayload {
   clientsCount: number;
   pendingTasks: number;
   totalEarnings: number;
+  revenueAvailable: boolean;
+  revenueCollected: number;
+  revenueCurrentPeriod: number;
+  revenuePreviousPeriod: number;
 }
 
 export interface DashboardAccessOptions {
@@ -173,6 +177,10 @@ function emptyDashboardPayload(): DashboardPayload {
     clientsCount: 0,
     pendingTasks: 0,
     totalEarnings: 0,
+    revenueAvailable: false,
+    revenueCollected: 0,
+    revenueCurrentPeriod: 0,
+    revenuePreviousPeriod: 0,
   };
 }
 
@@ -194,6 +202,10 @@ function normalizeDashboardPayload(payload: unknown): DashboardPayload {
     clientsCount: toNumberValue(data.clientsCount),
     pendingTasks: toNumberValue(data.pendingTasks),
     totalEarnings: toNumberValue(data.totalEarnings),
+    revenueAvailable: data.revenueAvailable === true,
+    revenueCollected: toNumberValue(data.revenueCollected),
+    revenueCurrentPeriod: toNumberValue(data.revenueCurrentPeriod),
+    revenuePreviousPeriod: toNumberValue(data.revenuePreviousPeriod),
   };
 }
 
@@ -255,6 +267,10 @@ async function fetchDashboardDataLegacy(
     clientsCount: clients.length,
     pendingTasks,
     totalEarnings,
+    revenueAvailable: false,
+    revenueCollected: 0,
+    revenueCurrentPeriod: 0,
+    revenuePreviousPeriod: 0,
   };
 }
 
@@ -276,7 +292,16 @@ async function fetchDashboardSummary(
     ? (response.data as { data?: unknown }).data
     : response.data;
 
-  return normalizeDashboardPayload(payload);
+  const normalized = normalizeDashboardPayload(payload);
+  return access.canViewInvoices === false
+    ? {
+        ...normalized,
+        revenueAvailable: false,
+        revenueCollected: 0,
+        revenueCurrentPeriod: 0,
+        revenuePreviousPeriod: 0,
+      }
+    : normalized;
 }
 
 // ── Prefer the aggregated backend summary, then fall back to legacy calls ──

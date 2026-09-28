@@ -1,5 +1,4 @@
 import { Contract, ContractStatus } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
 
 // ============================================================================
 // CONTRACTS DTOs — Matching Prisma Schema (Contract)
@@ -42,9 +41,12 @@ export interface ContractResponseDto {
     description: string | null;
     status: ContractStatus;
     client: { id: string; clientName: string } | null;
+    clientId: string;
     contact: { id: string; contactName: string; email: string | null } | null;
     contactId: string | null;
+    quote: { id: string; quoteNumber: string; clientId: string | null } | null;
     quoteId: string | null;
+    project: { id: string; name: string; clientId: string | null; quoteId: string | null } | null;
     projectId: string | null;
     value: number;
     currency: string;
@@ -60,6 +62,8 @@ export interface ContractResponseDto {
 type ContractWithRelations = Contract & {
     client?: { id: string; clientName: string } | null;
     contact?: { id: string; contactName: string; email: string | null } | null;
+    quote?: { id: string; quoteNumber: string; clientId: string | null } | null;
+    project?: { id: string; name: string; clientId: string | null; quoteId: string | null } | null;
 };
 
 export function toContractResponseDto(c: ContractWithRelations): ContractResponseDto {
@@ -70,9 +74,12 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         description: c.description,
         status: c.status,
         client: c.client ? { id: c.client.id, clientName: c.client.clientName } : null,
+        clientId: c.clientId,
         contact: c.contact ? { id: c.contact.id, contactName: c.contact.contactName, email: c.contact.email } : null,
         contactId: c.contactId,
+        quote: c.quote ? { id: c.quote.id, quoteNumber: c.quote.quoteNumber, clientId: c.quote.clientId } : null,
         quoteId: c.quoteId,
+        project: c.project ? { id: c.project.id, name: c.project.name, clientId: c.project.clientId, quoteId: c.project.quoteId } : null,
         projectId: c.projectId,
         value: Number(c.value),
         currency: c.currency,

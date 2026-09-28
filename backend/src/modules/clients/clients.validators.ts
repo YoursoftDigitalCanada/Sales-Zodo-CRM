@@ -164,7 +164,7 @@ export const clientQuerySchema = z.object({
         limit: z.coerce.number().int().min(1).max(100).default(20),
         search: z.string().optional(),
         clientType: z.enum(['BUSINESS', 'INDIVIDUAL']).optional(),
-        status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+        status: z.enum(['ACTIVE', 'INACTIVE', 'CHURNED', 'PROSPECT']).optional(),
         assignedOwner: z.string().uuid().optional(),
         clientCategory: z.string().optional(),
         sortBy: z.enum(['clientName', 'createdAt', 'primaryEmail']).default('createdAt'),

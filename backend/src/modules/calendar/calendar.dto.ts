@@ -43,8 +43,16 @@ export interface CalendarEventQueryDto {
     priority?: string;
     referenceDoctype?: string;
     referenceDocname?: string;
+    clientId?: string;
+    leadId?: string;
     sortBy?: 'startTime' | 'createdAt' | 'title';
     sortOrder?: 'asc' | 'desc';
+}
+
+export interface CalendarVisibilityContext {
+    employeeId?: string;
+    canViewAllPrivateEvents: boolean;
+    requiredEventType?: CalendarEventType;
 }
 
 export interface CalendarEventResponseDto {
@@ -110,7 +118,7 @@ type CalendarEventWithRelations = CalendarEvent & {
             };
         };
     }[];
-    createdBy?: { id: string; user: { firstName: string; lastName: string } } | null;
+    createdBy?: { id: string; tenantId: string; user: { firstName: string; lastName: string } } | null;
 };
 
 export function toCalendarEventResponseDto(e: CalendarEventWithRelations): CalendarEventResponseDto {
@@ -155,7 +163,9 @@ export function toCalendarEventResponseDto(e: CalendarEventWithRelations): Calen
                 },
             },
         })),
-        createdBy: e.createdBy ? { id: e.createdBy.id, firstName: e.createdBy.user.firstName, lastName: e.createdBy.user.lastName } : null,
+        createdBy: e.createdBy && e.createdBy.tenantId === e.tenantId
+            ? { id: e.createdBy.id, firstName: e.createdBy.user.firstName, lastName: e.createdBy.user.lastName }
+            : null,
         createdAt: e.createdAt,
         updatedAt: e.updatedAt,
     };

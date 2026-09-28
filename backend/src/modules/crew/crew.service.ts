@@ -12,17 +12,39 @@ type ManualTimeEntryInput = {
     notes?: string;
 };
 
-async function validateTimeEntryLinks(tenantId: string, projectId?: string, taskId?: string) {
+async function requireProjectMembership(projectId: string, employeeId: string, tenantId: string): Promise<void> {
+    const project = await prisma.project.findFirst({
+        where: { id: projectId, tenantId, members: { some: { employeeId } } },
+        select: { id: true },
+    });
+    if (!project) throw new Error('Job not found or access denied');
+}
+
+async function requireTenantEmployee(employeeId: string, tenantId: string): Promise<void> {
+    const employee = await prisma.employee.findFirst({
+        where: { id: employeeId, tenantId, isActive: true },
+        select: { id: true },
+    });
+    if (!employee) throw new Error('Employee not found or access denied');
+}
+
+async function validateTimeEntryLinks(employeeId: string, tenantId: string, projectId?: string, taskId?: string) {
     if (projectId) {
-        const project = await prisma.project.findFirst({ where: { id: projectId, tenantId }, select: { id: true } });
-        if (!project) throw new Error('Project not found in this workspace');
+        await requireProjectMembership(projectId, employeeId, tenantId);
     }
 
     if (taskId) {
-        const task = await prisma.task.findFirst({ where: { id: taskId, tenantId }, select: { id: true, projectId: true } });
+        const task = await prisma.task.findFirst({
+            where: { id: taskId, tenantId },
+            select: { id: true, projectId: true, assignedToId: true },
+        });
         if (!task) throw new Error('Task not found in this workspace');
-        if (projectId && task.projectId && task.projectId !== projectId) {
+        if (projectId && task.projectId !== projectId) {
             throw new Error('The selected task does not belong to the selected project');
+        }
+        if (task.assignedToId !== employeeId) {
+            if (!task.projectId) throw new Error('Task not found or access denied');
+            if (!projectId) await requireProjectMembership(task.projectId, employeeId, tenantId);
         }
     }
 }
@@ -142,8 +164,7 @@ export const crewService = {
     },
 
     async updateJobStatus(projectId: string, employeeId: string, tenantId: string, data: { status?: string; progress?: number }) {
-        const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId } });
-        if (!member) throw new Error('Not a member of this job');
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.project.update({
             where: { id: projectId },
             data: { ...(data.status && { status: data.status as any }), ...(data.progress !== undefined && { progress: data.progress }) },
@@ -151,8 +172,7 @@ export const crewService = {
     },
 
     async addJobNote(projectId: string, employeeId: string, tenantId: string, data: { content: string; noteType?: string; photos?: string[] }) {
-        const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId } });
-        if (!member) throw new Error('Not a member of this job');
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.jobNote.create({
             data: { content: data.content, noteType: data.noteType || 'GENERAL', photos: data.photos || [], projectId, employeeId, tenantId },
             include: { employee: { include: { user: { select: { firstName: true, lastName: true } } } } },
@@ -165,7 +185,7 @@ export const crewService = {
     async clockIn(employeeId: string, tenantId: string, data: { projectId?: string; taskId?: string; phase?: string; lat?: number; lng?: number; description?: string; billable?: boolean; hourlyRate?: number }) {
         const existing = await prisma.timeEntry.findFirst({ where: { employeeId, tenantId, status: 'CLOCKED_IN' } });
         if (existing) throw new Error('Already clocked in. Please clock out first.');
-        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
+        await validateTimeEntryLinks(employeeId, tenantId, data.projectId, data.taskId);
         return prisma.timeEntry.create({
             data: {
                 startTime: new Date(), status: 'CLOCKED_IN', employeeId, tenantId,
@@ -205,7 +225,7 @@ export const crewService = {
     },
 
     async createManualTimeEntry(employeeId: string, tenantId: string, data: ManualTimeEntryInput) {
-        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
+        await validateTimeEntryLinks(employeeId, tenantId, data.projectId, data.taskId);
         return prisma.timeEntry.create({
             data: { ...parseManualTimeEntry(data), employeeId, tenantId },
             include: { project: { select: { name: true } }, task: { select: { title: true } } },
@@ -217,7 +237,7 @@ export const crewService = {
         if (!existing) throw new Error('Time entry not found');
         if (existing.status === 'CLOCKED_IN') throw new Error('Stop the active timer before editing this entry');
 
-        await validateTimeEntryLinks(tenantId, data.projectId, data.taskId);
+        await validateTimeEntryLinks(employeeId, tenantId, data.projectId, data.taskId);
         return prisma.timeEntry.update({
             where: { id },
             data: parseManualTimeEntry(data),
@@ -233,7 +253,12 @@ export const crewService = {
         return { id };
     },
 
-    async sendLocationPing(employeeId: string, data: { lat: number; lng: number; accuracy?: number; timeEntryId: string }) {
+    async sendLocationPing(employeeId: string, tenantId: string, data: { lat: number; lng: number; accuracy?: number; timeEntryId: string }) {
+        const entry = await prisma.timeEntry.findFirst({
+            where: { id: data.timeEntryId, employeeId, tenantId },
+            select: { id: true },
+        });
+        if (!entry) throw new Error('Time entry not found or access denied');
         return prisma.locationPing.create({
             data: { lat: data.lat, lng: data.lng, accuracy: data.accuracy || 0, timeEntryId: data.timeEntryId, employeeId },
         });
@@ -250,7 +275,12 @@ export const crewService = {
         });
     },
 
-    async markNotificationRead(id: string, employeeId: string) {
+    async markNotificationRead(id: string, employeeId: string, tenantId: string) {
+        const notification = await prisma.crewNotification.findFirst({
+            where: { id, employeeId, tenantId },
+            select: { id: true },
+        });
+        if (!notification) throw new Error('Notification not found');
         return prisma.crewNotification.update({ where: { id }, data: { read: true } });
     },
 
@@ -262,6 +292,7 @@ export const crewService = {
     // PHOTOS
     // ══════════════════════════════════════════════════════════════════
     async getJobPhotos(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.jobPhoto.findMany({
             where: { projectId, tenantId },
             include: { employee: { include: { user: { select: { firstName: true, lastName: true } } } } },
@@ -270,6 +301,7 @@ export const crewService = {
     },
 
     async addJobPhoto(projectId: string, employeeId: string, tenantId: string, data: { url: string; caption?: string; category?: string; phase?: string; lat?: number; lng?: number }) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.jobPhoto.create({
             data: {
                 url: data.url, caption: data.caption || null, category: (data.category as any) || 'DURING',
@@ -280,7 +312,8 @@ export const crewService = {
         });
     },
 
-    async getBeforeAfterPhotos(projectId: string, tenantId: string) {
+    async getBeforeAfterPhotos(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         const [before, after] = await Promise.all([
             prisma.jobPhoto.findMany({ where: { projectId, tenantId, category: 'BEFORE' }, orderBy: { takenAt: 'asc' } }),
             prisma.jobPhoto.findMany({ where: { projectId, tenantId, category: 'AFTER' }, orderBy: { takenAt: 'asc' } }),
@@ -288,8 +321,8 @@ export const crewService = {
         return { before, after };
     },
 
-    async deleteJobPhoto(photoId: string, employeeId: string) {
-        const photo = await prisma.jobPhoto.findFirst({ where: { id: photoId, employeeId } });
+    async deleteJobPhoto(photoId: string, employeeId: string, tenantId: string) {
+        const photo = await prisma.jobPhoto.findFirst({ where: { id: photoId, employeeId, tenantId } });
         if (!photo) throw new Error('Photo not found or not yours');
         return prisma.jobPhoto.delete({ where: { id: photoId } });
     },
@@ -313,13 +346,20 @@ export const crewService = {
     },
 
     async submitChecklist(templateId: string, employeeId: string, tenantId: string, data: { projectId: string; responses: any; photos?: string[] }) {
+        await requireProjectMembership(data.projectId, employeeId, tenantId);
+        const template = await prisma.checklistTemplate.findFirst({
+            where: { id: templateId, tenantId, isActive: true },
+            select: { id: true },
+        });
+        if (!template) throw new Error('Checklist not found or access denied');
         return prisma.checklistSubmission.create({
             data: { templateId, employeeId, tenantId, projectId: data.projectId, responses: data.responses, photos: data.photos || [] },
             include: { template: { select: { name: true, category: true } } },
         });
     },
 
-    async getJobChecklists(projectId: string, tenantId: string) {
+    async getJobChecklists(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.checklistSubmission.findMany({
             where: { projectId, tenantId },
             include: {
@@ -333,7 +373,8 @@ export const crewService = {
     // ══════════════════════════════════════════════════════════════════
     // CHAT / MESSAGING
     // ══════════════════════════════════════════════════════════════════
-    async getJobMessages(projectId: string, tenantId: string) {
+    async getJobMessages(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.jobMessage.findMany({
             where: { projectId, tenantId },
             include: { sender: { include: { user: { select: { firstName: true, lastName: true, avatar: true } } } } },
@@ -343,8 +384,7 @@ export const crewService = {
     },
 
     async sendJobMessage(projectId: string, senderId: string, tenantId: string, data: { content: string; messageType?: string; attachments?: string[] }) {
-        const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId: senderId } });
-        if (!member) throw new Error('Not a member of this job');
+        await requireProjectMembership(projectId, senderId, tenantId);
         return prisma.jobMessage.create({
             data: { content: data.content, messageType: data.messageType || 'TEXT', attachments: data.attachments || [], projectId, senderId, tenantId },
             include: { sender: { include: { user: { select: { firstName: true, lastName: true, avatar: true } } } } },
@@ -352,6 +392,7 @@ export const crewService = {
     },
 
     async markMessagesRead(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         const messages = await prisma.jobMessage.findMany({
             where: { projectId, tenantId, NOT: { senderId: employeeId } },
             select: { id: true, readBy: true },
@@ -375,12 +416,13 @@ export const crewService = {
     },
 
     async reportEquipmentIssue(equipmentId: string, employeeId: string, tenantId: string, data: { notes: string }) {
-        const equip = await prisma.equipment.findFirst({ where: { id: equipmentId, assignedToId: employeeId } });
+        const equip = await prisma.equipment.findFirst({ where: { id: equipmentId, assignedToId: employeeId, tenantId } });
         if (!equip) throw new Error('Equipment not found or not assigned to you');
         return prisma.equipment.update({ where: { id: equipmentId }, data: { status: 'MAINTENANCE', notes: data.notes } });
     },
 
-    async getJobMaterials(projectId: string, tenantId: string) {
+    async getJobMaterials(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.materialRequest.findMany({
             where: { projectId, tenantId },
             include: { requestedBy: { include: { user: { select: { firstName: true, lastName: true } } } } },
@@ -389,6 +431,7 @@ export const crewService = {
     },
 
     async requestMaterials(projectId: string, employeeId: string, tenantId: string, data: { items: any[]; urgency?: string; notes?: string }) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.materialRequest.create({
             data: { items: data.items, urgency: data.urgency || 'MEDIUM', notes: data.notes || null, projectId, requestedById: employeeId, tenantId },
         });
@@ -406,6 +449,7 @@ export const crewService = {
     // SAFETY & INCIDENTS
     // ══════════════════════════════════════════════════════════════════
     async reportIncident(employeeId: string, tenantId: string, data: { projectId: string; type: string; severity: string; description: string; photos?: string[]; location?: string; lat?: number; lng?: number; witnesses?: string[]; actionTaken?: string }) {
+        await requireProjectMembership(data.projectId, employeeId, tenantId);
         return prisma.incidentReport.create({
             data: {
                 type: data.type as any, severity: data.severity, description: data.description,
@@ -426,13 +470,17 @@ export const crewService = {
     },
 
     async sendEmergency(employeeId: string, tenantId: string, data: { lat?: number; lng?: number; message?: string }) {
-        // Create critical notification for all managers/admins
-        // For now create an incident report
+        const activeProject = await prisma.project.findFirst({
+            where: { tenantId, members: { some: { employeeId } }, status: 'ACTIVE' },
+            select: { id: true },
+        });
+        if (!activeProject) throw new Error('No active job found for this emergency alert');
+
         return prisma.incidentReport.create({
             data: {
                 type: 'INJURY', severity: 'CRITICAL', description: data.message || 'SOS Emergency Alert',
                 gpsLat: data.lat || null, gpsLng: data.lng || null,
-                projectId: (await prisma.project.findFirst({ where: { tenantId, members: { some: { employeeId } }, status: 'ACTIVE' } }))?.id || '',
+                projectId: activeProject.id,
                 reportedById: employeeId, tenantId,
             },
         });
@@ -503,17 +551,19 @@ export const crewService = {
         });
     },
 
-    async cancelLeaveRequest(id: string, employeeId: string) {
-        const req = await prisma.leaveRequest.findFirst({ where: { id, employeeId, status: 'PENDING' } });
+    async cancelLeaveRequest(id: string, employeeId: string, tenantId: string) {
+        const req = await prisma.leaveRequest.findFirst({ where: { id, employeeId, tenantId, status: 'PENDING' } });
         if (!req) throw new Error('Leave request not found or already processed');
         return prisma.leaveRequest.delete({ where: { id } });
     },
 
-    async getAvailability(employeeId: string) {
+    async getAvailability(employeeId: string, tenantId: string) {
+        await requireTenantEmployee(employeeId, tenantId);
         return prisma.availability.findMany({ where: { employeeId }, orderBy: { dayOfWeek: 'asc' } });
     },
 
-    async updateAvailability(employeeId: string, data: { dayOfWeek: number; startTime: string; endTime: string; available: boolean }[]) {
+    async updateAvailability(employeeId: string, tenantId: string, data: { dayOfWeek: number; startTime: string; endTime: string; available: boolean }[]) {
+        await requireTenantEmployee(employeeId, tenantId);
         const results = [];
         for (const slot of data) {
             const r = await prisma.availability.upsert({
@@ -551,8 +601,7 @@ export const crewService = {
     // JOB COMPLETION
     // ══════════════════════════════════════════════════════════════════
     async completeJob(projectId: string, employeeId: string, tenantId: string, data: { completionPhotos?: string[]; clientSignature?: string; clientRating?: number; clientFeedback?: string; completionNotes?: string }) {
-        const member = await prisma.projectMember.findFirst({ where: { projectId, employeeId } });
-        if (!member) throw new Error('Not a member of this job');
+        await requireProjectMembership(projectId, employeeId, tenantId);
         const [completion] = await Promise.all([
             prisma.jobCompletion.create({
                 data: {
@@ -566,7 +615,8 @@ export const crewService = {
         return completion;
     },
 
-    async getJobCompletion(projectId: string, tenantId: string) {
+    async getJobCompletion(projectId: string, employeeId: string, tenantId: string) {
+        await requireProjectMembership(projectId, employeeId, tenantId);
         return prisma.jobCompletion.findFirst({
             where: { projectId, tenantId },
             include: { completedBy: { include: { user: { select: { firstName: true, lastName: true } } } } },

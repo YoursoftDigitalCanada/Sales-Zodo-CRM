@@ -21,6 +21,20 @@ export async function getKanbanTasks(): Promise<unknown> {
     return response.data?.data || response.data;
 }
 
+export async function createKanbanTask(data: Record<string, unknown>): Promise<TaskEntity> {
+    const response = await api.post("/tasks/kanban", data);
+    return response.data?.data || response.data;
+}
+
+export async function updateKanbanTask(id: string | number, data: Record<string, unknown>): Promise<TaskEntity> {
+    const response = await api.put(`/tasks/kanban/${id}`, data);
+    return response.data?.data || response.data;
+}
+
+export async function deleteKanbanTask(id: string | number): Promise<void> {
+    await api.delete(`/tasks/kanban/${id}`);
+}
+
 export async function createTask(data: Record<string, unknown>): Promise<TaskEntity> {
     const response = await api.post("/tasks", data);
     return response.data?.data || response.data;

@@ -18,8 +18,7 @@ export async function authenticate(
 ): Promise<void> {
   try {
     // Get token from header
-    const queryToken = typeof req.query.access_token === 'string' ? req.query.access_token : null;
-    const authHeader = req.headers.authorization || (queryToken ? `Bearer ${queryToken}` : undefined);
+    const authHeader = req.headers.authorization;
 
     if (!authHeader) {
       throw new UnauthorizedError(

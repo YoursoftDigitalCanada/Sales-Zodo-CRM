@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Building2, ExternalLink, Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, Users, X, RefreshCw } from "lucide-react";
 import { WorkspaceHero } from "@/components/crm/WorkspaceUi";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,18 +13,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import api from "@/lib/axios";
+import { loadOrganizationLinks, organizationRecordUrl, type OrganizationLink, type OrganizationLinkErrors } from "./organization-links";
 import {
   createClient,
   deleteClient,
+  getAllClients,
   getClientById,
-  getClients,
   updateClient,
   type ClientEntity,
 } from "@/features/clients";
 import { getEmployees } from "@/features/users";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 type Organization = ClientEntity & {
   id: string;
+  clientLogo?: string | null;
   clientName: string;
   primaryEmail: string;
   primaryPhone: string;
@@ -47,6 +50,11 @@ type OrgForm = {
   industry: string;
   territory: string;
   organizationAddress: string;
+  streetAddress: string;
+  city: string;
+  province: string;
+  postalCode: string;
+  country: string;
   primaryEmail: string;
   primaryPhone: string;
   status: string;
@@ -74,6 +82,11 @@ const emptyForm: OrgForm = {
   industry: "",
   territory: "",
   organizationAddress: "",
+  streetAddress: "",
+  city: "",
+  province: "",
+  postalCode: "",
+  country: "Canada",
   primaryEmail: "",
   primaryPhone: "",
   status: "ACTIVE",
@@ -99,6 +112,14 @@ const cleanWebsite = (website?: string | null) => {
 const withProtocol = (website?: string | null) => {
   if (!website) return "";
   return /^https?:\/\//i.test(website) ? website : `https://${website}`;
+};
+
+const formattedOrganizationAddress = (value: Partial<OrgForm> | Organization) => {
+  const structured = [value.streetAddress, value.city, value.province, value.postalCode, value.country]
+    .map((part) => String(part || "").trim())
+    .filter(Boolean)
+    .join(", ");
+  return structured || String(value.organizationAddress || "").trim();
 };
 
 const mapOrganization = (item: any): Organization => ({
@@ -153,6 +174,9 @@ function OrganizationStatCard({
 
 export default function OrganizationsPage() {
   const { toast } = useToast();
+  const canCreate = useCanPerformAction("clients", "create");
+  const canUpdate = useCanPerformAction("clients", "update");
+  const canDelete = useCanPerformAction("clients", "delete");
   const [searchParams, setSearchParams] = useSearchParams();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [search, setSearch] = useState("");
@@ -174,7 +198,28 @@ export default function OrganizationsPage() {
   const [emails, setEmails] = useState<any[]>([]);
   const [employeeOptions, setEmployeeOptions] = useState<{ value: string; label: string }[]>([]);
   const [linkedLoading, setLinkedLoading] = useState(false);
+  const [linkedForId, setLinkedForId] = useState("");
+  const [linkedErrors, setLinkedErrors] = useState<OrganizationLinkErrors>({});
+  const [linkedRefresh, setLinkedRefresh] = useState(0);
   const [form, setForm] = useState<OrgForm>(emptyForm);
+  const linkedCountsReady = !linkedLoading && linkedForId === viewing?.id;
+  const linkedTableState = (resource: OrganizationLink) => ({
+    loading: !linkedCountsReady,
+    error: linkedErrors[resource] ? `Could not load linked ${resource}. Access may be unavailable.` : undefined,
+    onRetry: () => setLinkedRefresh((value) => value + 1),
+  });
+
+  const loadOrganizations = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getAllClients();
+      setOrganizations((data || []).map(mapOrganization));
+    } catch (error: any) {
+      toast({ title: "Error", description: error?.response?.data?.message || "Failed to load organizations", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
 
   const filtered = useMemo(() => {
     let result = organizations;
@@ -220,7 +265,7 @@ export default function OrganizationsPage() {
         })));
       })
       .catch(() => setEmployeeOptions([]));
-  }, []);
+  }, [loadOrganizations]);
 
   const linkedOrganizationId = searchParams.get("organizationId");
   useEffect(() => {
@@ -254,39 +299,39 @@ export default function OrganizationsPage() {
 
   useEffect(() => {
     if (!viewing) return;
+    let active = true;
     setLinkedLoading(true);
-    Promise.all([
-      api.get("/projects", { params: { clientId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/contacts", { params: { companyId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/leads", { params: { convertedToClientId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/tasks", { params: { clientId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/calendar", { params: { limit: 200 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/quotes", { params: { clientId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/invoices", { params: { clientId: viewing.id, limit: 100 } }).catch(() => ({ data: { data: [] } })),
-      api.get("/emails", { params: { clientId: viewing.id, limit: 50 } }).catch(() => ({ data: { data: [] } })),
-    ]).then(([dealRes, contactRes, leadRes, taskRes, meetingRes, proposalRes, invoiceRes, emailRes]) => {
-      setDeals(dealRes.data?.data?.data || dealRes.data?.data || []);
-      setContacts(contactRes.data?.data?.data || contactRes.data?.data || []);
-      setLeads(leadRes.data?.data?.data || leadRes.data?.data || []);
-      setTasks(taskRes.data?.data?.data || taskRes.data?.data || []);
-      setMeetings((meetingRes.data?.data?.data || meetingRes.data?.data || []).filter((item: any) => item.clientId === viewing.id));
-      setProposals(proposalRes.data?.data?.data || proposalRes.data?.data || []);
-      setInvoices(invoiceRes.data?.data?.data || invoiceRes.data?.data || []);
-      setEmails(emailRes.data?.data?.data || emailRes.data?.data || []);
-    }).finally(() => setLinkedLoading(false));
-  }, [viewing]);
-
-  async function loadOrganizations() {
-    setLoading(true);
-    try {
-      const data = await getClients();
-      setOrganizations((data || []).map(mapOrganization));
-    } catch (error: any) {
-      toast({ title: "Error", description: error?.response?.data?.message || "Failed to load organizations", variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  }
+    setLinkedForId("");
+    setLinkedErrors({});
+    setDeals([]);
+    setContacts([]);
+    setLeads([]);
+    setTasks([]);
+    setMeetings([]);
+    setProposals([]);
+    setInvoices([]);
+    setEmails([]);
+    void loadOrganizationLinks(viewing.id).then(({ data, errors }) => {
+      if (!active) return;
+      setDeals(data.deals);
+      setContacts(data.contacts);
+      setLeads(data.leads);
+      setTasks(data.tasks);
+      setMeetings(data.meetings);
+      setProposals(data.proposals);
+      setInvoices(data.invoices);
+      setEmails(data.emails);
+      setLinkedErrors(errors);
+      setLinkedForId(viewing.id);
+    }).catch(() => {
+      if (!active) return;
+      setLinkedErrors({ deals: true, contacts: true, leads: true, tasks: true, meetings: true, proposals: true, invoices: true, emails: true });
+      setLinkedForId(viewing.id);
+    }).finally(() => {
+      if (active) setLinkedLoading(false);
+    });
+    return () => { active = false; };
+  }, [viewing, linkedRefresh]);
 
   function openCreate() {
     setEditing(null);
@@ -307,6 +352,11 @@ export default function OrganizationsPage() {
       industry: String(org.industry || ""),
       territory: String(org.territory || ""),
       organizationAddress: String(org.organizationAddress || ""),
+      streetAddress: String(org.streetAddress || org.organizationAddress || ""),
+      city: String(org.city || ""),
+      province: String(org.province || ""),
+      postalCode: String(org.postalCode || ""),
+      country: String(org.country || "Canada"),
       primaryEmail: org.primaryEmail || "",
       primaryPhone: org.primaryPhone || "",
       status: org.status || "ACTIVE",
@@ -345,8 +395,12 @@ export default function OrganizationsPage() {
       annualRevenue: form.annualRevenue ? Number(form.annualRevenue) : null,
       industry: form.industry || null,
       territory: form.territory || null,
-      organizationAddress: form.organizationAddress.trim() || null,
-      streetAddress: form.organizationAddress.trim() || null,
+      organizationAddress: formattedOrganizationAddress(form) || null,
+      streetAddress: form.streetAddress.trim() || null,
+      city: form.city.trim() || null,
+      province: form.province.trim() || null,
+      postalCode: form.postalCode.trim() || null,
+      country: form.country.trim() || null,
       leadSource: form.leadSource || null,
       clientCategory: form.clientCategory || null,
       tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
@@ -385,7 +439,7 @@ export default function OrganizationsPage() {
   return (
     <main className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
       <div className="mx-auto max-w-7xl space-y-5">
-        <WorkspaceHero eyebrow="Customer Accounts" title="Sales" accent="Organizations" description="Company accounts connected to contacts, deals, documents, invoices, and customer lifecycle automation." icon={Building2} actions={<Button onClick={openCreate} className="rounded-xl bg-[#0891B2] text-white hover:bg-[#0E7490]"><Plus size={16} className="mr-2" />Create Organization</Button>} />
+        <WorkspaceHero eyebrow="Customer Accounts" title="Sales" accent="Organizations" description="Company accounts connected to contacts, deals, documents, invoices, and customer lifecycle automation." icon={Building2} actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-[#0891B2] text-white hover:bg-[#0E7490]"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
 
         <div className="grid gap-3 md:grid-cols-4">
           {[
@@ -526,8 +580,8 @@ export default function OrganizationsPage() {
                     <td className="px-4 py-4">{org.territory || "-"}</td>
                     <td className="px-4 py-4">
                       <div className="flex justify-end gap-2">
-                        <Button size="icon" variant="outline" onClick={() => openEdit(org)} className="h-9 w-9 rounded-xl hover:border-[#0891B2]/30 hover:bg-[#0891B2]/10 hover:text-[#0891B2]"><Pencil size={15} /></Button>
-                        <Button size="icon" variant="outline" onClick={() => removeOrganization(org)} className="h-9 w-9 rounded-xl text-red-600"><Trash2 size={15} /></Button>
+                        {canUpdate ? <Button size="icon" variant="outline" onClick={() => openEdit(org)} aria-label={`Edit ${org.clientName}`} className="h-9 w-9 rounded-xl hover:border-[#0891B2]/30 hover:bg-[#0891B2]/10 hover:text-[#0891B2]"><Pencil size={15} /></Button> : null}
+                        {canDelete ? <Button size="icon" variant="outline" onClick={() => removeOrganization(org)} aria-label={`Delete ${org.clientName}`} className="h-9 w-9 rounded-xl text-red-600"><Trash2 size={15} /></Button> : null}
                       </div>
                     </td>
                   </tr>
@@ -540,7 +594,7 @@ export default function OrganizationsPage() {
         </div>
       </div>
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={setModalOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[760px]">
           <DialogHeader className="border-b border-[rgba(15,23,42,0.06)] bg-[#ECFEFF] p-5">
             <DialogTitle>{editing ? "Edit Organization" : "New Organization"}</DialogTitle>
@@ -617,14 +671,34 @@ export default function OrganizationsPage() {
             <div className="space-y-2 md:col-span-2">
               <Label>Address</Label>
               <AddressAutocompleteInput
-                value={form.organizationAddress}
-                onValueChange={(value) => setForm({ ...form, organizationAddress: value })}
-                onSelectAddress={(details) => setForm({ ...form, organizationAddress: details.formattedAddress || details.addressLine1 || form.organizationAddress })}
+                value={form.streetAddress}
+                onValueChange={(value) => setForm((current) => {
+                  const next = { ...current, streetAddress: value };
+                  return { ...next, organizationAddress: formattedOrganizationAddress(next) };
+                })}
+                onSelectAddress={(details) => setForm((current) => {
+                  const next = {
+                    ...current,
+                    streetAddress: details.addressLine1 || current.streetAddress,
+                    city: details.city || current.city,
+                    province: details.state || current.province,
+                    postalCode: details.postalCode || current.postalCode,
+                    country: details.country || current.country || "Canada",
+                  };
+                  return {
+                    ...next,
+                    organizationAddress: details.formattedAddress || formattedOrganizationAddress(next),
+                  };
+                })}
                 className="h-11 rounded-md border-[rgba(15,23,42,0.08)] focus-visible:ring-[#0891B2]/20"
                 iconClassName="text-[#64748B]"
                 placeholder="Start typing an address..."
               />
             </div>
+            <Field label="City" value={form.city} onChange={(value) => setForm((current) => ({ ...current, city: value }))} />
+            <Field label="State / Province" value={form.province} onChange={(value) => setForm((current) => ({ ...current, province: value }))} />
+            <Field label="Postal Code" value={form.postalCode} onChange={(value) => setForm((current) => ({ ...current, postalCode: value }))} />
+            <Field label="Country" value={form.country} onChange={(value) => setForm((current) => ({ ...current, country: value }))} />
             <div className="space-y-2 md:col-span-2">
               <Label>Notes</Label>
               <Textarea value={form.internalNotes} onChange={(event) => setForm({ ...form, internalNotes: event.target.value })} className="min-h-[90px] rounded-md" />
@@ -658,18 +732,19 @@ export default function OrganizationsPage() {
                     {viewing.clientLogo ? <img src={String(viewing.clientLogo)} alt="" className="h-full w-full object-cover" /> : viewing.clientName.slice(0, 2).toUpperCase()}
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-[#0F172A]">{viewing.clientName}</h2>
+                    <DialogTitle className="text-xl font-bold text-[#0F172A]">{viewing.clientName}</DialogTitle>
+                    <DialogDescription className="sr-only">Organization details and linked CRM records.</DialogDescription>
                     {viewing.website ? <a href={withProtocol(String(viewing.website))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-[#0891B2]">{cleanWebsite(String(viewing.website))}<ExternalLink size={13} /></a> : null}
                   </div>
                 </div>
-                <Button size="icon" variant="ghost" onClick={() => setViewing(null)}><X size={18} /></Button>
+                <Button size="icon" variant="ghost" aria-label="Close organization details" onClick={() => setViewing(null)}><X size={18} /></Button>
               </div>
               <Tabs defaultValue="details" className="p-5">
-                <TabsList className="rounded-md">
+                <TabsList className="flex w-full justify-start overflow-x-auto rounded-md">
                   <TabsTrigger value="details">Details</TabsTrigger>
-                  <TabsTrigger value="leads">Leads {leads.length}</TabsTrigger>
-                  <TabsTrigger value="deals">Deals {deals.length}</TabsTrigger>
-                  <TabsTrigger value="contacts">Contacts {contacts.length}</TabsTrigger>
+                  <TabsTrigger value="leads">Leads {!linkedCountsReady || linkedErrors.leads ? "-" : leads.length}</TabsTrigger>
+                  <TabsTrigger value="deals">Deals {!linkedCountsReady || linkedErrors.deals ? "-" : deals.length}</TabsTrigger>
+                  <TabsTrigger value="contacts">Contacts {!linkedCountsReady || linkedErrors.contacts ? "-" : contacts.length}</TabsTrigger>
                   <TabsTrigger value="activity">Activity</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="mt-5 grid gap-4 md:grid-cols-2">
@@ -680,9 +755,9 @@ export default function OrganizationsPage() {
                         <p className="mt-1 text-xs text-[#475569]">Accounts are reused from company name and linked to contacts, deals, tasks, proposals, invoices, and subscriptions as the sales flow moves forward.</p>
                       </div>
                       <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#0891B2]">{contacts.length} Contacts</span>
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#1D4ED8]">{deals.length} Deals</span>
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#6D28D9]">{tasks.length} Tasks</span>
+                        <span className="rounded-md bg-white px-2.5 py-1 text-[#0891B2]">{!linkedCountsReady || linkedErrors.contacts ? "-" : contacts.length} Contacts</span>
+                        <span className="rounded-md bg-white px-2.5 py-1 text-[#1D4ED8]">{!linkedCountsReady || linkedErrors.deals ? "-" : deals.length} Deals</span>
+                        <span className="rounded-md bg-white px-2.5 py-1 text-[#6D28D9]">{!linkedCountsReady || linkedErrors.tasks ? "-" : tasks.length} Tasks</span>
                         <span className="rounded-md bg-white px-2.5 py-1 text-[#B45309]">{String((viewing as any).lifecycleStage || viewing.status || "PROSPECT").replace(/_/g, " ")}</span>
                       </div>
                     </div>
@@ -700,27 +775,27 @@ export default function OrganizationsPage() {
                   <Detail label="Email" value={viewing.primaryEmail || "-"} />
                   <Detail label="Phone" value={viewing.primaryPhone || "-"} />
                   <Detail label="Preferred Contact" value={String((viewing as any).preferredContactMethod || "-")} />
-                  <div className="md:col-span-2"><Detail label="Address" value={String(viewing.organizationAddress || "-")} /></div>
+                  <div className="md:col-span-2"><Detail label="Address" value={formattedOrganizationAddress(viewing) || "-"} /></div>
                   <div className="md:col-span-2"><Detail label="Tags" value={Array.isArray((viewing as any).tags) ? (viewing as any).tags.join(", ") || "-" : String((viewing as any).tags || "-")} /></div>
                   <div className="md:col-span-2"><Detail label="Notes" value={String((viewing as any).internalNotes || "-")} /></div>
                 </TabsContent>
                 <TabsContent value="leads" className="mt-5">
-                  <LinkedTable loading={linkedLoading} rows={leads} columns={["firstName", "lastName", "status", "leadSource", "updatedAt"]} empty="No linked leads. Create or import a lead for this account." />
+                  <LinkedTable {...linkedTableState("leads")} resource="leads" rows={leads} columns={["firstName", "lastName", "status", "leadSource", "updatedAt"]} empty="No linked leads. Create or import a lead for this account." />
                 </TabsContent>
                 <TabsContent value="deals" className="mt-5">
-                  <LinkedTable loading={linkedLoading} rows={deals} columns={["name", "status", "contractValue", "updatedAt"]} empty="No linked deals." />
+                  <LinkedTable {...linkedTableState("deals")} resource="deals" rows={deals} columns={["name", "status", "contractValue", "updatedAt"]} empty="No linked deals." />
                 </TabsContent>
                 <TabsContent value="contacts" className="mt-5">
-                  <LinkedTable loading={linkedLoading} rows={contacts} columns={["contactName", "email", "officePhone", "roleInBuyingProcess"]} empty="No linked contacts." />
+                  <LinkedTable {...linkedTableState("contacts")} resource="contacts" rows={contacts} columns={["contactName", "email", "officePhone", "roleInBuyingProcess"]} empty="No linked contacts." />
                 </TabsContent>
                 <TabsContent value="activity" className="mt-5 space-y-5">
                   <div className="grid gap-4 md:grid-cols-2">
-                    <LinkedTable loading={linkedLoading} rows={tasks} columns={["title", "status", "priority", "dueDate"]} empty="No tasks. Create a follow-up task." />
-                    <LinkedTable loading={linkedLoading} rows={meetings} columns={["title", "eventType", "startTime", "status"]} empty="No meetings. Schedule a demo or follow-up." />
-                    <LinkedTable loading={linkedLoading} rows={proposals} columns={["quoteNumber", "status", "total", "validUntil"]} empty="No proposals. Create one from a qualified deal." />
-                    <LinkedTable loading={linkedLoading} rows={invoices} columns={["invoiceNumber", "status", "total", "amountDue"]} empty="No invoices yet." />
-                    <LinkedTable loading={linkedLoading} rows={emails} columns={["subject", "status", "fromAddress", "createdAt"]} empty="No emails linked." />
-                    <LinkedTable loading={linkedLoading} rows={invoices.flatMap((invoice: any) => invoice.payments || [])} columns={["amount", "paymentMethod", "paymentDate", "reference"]} empty="No payments yet." />
+                    <LinkedTable {...linkedTableState("tasks")} resource="tasks" rows={tasks} columns={["title", "status", "priority", "dueDate"]} empty="No tasks. Create a follow-up task." />
+                    <LinkedTable {...linkedTableState("meetings")} resource="meetings" rows={meetings} columns={["title", "eventType", "startTime", "status"]} empty="No meetings. Schedule a demo or follow-up." />
+                    <LinkedTable {...linkedTableState("proposals")} resource="proposals" rows={proposals} columns={["quoteNumber", "status", "total", "validUntil"]} empty="No proposals. Create one from a qualified deal." />
+                    <LinkedTable {...linkedTableState("invoices")} resource="invoices" rows={invoices} columns={["invoiceNumber", "status", "total", "amountDue"]} empty="No invoices yet." />
+                    <LinkedTable {...linkedTableState("emails")} rows={emails} columns={["subject", "status", "fromAddress", "createdAt"]} empty="No emails linked." />
+                    <LinkedTable {...linkedTableState("invoices")} rows={invoices.flatMap((invoice: any) => invoice.payments || [])} columns={["amount", "paymentMethod", "paymentDate", "reference"]} empty="No payments yet." />
                   </div>
                 </TabsContent>
               </Tabs>
@@ -750,19 +825,21 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function LinkedTable({ loading, rows, columns, empty }: { loading: boolean; rows: any[]; columns: string[]; empty: string }) {
+function LinkedTable({ loading, error, onRetry, resource, rows, columns, empty }: { loading: boolean; error?: string; onRetry: () => void; resource?: OrganizationLink; rows: any[]; columns: string[]; empty: string }) {
   if (loading) return <div className="py-8 text-center text-[#64748B]"><Loader2 className="mx-auto mb-2 animate-spin" />Loading...</div>;
+  if (error) return <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800"><p>{error}</p><Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Retry</Button></div>;
   if (!rows.length) return <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.16)] py-8 text-center text-[#64748B]">{empty}</div>;
   return (
     <div className="overflow-x-auto rounded-xl border border-[rgba(15,23,42,0.06)]">
       <table className="w-full min-w-[620px] text-sm">
         <thead className="bg-[#F8FAFC] text-left text-xs uppercase tracking-wide text-[#64748B]">
-          <tr>{columns.map((column) => <th key={column} className="px-4 py-3">{column.replace(/([A-Z])/g, " $1")}</th>)}</tr>
+          <tr>{columns.map((column) => <th key={column} className="px-4 py-3">{column.replace(/([A-Z])/g, " $1")}</th>)}{resource ? <th className="px-4 py-3">Action</th> : null}</tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
             <tr key={row.id || row.name || index} className="border-t border-[rgba(15,23,42,0.06)] transition-colors hover:bg-[#ECFEFF]">
               {columns.map((column) => <td key={column} className="px-4 py-3">{String(row[column] ?? "-")}</td>)}
+              {resource ? <td className="px-4 py-3">{row.id && organizationRecordUrl(resource, String(row.id)) ? <Button asChild variant="outline" size="sm"><Link to={organizationRecordUrl(resource, String(row.id))!}>Open</Link></Button> : "-"}</td> : null}
             </tr>
           ))}
         </tbody>

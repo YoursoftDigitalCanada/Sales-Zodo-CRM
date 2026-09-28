@@ -17,20 +17,20 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   { path: "/dashboard", permissionModule: "dashboard" },
   { path: "/leads", featureId: "leads", permissionModule: "leads" },
   { path: "/client-list", featureId: "clients", permissionModule: "clients" },
-  { path: "/projects", featureId: "projects", permissionModule: "projects" },
+  { path: "/deals", featureId: "projects", permissionModule: "projects" },
   { path: "/contracts", featureId: "finance", permissionModule: "contracts" },
   { path: "/tasks", featureId: "tasks", permissionModule: "tasks" },
   { path: "/calendar", featureId: "calendar", permissionModule: "calendar" },
   { path: "/meetings", featureId: "calendar", permissionModule: "meetings" },
-  { path: "/calls", featureId: "tasks", permissionModule: "calls" },
+  { path: "/calls", featureId: "letterbox", permissionModule: "calls" },
   { path: "/invoice", featureId: "finance", permissionModule: "invoices" },
   { path: "/payments", featureId: "finance", permissionModule: "payments" },
   { path: "/bookkeeping", featureId: "finance", permissionModule: "bookkeeping" },
-  { path: "/letterbox", featureId: "letterbox", permissionModule: "emails" },
+  { path: "/mail", featureId: "letterbox", permissionModule: "emails" },
   { path: "/sequences", featureId: "letterbox", permissionModule: "sequences" },
   { path: "/email-templates", featureId: "letterbox", permissionModule: "email_templates" },
   { path: "/support/tickets", featureId: "support", permissionModule: "support" },
-  { path: "/files", featureId: "files", permissionModule: "files" },
+  { path: "/documents", featureId: "files", permissionModule: "files" },
   { path: "/employees/attendance", featureId: "team", permissionModule: "employees" },
   { path: "/chats", featureId: "chat", permissionModule: "chat" },
   { path: "/roof-estimator", featureId: "roofEstimator", permissionModule: "roof-estimator" },
@@ -38,6 +38,12 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   { path: "/reports", featureId: "reports", permissionModule: "reports" },
   { path: "/forecast", featureId: "analytics", permissionModule: "forecast" },
   { path: "/website-analytics", featureId: "analytics", permissionModule: "website_analytics" },
+  { path: "/notifications", permissionModule: "notifications" },
+  { path: "/automation", featureId: "aiAssistant", permissionModule: "automation" },
+  { path: "/ai/sales-assistant", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+  { path: "/ai/email-generator", featureId: "aiAssistant", permissionModule: "email_generator" },
+  { path: "/ai/lead-scoring", featureId: "aiAssistant", permissionModule: "lead_scoring" },
+  { path: "/ai/deal-insights", featureId: "aiAssistant", permissionModule: "deal_insights" },
 ];
 
 export function getStoredPermissions(): string[] | null {
@@ -102,11 +108,15 @@ export function hasAnyPermissionCode(
   permissions: string[] | null,
   isOwnerOrAdmin: boolean,
 ): boolean {
-  if (permissionCodes.length === 0) {
+  const definedPermissionCodes = permissionCodes.filter(
+    (permissionCode): permissionCode is string => Boolean(permissionCode),
+  );
+
+  if (definedPermissionCodes.length === 0) {
     return true;
   }
 
-  return permissionCodes.some((permissionCode) =>
+  return definedPermissionCodes.some((permissionCode) =>
     hasPermissionCode(permissionCode, permissions, isOwnerOrAdmin)
   );
 }

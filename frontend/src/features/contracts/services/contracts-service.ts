@@ -49,6 +49,11 @@ export async function getContracts(params?: ContractQuery): Promise<{ data: Cont
   };
 }
 
+export async function getContractById(id: string): Promise<ContractEntity> {
+  const response = await api.get(`/contracts/${encodeURIComponent(id)}`);
+  return response.data?.data || response.data;
+}
+
 export async function getContractContacts(): Promise<ContractContactEntity[]> {
   const response = await api.get("/contacts", { params: { limit: 100 } });
   const payload = response.data;

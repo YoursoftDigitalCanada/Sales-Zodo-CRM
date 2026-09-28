@@ -6,6 +6,7 @@ import { encryptSecret, decryptSecret } from '../../common/utils/secret-crypto';
 import { recordingStorageService } from './recording-storage.service';
 import { llmAdapterService } from '../copilot/llm-adapter.service';
 import { websiteAnalyticsLiveBroadcaster } from './live-broadcaster.service';
+import { config } from '../../config';
 
 const db = prisma as any;
 const MAX_EVENTS_PER_BATCH = 50;
@@ -154,8 +155,8 @@ function validateWebhookUrl(value: unknown) {
 
 function hashIp(ip: string | undefined) {
   if (!ip) return null;
-  const salt = process.env.WEBSITE_ANALYTICS_IP_SALT || 'ys-website-analytics';
-  return crypto.createHash('sha256').update(`${salt}:${ip}`).digest('hex');
+  const purposeKey = process.env.WEBSITE_ANALYTICS_IP_SALT || config.settings.encryptionKey;
+  return crypto.createHmac('sha256', purposeKey).update(ip).digest('hex');
 }
 
 function getClientIp(headers: Record<string, any>, remoteAddress?: string) {
@@ -1326,7 +1327,16 @@ export class WebsiteAnalyticsService {
       },
     });
     if (!recording) throw new NotFoundError('Shared recording not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    return recording;
+    return {
+      id: recording.id,
+      status: recording.status,
+      eventCount: recording.eventCount,
+      durationMs: recording.durationMs,
+      startedAt: recording.startedAt,
+      endedAt: recording.endedAt,
+      site: recording.site ? { name: recording.site.name } : null,
+      session: recording.session,
+    };
   }
 
   async getSharedRecordingChunks(token: string) {

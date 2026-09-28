@@ -31,7 +31,6 @@ const pages = [
   { source: "pages/contact-us.html", output: "contact/index.html", route: "/contact" },
   { source: "pages/about-us.html", output: "about/index.html", route: "/about" },
   { source: "pages/blog.html", output: "blog/index.html", route: "/blog" },
-  { source: "pages/roofin-blog-details.html", output: "blog/roofing-crm/index.html", route: "/blog/roofing-crm" },
   { source: "pages/pricing.html", output: "pricing/index.html", route: "/pricing" },
   { source: "pages/book-demo.html", output: "book-demo/index.html", route: "/book-demo" },
   { source: "pages/privacy-policy.html", output: "privacy-policy/index.html", route: "/privacy-policy" },
@@ -46,8 +45,6 @@ const routeByHtmlName = new Map([
   ["contact-us.html", "/contact"],
   ["about-us.html", "/about"],
   ["blog.html", "/blog"],
-  ["roofin-blog-details.html", "/blog/roofing-crm"],
-  ["roofing-blog-details.html", "/blog/roofing-crm"],
   ["pricing.html", "/pricing"],
   ["book-demo.html", "/book-demo"],
   ["privacy-policy.html", "/privacy-policy"],
@@ -57,13 +54,12 @@ const routeByHtmlName = new Map([
 
 const pageMeta = new Map([
   ["/solutions", ["Sales CRM Solutions | ZODO Sales", "Connect lead capture, sales assignments, follow-ups, pipelines, proposals and reporting with ZODO Sales CRM."]],
-  ["/", ["ZODO - Think, plan, and track all in one place", "ZODO brings leads, projects, invoices, payments, and automation into one business operating system."]],
-  ["/product", ["Product - ZODO", "Explore the ZODO business operating system for leads, projects, invoicing, automation, and collaboration."]],
+  ["/", ["ZODO - Think, plan, and track all in one place", "ZODO brings leads, deals, proposals, invoices, payments, and automation into one sales operating system."]],
+  ["/product", ["Product - ZODO", "Explore the ZODO sales operating system for leads, deals, proposals, invoicing, automation, and collaboration."]],
   ["/whats-new", ["What's New - ZODO", "See the latest ZODO product updates, improvements, and releases."]],
   ["/contact", ["Contact Us - ZODO", "Talk with the ZODO team about your business, support needs, or partnership ideas."]],
   ["/about", ["About Us - ZODO", "Learn about ZODO and the team building practical operating software for growing businesses."]],
   ["/blog", ["ZODO Blog", "Read ZODO guides about CRM, automation, sales, operations, and business growth."]],
-  ["/blog/roofing-crm", ["How Roofing CRM Helps Contractors Close More Deals - ZODO", "Learn how roofing contractors use CRM workflows to manage leads, estimates, jobs, and customer communication."]],
   ["/pricing", ["Pricing - ZODO", "Compare ZODO plans for teams that want one connected business operating system."]],
   ["/book-demo", ["Book a Demo - ZODO", "Book a personalized ZODO product demonstration with our team."]],
   ["/privacy-policy", ["Privacy Policy - ZODO", "Read how ZODO collects, uses, stores, and protects information."]],
@@ -323,7 +319,7 @@ const redirects = [
   ["product.html", "/product", "ZODO Product"],
   ["pricing.html", "/pricing", "ZODO Pricing"],
   ["book-demo.html", "/book-demo", "Book a ZODO Demo"],
-  ["demo/index.html", "https://roofing.zodo.ca/demo", "Explore ZODO"],
+  ["demo/index.html", "/book-demo", "Book a ZODO Sales Demo"],
   ["features/index.html", "/#features", "ZODO Features"],
 ];
 for (const [output, destination, title] of redirects) await writeRedirect(output, destination, title);

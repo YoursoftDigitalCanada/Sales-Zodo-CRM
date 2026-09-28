@@ -6,6 +6,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { config } from '../../config';
 import { notificationsService } from '../../modules/notifications/notifications.service';
+import { sanitizeIncomingEmailHtml } from '../utils/email-html-sanitizer';
 
 const prisma = new PrismaClient();
 const INITIAL_SYNC_MAX_MESSAGES = Number(process.env.IMAP_INITIAL_SYNC_MAX_MESSAGES || 5000);
@@ -338,6 +339,7 @@ class ImapService {
 
         const isSent = folder === 'SENT';
         const timestamp = this.getMessageDate(parsed.date, options.fallbackDate);
+        const sanitizedBodyHtml = sanitizeIncomingEmailHtml(parsed.html);
 
         const storedAttachments = await this.storeAttachments(tenantId, parsed.attachments || []);
 
@@ -354,7 +356,7 @@ class ImapService {
                 replyTo: parsed.replyTo?.value?.[0]?.address || undefined,
                 subject: parsed.subject || '(No Subject)',
                 bodyText: parsed.text || null,
-                bodyHtml: parsed.html || null,
+                bodyHtml: sanitizedBodyHtml,
                 folder,
                 status: isSent ? 'SENT' : 'RECEIVED',
                 isRead: isSent || options.isRead === true,

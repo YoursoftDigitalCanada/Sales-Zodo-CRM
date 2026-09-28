@@ -20,6 +20,7 @@ import { config } from '../../config';
 import fs from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
+import { resolveTenantUploadPath } from '../files/file-storage-path';
 
 export class EmailsService {
     private escapeHtml(value: string) {
@@ -31,7 +32,7 @@ export class EmailsService {
             .replace(/'/g, '&#039;');
     }
 
-    private async buildMailboxSignature(smtp: {
+    private async buildMailboxSignature(tenantId: string, smtp: {
         signature?: string;
         signatureLogoUrl?: string;
         signatureImageUrl?: string;
@@ -52,7 +53,7 @@ export class EmailsService {
             let mailSafePath = asset.storedPath;
             if (path.extname(asset.storedPath).toLowerCase() !== '.png') {
                 try {
-                    const absoluteSourcePath = this.resolveAttachmentPath(asset.storedPath);
+                    const absoluteSourcePath = this.resolveAttachmentPath(asset.storedPath, tenantId);
                     const parsedSourcePath = path.parse(absoluteSourcePath);
                     const absolutePngPath = path.join(parsedSourcePath.dir, `${parsedSourcePath.name}-email.png`);
                     await fs.access(absolutePngPath).catch(async () => {
@@ -100,6 +101,32 @@ export class EmailsService {
         return toEmailResponseDto(email);
     }
 
+    async downloadAttachment(
+        emailId: string,
+        attachmentId: string,
+        tenantId: string,
+        mailboxOwnerUserId: string,
+    ): Promise<{ filePath: string; fileName: string; mimeType: string }> {
+        const email = await emailsRepository.findById(emailId, tenantId, mailboxOwnerUserId);
+        if (!email) throw new NotFoundError('Email not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+        const attachment = (email.attachments || []).find((item) => item.id === attachmentId);
+        if (!attachment) throw new NotFoundError('Email attachment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+        const filePath = this.resolveAttachmentPath(attachment.path, tenantId);
+        try {
+            await fs.access(filePath);
+        } catch {
+            throw new NotFoundError('Email attachment no longer exists on disk', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+
+        return {
+            filePath,
+            fileName: attachment.filename,
+            mimeType: attachment.mimeType || 'application/octet-stream',
+        };
+    }
+
     async getEmails(tenantId: string, mailboxOwnerUserId: string, query: EmailQueryDto) {
         const { data, total } = await emailsRepository.findMany(tenantId, mailboxOwnerUserId, query);
         const page = query.page || 1, limit = query.limit || 20;
@@ -110,13 +137,16 @@ export class EmailsService {
     }
 
     private async buildUploadedAttachments(tenantId: string, files: Express.Multer.File[] = []) {
-        return Promise.all(files.map(async (file) => ({
-            filename: file.originalname,
-            mimeType: file.mimetype || 'application/octet-stream',
-            size: file.size,
-            path: path.posix.join('/uploads', tenantId, 'emails', file.filename),
-            content: await fs.readFile(file.path),
-        })));
+        return Promise.all(files.map(async (file) => {
+            const filePath = resolveTenantUploadPath(file.path, tenantId);
+            return {
+                filename: file.originalname,
+                mimeType: file.mimetype || 'application/octet-stream',
+                size: file.size,
+                path: path.posix.join('/uploads', tenantId, 'emails', file.filename),
+                content: await fs.readFile(filePath),
+            };
+        }));
     }
 
     private async cleanupUploadedFiles(files: Express.Multer.File[] = []) {
@@ -129,11 +159,13 @@ export class EmailsService {
         }));
     }
 
-    private resolveAttachmentPath(storedPath: string) {
-        const relativePath = storedPath.startsWith('/uploads/')
-            ? storedPath.replace(/^\/uploads\/?/, '')
-            : storedPath.replace(/^\/+/, '');
-        return path.resolve(config.upload.uploadPath, relativePath);
+    private resolveAttachmentPath(storedPath: string, tenantId: string) {
+        const candidatePath = storedPath.startsWith('/uploads/')
+            ? path.resolve(config.upload.uploadPath, storedPath.replace(/^\/uploads\/?/, ''))
+            : path.isAbsolute(storedPath)
+                ? storedPath
+                : path.resolve(config.upload.uploadPath, storedPath);
+        return resolveTenantUploadPath(candidatePath, tenantId);
     }
 
     async getMailboxSettings(userId: string): Promise<MailboxSettingsResponseDto> {
@@ -240,7 +272,7 @@ export class EmailsService {
         }
 
         const uploadedAttachments = await this.buildUploadedAttachments(tenantId, files);
-        const mailboxSignature = await this.buildMailboxSignature(mailboxConfig.smtp);
+        const mailboxSignature = await this.buildMailboxSignature(tenantId, mailboxConfig.smtp);
         const bodyHtml = `${data.bodyHtml || data.bodyText || ''}${mailboxSignature.html}`;
         const bodyText = `${data.bodyText || ''}${mailboxSignature.text}`;
 
@@ -421,7 +453,7 @@ export class EmailsService {
 
         await Promise.allSettled((existing.attachments || []).map(async (attachment) => {
             try {
-                await fs.unlink(this.resolveAttachmentPath(attachment.path));
+                await fs.unlink(this.resolveAttachmentPath(attachment.path, tenantId));
             } catch {
                 // Best-effort cleanup: attachment may already be gone.
             }
@@ -438,19 +470,25 @@ export class EmailsService {
         await emailsRepository.permanentlyDelete(id, tenantId, mailboxOwnerUserId);
     }
 
-    async sendDueScheduledDrafts() {
-        const drafts = await emailsRepository.findScheduledDraftsDue();
+    async sendDueScheduledDrafts(workerId: string = `email-scheduler:${process.pid}`) {
+        const drafts = await emailsRepository.claimScheduledDraftsDue(workerId);
 
         for (const draft of drafts) {
             try {
                 const mailboxOwnerUserId = draft.mailboxOwnerUserId;
                 if (!mailboxOwnerUserId) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, 'Scheduled email has no mailbox owner');
                     continue;
                 }
 
                 const mailboxConfig = await this.getRequiredMailboxConfig(mailboxOwnerUserId);
+                if (mailboxConfig.tenantId !== draft.tenantId) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, 'Mailbox does not belong to the scheduled email workspace');
+                    continue;
+                }
                 const smtpConfigured = Boolean(mailboxConfig.smtp.host && mailboxConfig.smtp.user && mailboxConfig.smtp.pass);
                 if (!smtpConfigured) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, 'Mailbox SMTP settings are incomplete');
                     continue;
                 }
 
@@ -465,13 +503,14 @@ export class EmailsService {
                     : [];
 
                 if (toAddresses.length === 0) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, 'Scheduled email has no recipient');
                     continue;
                 }
 
                 const attachments = await Promise.all((draft.attachments || []).map(async (attachment) => ({
                     filename: attachment.filename,
                     contentType: attachment.mimeType,
-                    content: await fs.readFile(this.resolveAttachmentPath(attachment.path)),
+                    content: await fs.readFile(this.resolveAttachmentPath(attachment.path, draft.tenantId)),
                 })));
 
                 const senderEmail = mailboxConfig.smtp.user;
@@ -479,7 +518,7 @@ export class EmailsService {
                     ? mailboxConfig.smtp.senderEmail
                     : undefined;
                 const senderName = mailboxConfig.smtp.senderName || 'ZODO CRM';
-                const mailboxSignature = await this.buildMailboxSignature(mailboxConfig.smtp);
+                const mailboxSignature = await this.buildMailboxSignature(draft.tenantId, mailboxConfig.smtp);
                 const bodyHtml = `${draft.bodyHtml || draft.bodyText || ''}${mailboxSignature.html}`;
                 const bodyText = `${draft.bodyText || ''}${mailboxSignature.text}`;
 
@@ -506,16 +545,24 @@ export class EmailsService {
                 );
 
                 if (!delivery.sent) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, delivery.error || 'SMTP delivery failed');
                     continue;
                 }
 
-                await emailsRepository.markDraftSent(draft.id, {
+                await emailsRepository.markDraftSent(draft.id, workerId, {
                     fromName: senderName,
                     fromAddress: senderEmail,
                     sentAt: new Date(),
                     messageId: delivery.messageId,
                 });
             } catch (error) {
+                await emailsRepository.markDraftFailed(
+                    draft.id,
+                    workerId,
+                    error instanceof Error ? error.message : String(error),
+                ).catch((markError) => {
+                    console.error('[EmailScheduler] Failed to persist scheduled draft failure', draft.id, markError);
+                });
                 console.error('[EmailScheduler] Failed to send scheduled draft', draft.id, error);
             }
         }

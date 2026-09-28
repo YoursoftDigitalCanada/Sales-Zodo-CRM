@@ -37,11 +37,23 @@ interface ReportFilters {
 }
 
 function escapeCsv(value: string | number): string {
-  const text = String(value);
+  const raw = String(value);
+  const text = typeof value === 'string' && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
   if (text.includes(',') || text.includes('"') || text.includes('\n')) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;
+}
+
+function buildRecognizedRevenueDateWhere(dateFrom?: string, dateTo?: string) {
+  const range = buildDateFilter(dateFrom, dateTo);
+  if (!range) return undefined;
+  return [
+    { completedAt: range },
+    { completedAt: null, closedDate: range },
+    { completedAt: null, closedDate: null, actualEndDate: range },
+    { completedAt: null, closedDate: null, actualEndDate: null, createdAt: range },
+  ];
 }
 
 // ─── Service ────────────────────────────────────────────────────────────────────
@@ -202,13 +214,19 @@ class ReportsService {
       deletedAt: null,
       status: { in: [...WON_STATUSES] },
     };
-    const createdAtFilter = buildDateFilter(filters.dateFrom, filters.dateTo);
-    if (createdAtFilter) where.createdAt = createdAtFilter;
+    const recognizedAt = buildRecognizedRevenueDateWhere(filters.dateFrom, filters.dateTo);
+    if (recognizedAt) where.OR = recognizedAt;
     if (filters.salesRepId) where.salesRepId = filters.salesRepId;
 
     const projects = await prisma.project.findMany({
       where,
-      select: { contractValue: true, completedAt: true, createdAt: true },
+      select: {
+        contractValue: true,
+        completedAt: true,
+        closedDate: true,
+        actualEndDate: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -216,7 +234,7 @@ class ReportsService {
     const buckets: Record<string, { period: string; revenue: number; count: number }> = {};
 
     for (const p of projects) {
-      const date = p.completedAt || p.createdAt;
+      const date = p.completedAt || p.closedDate || p.actualEndDate || p.createdAt;
       let key: string;
       if (granularity === 'week') {
         const d = new Date(date);

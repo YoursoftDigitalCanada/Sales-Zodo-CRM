@@ -34,6 +34,7 @@ import {
   type EmployeeProfileEntity,
 } from "@/features/users/services/users-service";
 import useIsMobile from "@/hooks/useIsMobile";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 
 const CONVERSATION_POLL_INTERVAL_MS = 8000;
 const MESSAGE_POLL_INTERVAL_MS = 5000;
@@ -221,6 +222,9 @@ function removeConversationParam(
 export default function ChatPage() {
   const { isMobile } = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
+  const canViewChat = useHasPermission("chat.view");
+  const canCreateChat = useHasPermission("chat.create");
+  const canDeleteChat = useHasPermission("chat.delete");
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [directoryUsers, setDirectoryUsers] = useState<User[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -273,6 +277,7 @@ export default function ChatPage() {
   }, []);
 
   const loadDirectory = useCallback(async () => {
+    if (!canViewChat) return;
     const [profile, employees] = await Promise.all([
       getMyEmployeeProfile(),
       getChatDirectory(),
@@ -288,10 +293,10 @@ export default function ChatPage() {
         .map(toChatUserFromEmployee),
     );
     setStarredMessageIds(readStarredMessages(me.id));
-  }, []);
+  }, [canViewChat]);
 
   const fetchConversationsList = useCallback(async () => {
-    if (!currentUser) return;
+    if (!canViewChat || !currentUser) return;
 
     const data = await getConversations({ archived: showArchived });
     const normalized = data.map((conversation) => toConversation(conversation, starredMessageIds));
@@ -303,10 +308,10 @@ export default function ChatPage() {
         setSelectedConversationId(null);
       }
     }
-  }, [currentUser, selectedConversationId, showArchived, starredMessageIds]);
+  }, [canViewChat, currentUser, selectedConversationId, showArchived, starredMessageIds]);
 
   const ensureConversationLoaded = useCallback(async (conversationId: string) => {
-    if (!currentUser) return;
+    if (!canViewChat || !currentUser) return;
     try {
       const conversation = await getConversationById(conversationId);
       const normalized = toConversation(conversation, starredMessageIds);
@@ -317,9 +322,10 @@ export default function ChatPage() {
     } catch {
       toast.error("Unable to open that conversation.");
     }
-  }, [currentUser, showArchived, starredMessageIds, upsertConversation]);
+  }, [canViewChat, currentUser, showArchived, starredMessageIds, upsertConversation]);
 
   const fetchConversationMessages = useCallback(async (conversationId: string) => {
+    if (!canViewChat) return;
     const data = await getMessages(conversationId, { limit: 200 });
     const starredIds = new Set(starredMessageIds[conversationId] || []);
     setMessages(data.map((message) => toMessage(message, starredIds.has(message.id))));
@@ -328,9 +334,13 @@ export default function ChatPage() {
         conversation.id === conversationId ? { ...conversation, unreadCount: 0 } : conversation,
       ),
     );
-  }, [starredMessageIds]);
+  }, [canViewChat, starredMessageIds]);
 
   useEffect(() => {
+    if (!canViewChat) {
+      setLoading(false);
+      return;
+    }
     let mounted = true;
     setLoading(true);
     loadDirectory()
@@ -343,10 +353,10 @@ export default function ChatPage() {
     return () => {
       mounted = false;
     };
-  }, [loadDirectory]);
+  }, [canViewChat, loadDirectory]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!canViewChat || !currentUser) return;
     fetchConversationsList().catch(() => {
       toast.error("Failed to load conversations.");
     });
@@ -354,7 +364,13 @@ export default function ChatPage() {
       fetchConversationsList().catch(() => undefined);
     }, CONVERSATION_POLL_INTERVAL_MS);
     return () => window.clearInterval(interval);
-  }, [currentUser, fetchConversationsList]);
+  }, [canViewChat, currentUser, fetchConversationsList]);
+
+  useEffect(() => {
+    if (!canCreateChat) {
+      setShowNewChatDialog(false);
+    }
+  }, [canCreateChat]);
 
   useEffect(() => {
     const requestedConversationId = searchParams.get("conversationId");
@@ -362,7 +378,7 @@ export default function ChatPage() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!selectedConversationId || !currentUser) {
+    if (!canViewChat || !selectedConversationId || !currentUser) {
       setMessages([]);
       return;
     }
@@ -383,6 +399,7 @@ export default function ChatPage() {
     return () => window.clearInterval(interval);
   }, [
     conversations,
+    canViewChat,
     currentUser,
     ensureConversationLoaded,
     fetchConversationMessages,
@@ -394,14 +411,19 @@ export default function ChatPage() {
   }, [currentUser?.id, starredMessageIds]);
 
   const handleSelectConversation = useCallback((conversation: Conversation) => {
+    if (!canViewChat) return;
     setSelectedConversationId(conversation.id);
     setChatSearchTerm("");
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("conversationId", conversation.id);
     setSearchParams(nextParams);
-  }, [searchParams, setSearchParams]);
+  }, [canViewChat, searchParams, setSearchParams]);
 
   const handleCreateDirectChat = useCallback(async (user: User) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to start chats.");
+      return;
+    }
     try {
       const conversation = await createConversationApi({
         participantIds: [user.id],
@@ -415,9 +437,13 @@ export default function ChatPage() {
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to start a direct chat."));
     }
-  }, [handleSelectConversation, starredMessageIds, upsertConversation]);
+  }, [canCreateChat, handleSelectConversation, starredMessageIds, upsertConversation]);
 
   const handleCreateGroupChat = useCallback(async (name: string, users: User[]) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to create group chats.");
+      return;
+    }
     try {
       const conversation = await createConversationApi({
         name,
@@ -432,9 +458,13 @@ export default function ChatPage() {
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to create the group chat."));
     }
-  }, [handleSelectConversation, starredMessageIds, upsertConversation]);
+  }, [canCreateChat, handleSelectConversation, starredMessageIds, upsertConversation]);
 
   const handleSendMessage = useCallback(async (content: string, attachments?: Attachment[]) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to send chat messages.");
+      return;
+    }
     if (!selectedConversationId || !currentUser) return;
     if (!content.trim() && !(attachments || []).length) return;
 
@@ -488,9 +518,13 @@ export default function ChatPage() {
       setMessages((prev) => prev.filter((message) => message.id !== optimisticMessage.id));
       toast.error("Failed to send your message.");
     }
-  }, [currentUser, fetchConversationsList, selectedConversationId, starredMessageIds]);
+  }, [canCreateChat, currentUser, fetchConversationsList, selectedConversationId, starredMessageIds]);
 
   const handleDeleteMessage = useCallback(async (messageId: string) => {
+    if (!canDeleteChat) {
+      toast.error("You do not have permission to delete chat messages.");
+      return;
+    }
     if (!selectedConversationId) return;
     const existingMessages = messages;
     setMessages((prev) => prev.filter((message) => message.id !== messageId));
@@ -501,9 +535,13 @@ export default function ChatPage() {
       setMessages(existingMessages);
       toast.error("Failed to delete that message.");
     }
-  }, [fetchConversationsList, messages, selectedConversationId]);
+  }, [canDeleteChat, fetchConversationsList, messages, selectedConversationId]);
 
   const handleEditMessage = useCallback(async (messageId: string) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to edit chat messages.");
+      return;
+    }
     if (!selectedConversationId) return;
     const existing = messages.find((message) => message.id === messageId);
     if (!existing) return;
@@ -524,7 +562,7 @@ export default function ChatPage() {
     } catch {
       toast.error("Failed to update that message.");
     }
-  }, [messages, fetchConversationsList, selectedConversationId, starredMessageIds]);
+  }, [canCreateChat, messages, fetchConversationsList, selectedConversationId, starredMessageIds]);
 
   const handleStarMessage = useCallback((message: Message) => {
     if (!selectedConversationId) return;
@@ -546,12 +584,20 @@ export default function ChatPage() {
   }, [selectedConversationId]);
 
   const handleReactMessage = useCallback((message: Message) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to react to chat messages.");
+      return;
+    }
     const emoji = window.prompt("Add a quick reaction emoji", "👍");
     if (!emoji?.trim()) return;
     toast.success(`Reaction ${emoji.trim()} added for ${message.senderName || "this message"}.`);
-  }, []);
+  }, [canCreateChat]);
 
   const handleForwardMessage = useCallback(async (message: Message) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to forward chat messages.");
+      return;
+    }
     const target = window.prompt("Forward to which employee? Enter name or email.");
     if (!target?.trim()) return;
 
@@ -587,7 +633,7 @@ export default function ChatPage() {
     } catch {
       toast.error("Failed to forward that message.");
     }
-  }, [directoryUsers, fetchConversationsList]);
+  }, [canCreateChat, directoryUsers, fetchConversationsList]);
 
   const handleDownloadAttachment = useCallback((attachmentId: string) => {
     const attachment = messages
@@ -607,6 +653,10 @@ export default function ChatPage() {
     data: { isPinned?: boolean; isMuted?: boolean; isArchived?: boolean },
     successMessage?: string,
   ) => {
+    if (!canCreateChat) {
+      toast.error("You do not have permission to update chat settings.");
+      return;
+    }
     try {
       const updated = await updateConversationSettingsApi(conversationId, data);
       const normalized = toConversation(updated, starredMessageIds);
@@ -629,9 +679,10 @@ export default function ChatPage() {
     } catch {
       toast.error("Could not update that chat.");
     }
-  }, [searchParams, selectedConversationId, setSearchParams, showArchived, starredMessageIds, upsertConversation]);
+  }, [canCreateChat, searchParams, selectedConversationId, setSearchParams, showArchived, starredMessageIds, upsertConversation]);
 
   const handlePinConversation = useCallback((conversationId: string) => {
+    if (!canCreateChat) return;
     const conversation = conversations.find((entry) => entry.id === conversationId);
     if (!conversation) return;
     handleToggleConversationSetting(
@@ -639,9 +690,10 @@ export default function ChatPage() {
       { isPinned: !conversation.isPinned },
       conversation.isPinned ? "Chat unpinned." : "Chat pinned.",
     );
-  }, [conversations, handleToggleConversationSetting]);
+  }, [canCreateChat, conversations, handleToggleConversationSetting]);
 
   const handleMuteConversation = useCallback((conversationId: string) => {
+    if (!canCreateChat) return;
     const conversation = conversations.find((entry) => entry.id === conversationId);
     if (!conversation) return;
     handleToggleConversationSetting(
@@ -649,13 +701,18 @@ export default function ChatPage() {
       { isMuted: !conversation.isMuted },
       conversation.isMuted ? "Notifications unmuted." : "Notifications muted.",
     );
-  }, [conversations, handleToggleConversationSetting]);
+  }, [canCreateChat, conversations, handleToggleConversationSetting]);
 
   const handleArchiveConversation = useCallback((conversationId: string) => {
+    if (!canCreateChat) return;
     handleToggleConversationSetting(conversationId, { isArchived: true }, "Chat archived.");
-  }, [handleToggleConversationSetting]);
+  }, [canCreateChat, handleToggleConversationSetting]);
 
   const handleDeleteConversation = useCallback(async (conversationId: string) => {
+    if (!canDeleteChat) {
+      toast.error("You do not have permission to delete chats.");
+      return;
+    }
     try {
       await deleteConversationApi(conversationId);
       setConversations((prev) => prev.filter((conversation) => conversation.id !== conversationId));
@@ -668,7 +725,7 @@ export default function ChatPage() {
     } catch {
       toast.error("Could not remove that chat.");
     }
-  }, [searchParams, selectedConversationId, setSearchParams]);
+  }, [canDeleteChat, searchParams, selectedConversationId, setSearchParams]);
 
   const handleSearchInChat = useCallback(() => {
     const input = window.prompt("Search this chat", chatSearchTerm);
@@ -723,6 +780,14 @@ export default function ChatPage() {
     window.location.href = `mailto:${encodeURIComponent(user.email)}`;
   }, []);
 
+  if (!canViewChat) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#F8FAFC] px-6 text-center text-[#475569]">
+        You do not have permission to view chats.
+      </div>
+    );
+  }
+
   if (loading || !currentUser) {
     return <div className="flex h-screen items-center justify-center bg-[#F8FAFC] text-[#475569]">Loading chat…</div>;
   }
@@ -735,6 +800,8 @@ export default function ChatPage() {
             conversations={visibleConversations}
             selectedConversation={selectedConversation}
             currentUser={currentUser}
+            canCreate={canCreateChat}
+            canDelete={canDeleteChat}
             showArchived={showArchived}
             showStarredOnly={showStarredOnly}
             onSelectConversation={handleSelectConversation}
@@ -761,6 +828,8 @@ export default function ChatPage() {
             conversation={selectedConversation}
             messages={visibleMessages}
             currentUser={currentUser}
+            canCreate={canCreateChat}
+            canDelete={canDeleteChat}
             isTyping={false}
             showInfoPanel={showInfoPanel}
             onToggleInfoPanel={() => setShowInfoPanel((prev) => !prev)}
@@ -803,9 +872,9 @@ export default function ChatPage() {
               onVideoCall={() => handleVideoCall(selectedConversation.participants.find((user) => user.id !== currentUser.id))}
               onEmail={() => handleEmailUser(selectedConversation.participants.find((user) => user.id !== currentUser.id))}
               onShowStarred={handleToggleStarredView}
-              onMute={() => handleMuteConversation(selectedConversation.id)}
-              onArchive={() => handleArchiveConversation(selectedConversation.id)}
-              onDelete={() => handleDeleteConversation(selectedConversation.id)}
+              onMute={canCreateChat ? () => handleMuteConversation(selectedConversation.id) : undefined}
+              onArchive={canCreateChat ? () => handleArchiveConversation(selectedConversation.id) : undefined}
+              onDelete={canDeleteChat ? () => handleDeleteConversation(selectedConversation.id) : undefined}
               onDownloadAttachment={handleDownloadAttachment}
               isMobile={isMobile}
             />
@@ -813,14 +882,16 @@ export default function ChatPage() {
         </AnimatePresence>
       </div>
 
-      <NewChatDialog
-        open={showNewChatDialog}
-        onOpenChange={setShowNewChatDialog}
-        users={directoryUsers}
-        initialTab={newChatTab}
-        onCreateDirectChat={handleCreateDirectChat}
-        onCreateGroupChat={handleCreateGroupChat}
-      />
+      {canCreateChat && (
+        <NewChatDialog
+          open={showNewChatDialog}
+          onOpenChange={setShowNewChatDialog}
+          users={directoryUsers}
+          initialTab={newChatTab}
+          onCreateDirectChat={handleCreateDirectChat}
+          onCreateGroupChat={handleCreateGroupChat}
+        />
+      )}
     </div>
   );
 }

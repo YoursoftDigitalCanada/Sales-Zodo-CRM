@@ -14,7 +14,7 @@ export class ContactsController {
             const tenantId = req.context.tenantId;
             const data = sanitizeBody<CreateContactDto>(req.body);
 
-            const contact = await contactsService.create(tenantId, data);
+            const contact = await contactsService.create(tenantId, data, req.dataAccess);
 
             sendCreated(res, contact, 'Contact created successfully');
         } catch (error) {
@@ -27,7 +27,7 @@ export class ContactsController {
             const tenantId = req.context.tenantId;
             const query = req.query as any;
 
-            const result = await contactsService.getMany(tenantId, query);
+            const result = await contactsService.getMany(tenantId, query, req.dataAccess);
 
             sendSuccess(res, result.data, undefined, 200, result.meta);
         } catch (error) {
@@ -40,7 +40,7 @@ export class ContactsController {
             const tenantId = req.context.tenantId;
             const { id } = req.params;
 
-            const contact = await contactsService.getById(id, tenantId);
+            const contact = await contactsService.getById(id, tenantId, req.dataAccess);
 
             sendSuccess(res, contact);
         } catch (error) {
@@ -54,7 +54,7 @@ export class ContactsController {
             const { id } = req.params;
             const data = sanitizeBody<UpdateContactDto>(req.body);
 
-            const contact = await contactsService.update(id, tenantId, data);
+            const contact = await contactsService.update(id, tenantId, data, req.dataAccess);
 
             sendSuccess(res, contact, 'Contact updated successfully');
         } catch (error) {
@@ -67,7 +67,7 @@ export class ContactsController {
             const tenantId = req.context.tenantId;
             const { id } = req.params;
 
-            await contactsService.delete(id, tenantId);
+            await contactsService.delete(id, tenantId, req.dataAccess);
 
             sendNoContent(res);
         } catch (error) {

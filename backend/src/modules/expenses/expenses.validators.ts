@@ -1,33 +1,37 @@
 import { z } from 'zod';
+import { Currency, ExpenseCategory, ExpenseStatus, PaymentMethod } from '@prisma/client';
+
+const expenseDate = z.string().trim().min(1, 'Payment date is required').refine(
+    (value) => !Number.isNaN(new Date(value).getTime()),
+    'Enter a valid payment date',
+);
+
+const editableExpenseStatus = z.enum([
+    ExpenseStatus.DRAFT,
+    ExpenseStatus.PENDING_APPROVAL,
+]);
+
+const expenseBody = z.object({
+    title: z.string().trim().min(1, 'Title is required').max(200),
+    description: z.string().trim().max(2000).optional().nullable(),
+    category: z.nativeEnum(ExpenseCategory),
+    amount: z.coerce.number().finite().positive('Amount must be greater than zero'),
+    currency: z.nativeEnum(Currency).default(Currency.CAD),
+    paymentMethod: z.nativeEnum(PaymentMethod),
+    paymentDate: expenseDate,
+    vendor: z.string().trim().max(200).optional().nullable(),
+    receiptNumber: z.string().trim().max(120).optional().nullable(),
+    status: editableExpenseStatus.default(ExpenseStatus.DRAFT),
+    isReimbursable: z.boolean().default(false),
+    budgetId: z.string().uuid().optional().nullable(),
+});
 
 export const createExpenseSchema = z.object({
-    body: z.object({
-        category: z.string().min(1).max(100),
-        description: z.string().min(1).max(500),
-        amount: z.number().min(0.01),
-        currency: z.string().length(3).default('USD'),
-        expenseDate: z.string().datetime(),
-        status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED']).default('PENDING'),
-        receipt: z.string().url().optional().nullable(),
-        projectId: z.string().uuid().optional().nullable(),
-        clientId: z.string().uuid().optional().nullable(),
-        notes: z.string().optional().nullable(),
-    }),
+    body: expenseBody,
 });
 
 export const updateExpenseSchema = z.object({
-    body: z.object({
-        category: z.string().min(1).max(100).optional(),
-        description: z.string().min(1).max(500).optional(),
-        amount: z.number().min(0.01).optional(),
-        currency: z.string().length(3).optional(),
-        expenseDate: z.string().datetime().optional(),
-        status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED']).optional(),
-        receipt: z.string().url().optional().nullable(),
-        projectId: z.string().uuid().optional().nullable(),
-        clientId: z.string().uuid().optional().nullable(),
-        notes: z.string().optional().nullable(),
-    }),
+    body: expenseBody.partial(),
 });
 
 export const expenseQuerySchema = z.object({
@@ -35,9 +39,9 @@ export const expenseQuerySchema = z.object({
         page: z.coerce.number().int().min(1).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
         search: z.string().optional(),
-        status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'REIMBURSED']).optional(),
-        category: z.string().optional(),
-        sortBy: z.enum(['expenseDate', 'amount', 'category', 'status']).default('expenseDate'),
+        status: z.nativeEnum(ExpenseStatus).optional(),
+        category: z.nativeEnum(ExpenseCategory).optional(),
+        sortBy: z.enum(['paymentDate', 'amount', 'category', 'status']).default('paymentDate'),
         sortOrder: z.enum(['asc', 'desc']).default('desc'),
     }),
 });

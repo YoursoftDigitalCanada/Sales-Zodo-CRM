@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell } from "@/components/ui/table";
 import type { FilterPeriod, Project, Task, TimeEntry } from "./types";
-import { formatCurrency, formatDate, formatDuration, formatTime, getProjectColor, isToday, isYesterday } from "./utils";
+import { availableTimeEntryPeriods, formatCurrency, formatDate, formatDuration, formatTime, getProjectColor, isToday, isYesterday, timeEntryPeriodStart } from "./utils";
 
 interface TimeEntriesTableProps {
   entries: TimeEntry[];
@@ -20,18 +20,6 @@ interface TimeEntriesTableProps {
   canCreate?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
-}
-
-function periodStart(period: FilterPeriod, now: Date) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const thisWeek = new Date(today);
-  thisWeek.setDate(today.getDate() - today.getDay());
-
-  if (period === "today") return { start: today, end: new Date(today.getTime() + 86_400_000) };
-  if (period === "yesterday") return { start: new Date(today.getTime() - 86_400_000), end: today };
-  if (period === "lastWeek") return { start: new Date(thisWeek.getTime() - 7 * 86_400_000), end: thisWeek };
-  if (period === "thisMonth") return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: null };
-  return { start: thisWeek, end: null };
 }
 
 export function TimeEntriesTable({
@@ -47,10 +35,11 @@ export function TimeEntriesTable({
   canDelete = true,
 }: TimeEntriesTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterPeriod, setFilterPeriod] = useState<FilterPeriod>("thisWeek");
+  const [filterPeriod, setFilterPeriod] = useState<FilterPeriod>("thisMonth");
+  const availablePeriods = availableTimeEntryPeriods(new Date());
 
   const filteredEntries = useMemo(() => {
-    const { start, end } = periodStart(filterPeriod, new Date());
+    const { start, end } = timeEntryPeriodStart(filterPeriod, new Date());
     const term = searchQuery.trim().toLowerCase();
     return entries.filter((entry) => {
       if (entry.startTime < start || (end && entry.startTime >= end)) return false;
@@ -90,7 +79,7 @@ export function TimeEntriesTable({
                 <Button variant="outline" className="justify-between gap-2 sm:justify-center"><Calendar size={16} /><span className="capitalize">{filterPeriod.replace(/([A-Z])/g, " $1").trim()}</span><ChevronDown size={16} /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {(["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"] as FilterPeriod[]).map((period) => (
+                {availablePeriods.map((period) => (
                   <DropdownMenuItem key={period} onClick={() => setFilterPeriod(period)} className="capitalize">{period.replace(/([A-Z])/g, " $1").trim()}</DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

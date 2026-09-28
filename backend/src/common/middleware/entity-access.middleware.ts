@@ -4,6 +4,7 @@ import { NotFoundError } from '../errors/HttpErrors';
 import { ErrorCodes } from '../errors/errorCodes';
 import {
   buildClientAccessWhere,
+  buildContactAccessWhere,
   buildLeadAccessWhere,
   buildProjectAccessWhere,
   buildTaskAccessWhere,
@@ -75,6 +76,22 @@ export function requireAccessibleLead(paramName: ParamName = 'id') {
     });
 
     return Boolean(lead);
+  });
+}
+
+export function requireAccessibleContact(paramName: ParamName = 'id') {
+  return createEntityAccessMiddleware('Contact', paramName, async (req, id) => {
+    const where = mergeWhereWithAccess(
+      { id, tenantId: req.context.tenantId },
+      buildContactAccessWhere(req.dataAccess),
+    );
+
+    const contact = await prisma.contact.findFirst({
+      where,
+      select: { id: true },
+    });
+
+    return Boolean(contact);
   });
 }
 

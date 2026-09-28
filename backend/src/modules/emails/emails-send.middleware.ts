@@ -59,6 +59,7 @@ export function normalizeSendEmailBody(req: Request, _res: Response, next: NextF
         bodyHtml: parseOptionalString(req.body?.bodyHtml),
         clientId: parseOptionalString(req.body?.clientId),
         leadId: parseOptionalString(req.body?.leadId),
+        scheduledFor: parseOptionalString(req.body?.scheduledFor),
         attachmentsCount: files.length,
     };
 

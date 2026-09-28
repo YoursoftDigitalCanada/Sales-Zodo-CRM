@@ -15,10 +15,15 @@ type TenantSettings = {
 };
 
 export function isLegacyRoofingDeploymentEnabled(): boolean {
-  return process.env.PRODUCT_VARIANT === 'roofing'
-    || process.env.PUBLIC_PRODUCT_VARIANT === 'roofing'
-    || process.env.VITE_PUBLIC_PRODUCT_VARIANT === 'roofing'
-    || process.env.ENABLE_LEGACY_ROOFING_WORKFLOWS === 'true';
+  const variants = [
+    process.env.PRODUCT_VARIANT,
+    process.env.PUBLIC_PRODUCT_VARIANT,
+    process.env.VITE_PUBLIC_PRODUCT_VARIANT,
+  ].map((value) => String(value || '').trim().toLowerCase()).filter(Boolean);
+
+  // An explicit Sales CRM product marker always wins over stale legacy flags.
+  if (variants.some((variant) => ['sales', 'sales-crm', 'sales_crm'].includes(variant))) return false;
+  return variants.includes('roofing') || process.env.ENABLE_LEGACY_ROOFING_WORKFLOWS === 'true';
 }
 
 export async function isLegacyRoofingAutomationEnabled(tenantId?: string | null): Promise<boolean> {

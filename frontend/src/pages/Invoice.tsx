@@ -194,6 +194,15 @@ interface InvoicePayment {
   refundAmount?: number;
 }
 
+interface InvoiceActivityItem {
+  id: string;
+  action: string;
+  invoice: string;
+  amount: number;
+  timestamp: string;
+  type: "payment" | "sent" | "created";
+}
+
 interface AppUser {
   firstName: string;
   lastName: string;
@@ -2214,6 +2223,52 @@ const InvoicePage = () => {
     };
   }, [invoices, revenueMonth, revenueYear]);
 
+  const recentInvoiceActivities = useMemo<InvoiceActivityItem[]>(() => {
+    const activities: InvoiceActivityItem[] = [];
+
+    invoices.forEach((invoice) => {
+      (invoice.payments || []).forEach((payment) => {
+        const status = String(payment.status || "SUCCESSFUL").toUpperCase();
+        if (["FAILED", "VOID", "VOIDED", "CANCELLED"].includes(status) || !payment.paymentDate) return;
+        activities.push({
+          id: `payment:${payment.id}`,
+          action: Number(payment.refundAmount || 0) > 0 ? "Payment updated" : "Payment received",
+          invoice: invoice.invoiceNumber,
+          amount: Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0),
+          timestamp: payment.paymentDate,
+          type: "payment",
+        });
+      });
+
+      if (invoice.sentAt) {
+        activities.push({
+          id: `sent:${invoice.id}:${invoice.sentAt}`,
+          action: "Invoice sent",
+          invoice: invoice.invoiceNumber,
+          amount: invoice.total,
+          timestamp: invoice.sentAt,
+          type: "sent",
+        });
+      }
+
+      if (invoice.createdAt) {
+        activities.push({
+          id: `created:${invoice.id}`,
+          action: "Invoice created",
+          invoice: invoice.invoiceNumber,
+          amount: invoice.total,
+          timestamp: invoice.createdAt,
+          type: "created",
+        });
+      }
+    });
+
+    return activities
+      .filter((activity) => !Number.isNaN(new Date(activity.timestamp).getTime()))
+      .sort((first, second) => new Date(second.timestamp).getTime() - new Date(first.timestamp).getTime())
+      .slice(0, 4);
+  }, [invoices]);
+
   // ============================================
   // HANDLERS
   // ============================================
@@ -3369,23 +3424,17 @@ const InvoicePage = () => {
                 </div>
 
                 <div className="space-y-4">
-                  {[
-                    { action: "Payment received", invoice: "INV-001", amount: 15000, time: "2 hours ago", type: "payment" },
-                    { action: "Invoice sent", invoice: "INV-002", amount: 8500, time: "5 hours ago", type: "sent" },
-                    { action: "Invoice viewed", invoice: "INV-003", amount: 12000, time: "Yesterday", type: "viewed" },
-                    { action: "Invoice created", invoice: "INV-004", amount: 25000, time: "Yesterday", type: "created" },
-                  ].map((activity, index) => {
+                  {recentInvoiceActivities.map((activity, index) => {
                     const typeIcons: Record<string, { icon: LucideIcon; color: string }> = {
                       payment: { icon: CheckCircle2, color: "text-green-500 bg-green-100" },
                       sent: { icon: Send, color: "text-blue-500 bg-blue-100" },
-                      viewed: { icon: Eye, color: "text-purple-500 bg-purple-100" },
                       created: { icon: FilePlus, color: "text-[#0891B2] bg-[#0891B2]/10" },
                     };
                     const { icon: Icon, color } = typeIcons[activity.type];
 
                     return (
                       <motion.div
-                        key={index}
+                        key={activity.id}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: 0.8 + index * 0.1 }}
@@ -3402,10 +3451,15 @@ const InvoicePage = () => {
                             <span className="text-xs text-[#94A3B8]">{formatCurrency(activity.amount)}</span>
                           </div>
                         </div>
-                        <span className="text-xs text-[#475569]">{activity.time}</span>
+                        <span className="text-xs text-[#475569]">{getRelativeTime(activity.timestamp)}</span>
                       </motion.div>
                     );
                   })}
+                  {recentInvoiceActivities.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.08)] px-4 py-6 text-center text-sm text-[#64748B]">
+                      No invoice activity yet.
+                    </div>
+                  ) : null}
                 </div>
               </motion.div>
 

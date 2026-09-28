@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -38,16 +38,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { getCalendarEvents } from "@/features/calendar/services/calendar-service";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients, getClientById } from "@/features/clients/services/clients-service";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
+import { getQuotes } from "@/features/quotes/services/quotes-service";
 import { getLeads } from "@/features/leads/services/leads-service";
 import {
   createDeal,
   createProjectTask,
   deleteProjectById,
-  getProjectById,
-  getProjects,
+  getDealById,
   getSalesReps,
   markDealLost,
   markDealWon,
@@ -56,7 +55,13 @@ import {
   type ProjectEntity,
   type ProjectUserOption,
 } from "@/features/projects/services/projects-service";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import api from "@/lib/axios";
 import { cn } from "@/lib/utils";
+import { isValidEmailAddress } from "@contracts/contact";
+import { buildLinkedDealDraft, type LinkedDealContact } from "./deal-create-context";
+import { loadAllDeals } from "./deal-list";
+import { getDealMeetings } from "./deal-meetings";
 
 const DEAL_STATUSES = [
   { name: "Qualification", type: "Open", probability: 25, color: "#2563EB" },
@@ -117,6 +122,25 @@ type PipelineFilters = {
   minValue: string;
   maxValue: string;
   state: string;
+};
+
+type DealActionPermissions = {
+  updateDeal: boolean;
+  viewMeetings: boolean;
+  viewEmails: boolean;
+  viewInvoices: boolean;
+  viewSubscriptions: boolean;
+  sendEmail: boolean;
+  logCall: boolean;
+  createProposal: boolean;
+  viewProposal: boolean;
+  createContract: boolean;
+  createInvoice: boolean;
+  uploadDocument: boolean;
+  startSequence: boolean;
+  viewSalesAssistant: boolean;
+  viewDealInsights: boolean;
+  viewEmailGenerator: boolean;
 };
 
 const emptyDealForm: DealFormState = {
@@ -198,7 +222,7 @@ function readDealForm(deal: ProjectEntity): DealFormState {
   return {
     ...emptyDealForm,
     id: deal.id,
-    organization: String(deal.organization || deal.organizationName || deal.name || ""),
+    organization: String(deal.name || deal.organization || deal.organizationName || ""),
     nextStep: String(deal.nextStep || ""),
     dealStatus: normalizeStage(deal.dealStatus),
     dealOwnerId: ownerId(deal),
@@ -226,7 +250,7 @@ function readDealForm(deal: ProjectEntity): DealFormState {
     mobileNo: String(deal.mobileNo || ""),
     phone: String(deal.phone || ""),
     gender: String(deal.gender || ""),
-    contactId: String(deal.contactId || ""),
+    contactId: String(deal.contactId || (deal.contacts as any[])?.find((item) => item.isPrimary)?.contactId || (deal.contacts as any[])?.[0]?.contactId || ""),
     total: String(deal.total ?? ""),
     netTotal: String(deal.netTotal ?? ""),
     lostReason: String(deal.lostReason || ""),
@@ -245,8 +269,6 @@ function buildDealPayload(form: DealFormState) {
     salesRepId: form.dealOwnerId || null,
     projectManagerId: form.dealOwnerId || null,
     status: form.dealStatus === "Won" ? "COMPLETED" : form.dealStatus === "Lost" ? "CANCELLED" : "ACTIVE",
-    projectType: "OTHER",
-    propertyType: "COMMERCIAL",
     priority: form.dealStatus === "Negotiation" ? "HIGH" : "NORMAL",
     currency: form.currency || "CAD",
     organization: form.organization || form.organizationName || null,
@@ -291,16 +313,16 @@ function linkedCount(deal: ProjectEntity, key: string) {
   return deal._count?.[key] || 0;
 }
 
-function EmptyLinkedSection({ label, action, onClick }: { label: string; action: string; onClick: () => void }) {
+function EmptyLinkedSection({ label, action, onClick }: { label: string; action?: string; onClick?: () => void }) {
   return (
     <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-5 text-center">
       <p className="text-sm font-medium text-[#0F172A]">{label}</p>
-      <Button variant="outline" size="sm" onClick={onClick} className="mt-3">{action}</Button>
+      {action && onClick ? <Button variant="outline" size="sm" onClick={onClick} className="mt-3">{action}</Button> : null}
     </div>
   );
 }
 
-function DealModal({
+export function DealModal({
   open,
   onOpenChange,
   initialDeal,
@@ -308,6 +330,11 @@ function DealModal({
   clients,
   leads,
   sources,
+  clientsLoading,
+  clientsError,
+  onRetryClients,
+  canCreate,
+  canUpdate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -316,10 +343,16 @@ function DealModal({
   clients: Array<{ id: string; name: string }>;
   leads: Array<{ id: string; name: string; email?: string; phone?: string; organization?: string }>;
   sources: Array<{ id: string; name: string }>;
+  clientsLoading?: boolean;
+  clientsError?: boolean;
+  onRetryClients?: () => void;
+  canCreate: boolean;
+  canUpdate: boolean;
 }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = useState<DealFormState>(emptyDealForm);
+  const canSave = form.id ? canUpdate : canCreate;
 
   useEffect(() => {
     setForm(initialDeal ? readDealForm(initialDeal) : emptyDealForm);
@@ -330,8 +363,8 @@ function DealModal({
       toast({ title: "Account required", description: "Every deal must belong to an Account.", variant: "destructive" });
       return false;
     }
-    if (!form.contactId && !form.firstName && !form.lastName && !form.email && !form.phone && !form.mobileNo) {
-      toast({ title: "Contact required", description: "Add or select at least one Contact for this deal.", variant: "destructive" });
+    if (!form.contactId && !isValidEmailAddress(form.email.trim())) {
+      toast({ title: "Valid contact email required", description: "Enter a valid email to link or create a Contact for this deal.", variant: "destructive" });
       return false;
     }
     if (form.dealStatus === "Won" && !toNumber(form.dealValue || form.total || form.expectedDealValue)) {
@@ -347,6 +380,7 @@ function DealModal({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      if (!canSave) throw new Error("You do not have permission to save this deal.");
       if (!validate()) return null;
       const payload = buildDealPayload(form);
       return form.id ? updateDeal(form.id, payload) : createDeal(payload);
@@ -417,13 +451,28 @@ function DealModal({
               </div>
               <div className="space-y-2">
                 <Label>Account *</Label>
-                <Select value={form.clientId || "none"} onValueChange={(value) => set("clientId", value === "none" ? "" : value)}>
+                <Select value={form.clientId || "none"} onValueChange={(value) => setForm((current) => {
+                  const clientId = value === "none" ? "" : value;
+                  return current.clientId === clientId ? current : {
+                    ...current,
+                    clientId,
+                    organizationName: clients.find((client) => client.id === clientId)?.name || "",
+                    contactId: "",
+                    firstName: "",
+                    lastName: "",
+                    email: "",
+                    phone: "",
+                    mobileNo: "",
+                  };
+                })}>
                   <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Select account</SelectItem>
                     {clients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {clientsLoading && !clients.length ? <p className="text-xs text-[#64748B]">Loading accounts...</p> : null}
+                {clientsError ? <div role="alert" className="flex items-center gap-2 text-xs text-red-600">Accounts could not be loaded.<Button size="sm" variant="outline" onClick={onRetryClients}>Retry</Button></div> : null}
               </div>
               <div className="space-y-2"><Label>Account Name</Label><Input value={form.organizationName} onChange={(event) => set("organizationName", event.target.value)} /></div>
               <div className="space-y-2">
@@ -446,7 +495,7 @@ function DealModal({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2"><Label>First Name</Label><Input value={form.firstName} onChange={(event) => set("firstName", event.target.value)} /></div>
               <div className="space-y-2"><Label>Last Name</Label><Input value={form.lastName} onChange={(event) => set("lastName", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Email</Label><Input value={form.email} onChange={(event) => set("email", event.target.value)} /></div>
+              <div className="space-y-2"><Label>Email</Label><Input type="email" value={form.email} onChange={(event) => set("email", event.target.value)} /></div>
               <div className="space-y-2"><Label>Phone</Label><Input value={form.phone} onChange={(event) => set("phone", event.target.value)} /></div>
               <div className="space-y-2"><Label>Mobile No.</Label><Input value={form.mobileNo} onChange={(event) => set("mobileNo", event.target.value)} /></div>
               <div className="space-y-2"><Label>Role / Title</Label><Input value={form.jobTitle} onChange={(event) => set("jobTitle", event.target.value)} /></div>
@@ -517,22 +566,25 @@ function DealModal({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#0F766E] hover:bg-[#115E59]">
-            {saveMutation.isPending ? "Saving..." : "Save Deal"}
-          </Button>
+          {canSave ? (
+            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#0F766E] hover:bg-[#115E59]">
+              {saveMutation.isPending ? "Saving..." : "Save Deal"}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function DealDetailDialog({
+export function DealDetailDialog({
   deal,
   open,
   onOpenChange,
   onEdit,
   onStageAction,
   onCreateTask,
+  permissions,
 }: {
   deal: ProjectEntity | null;
   open: boolean;
@@ -540,23 +592,47 @@ function DealDetailDialog({
   onEdit: (deal: ProjectEntity) => void;
   onStageAction: (deal: ProjectEntity, stage: string) => void;
   onCreateTask: (deal: ProjectEntity) => void;
+  permissions: DealActionPermissions;
 }) {
   const detailQuery = useQuery({
     queryKey: ["deal-detail", deal?.id],
-    queryFn: () => getProjectById(deal!.id),
+    queryFn: () => getDealById(deal!.id),
     enabled: open && Boolean(deal?.id),
   });
   const meetingsQuery = useQuery({
     queryKey: ["deal-meetings", deal?.id],
-    queryFn: () => getCalendarEvents({ referenceDoctype: "DealAutomation", referenceDocname: `${deal!.id}:demo` }),
-    enabled: open && Boolean(deal?.id),
+    queryFn: () => getDealMeetings(deal!.id),
+    enabled: open && Boolean(deal?.id) && permissions.viewMeetings,
+  });
+  const proposalsQuery = useQuery({
+    queryKey: ["deal-proposals", deal?.id],
+    queryFn: () => getQuotes({ dealId: deal!.id, limit: 100 }),
+    enabled: open && Boolean(deal?.id) && permissions.viewProposal,
   });
 
   const current = detailQuery.data || deal;
   if (!current) return null;
+  if (detailQuery.isPending || detailQuery.isError) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Deal details</DialogTitle>
+            <DialogDescription>
+              {detailQuery.isPending ? "Loading the latest deal details..." : "Deal details could not be loaded. Related records are unavailable."}
+            </DialogDescription>
+          </DialogHeader>
+          {detailQuery.isError ? <Button variant="outline" onClick={() => void detailQuery.refetch()}>Retry</Button> : null}
+        </DialogContent>
+      </Dialog>
+    );
+  }
   const stage = statusMeta(current.dealStatus);
   const contacts = ((current.contacts as any[]) || []).map((item) => item.contact || item);
-  const tasks = ((current as any).projectTasks || []) as any[];
+  const tasks = Array.from(new Map(
+    [...(((current as any).tasks || []) as any[]), ...(((current as any).projectTasks || []) as any[])]
+      .map((task) => [task.id, task]),
+  ).values());
   const emails = ((current as any).emails || []) as any[];
   const invoices = ((current as any).invoices || []) as any[];
   const subscriptions = ((current as any).customerSubscriptions || []) as any[];
@@ -581,27 +657,26 @@ function DealDetailDialog({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => window.location.assign(`/ai/sales-assistant?dealId=${current.id}`)} variant="outline"><Sparkles size={14} className="mr-2" />Ask AI</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/ai/deal-insights?dealId=${current.id}`)} variant="outline"><Target size={14} className="mr-2" />AI Insight</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/ai/email-generator?dealId=${current.id}`)} variant="outline"><Mail size={14} className="mr-2" />Generate Email</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/mail?dealId=${current.id}`)} variant="outline"><Mail size={14} className="mr-2" />Send Email</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/calls?dealId=${current.id}`)} variant="outline"><Phone size={14} className="mr-2" />Log Call</Button>
-          <Button size="sm" onClick={() => onStageAction(current, "Demo Scheduled")} variant="outline"><CalendarDays size={14} className="mr-2" />Schedule Demo</Button>
-          <Button size="sm" onClick={() => onStageAction(current, "Proposal Sent")} variant="outline"><FileText size={14} className="mr-2" />Send Proposal</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/proposals?dealId=${current.id}&create=1`)} variant="outline"><FileText size={14} className="mr-2" />Create Proposal</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/contracts?dealId=${current.id}&create=1`)} variant="outline"><FileText size={14} className="mr-2" />Create Contract</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/invoice/create?dealId=${current.id}`)} variant="outline"><CircleDollarSign size={14} className="mr-2" />Create Invoice</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${current.id}`)} variant="outline"><FileText size={14} className="mr-2" />Upload Document</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/notes?dealId=${current.id}`)} variant="outline"><StickyNote size={14} className="mr-2" />Add Note</Button>
-          <Button size="sm" onClick={() => window.location.assign(`/sequences?targetType=Deal&targetId=${current.id}`)} variant="outline"><GitBranch size={14} className="mr-2" />Start Sequence</Button>
-          <Button size="sm" onClick={() => onStageAction(current, "Won")} className="bg-[#0F766E] hover:bg-[#115E59]"><CheckCircle2 size={14} className="mr-2" />Mark Won</Button>
-          <Button size="sm" onClick={() => onStageAction(current, "Lost")} variant="outline">Mark Lost</Button>
-          <Button size="sm" onClick={() => onEdit(current)} variant="outline"><Pencil size={14} className="mr-2" />Edit</Button>
+          {permissions.viewSalesAssistant ? <Button size="sm" onClick={() => window.location.assign(`/ai/sales-assistant?dealId=${current.id}`)} variant="outline"><Sparkles size={14} className="mr-2" />Ask AI</Button> : null}
+          {permissions.viewDealInsights ? <Button size="sm" onClick={() => window.location.assign(`/ai/deal-insights?dealId=${current.id}`)} variant="outline"><Target size={14} className="mr-2" />AI Insight</Button> : null}
+          {permissions.viewEmailGenerator ? <Button size="sm" onClick={() => window.location.assign(`/ai/email-generator?dealId=${current.id}`)} variant="outline"><Mail size={14} className="mr-2" />Generate Email</Button> : null}
+          {permissions.sendEmail ? <Button size="sm" onClick={() => window.location.assign("/mail")} variant="outline"><Mail size={14} className="mr-2" />Open Mail</Button> : null}
+          {permissions.logCall ? <Button size="sm" onClick={() => window.location.assign(`/calls?dealId=${current.id}`)} variant="outline"><Phone size={14} className="mr-2" />Log Call</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Demo Scheduled")} variant="outline"><CalendarDays size={14} className="mr-2" />Move to Demo Scheduled</Button> : null}
+          {permissions.createProposal ? <Button size="sm" onClick={() => window.location.assign(`/proposals?dealId=${current.id}&create=1`)} variant="outline"><FileText size={14} className="mr-2" />Create Proposal</Button> : null}
+          {permissions.createContract ? <Button size="sm" onClick={() => window.location.assign(`/contracts?dealId=${current.id}&create=1`)} variant="outline"><FileText size={14} className="mr-2" />Create Contract</Button> : null}
+          {permissions.createInvoice ? <Button size="sm" onClick={() => window.location.assign(`/invoice/create?dealId=${current.id}`)} variant="outline"><CircleDollarSign size={14} className="mr-2" />Create Invoice</Button> : null}
+          {permissions.uploadDocument ? <Button size="sm" onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${current.id}&upload=1`)} variant="outline"><FileText size={14} className="mr-2" />Upload Document</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => window.location.assign(`/notes?dealId=${current.id}&create=1`)} variant="outline"><StickyNote size={14} className="mr-2" />Add Note</Button> : null}
+          {permissions.startSequence ? <Button size="sm" onClick={() => window.location.assign(`/sequences?targetType=Deal&targetId=${current.id}`)} variant="outline"><GitBranch size={14} className="mr-2" />Start Sequence</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Won")} className="bg-[#0F766E] hover:bg-[#115E59]"><CheckCircle2 size={14} className="mr-2" />Mark Won</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Lost")} variant="outline">Mark Lost</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => onEdit(current)} variant="outline"><Pencil size={14} className="mr-2" />Edit</Button> : null}
         </div>
 
         <Tabs defaultValue="overview" className="mt-2">
           <TabsList className="flex w-full justify-start overflow-x-auto">
-            {["Overview", "Contacts", "Tasks", "Meetings", "Emails", "Proposal", "Billing", "Activity Timeline"].map((tab) => (
+            {["Overview", "Contacts", "Tasks", ...(permissions.viewMeetings ? ["Meetings"] : []), ...(permissions.viewEmails ? ["Emails"] : []), ...(permissions.viewProposal ? ["Proposal"] : []), ...(permissions.viewInvoices || permissions.viewSubscriptions ? ["Billing"] : []), "Activity Timeline"].map((tab) => (
               <TabsTrigger key={tab} value={tab.toLowerCase().replace(/\s+/g, "-")}>{tab}</TabsTrigger>
             ))}
           </TabsList>
@@ -628,7 +703,7 @@ function DealDetailDialog({
                 <p className="text-sm text-[#64748B]">{contact.email || current.email || "No email"}</p>
                 <p className="text-sm text-[#64748B]">{contact.mobilePhone || contact.officePhone || current.phone || current.mobileNo || "No phone"}</p>
               </div>
-            )) : <EmptyLinkedSection label="No contacts linked" action="Edit deal" onClick={() => onEdit(current)} />}
+            )) : <EmptyLinkedSection label="No contacts linked" action={permissions.updateDeal ? "Edit deal" : undefined} onClick={permissions.updateDeal ? () => onEdit(current) : undefined} />}
           </TabsContent>
 
           <TabsContent value="tasks" className="space-y-3 pt-4">
@@ -641,55 +716,66 @@ function DealDetailDialog({
                 <p className="text-sm text-[#64748B]">{task.description || "No description"}</p>
                 <p className="mt-1 text-xs text-[#94A3B8]">Due {dateLabel(task.dueDate)}</p>
               </div>
-            )) : <EmptyLinkedSection label="No tasks yet" action="Create Task" onClick={() => onCreateTask(current)} />}
+            )) : <EmptyLinkedSection label="No tasks yet" action={permissions.updateDeal ? "Create Task" : undefined} onClick={permissions.updateDeal ? () => onCreateTask(current) : undefined} />}
           </TabsContent>
 
-          <TabsContent value="meetings" className="space-y-3 pt-4">
-            {meetings.length ? meetings.map((meeting: any) => (
+          {permissions.viewMeetings ? <TabsContent value="meetings" className="space-y-3 pt-4">
+            {meetingsQuery.isPending ? <p className="text-sm text-[#64748B]">Loading meetings...</p>
+              : meetingsQuery.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-600">Could not load meetings for this deal.<Button size="sm" variant="outline" onClick={() => void meetingsQuery.refetch()}>Retry</Button></div>
+              : meetings.length ? meetings.map((meeting: any) => (
               <div key={meeting.id} className="rounded-lg border border-[#E2E8F0] p-4">
                 <p className="font-medium text-[#0F172A]">{String(meeting.title || "Meeting")}</p>
                 <p className="text-sm text-[#64748B]">{dateLabel(String(meeting.startTime || meeting.start))}</p>
+                <Button size="sm" variant="outline" className="mt-2" onClick={() => window.location.assign(`/meetings?event=${encodeURIComponent(String(meeting.id))}`)}>Open Meeting</Button>
               </div>
-            )) : <EmptyLinkedSection label="No meeting scheduled" action="Schedule Demo" onClick={() => onStageAction(current, "Demo Scheduled")} />}
-          </TabsContent>
+            )) : <EmptyLinkedSection label="No meetings linked" action="Open Meetings" onClick={() => window.location.assign("/meetings")} />}
+          </TabsContent> : null}
 
-          <TabsContent value="emails" className="space-y-3 pt-4">
+          {permissions.viewEmails ? <TabsContent value="emails" className="space-y-3 pt-4">
             {emails.length ? emails.map((email: any) => (
               <div key={email.id} className="rounded-lg border border-[#E2E8F0] p-4">
                 <p className="font-medium text-[#0F172A]">{email.subject || "Email"}</p>
                 <p className="text-sm text-[#64748B]">{email.status || "DRAFT"} · {dateLabel(email.createdAt)}</p>
               </div>
-            )) : <EmptyLinkedSection label="No emails linked" action="Send Email" onClick={() => window.location.assign("/mail")} />}
-          </TabsContent>
+            )) : <EmptyLinkedSection label="No emails linked" action={permissions.sendEmail ? "Open Mail" : undefined} onClick={permissions.sendEmail ? () => window.location.assign("/mail") : undefined} />}
+          </TabsContent> : null}
 
-          <TabsContent value="proposal" className="pt-4">
-            {current.quote ? (
-              <div className="rounded-lg border border-[#E2E8F0] p-4">
-                <p className="font-medium text-[#0F172A]">{current.quote.quoteNumber || "Proposal"}</p>
-                <p className="text-sm text-[#64748B]">Status: {current.quote.status || "Draft"}</p>
-                <p className="mt-1 font-semibold text-[#0F766E]">{money(current.quote.total, current.quote.currency || current.currency || "CAD")}</p>
-              </div>
-            ) : <EmptyLinkedSection label="No proposal created" action="Send Proposal" onClick={() => onStageAction(current, "Proposal Sent")} />}
-          </TabsContent>
+          {permissions.viewProposal ? <TabsContent value="proposal" className="pt-4">
+            {proposalsQuery.isPending ? <p className="text-sm text-[#64748B]">Loading proposals...</p>
+              : proposalsQuery.isError ? <p className="text-sm text-red-600">Could not load proposals for this deal.</p>
+              : proposalsQuery.data?.data.length ? (
+                <div className="space-y-3">
+                  {proposalsQuery.data.data.map((proposal) => (
+                    <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] p-4">
+                      <div>
+                        <p className="font-medium text-[#0F172A]">{proposal.quoteNumber}{proposal.title && proposal.title !== proposal.quoteNumber ? ` · ${proposal.title}` : ""}</p>
+                        <p className="text-sm text-[#64748B]">{proposal.status} · {money(proposal.total, proposal.currency || String(current.currency || "CAD"))}</p>
+                      </div>
+                      <Button size="sm" variant="outline" onClick={() => window.location.assign(`/proposals?quoteId=${proposal.id}`)}>Open Proposal</Button>
+                    </div>
+                  ))}
+                </div>
+              ) : <EmptyLinkedSection label="No proposal created" action={permissions.createProposal ? "Create Proposal" : undefined} onClick={permissions.createProposal ? () => window.location.assign(`/proposals?dealId=${current.id}&create=1`) : undefined} />}
+          </TabsContent> : null}
 
-          <TabsContent value="billing" className="space-y-3 pt-4">
-            {invoices.length || subscriptions.length ? (
+          {permissions.viewInvoices || permissions.viewSubscriptions ? <TabsContent value="billing" className="space-y-3 pt-4">
+            {(permissions.viewInvoices && invoices.length) || (permissions.viewSubscriptions && subscriptions.length) ? (
               <>
-                {invoices.map((invoice: any) => (
+                {permissions.viewInvoices ? invoices.map((invoice: any) => (
                   <div key={invoice.id} className="rounded-lg border border-[#E2E8F0] p-4">
                     <p className="font-medium text-[#0F172A]">Invoice {invoice.invoiceNumber}</p>
                     <p className="text-sm text-[#64748B]">{invoice.status} · {money(invoice.total, invoice.currency || current.currency || "CAD")}</p>
                   </div>
-                ))}
-                {subscriptions.map((subscription: any) => (
+                )) : null}
+                {permissions.viewSubscriptions ? subscriptions.map((subscription: any) => (
                   <div key={subscription.id} className="rounded-lg border border-[#E2E8F0] p-4">
                     <p className="font-medium text-[#0F172A]">{subscription.planName || "Subscription"}</p>
                     <p className="text-sm text-[#64748B]">{subscription.status} · Renewal {dateLabel(subscription.renewalDate)}</p>
                   </div>
-                ))}
+                )) : null}
               </>
-            ) : <EmptyLinkedSection label="Billing appears after a deal is won" action="Mark Won" onClick={() => onStageAction(current, "Won")} />}
-          </TabsContent>
+            ) : <EmptyLinkedSection label="No billing records linked" action={permissions.updateDeal ? "Mark Won" : undefined} onClick={permissions.updateDeal ? () => onStageAction(current, "Won") : undefined} />}
+          </TabsContent> : null}
 
           <TabsContent value="activity-timeline" className="pt-4">
             <ActivityTimeline entityType="Project" entityId={current.id} includeRelated />
@@ -703,7 +789,38 @@ function DealDetailDialog({
 export default function DealsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const canCreateDeals = useCanPerformAction("projects", "create");
+  const canUpdateDeals = useCanPerformAction("projects", "update");
+  const canDeleteDeals = useCanPerformAction("projects", "delete");
+  const canViewEmails = useCanPerformAction("emails", "view");
+  const canViewInvoices = useCanPerformAction("invoices", "view");
+  const canViewSubscriptions = useCanPerformAction("subscriptions", "view");
+  const canSendEmail = useCanPerformAction("emails", "send");
+  const canViewMeetings = useCanPerformAction("meetings", "view");
+  const canViewCalls = useCanPerformAction("calls", "view");
+  const canCreateCalls = useCanPerformAction("calls", "create");
+  const canViewProposals = useCanPerformAction("quotes", "view");
+  const canCreateQuotes = useCanPerformAction("quotes", "create");
+  const canViewContracts = useCanPerformAction("contracts", "view");
+  const canCreateContractsAction = useCanPerformAction("contracts", "create");
+  const canCreateInvoices = useCanPerformAction("invoices", "create");
+  const canViewDocuments = useCanPerformAction("files", "view");
+  const canCreateDocuments = useCanPerformAction("files", "create");
+  const canViewSequences = useCanPerformAction("sequences", "view");
+  const canUpdateSequences = useCanPerformAction("sequences", "update");
+  const canViewSalesAssistant = useCanPerformAction("sales_assistant", "view");
+  const canViewDealInsights = useCanPerformAction("deal_insights", "view");
+  const canViewEmailGenerator = useCanPerformAction("email_generator", "view");
+  const canLogCalls = canViewCalls && canCreateCalls;
+  const canCreateProposals = canViewProposals && canCreateQuotes;
+  const canCreateContracts = canViewContracts && canCreateContractsAction;
+  const canUploadDocuments = canViewDocuments && canCreateDocuments;
+  const canStartSequences = canViewSequences && canUpdateSequences;
   const [searchParams, setSearchParams] = useSearchParams();
+  const createRequested = searchParams.get("create") === "1";
+  const requestedClientId = searchParams.get("clientId")?.trim() || "";
+  const requestedContactId = searchParams.get("contactId")?.trim() || "";
+  const handledCreateRef = useRef("");
   const [view, setView] = useState<"pipeline" | "list" | "group">("pipeline");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<PipelineFilters>(defaultFilters);
@@ -711,13 +828,32 @@ export default function DealsPage() {
   const [detailDeal, setDetailDeal] = useState<ProjectEntity | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirm, setConfirm] = useState<{ deal: ProjectEntity; stage: string; value: string; lostReason: string } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<ProjectEntity | null>(null);
+  const actionPermissions: DealActionPermissions = {
+    updateDeal: canUpdateDeals,
+    viewMeetings: canViewMeetings,
+    viewEmails: canViewEmails,
+    viewInvoices: canViewInvoices,
+    viewSubscriptions: canViewSubscriptions,
+    sendEmail: canSendEmail,
+    logCall: canLogCalls,
+    createProposal: canCreateProposals,
+    viewProposal: canViewProposals,
+    createContract: canCreateContracts,
+    createInvoice: canCreateInvoices,
+    uploadDocument: canUploadDocuments,
+    startSequence: canStartSequences,
+    viewSalesAssistant: canViewSalesAssistant,
+    viewDealInsights: canViewDealInsights,
+    viewEmailGenerator: canViewEmailGenerator,
+  };
 
-  const dealsQuery = useQuery({ queryKey: ["deals"], queryFn: () => getProjects({ limit: 200, sortBy: "updatedAt", sortOrder: "desc" }) });
+  const dealsQuery = useQuery({ queryKey: ["deals"], queryFn: loadAllDeals });
   const ownersQuery = useQuery({ queryKey: ["deal-owners"], queryFn: getSalesReps });
   const clientsQuery = useQuery({
     queryKey: ["deal-clients"],
     queryFn: async () =>
-      (await getClients()).map((client: any) => ({
+      (await getAllClients()).map((client: any) => ({
         id: String(client.id || client.Id),
         name: String(client.clientName || client.ClientName || client.name || client.Name || "Account"),
       })).filter((client) => client.id && client.id !== "undefined"),
@@ -735,8 +871,53 @@ export default function DealsPage() {
   });
   const sourcesQuery = useQuery({
     queryKey: ["deal-sources"],
-    queryFn: async () => (await getLeadSources({ limit: 200 })).map((source: any) => ({ id: String(source.id), name: String(source.name || "") })),
+    queryFn: async () => (await getLeadSources({ limit: 100 })).map((source: any) => ({ id: String(source.id), name: String(source.name || "") })),
   });
+  const linkedContactQuery = useQuery({
+    queryKey: ["deal-create-contact", requestedContactId],
+    queryFn: async () => {
+      const response = await api.get(`/contacts/${encodeURIComponent(requestedContactId)}`);
+      return (response.data?.data || response.data) as LinkedDealContact;
+    },
+    enabled: createRequested && canCreateDeals && Boolean(requestedContactId),
+  });
+  const linkedClientId = requestedClientId || linkedContactQuery.data?.company?.id || "";
+  const linkedClientQuery = useQuery({
+    queryKey: ["deal-create-account", linkedClientId],
+    queryFn: () => getClientById(linkedClientId),
+    enabled: createRequested && canCreateDeals && Boolean(linkedClientId),
+  });
+  const linkedCreateState = useMemo(() => {
+    if (!createRequested || !canCreateDeals) return { draft: null as ProjectEntity | null, error: "" };
+    if (linkedContactQuery.isError || linkedClientQuery.isError) return { draft: null, error: "The linked account or contact is unavailable to your workspace." };
+    if ((requestedContactId && !linkedContactQuery.isSuccess) || (linkedClientId && !linkedClientQuery.isSuccess)) return { draft: null, error: "" };
+    try {
+      return { draft: buildLinkedDealDraft(requestedClientId, requestedContactId, linkedClientQuery.data, linkedContactQuery.data), error: "" };
+    } catch {
+      return { draft: null, error: "The linked account and contact do not belong together or are unavailable." };
+    }
+  }, [canCreateDeals, createRequested, linkedClientId, linkedClientQuery.data, linkedClientQuery.isError, linkedClientQuery.isSuccess, linkedContactQuery.data, linkedContactQuery.isError, linkedContactQuery.isSuccess, requestedClientId, requestedContactId]);
+
+  useEffect(() => {
+    const key = `${requestedClientId}:${requestedContactId}`;
+    if (!createRequested || !canCreateDeals || !linkedCreateState.draft || handledCreateRef.current === key || modalOpen) return;
+    handledCreateRef.current = key;
+    setEditingDeal(linkedCreateState.draft);
+    setModalOpen(true);
+  }, [canCreateDeals, createRequested, linkedCreateState.draft, modalOpen, requestedClientId, requestedContactId]);
+
+  const closeDealModal = (open: boolean) => {
+    setModalOpen(open);
+    if (!open && createRequested) {
+      const next = new URLSearchParams(searchParams);
+      ["create", "clientId", "contactId"].forEach((key) => next.delete(key));
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  useEffect(() => {
+    if (!createRequested) handledCreateRef.current = "";
+  }, [createRequested]);
 
   const refreshDeals = () => {
     queryClient.invalidateQueries({ queryKey: ["deals"] });
@@ -746,6 +927,7 @@ export default function DealsPage() {
 
   const stageMutation = useMutation({
     mutationFn: async ({ deal, stage, data }: { deal: ProjectEntity; stage: string; data?: Record<string, any> }) => {
+      if (!canUpdateDeals) throw new Error("You do not have permission to update deal stages.");
       if (stage === "Won") return markDealWon(deal.id, { stage, dealStatus: stage, ...data } as any);
       if (stage === "Lost") return markDealLost(deal.id, { stage, dealStatus: stage, ...data } as any);
       return moveDealStage(deal.id, { stage, dealStatus: stage, ...data } as any);
@@ -759,9 +941,14 @@ export default function DealsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: deleteProjectById,
-    onSuccess: () => {
+    mutationFn: (dealId: string) => {
+      if (!canDeleteDeals) throw new Error("You do not have permission to delete deals.");
+      return deleteProjectById(dealId);
+    },
+    onSuccess: (_deleted, dealId) => {
       refreshDeals();
+      setDetailDeal((current) => current?.id === dealId ? null : current);
+      setDeleteConfirm(null);
       toast({ title: "Deal deleted" });
     },
     onError: (error: any) => toast({ title: "Delete failed", description: error?.message, variant: "destructive" }),
@@ -769,6 +956,7 @@ export default function DealsPage() {
 
   const taskMutation = useMutation({
     mutationFn: async (deal: ProjectEntity) => {
+      if (!canUpdateDeals) throw new Error("You do not have permission to create tasks for this deal.");
       const dueDate = new Date();
       dueDate.setDate(dueDate.getDate() + 1);
       return createProjectTask(deal.id, {
@@ -787,7 +975,7 @@ export default function DealsPage() {
     onError: (error: any) => toast({ title: "Task creation failed", description: error?.response?.data?.message || error?.message, variant: "destructive" }),
   });
 
-  const allDeals = dealsQuery.data || [];
+  const allDeals = useMemo(() => dealsQuery.data || [], [dealsQuery.data]);
   const linkedDealId = searchParams.get("dealId");
 
   useEffect(() => {
@@ -800,7 +988,7 @@ export default function DealsPage() {
     }
 
     let cancelled = false;
-    getProjectById(linkedDealId)
+    getDealById(linkedDealId)
       .then((deal) => {
         if (!cancelled) setDetailDeal(deal);
       })
@@ -846,16 +1034,28 @@ export default function DealsPage() {
   }), [filteredDeals]);
 
   const openCreate = (status?: string) => {
+    if (!canCreateDeals) {
+      toast({ title: "Permission required", description: "You do not have permission to create deals.", variant: "destructive" });
+      return;
+    }
     setEditingDeal(status ? ({ id: "", dealStatus: status, probability: statusMeta(status).probability } as any) : null);
     setModalOpen(true);
   };
 
   const openEdit = (deal: ProjectEntity) => {
+    if (!canUpdateDeals) {
+      toast({ title: "Permission required", description: "You do not have permission to edit deals.", variant: "destructive" });
+      return;
+    }
     setEditingDeal(deal);
     setModalOpen(true);
   };
 
   const requestStageMove = (deal: ProjectEntity, stage: string) => {
+    if (!canUpdateDeals) {
+      toast({ title: "Permission required", description: "You do not have permission to move deal stages.", variant: "destructive" });
+      return;
+    }
     if (!deal.clientId && !deal.client) {
       toast({ title: "Account required", description: "Link an Account before moving this deal.", variant: "destructive" });
       openEdit(deal);
@@ -876,19 +1076,20 @@ export default function DealsPage() {
 
   const DealActions = ({ deal }: { deal: ProjectEntity }) => (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal size={16} /></Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Actions for ${deal.name || deal.organizationName || "deal"}`}><MoreHorizontal size={16} /></Button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => setDetailDeal(deal)}><Target size={14} className="mr-2" />Open Detail</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => openEdit(deal)}><Pencil size={14} className="mr-2" />Edit</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => requestStageMove(deal, "Demo Scheduled")}><CalendarDays size={14} className="mr-2" />Schedule Demo</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => requestStageMove(deal, "Proposal Sent")}><FileText size={14} className="mr-2" />Send Proposal</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => window.location.assign(`/proposals?dealId=${deal.id}&create=1`)}><FileText size={14} className="mr-2" />Create Proposal</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => window.location.assign(`/invoice/create?dealId=${deal.id}`)}><CircleDollarSign size={14} className="mr-2" />Create Invoice</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${deal.id}`)}><FileText size={14} className="mr-2" />Upload Document</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => requestStageMove(deal, "Won")}><CheckCircle2 size={14} className="mr-2" />Mark Won</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => requestStageMove(deal, "Lost")}>Mark Lost</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => taskMutation.mutate(deal)}><StickyNote size={14} className="mr-2" />Create Task</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => deleteMutation.mutate(deal.id)} className="text-red-600"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>
+        {canUpdateDeals ? <DropdownMenuItem onClick={() => openEdit(deal)}><Pencil size={14} className="mr-2" />Edit</DropdownMenuItem> : null}
+        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Demo Scheduled")}><CalendarDays size={14} className="mr-2" />Move to Demo Scheduled</DropdownMenuItem> : null}
+        {canCreateProposals ? <DropdownMenuItem onClick={() => window.location.assign(`/proposals?dealId=${deal.id}&create=1`)}><FileText size={14} className="mr-2" />Create Proposal</DropdownMenuItem> : null}
+        {canCreateInvoices ? <DropdownMenuItem onClick={() => window.location.assign(`/invoice/create?dealId=${deal.id}`)}><CircleDollarSign size={14} className="mr-2" />Create Invoice</DropdownMenuItem> : null}
+        {canUploadDocuments ? <DropdownMenuItem onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${deal.id}&upload=1`)}><FileText size={14} className="mr-2" />Upload Document</DropdownMenuItem> : null}
+        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Won")}><CheckCircle2 size={14} className="mr-2" />Mark Won</DropdownMenuItem> : null}
+        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Lost")}>Mark Lost</DropdownMenuItem> : null}
+        {canUpdateDeals ? <DropdownMenuItem onClick={() => taskMutation.mutate(deal)}><StickyNote size={14} className="mr-2" />Create Task</DropdownMenuItem> : null}
+        {canDeleteDeals ? <DropdownMenuItem onClick={() => setDeleteConfirm(deal)} className="text-red-600"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -897,13 +1098,15 @@ export default function DealsPage() {
     const meta = statusMeta(deal.dealStatus);
     return (
       <div
-        draggable
-        onDragStart={(event) => event.dataTransfer.setData("text/plain", deal.id)}
+        draggable={canUpdateDeals}
+        onDragStart={(event) => {
+          if (canUpdateDeals) event.dataTransfer.setData("text/plain", deal.id);
+        }}
         className="rounded-md border border-[#E2E8F0] bg-white p-3 shadow-sm transition hover:border-[#0891B2]/40"
       >
         <div className="flex items-start justify-between gap-2">
-          <button onClick={() => setDetailDeal(deal)} className="min-w-0 text-left">
-            <p className="truncate font-medium text-[#0F172A]">{deal.organization || deal.name}</p>
+          <button onClick={() => setDetailDeal(deal)} className="min-w-0 text-left" aria-label={`Open ${deal.name || deal.organizationName || "deal"} details`}>
+            <p className="truncate font-medium text-[#0F172A]">{deal.name || deal.organizationName}</p>
             <p className="truncate text-sm text-[#64748B]">{accountName(deal)}</p>
           </button>
           <DealActions deal={deal} />
@@ -922,7 +1125,18 @@ export default function DealsPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
       <main className="mx-auto max-w-[1500px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <WorkspaceHero eyebrow="Sales Pipeline" title="Deals" accent="Pipeline" description="Manage opportunities from qualification to revenue with linked account, contact, proposal, and billing context." icon={Target} actions={<Button onClick={() => openCreate()} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />Create Deal</Button>} />
+        <WorkspaceHero
+          eyebrow="Sales Pipeline"
+          title="Deals"
+          accent="Pipeline"
+          description="Manage opportunities from qualification to revenue with linked account, contact, proposal, and billing context."
+          icon={Target}
+          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />Create Deal</Button> : undefined}
+        />
+        {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">You do not have permission to create deals.</div> : null}
+        {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}
+        {dealsQuery.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>Deals could not be loaded. Pipeline totals and records are unavailable.</span><Button variant="outline" size="sm" onClick={() => void dealsQuery.refetch()}>Retry</Button></div> : null}
+        {dealsQuery.isLoading ? <div className="rounded-md border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-[#64748B]">Loading deals...</div> : null}
         <div className="mb-5 grid gap-3 md:grid-cols-4">
           {[
             { label: "Total Deals", value: totals.total, icon: Target, tone: "cyan" as const },
@@ -930,7 +1144,7 @@ export default function DealsPage() {
             { label: "Won Deals", value: totals.won, icon: CheckCircle2, tone: "green" as const },
             { label: "Pipeline Value", value: money(totals.value), icon: CircleDollarSign, tone: "amber" as const },
           ].map((item, index) => (
-            <WorkspaceMetric key={item.label} title={item.label} value={item.value} icon={item.icon} tone={item.tone} delay={index * 0.04} />
+            <WorkspaceMetric key={item.label} title={item.label} value={dealsQuery.isError || dealsQuery.isLoading ? "-" : item.value} icon={item.icon} tone={item.tone} delay={index * 0.04} />
           ))}
         </div>
 
@@ -974,15 +1188,18 @@ export default function DealsPage() {
           </div>
         </div>
 
-        {view === "pipeline" && (
+        {!dealsQuery.isError && !dealsQuery.isLoading && view === "pipeline" && (
           <div className="grid gap-4 xl:grid-cols-6">
             {DEAL_STATUSES.map((status) => {
               const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
               return (
                 <section
                   key={status.name}
-                  onDragOver={(event) => event.preventDefault()}
+                  onDragOver={(event) => {
+                    if (canUpdateDeals) event.preventDefault();
+                  }}
                   onDrop={(event) => {
+                    if (!canUpdateDeals) return;
                     event.preventDefault();
                     const id = event.dataTransfer.getData("text/plain");
                     const deal = allDeals.find((item) => item.id === id);
@@ -999,12 +1216,14 @@ export default function DealsPage() {
                       </div>
                       <p className="mt-1 text-xs text-[#64748B]">{money(deals.reduce((sum, deal) => sum + dealValue(deal), 0))}</p>
                     </div>
-                    <Button variant="ghost" size="icon" onClick={() => openCreate(status.name)}><Plus size={16} /></Button>
+                    {canCreateDeals ? (
+                      <Button variant="ghost" size="icon" onClick={() => openCreate(status.name)} aria-label={`Create deal in ${status.name}`}><Plus size={16} /></Button>
+                    ) : null}
                   </div>
                   <div className="space-y-3 p-3">
                     {deals.length ? deals.map((deal) => <DealCard key={deal.id} deal={deal} />) : (
                       <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-center text-sm text-[#64748B]">
-                        No deals here. Drop a card or create a deal for this stage.
+                        {canUpdateDeals || canCreateDeals ? "No deals here. Drop a card or create a deal for this stage." : "No deals in this stage."}
                       </div>
                     )}
                   </div>
@@ -1014,7 +1233,7 @@ export default function DealsPage() {
           </div>
         )}
 
-        {view === "list" && (
+        {!dealsQuery.isError && !dealsQuery.isLoading && view === "list" && (
           <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
             <Table>
               <TableHeader>
@@ -1028,7 +1247,7 @@ export default function DealsPage() {
                   return (
                     <TableRow key={deal.id} className="cursor-pointer" onClick={() => setDetailDeal(deal)}>
                       <TableCell>
-                        <div className="font-medium text-[#0F172A]">{deal.organization || deal.name}</div>
+                        <div className="font-medium text-[#0F172A]">{deal.name || deal.organizationName}</div>
                         <div className="text-xs text-[#64748B]">{accountName(deal)} · {contactName(deal)}</div>
                       </TableCell>
                       <TableCell><Badge style={{ backgroundColor: `${meta.color}18`, color: meta.color }}>{meta.name}</Badge></TableCell>
@@ -1040,7 +1259,6 @@ export default function DealsPage() {
                         <div className="flex items-center gap-3 text-[#64748B]">
                           <span className="flex items-center gap-1"><Mail size={14} />{linkedCount(deal, "emails")}</span>
                           <span className="flex items-center gap-1"><StickyNote size={14} />{linkedCount(deal, "projectTasks")}</span>
-                          <span className="flex items-center gap-1"><FileText size={14} />{deal.quote || deal.quoteId ? 1 : 0}</span>
                           <span className="flex items-center gap-1"><MessageSquare size={14} />{linkedCount(deal, "projectCommunications")}</span>
                         </div>
                       </TableCell>
@@ -1053,7 +1271,7 @@ export default function DealsPage() {
           </div>
         )}
 
-        {view === "group" && (
+        {!dealsQuery.isError && !dealsQuery.isLoading && view === "group" && (
           <div className="space-y-4">
             {DEAL_STATUSES.map((status) => {
               const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
@@ -1068,7 +1286,7 @@ export default function DealsPage() {
                   <div className="divide-y divide-[#E2E8F0]">
                     {deals.map((deal) => (
                       <button key={deal.id} onClick={() => setDetailDeal(deal)} className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-[#F8FAFC]">
-                        <div><div className="font-medium text-[#0F172A]">{deal.organization || deal.name}</div><div className="text-sm text-[#64748B]">{accountName(deal)} · {deal.nextStep || "No next action"}</div></div>
+                        <div><div className="font-medium text-[#0F172A]">{deal.name || deal.organizationName}</div><div className="text-sm text-[#64748B]">{accountName(deal)} · {deal.nextStep || "No next action"}</div></div>
                         <div className="text-right"><div className="font-semibold text-[#0F766E]">{money(dealValue(deal), String(deal.currency || "CAD"))}</div><div className="text-sm text-[#64748B]">{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</div></div>
                       </button>
                     ))}
@@ -1082,12 +1300,23 @@ export default function DealsPage() {
 
       <DealModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={closeDealModal}
         initialDeal={editingDeal?.id ? editingDeal : editingDeal}
         owners={ownersQuery.data || []}
-        clients={clientsQuery.data || []}
+        clients={(() => {
+          const clients = clientsQuery.data || [];
+          const linkedClient = linkedClientQuery.data;
+          if (!linkedClient) return clients;
+          const id = String(linkedClient.id || linkedClient.Id || "");
+          return clients.some((client) => client.id === id) ? clients : [...clients, { id, name: String(linkedClient.clientName || linkedClient.ClientName || linkedClient.name || linkedClient.Name || "Account") }];
+        })()}
         leads={leadsQuery.data || []}
         sources={sourcesQuery.data || []}
+        clientsLoading={clientsQuery.isLoading}
+        clientsError={clientsQuery.isError}
+        onRetryClients={() => void clientsQuery.refetch()}
+        canCreate={canCreateDeals}
+        canUpdate={canUpdateDeals}
       />
 
       <DealDetailDialog
@@ -1105,9 +1334,25 @@ export default function DealsPage() {
         onEdit={openEdit}
         onStageAction={requestStageMove}
         onCreateTask={(deal) => taskMutation.mutate(deal)}
+        permissions={actionPermissions}
       />
 
-      <Dialog open={Boolean(confirm)} onOpenChange={(open) => !open && setConfirm(null)}>
+      <Dialog open={canDeleteDeals && Boolean(deleteConfirm)} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Deal</DialogTitle>
+            <DialogDescription>Delete {deleteConfirm?.name || "this deal"}? This action cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={deleteMutation.isPending} onClick={() => {
+              if (deleteConfirm && canDeleteDeals) deleteMutation.mutate(deleteConfirm.id);
+            }}>{deleteMutation.isPending ? "Deleting..." : "Delete Deal"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={canUpdateDeals && Boolean(confirm)} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{confirm?.stage === "Won" ? "Confirm Won Deal" : "Confirm Lost Deal"}</DialogTitle>
@@ -1126,6 +1371,11 @@ export default function DealsPage() {
               className={cn(confirm?.stage === "Won" && "bg-[#0F766E] hover:bg-[#115E59]")}
               onClick={() => {
                 if (!confirm) return;
+                if (!canUpdateDeals) {
+                  setConfirm(null);
+                  toast({ title: "Permission required", description: "You do not have permission to update deal stages.", variant: "destructive" });
+                  return;
+                }
                 if (confirm.stage === "Won" && !toNumber(confirm.value)) {
                   toast({ title: "Deal value required", variant: "destructive" });
                   return;

@@ -16,6 +16,7 @@ import {
   subscribeEnabledFeatures,
   type FeatureId,
 } from "@/lib/enabled-features";
+import { isRoofingProductVariant } from "@/lib/public-product-config";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import {
   LayoutDashboard,
@@ -81,8 +82,14 @@ import {
   StickyNote,
   type LucideIcon,
 } from "lucide-react";
-import { AUTH_ACCESS_UPDATED_EVENT, AUTH_STORAGE_KEYS, getStoredTenant } from "@/features/auth/lib/auth-storage";
+import {
+  AUTH_ACCESS_UPDATED_EVENT,
+  AUTH_STORAGE_KEYS,
+  clearAuthSession,
+  getStoredTenant,
+} from "@/features/auth/lib/auth-storage";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
+import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
 
 // ============================================
 // TYPES
@@ -93,6 +100,9 @@ interface SubMenuItem {
   path: string;
   featureId?: FeatureId | FeatureId[];
   permissionModule?: string | string[];
+  tenantModules?: readonly string[];
+  permissionAction?: string;
+  roofingOnly?: boolean;
   adminOnly?: boolean;
   badge?: string | number;
   badgeColor?: "teal" | "gold" | "red" | "blue";
@@ -105,6 +115,9 @@ interface NavigationItem {
   path?: string;
   featureId?: FeatureId | FeatureId[];
   permissionModule?: string | string[];
+  tenantModules?: readonly string[];
+  permissionAction?: string;
+  roofingOnly?: boolean;
   adminOnly?: boolean;
   isHeader?: boolean;
   submenu?: SubMenuItem[];
@@ -301,7 +314,7 @@ const navigationItems: NavigationItem[] = [
     title: "Calls",
     icon: Phone,
     path: "/calls",
-    featureId: "tasks",
+    featureId: "letterbox",
     permissionModule: "calls",
   },
   {
@@ -310,6 +323,7 @@ const navigationItems: NavigationItem[] = [
     path: "/inspections",
     featureId: "leads",
     permissionModule: "leads",
+    roofingOnly: true,
   },
   {
     title: "Time Tracking",
@@ -410,7 +424,6 @@ const navigationItems: NavigationItem[] = [
     title: "Notifications",
     icon: Bell,
     path: "/notifications",
-    featureId: "letterbox",
     permissionModule: "notifications",
   },
   {
@@ -433,7 +446,7 @@ const navigationItems: NavigationItem[] = [
     title: "Email Generator",
     icon: Zap,
     path: "/ai/email-generator",
-    featureId: "letterbox",
+    featureId: "aiAssistant",
     permissionModule: "email_generator",
   },
   {
@@ -481,6 +494,7 @@ const navigationItems: NavigationItem[] = [
     path: "/reports",
     featureId: "reports",
     permissionModule: "reports",
+    tenantModules: ["reports"],
   },
   {
     title: "Forecast",
@@ -515,6 +529,7 @@ const navigationItems: NavigationItem[] = [
     title: "Automation",
     icon: Zap,
     path: "/automation",
+    featureId: "aiAssistant",
     permissionModule: "automation",
   },
   {
@@ -523,11 +538,14 @@ const navigationItems: NavigationItem[] = [
     path: "/data-import",
     featureId: "leads",
     permissionModule: "leads",
+    permissionAction: "import",
   },
   {
     title: "Help Center",
     icon: HelpCircle,
     path: "/help",
+    featureId: "support",
+    permissionModule: "support",
   },
 ];
 
@@ -551,19 +569,21 @@ const hasFeatureAccess = (
 /** Check if user has the module's view permission */
 const hasModulePermission = (
   permissionModule: string | string[] | undefined,
-  userPermissions: string[] | null
+  userPermissions: string[] | null,
+  action = "view",
 ): boolean => {
   if (!permissionModule) return true;
   if (Array.isArray(permissionModule)) {
-    return permissionModule.some((module) => hasModulePermission(module, userPermissions));
+    return permissionModule.some((module) => hasModulePermission(module, userPermissions, action));
   }
   if (!userPermissions) return false;
-  return hasPermissionWithAliases(userPermissions, `${permissionModule}.view`);
+  return hasPermissionWithAliases(userPermissions, `${permissionModule}.${action}`);
 };
 
 const filterNavigationItems = (
   items: NavigationItem[],
   enabled: Set<FeatureId>,
+  enabledTenantModules: unknown,
   userPermissions: string[] | null,
   isOwnerOrAdmin: boolean
 ): NavigationItem[] => {
@@ -588,13 +608,16 @@ const filterNavigationItems = (
   for (const section of sections) {
     const visibleItems = section.items
       .map((item) => {
+        if (item.roofingOnly && !isRoofingProductVariant) return null;
+
         // Feature gate check
         if (!hasFeatureAccess(item.featureId, enabled)) return null;
+        if (!hasTenantModuleAccess(item.tenantModules, enabledTenantModules)) return null;
 
         if (!isOwnerOrAdmin && item.adminOnly) return null;
 
         // Permission check (Owner/Admin bypass)
-        if (!isOwnerOrAdmin && !hasModulePermission(item.permissionModule, userPermissions)) return null;
+        if (!isOwnerOrAdmin && !hasModulePermission(item.permissionModule, userPermissions, item.permissionAction)) return null;
 
         // Regular link item
         if (!item.submenu) return item;
@@ -602,10 +625,12 @@ const filterNavigationItems = (
         // Submenu group: filter children
         const submenu = item.submenu
           .filter((sub) => {
+            if (sub.roofingOnly && !isRoofingProductVariant) return false;
             if (!hasFeatureAccess(sub.featureId ?? item.featureId, enabled)) return false;
+            if (!hasTenantModuleAccess(sub.tenantModules, enabledTenantModules)) return false;
             if (!isOwnerOrAdmin && sub.adminOnly) return false;
             // Check sub-item permission if it has its own permissionModule
-            if (!isOwnerOrAdmin && sub.permissionModule && !hasModulePermission(sub.permissionModule, userPermissions)) return false;
+            if (!isOwnerOrAdmin && sub.permissionModule && !hasModulePermission(sub.permissionModule, userPermissions, sub.permissionAction)) return false;
             return true;
           })
           .map((sub) => ({ ...sub }));
@@ -733,10 +758,11 @@ function SidebarContent({
     getEnabledFeatures()
   );
   const [openSubmenus, setOpenSubmenus] = useState<{ [key: string]: boolean }>({});
-  const [user, setUser] = useState<{ firstName: string; lastName: string; email?: string } | null>(null);
+  const [user, setUser] = useState<{ firstName: string; lastName: string; email?: string; avatar?: string } | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [upgradeDismissed, setUpgradeDismissed] = useState(false);
   const [userPermissions, setUserPermissions] = useState<string[] | null>(() => readStoredPermissions());
+  const [enabledTenantModules, setEnabledTenantModules] = useState<unknown>(() => getStoredTenant()?.enabledModules);
   const [isOwnerOrAdmin, setIsOwnerOrAdmin] = useState(() => readStoredOwnerOrAdmin());
   const [runtimeNavigationMeta, setRuntimeNavigationMeta] = useState<SidebarRuntimeMeta>({});
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
@@ -757,6 +783,7 @@ function SidebarContent({
       try {
         setUserPermissions(readStoredPermissions());
         setIsOwnerOrAdmin(readStoredOwnerOrAdmin());
+        setEnabledTenantModules(getStoredTenant()?.enabledModules);
       } catch (e) {
         console.error("Failed to parse permissions");
       }
@@ -781,8 +808,8 @@ function SidebarContent({
   );
 
   const visibleNavigationItems = useMemo(
-    () => filterNavigationItems(runtimeNavigationItems, enabledFeatureSet, userPermissions, isOwnerOrAdmin),
-    [enabledFeatureSet, runtimeNavigationItems, userPermissions, isOwnerOrAdmin]
+    () => filterNavigationItems(runtimeNavigationItems, enabledFeatureSet, enabledTenantModules, userPermissions, isOwnerOrAdmin),
+    [enabledFeatureSet, enabledTenantModules, runtimeNavigationItems, userPermissions, isOwnerOrAdmin]
   );
 
   useEffect(() => {
@@ -802,7 +829,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.tasks]: {
                       badge: pendingCount,
-                      badgeColor: "red",
+                      badgeColor: "red" as const,
                     },
                   }
                 : {};
@@ -832,7 +859,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.letterbox]: {
                       badge: unreadCount,
-                      badgeColor: "teal",
+                      badgeColor: "teal" as const,
                     },
                   }
                 : {};
@@ -850,7 +877,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.chats]: {
                       badge: unreadCount,
-                      badgeColor: "teal",
+                      badgeColor: "teal" as const,
                     },
                   }
                 : {};
@@ -868,7 +895,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.tickets]: {
                       badge: activeTickets,
-                      badgeColor: "red",
+                      badgeColor: "red" as const,
                     },
                   }
                 : {};
@@ -886,7 +913,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.notifications]: {
                       badge: unreadCount,
-                      badgeColor: "red",
+                      badgeColor: "red" as const,
                     },
                   }
                 : {};
@@ -904,7 +931,7 @@ function SidebarContent({
                 ? {
                     [SIDEBAR_META_KEYS.leaveRequests]: {
                       badge: pendingCount,
-                      badgeColor: "gold",
+                      badgeColor: "gold" as const,
                     },
                   }
                 : {};
@@ -1373,7 +1400,7 @@ function SidebarContent({
         </nav>
 
         {/* Upgrade Banner - Only when expanded + plan-aware + dismissible */}
-        {!collapsed && !upgradeDismissed && (() => {
+        {!collapsed && !upgradeDismissed && hasFeatureAccess("finance", enabledFeatureSet) && (isOwnerOrAdmin || hasModulePermission("pricing_plans", userPermissions)) && (() => {
           // Read plan from localStorage
           let plan = 'free';
           try {
@@ -1397,6 +1424,7 @@ function SidebarContent({
               <div className="rounded-lg bg-white border border-[rgba(15,23,42,0.06)] p-3 relative">
                 <button
                   onClick={() => setUpgradeDismissed(true)}
+                  aria-label="Dismiss upgrade offer"
                   className="absolute top-2 right-2 p-1 rounded-md text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors"
                 >
                   <X size={14} />
@@ -1408,11 +1436,13 @@ function SidebarContent({
                 <p className="text-xs text-[#475569] mb-3">
                   Unlock advanced analytics, custom reports, and more.
                 </p>
-                <button
-                  className="w-full py-2 bg-[#FF7B36] hover:bg-[#FF7B36]/90 text-white text-xs font-semibold rounded-lg transition-colors"
+                <Link
+                  to="/pricing-plans"
+                  onClick={closeMobileDrawer}
+                  className="block w-full py-2 bg-[#FF7B36] hover:bg-[#FF7B36]/90 text-center text-white text-xs font-semibold rounded-lg transition-colors"
                 >
                   Upgrade Now
-                </button>
+                </Link>
               </div>
             </motion.div>
           );
@@ -1504,8 +1534,7 @@ function SidebarContent({
                       <div className="border-t border-[rgba(15,23,42,0.06)]">
                         <button
                           onClick={() => {
-                            localStorage.removeItem("user");
-                            localStorage.removeItem("token");
+                            clearAuthSession();
                             window.location.href = "/login";
                           }}
                           className="flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all w-full"

@@ -630,6 +630,7 @@ enum CalendarEventStatus {
 
 enum EmailStatus {
   DRAFT
+  PROCESSING
   SENT
   RECEIVED
   FAILED
@@ -3654,6 +3655,9 @@ model Invoice {
   contractId String?
   contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
+  // Identifies a generated invoice without restricting legitimate installments.
+  automationKey String?
+
   // Created by
   createdById String?
   createdBy   Employee? @relation("CreatedByEmployee", fields: [createdById], references: [id], onDelete: SetNull)
@@ -3679,6 +3683,7 @@ model Invoice {
   // parentInvoiceId   String?
 
   @@unique([tenantId, invoiceNumber])
+  @@unique([tenantId, automationKey])
   @@unique([id, tenantId])
   @@index([tenantId])
   @@index([status])
@@ -4964,6 +4969,11 @@ model Email {
   hasAttachments Boolean   @default(false)
   snoozedUntil   DateTime?
   scheduledFor   DateTime?
+  claimedAt      DateTime?
+  claimedBy      String?
+  processingStartedAt DateTime?
+  lastError      String? @db.Text
+  sendAttempts   Int     @default(0)
 
   // Size (for quota)
   size BigInt @default(0)
@@ -5021,6 +5031,8 @@ model Email {
   @@index([isImportant])
   @@index([snoozedUntil])
   @@index([scheduledFor])
+  @@index([processingStartedAt])
+  @@index([status, scheduledFor, processingStartedAt])
   @@index([deletedAt])
   @@index([clientId])
   @@index([contactId])
@@ -7162,4 +7174,31 @@ model AutomationIdempotencyKey {
   @@index([entityType, entityId])
   @@index([tenantId, entityType, entityId])
   @@index([tenantId, status])
+}
+
+model DomainEventOutbox {
+  id                  String    @id @default(uuid())
+  tenantId            String
+  dedupeKey           String
+  eventName           String
+  entityType          String
+  entityId            String
+  payload             Json
+  deliveredHandlerKeys Json      @default("[]")
+  status              String    @default("PENDING")
+  attemptCount        Int       @default(0)
+  maxAttempts         Int       @default(5)
+  nextAttemptAt       DateTime  @default(now())
+  processingStartedAt DateTime?
+  claimToken          String?
+  claimedBy           String?
+  deliveredAt         DateTime?
+  lastError           String?   @db.Text
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([tenantId, dedupeKey])
+  @@index([tenantId, entityType, entityId])
+  @@index([status, nextAttemptAt])
+  @@index([status, processingStartedAt])
 }

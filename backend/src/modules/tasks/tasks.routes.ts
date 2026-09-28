@@ -6,7 +6,10 @@ import {
 } from '../../common/middleware/auth.middleware';
 import { loadDataAccess } from '../../common/middleware/data-access.middleware';
 import { requireAccessibleTask } from '../../common/middleware/entity-access.middleware';
-import { requirePermission } from '../../common/middleware/permission.middleware';
+import {
+    requirePermission,
+    requirePermissionForBodyFields,
+} from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import {
@@ -32,8 +35,34 @@ router.get(
 
 router.get(
     '/kanban',
-    requirePermission(PERMISSIONS.TASKS_VIEW),
+    requirePermission(PERMISSIONS.TASK_PIPELINE_VIEW),
     tasksController.getKanban.bind(tasksController)
+);
+
+router.post(
+    '/kanban',
+    requirePermission(PERMISSIONS.TASK_PIPELINE_CREATE),
+    requirePermissionForBodyFields(PERMISSIONS.TASKS_ASSIGN, ['assignedToId']),
+    validate(createTaskSchema),
+    tasksController.create.bind(tasksController)
+);
+
+router.put(
+    '/kanban/:id',
+    requirePermission(PERMISSIONS.TASK_PIPELINE_UPDATE),
+    requirePermissionForBodyFields(PERMISSIONS.TASKS_ASSIGN, ['assignedToId']),
+    validate(taskIdSchema),
+    requireAccessibleTask(),
+    validate(updateTaskSchema),
+    tasksController.update.bind(tasksController)
+);
+
+router.delete(
+    '/kanban/:id',
+    requirePermission(PERMISSIONS.TASK_PIPELINE_DELETE),
+    validate(taskIdSchema),
+    requireAccessibleTask(),
+    tasksController.delete.bind(tasksController)
 );
 
 router.get(
@@ -45,6 +74,7 @@ router.get(
 router.post(
     '/',
     requirePermission(PERMISSIONS.TASKS_CREATE),
+    requirePermissionForBodyFields(PERMISSIONS.TASKS_ASSIGN, ['assignedToId']),
     validate(createTaskSchema),
     tasksController.create.bind(tasksController)
 );
@@ -61,6 +91,7 @@ router.get(
 router.put(
     '/:id',
     requirePermission(PERMISSIONS.TASKS_UPDATE),
+    requirePermissionForBodyFields(PERMISSIONS.TASKS_ASSIGN, ['assignedToId']),
     validate(taskIdSchema),
     validate(updateTaskSchema),
     tasksController.update.bind(tasksController)

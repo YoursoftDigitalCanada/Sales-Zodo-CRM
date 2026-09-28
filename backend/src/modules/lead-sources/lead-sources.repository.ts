@@ -2,21 +2,29 @@ import { prisma } from '../../config/database';
 import { Prisma } from '@prisma/client';
 import { CreateLeadSourceDto, UpdateLeadSourceDto, LeadSourceQueryDto } from './lead-sources.dto';
 import crypto from 'crypto';
+import {
+  protectIntegrationConfig,
+  sanitizeLeadSourceLogPayload,
+} from './lead-source-config-security';
+import { leadSourceWebhookUrl } from './lead-source-webhook-url';
 
 export class LeadSourcesRepository {
   /**
    * Create lead source with auto-generated slug and webhook URL/secret
    */
   async create(tenantId: string, data: CreateLeadSourceDto) {
-    const slug = this.generateSlug(data.name);
+    const slug = await this.generateUniqueSlug(tenantId, data.name);
     const webhookSecret = crypto.randomBytes(32).toString('hex');
     const sourceId = crypto.randomUUID();
-    const webhookUrl = `${process.env.API_BASE_URL || 'https://api.zodo.ca'}/api/v1/webhooks/leads/${sourceId}`;
+    const webhookUrl = leadSourceWebhookUrl(sourceId);
 
     return prisma.leadSource.create({
       data: {
         id: sourceId,
         ...data,
+        ...(data.integrationConfig !== undefined && {
+          integrationConfig: protectIntegrationConfig(data.integrationConfig),
+        }),
         slug,
         webhookUrl,
         webhookSecret,
@@ -71,8 +79,12 @@ export class LeadSourcesRepository {
   async findMany(tenantId: string, query: LeadSourceQueryDto) {
     const { page: rawPage = 1, limit: rawLimit = 20, search, isActive, sourceType, category, status, integrationStatus } = query;
 
-    const page = Number(rawPage) || 1;
-    const limit = Number(rawLimit) || 20;
+    const parsedPage = Number(rawPage);
+    const parsedLimit = Number(rawLimit);
+    const page = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), 1000)
+      : 20;
 
     const where: Prisma.LeadSourceWhereInput = {
       tenantId,
@@ -120,8 +132,14 @@ export class LeadSourcesRepository {
 
     // If name is changing, update slug too
     const updateData: any = { ...data };
+    if (data.integrationConfig !== undefined) {
+      updateData.integrationConfig = protectIntegrationConfig(
+        data.integrationConfig,
+        existing.integrationConfig,
+      );
+    }
     if (data.name && data.name !== existing.name) {
-      updateData.slug = this.generateSlug(data.name);
+      updateData.slug = await this.generateUniqueSlug(tenantId, data.name, id);
     }
 
     return prisma.leadSource.update({
@@ -254,7 +272,13 @@ export class LeadSourcesRepository {
     ipAddress?: string;
     userAgent?: string;
   }) {
-    return prisma.leadSourceLog.create({ data: data as any });
+    return prisma.leadSourceLog.create({
+      data: {
+        ...data,
+        requestPayload: sanitizeLeadSourceLogPayload(data.requestPayload),
+        responsePayload: sanitizeLeadSourceLogPayload(data.responsePayload),
+      } as any,
+    });
   }
 
   /**
@@ -287,7 +311,16 @@ export class LeadSourcesRepository {
       prisma.leadSourceLog.count({ where }),
     ]);
 
-    return { data, total, page, limit };
+    return {
+      data: data.map((entry) => ({
+        ...entry,
+        requestPayload: sanitizeLeadSourceLogPayload(entry.requestPayload),
+        responsePayload: sanitizeLeadSourceLogPayload(entry.responsePayload),
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 
   /**
@@ -326,7 +359,25 @@ export class LeadSourcesRepository {
       .replace(/[^a-z0-9\s-]/g, '')
       .replace(/\s+/g, '-')
       .replace(/-+/g, '-')
-      .trim();
+      .replace(/^-+|-+$/g, '') || 'source';
+  }
+
+  private async generateUniqueSlug(tenantId: string, name: string, excludeId?: string): Promise<string> {
+    const base = this.generateSlug(name);
+    let slug = base;
+    let suffix = 1;
+    while (await prisma.leadSource.findFirst({
+      where: {
+        tenantId,
+        slug,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    })) {
+      suffix += 1;
+      slug = `${base}-${suffix}`;
+    }
+    return slug;
   }
 }
 

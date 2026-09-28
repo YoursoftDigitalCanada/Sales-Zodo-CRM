@@ -32,7 +32,7 @@ import {
   SwipeActionCard,
   usePullToRefresh,
 } from '@/features/clients/components/responsive-helpers';
-import { getStoredEmployee, isStoredEmployeeAdmin } from '@/features/auth/lib/auth-storage';
+import { useHasPermission } from '@/hooks/usePermissionAccess';
 import {
   getDepartments as fetchDepartments,
   getEmployees,
@@ -147,7 +147,10 @@ const mapEmployeeData = (data: ApiEmployee[]): Employee[] =>
 const DepartmentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const isAdminUser = isStoredEmployeeAdmin(getStoredEmployee());
+  const canViewEmployees = useHasPermission('employees.view');
+  const canCreateDepartments = useHasPermission('employees.create');
+  const canUpdateDepartments = useHasPermission('employees.update');
+  const canDeleteDepartments = useHasPermission('employees.delete');
   const [departments, setDepartments] = useState<Department[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -158,14 +161,8 @@ const DepartmentsPage: React.FC = () => {
   const [editingDepartment, setEditingDepartment] = useState<Department | undefined>();
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
-  useEffect(() => {
-    if (!isAdminUser) {
-      navigate('/employees/attendance', { replace: true });
-    }
-  }, [isAdminUser, navigate]);
-
   const refreshData = useCallback(async (showErrorToast = true) => {
-    if (!isAdminUser) {
+    if (!canViewEmployees) {
       return;
     }
 
@@ -182,10 +179,10 @@ const DepartmentsPage: React.FC = () => {
         toast.error('Failed to load departments');
       }
     }
-  }, [isAdminUser]);
+  }, [canViewEmployees]);
 
   useEffect(() => {
-    if (!isAdminUser) {
+    if (!canViewEmployees) {
       return;
     }
 
@@ -195,7 +192,7 @@ const DepartmentsPage: React.FC = () => {
       setIsLoading(false);
     };
     load();
-  }, [isAdminUser, refreshData]);
+  }, [canViewEmployees, refreshData]);
 
   const stats = useMemo(() => ({
     totalDepartments: departments.length,
@@ -238,11 +235,21 @@ const DepartmentsPage: React.FC = () => {
   }, [departments, searchQuery, sortBy]);
 
   const handleEditDepartment = (department: Department) => {
+    if (!canUpdateDepartments) {
+      toast.error('You do not have permission to update departments.');
+      return;
+    }
+
     setEditingDepartment(department);
     setIsAddDialogOpen(true);
   };
 
   const handleDeleteDepartment = async (department: Department) => {
+    if (!canDeleteDepartments) {
+      toast.error('You do not have permission to delete departments.');
+      return;
+    }
+
     if (department.employeeCount > 0) {
       toast.error(`Cannot delete ${department.name}. It has ${department.employeeCount} employees.`);
       return;
@@ -269,6 +276,11 @@ const DepartmentsPage: React.FC = () => {
   });
 
   const handleAddDepartment = async (data: DepartmentFormPayload) => {
+    if (editingDepartment ? !canUpdateDepartments : !canCreateDepartments) {
+      toast.error(`You do not have permission to ${editingDepartment ? 'update' : 'create'} departments.`);
+      throw new Error('Department mutation is not permitted.');
+    }
+
     const payload = {
       ...data,
       budget: Number(data.budget),
@@ -340,13 +352,15 @@ const DepartmentsPage: React.FC = () => {
             <Download className="w-4 h-4" />
             Export
           </Button>
-          <Button
-            onClick={() => setIsAddDialogOpen(true)}
-            className="gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white "
-          >
-            <Plus className="w-4 h-4" />
-            Add Department
-          </Button>
+          {canCreateDepartments ? (
+            <Button
+              onClick={() => setIsAddDialogOpen(true)}
+              className="gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white "
+            >
+              <Plus className="w-4 h-4" />
+              Add Department
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -403,7 +417,7 @@ const DepartmentsPage: React.FC = () => {
       {!isLoading && effectiveViewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 sm:gap-6">
           {filteredDepartments.map((department, index) => (
-            isMobile ? (
+            isMobile && canDeleteDepartments ? (
               <SwipeActionCard
                 key={department.id}
                 onView={() => handleViewEmployees(department)}
@@ -414,8 +428,8 @@ const DepartmentsPage: React.FC = () => {
                 <DepartmentCard
                   department={department}
                   totalEmployees={stats.totalEmployees}
-                  onEdit={handleEditDepartment}
-                  onDelete={handleDeleteDepartment}
+                  onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
+                  onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
                   onViewEmployees={handleViewEmployees}
                   index={index}
                 />
@@ -425,8 +439,8 @@ const DepartmentsPage: React.FC = () => {
                 key={department.id}
                 department={department}
                 totalEmployees={stats.totalEmployees}
-                onEdit={handleEditDepartment}
-                onDelete={handleDeleteDepartment}
+                onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
+                onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
                 onViewEmployees={handleViewEmployees}
                 index={index}
               />
@@ -437,8 +451,8 @@ const DepartmentsPage: React.FC = () => {
         <DepartmentList
           departments={filteredDepartments}
           totalEmployees={stats.totalEmployees}
-          onEdit={handleEditDepartment}
-          onDelete={handleDeleteDepartment}
+          onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
+          onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
           onViewEmployees={handleViewEmployees}
           viewMode={effectiveViewMode === 'list' ? 'list' : 'table'}
         />
@@ -466,7 +480,7 @@ const DepartmentsPage: React.FC = () => {
         editingDepartment={editingDepartment}
       />
 
-      {isMobile && (
+      {isMobile && canCreateDepartments && (
         <Button
           onClick={() => setIsAddDialogOpen(true)}
           size="icon"

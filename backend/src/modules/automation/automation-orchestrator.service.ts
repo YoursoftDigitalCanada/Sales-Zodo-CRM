@@ -1,6 +1,7 @@
 import { prisma } from '../../config/database';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { logger } from '../../common/utils/logger';
+import { CORE_MODULES, DEFAULT_ENABLED_MODULES, ROUTE_MODULE_MAP } from '../../common/constants/modules.guard';
 import { automationIdempotencyService } from './automation-idempotency.service';
 
 const db = prisma as any;
@@ -13,6 +14,7 @@ type AutomationSideEffectInput = {
   actionType: string;
   module?: string;
   input?: Record<string, any>;
+  idempotencyKey?: string;
 };
 
 type TenantSettings = {
@@ -34,18 +36,42 @@ function compactResult(result: any) {
   };
 }
 
+const CORE_MODULE_SET = new Set<string>(CORE_MODULES);
+const ACTION_MODULE_ALIASES: Record<string, readonly string[]> = {
+  deals: ['projects'],
+};
+
+function moduleCandidates(module: string) {
+  const normalized = String(module || '').trim().toLowerCase();
+  if (!normalized) return [];
+  return Array.from(new Set([
+    normalized,
+    ...(ACTION_MODULE_ALIASES[normalized] || []),
+    ...(ROUTE_MODULE_MAP[normalized] || []),
+  ]));
+}
+
 class AutomationOrchestratorService {
   buildKey(input: AutomationSideEffectInput) {
+    if (input.idempotencyKey?.startsWith(`${input.tenantId}:`)) return input.idempotencyKey;
     return automationIdempotencyService.buildKey(input.tenantId, input.eventName, input.entityType, input.entityId, input.actionType);
   }
 
   async isModuleEnabled(tenantId: string, module?: string) {
     if (!module) return true;
     const tenant = await db.tenant?.findUnique?.({ where: { id: tenantId }, select: { settings: true } });
+    if (!tenant) return false;
+    const candidates = moduleCandidates(module);
+    if (candidates.some((candidate) => CORE_MODULE_SET.has(candidate))) return true;
     const settings = (tenant?.settings || {}) as TenantSettings;
     const enabledModules = settings.enabledModules;
-    if (!Array.isArray(enabledModules)) return true;
-    return enabledModules.includes(module);
+    const configuredModules = Array.isArray(enabledModules) ? enabledModules : DEFAULT_ENABLED_MODULES;
+    const enabled = new Set(
+      configuredModules
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.toLowerCase()),
+    );
+    return candidates.some((candidate) => enabled.has(candidate));
   }
 
   async runSideEffect<T>(input: AutomationSideEffectInput, fn: () => Promise<T>): Promise<{ executed: boolean; result?: T; skippedReason?: string }> {
@@ -78,8 +104,8 @@ class AutomationOrchestratorService {
 
     const existingKey = await automationIdempotencyService.getByKey(input.tenantId, idempotencyKey);
     const existingStatus = String(existingKey?.status || '').toUpperCase();
-    if (existingStatus === 'COMPLETED' || existingStatus === 'STARTED' || existingStatus === 'PROCESSING') {
-      const reason = existingStatus === 'COMPLETED' ? 'duplicate' : 'in_progress';
+    if (existingStatus === 'COMPLETED') {
+      const reason = 'duplicate';
       await db.salesAutomationRun.create({
         data: {
           ...baseRun,

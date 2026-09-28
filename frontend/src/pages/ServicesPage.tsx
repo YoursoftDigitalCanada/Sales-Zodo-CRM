@@ -1,6 +1,6 @@
 // src/pages/ServicesPage.tsx
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -57,14 +57,16 @@ import {
 } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
-  getServices,
+  getServicesPage,
+  getServiceSummary,
   createService,
   updateService,
   deactivateService,
   deleteService,
 } from "@/features/services";
-import type { ServiceEntity, CreateServicePayload, UpdateServicePayload } from "@/features/services";
+import type { CreateServicePayload, UpdateServicePayload, ServiceSummary } from "@/features/services";
 import {
   Bell,
   Search,
@@ -249,6 +251,9 @@ const ServiceRow = ({
   onEdit,
   onToggleStatus,
   onDelete,
+  canUpdate,
+  canDelete,
+  canToggleStatus,
 }: {
   service: ServiceItem;
   isSelected: boolean;
@@ -257,6 +262,9 @@ const ServiceRow = ({
   onEdit: () => void;
   onToggleStatus: () => void;
   onDelete: () => void;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canToggleStatus: boolean;
 }) => {
   const categoryInfo = getCategoryInfo(service.category);
   const CategoryIcon = categoryInfo.icon;
@@ -331,14 +339,16 @@ const ServiceRow = ({
               </TooltipTrigger>
               <TooltipContent>View Details</TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
-                  <Pencil size={16} className="text-[#475569]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit</TooltipContent>
-            </Tooltip>
+            {canUpdate && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
+                    <Pencil size={16} className="text-[#475569]" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Edit</TooltipContent>
+              </Tooltip>
+            )}
           </TooltipProvider>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -350,21 +360,33 @@ const ServiceRow = ({
               <DropdownMenuItem onClick={onView} className="rounded-md">
                 <Eye size={14} className="mr-2" /> View Details
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                <Pencil size={14} className="mr-2" /> Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onToggleStatus} className="rounded-md">
-                {service.isActive ? (
-                  <><PowerOff size={14} className="mr-2" /> Deactivate</>
-                ) : (
-                  <><Power size={14} className="mr-2 text-green-600" /> Activate</>
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
-                <Trash2 size={14} className="mr-2" /> Delete
-              </DropdownMenuItem>
+              {canUpdate && (
+                <>
+                  <DropdownMenuItem onClick={onEdit} className="rounded-md">
+                    <Pencil size={14} className="mr-2" /> Edit
+                  </DropdownMenuItem>
+                </>
+              )}
+              {canToggleStatus && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onToggleStatus} className="rounded-md">
+                    {service.isActive ? (
+                      <><PowerOff size={14} className="mr-2" /> Deactivate</>
+                    ) : (
+                      <><Power size={14} className="mr-2 text-green-600" /> Activate</>
+                    )}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {canDelete && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                    <Trash2 size={14} className="mr-2" /> Delete
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -385,6 +407,9 @@ const ServiceCard = ({
   onEdit,
   onToggleStatus,
   onDelete,
+  canUpdate,
+  canDelete,
+  canToggleStatus,
   delay = 0,
 }: {
   service: ServiceItem;
@@ -394,6 +419,9 @@ const ServiceCard = ({
   onEdit: () => void;
   onToggleStatus: () => void;
   onDelete: () => void;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canToggleStatus: boolean;
   delay?: number;
 }) => {
   const categoryInfo = getCategoryInfo(service.category);
@@ -444,21 +472,33 @@ const ServiceCard = ({
             <DropdownMenuItem onClick={onView} className="rounded-md">
               <Eye size={14} className="mr-2" /> View Details
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onEdit} className="rounded-md">
-              <Pencil size={14} className="mr-2" /> Edit
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onToggleStatus} className="rounded-md">
-              {service.isActive ? (
-                <><PowerOff size={14} className="mr-2" /> Deactivate</>
-              ) : (
-                <><Power size={14} className="mr-2 text-green-600" /> Activate</>
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
-              <Trash2 size={14} className="mr-2" /> Delete
-            </DropdownMenuItem>
+            {canUpdate && (
+              <>
+                <DropdownMenuItem onClick={onEdit} className="rounded-md">
+                  <Pencil size={14} className="mr-2" /> Edit
+                </DropdownMenuItem>
+              </>
+            )}
+            {canToggleStatus && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onToggleStatus} className="rounded-md">
+                  {service.isActive ? (
+                    <><PowerOff size={14} className="mr-2" /> Deactivate</>
+                  ) : (
+                    <><Power size={14} className="mr-2 text-green-600" /> Activate</>
+                  )}
+                </DropdownMenuItem>
+              </>
+            )}
+            {canDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                  <Trash2 size={14} className="mr-2" /> Delete
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -548,6 +588,7 @@ const ServiceFormDialog = ({
     durationMinutes: "",
   });
   const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (service) {
@@ -577,12 +618,15 @@ const ServiceFormDialog = ({
     try {
       await onSubmit({
         name: formData.name.trim(),
-        description: formData.description.trim() || undefined,
+        description: formData.description.trim() || null,
         category: formData.category,
-        basePrice: formData.basePrice ? parseFloat(formData.basePrice) : undefined,
-        durationMinutes: formData.durationMinutes ? parseInt(formData.durationMinutes) : undefined,
+        basePrice: formData.basePrice === "" ? null : Number(formData.basePrice),
+        durationMinutes: formData.durationMinutes === "" ? null : Number(formData.durationMinutes),
       });
       onClose();
+    } catch (error) {
+      const description = error instanceof Error ? error.message : "Please check the service details and try again.";
+      toast({ title: "Unable to save service", description, variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -821,11 +865,19 @@ const ServiceDetailDialog = ({
 
 export default function ServicesPage() {
   const { toast } = useToast();
+  const canCreate = useHasPermission("services.create");
+  const canUpdate = useHasPermission("services.update");
+  const canDelete = useHasPermission("services.delete");
   
 
   // Data
   const [services, setServices] = useState<ServiceItem[]>([]);
+  const [stats, setStats] = useState<ServiceSummary | null>(null);
+  const [totalResults, setTotalResults] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const requestVersion = useRef(0);
 
   // UI State
   const [searchQuery, setSearchQuery] = useState("");
@@ -844,12 +896,27 @@ export default function ServicesPage() {
 
   // ── Fetch services ──
 
-  const fetchServices = async () => {
+  const fetchServices = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
+    setLoadError(false);
     try {
-      const data = await getServices();
+      const result = await getServicesPage({
+        page: String(page),
+        limit: String(pageSize),
+        ...(searchQuery.trim() && { search: searchQuery.trim() }),
+        ...(statusFilter !== "all" && { isActive: String(statusFilter === "active") }),
+        ...(categoryFilter !== "all" && { category: categoryFilter }),
+      });
+      if (version !== requestVersion.current) return;
+      setTotalResults(result.total);
+      setTotalPages(Math.max(1, result.totalPages));
+      if (page > Math.max(1, result.totalPages)) {
+        setPage(Math.max(1, result.totalPages));
+        return;
+      }
       setServices(
-        data.map((s) => ({
+        result.services.map((s) => ({
           id: String(s.id),
           name: s.name || "",
           description: (s.description as string) || undefined,
@@ -862,61 +929,43 @@ export default function ServicesPage() {
         }))
       );
     } catch (err) {
+      if (version !== requestVersion.current) return;
       console.error("Failed to fetch services:", err);
+      setLoadError(true);
+      setServices([]);
       toast({ title: "Error", description: "Failed to load services", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }, [page, pageSize, searchQuery, statusFilter, categoryFilter, toast]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchServices(); }, searchQuery ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      requestVersion.current += 1;
+    };
+  }, [fetchServices]);
+
+  const fetchSummary = async () => {
+    try {
+      setStats(await getServiceSummary());
+    } catch (err) {
+      console.error("Failed to fetch service summary:", err);
+      setStats(null);
+      toast({ title: "Error", description: "Failed to load service totals", variant: "destructive" });
     }
   };
 
   useEffect(() => {
-    fetchServices();
+    void fetchSummary();
   }, []);
 
-  // ── Filter ──
-
-  const filteredServices = useMemo(() => {
-    let result = services;
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.description?.toLowerCase().includes(q) ||
-          s.category.toLowerCase().includes(q)
-      );
-    }
-
-    if (statusFilter === "active") result = result.filter((s) => s.isActive);
-    if (statusFilter === "inactive") result = result.filter((s) => !s.isActive);
-
-    if (categoryFilter !== "all") result = result.filter((s) => s.category === categoryFilter);
-
-    return result;
-  }, [services, searchQuery, statusFilter, categoryFilter]);
-
-  // ── Paginate ──
-
-  const totalPages = Math.max(1, Math.ceil(filteredServices.length / pageSize));
-  const paginatedServices = filteredServices.slice((page - 1) * pageSize, page * pageSize);
+  const paginatedServices = services;
 
   useEffect(() => {
     setPage(1);
   }, [searchQuery, statusFilter, categoryFilter]);
-
-  // ── Stats ──
-
-  const stats = useMemo(() => {
-    const total = services.length;
-    const active = services.filter((s) => s.isActive).length;
-    const inactive = total - active;
-    const avgPrice =
-      services.length > 0
-        ? services.reduce((sum, s) => sum + (s.basePrice || 0), 0) / services.length
-        : 0;
-    return { total, active, inactive, avgPrice };
-  }, [services]);
 
   // ── Selection ──
 
@@ -940,40 +989,46 @@ export default function ServicesPage() {
   // ── Handlers ──
 
   const handleCreate = async (data: CreateServicePayload | UpdateServicePayload) => {
+    if (!canCreate) return;
     await createService(data as CreateServicePayload);
     toast({ title: "Service Created", description: "The service has been added to your catalog." });
-    fetchServices();
+    void fetchServices();
+    void fetchSummary();
   };
 
   const handleEdit = async (data: CreateServicePayload | UpdateServicePayload) => {
-    if (!editService) return;
+    if (!editService || !canUpdate) return;
     await updateService(editService.id, data as UpdateServicePayload);
     toast({ title: "Service Updated", description: "The service has been updated successfully." });
-    fetchServices();
+    void fetchServices();
+    void fetchSummary();
   };
 
   const handleToggleStatus = async (service: ServiceItem) => {
+    if (service.isActive ? !canDelete : !canUpdate) return;
     try {
       if (service.isActive) {
         await deactivateService(service.id);
         toast({ title: "Service Deactivated", description: `"${service.name}" has been deactivated.` });
       } else {
-        await updateService(service.id, { name: service.name });
+        await updateService(service.id, { isActive: true });
         toast({ title: "Service Activated", description: `"${service.name}" has been reactivated.` });
       }
-      fetchServices();
+      void fetchServices();
+      void fetchSummary();
     } catch (err) {
       toast({ title: "Error", description: "Failed to update service status", variant: "destructive" });
     }
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !canDelete) return;
     try {
       await deleteService(deleteTarget.id);
       toast({ title: "Service Deleted", description: `"${deleteTarget.name}" has been deleted.` });
       setDeleteTarget(null);
-      fetchServices();
+      void fetchServices();
+      void fetchSummary();
     } catch (err) {
       toast({ title: "Error", description: "Failed to delete service", variant: "destructive" });
     }
@@ -995,24 +1050,26 @@ export default function ServicesPage() {
               <p className="text-sm text-[#94A3B8] mt-1">Manage your service catalog and offerings</p>
             </div>
             <div className="flex items-center gap-3">
-              <Button variant="outline" className="rounded-md border-[rgba(15,23,42,0.06)] text-[#475569]" onClick={fetchServices}>
+              <Button variant="outline" className="rounded-md border-[rgba(15,23,42,0.06)] text-[#475569]" onClick={() => { void fetchServices(); void fetchSummary(); }}>
                 <RefreshCw size={16} className="mr-2" /> Refresh
               </Button>
-              <Button
-                className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
-                onClick={() => setShowCreateDialog(true)}
-              >
-                <Plus size={16} className="mr-2" /> Add Service
-              </Button>
+              {canCreate && (
+                <Button
+                  className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
+                  onClick={() => setShowCreateDialog(true)}
+                >
+                  <Plus size={16} className="mr-2" /> Add Service
+                </Button>
+              )}
             </div>
           </div>
 
           {/* ── STATS ── */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard title="Total Services" value={stats.total} icon={Package} color="teal" delay={0} subtitle="All services" />
-            <StatCard title="Active" value={stats.active} icon={CheckCircle2} color="green" delay={0.05} subtitle="Currently available" />
-            <StatCard title="Inactive" value={stats.inactive} icon={PowerOff} color="navy" delay={0.1} subtitle="Deactivated" />
-            <StatCard title="Avg. Price" value={formatCurrency(stats.avgPrice)} icon={DollarSign} color="gold" delay={0.15} subtitle="Across all services" />
+            <StatCard title="Total Services" value={stats?.total ?? "—"} icon={Package} color="teal" delay={0} subtitle="All services" />
+            <StatCard title="Active" value={stats?.active ?? "—"} icon={CheckCircle2} color="green" delay={0.05} subtitle="Currently available" />
+            <StatCard title="Inactive" value={stats?.inactive ?? "—"} icon={PowerOff} color="navy" delay={0.1} subtitle="Deactivated" />
+            <StatCard title="Avg. Price" value={stats ? formatCurrency(stats.avgPrice) : "—"} icon={DollarSign} color="gold" delay={0.15} subtitle="Across all services" />
           </div>
 
           {/* ── TOOLBAR ── */}
@@ -1072,7 +1129,7 @@ export default function ServicesPage() {
 
             {/* View Toggle */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[#94A3B8]">{filteredServices.length} services</span>
+              <span className="text-xs text-[#94A3B8]">{totalResults} services</span>
               <div className="flex bg-[#F1F5F9] rounded-md p-1">
                 <button
                   onClick={() => setViewMode("list")}
@@ -1101,7 +1158,12 @@ export default function ServicesPage() {
             <div className="flex items-center justify-center py-20">
               <Loader2 size={32} className="animate-spin text-[#0891B2]" />
             </div>
-          ) : filteredServices.length === 0 ? (
+          ) : loadError ? (
+            <div className="flex flex-col items-center gap-3 py-20 bg-white rounded-md border border-[rgba(15,23,42,0.06)]">
+              <p className="text-sm text-[#475569]">Services could not be loaded.</p>
+              <Button variant="outline" onClick={() => { void fetchServices(); }}>Retry</Button>
+            </div>
+          ) : paginatedServices.length === 0 ? (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1116,7 +1178,7 @@ export default function ServicesPage() {
                   ? "Try adjusting your filters"
                   : "Get started by creating your first service"}
               </p>
-              {!searchQuery && statusFilter === "all" && categoryFilter === "all" && (
+              {canCreate && !searchQuery && statusFilter === "all" && categoryFilter === "all" && (
                 <Button
                   className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
                   onClick={() => setShowCreateDialog(true)}
@@ -1159,6 +1221,9 @@ export default function ServicesPage() {
                         onEdit={() => setEditService(service)}
                         onToggleStatus={() => handleToggleStatus(service)}
                         onDelete={() => setDeleteTarget(service)}
+                        canUpdate={canUpdate}
+                        canDelete={canDelete}
+                        canToggleStatus={service.isActive ? canDelete : canUpdate}
                       />
                     ))}
                   </AnimatePresence>
@@ -1179,6 +1244,9 @@ export default function ServicesPage() {
                     onEdit={() => setEditService(service)}
                     onToggleStatus={() => handleToggleStatus(service)}
                     onDelete={() => setDeleteTarget(service)}
+                    canUpdate={canUpdate}
+                    canDelete={canDelete}
+                    canToggleStatus={service.isActive ? canDelete : canUpdate}
                     delay={i * 0.03}
                   />
                 ))}
@@ -1187,10 +1255,10 @@ export default function ServicesPage() {
           )}
 
           {/* ── PAGINATION ── */}
-          {filteredServices.length > pageSize && (
+          {totalResults > pageSize && (
             <div className="flex items-center justify-between bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4">
               <p className="text-sm text-[#94A3B8]">
-                Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filteredServices.length)} of {filteredServices.length}
+                Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalResults)} of {totalResults}
               </p>
               <div className="flex items-center gap-1">
                 <Button variant="outline" size="icon" className="h-8 w-8 rounded-md" disabled={page <= 1} onClick={() => setPage(1)}>

@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { getLeads, getLeadById, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, convertLead } from "@/features/leads";
+import type { LeadStatus } from "@/types/lead-contracts";
 import { createCalendarEvent } from "@/features/calendar";
 import { autocompleteAddress } from "@/services/address/address-service";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
@@ -160,7 +161,7 @@ const statusToStageId: Record<string, string> = {
   PROPOSAL: "proposal", NEGOTIATION: "negotiation", WON: "won", LOST: "lost",
 };
 
-const stageIdToStatus: Record<string, string> = {
+const stageIdToStatus: Record<string, LeadStatus> = {
   new: "NEW", contacted: "CONTACTED", qualified: "QUALIFIED",
   proposal: "PROPOSAL", negotiation: "NEGOTIATION", won: "WON", lost: "LOST",
 };

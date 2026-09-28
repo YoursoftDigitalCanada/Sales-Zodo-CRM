@@ -71,13 +71,15 @@ import {
   createEmailLabel as apiCreateEmailLabel,
   getMailboxSettings as apiGetMailboxSettings,
   updateMailboxSettings as apiUpdateMailboxSettings,
+  downloadEmailAttachment as apiDownloadEmailAttachment,
   type MailboxSettings,
   type UpdateMailboxSettingsPayload,
   type EmailResponse,
 } from "@/features/emails/services/emails-service";
 import { printEmailDocument } from "@/features/emails/utils/email-print";
+import { sanitizeEmailHtmlForDisplay } from "@/features/emails/utils/email-html-sanitizer";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { isEditableElement } from "@/lib/app-shortcuts";
-import { API_ORIGIN } from "@/services/api";
 import {
   Bell,
   Search,
@@ -196,7 +198,6 @@ interface Attachment {
   name: string;
   size: string;
   type: string;
-  url?: string;
 }
 
 interface Folder {
@@ -540,11 +541,6 @@ const htmlToPlainText = (value: string) => {
   return (temp.textContent || temp.innerText || "").replace(/\u00A0/g, " ");
 };
 
-const buildAttachmentUrl = (value?: string) => {
-  if (!value) return undefined;
-  return /^https?:\/\//i.test(value) ? value : `${API_ORIGIN}${value.startsWith("/") ? value : `/${value}`}`;
-};
-
 const mapEmailResponseToEmail = (e: EmailResponse): Email => {
   const toArr = Array.isArray(e.toAddresses) ? e.toAddresses : [];
   const ccArr = Array.isArray(e.ccAddresses) ? e.ccAddresses : [];
@@ -552,6 +548,7 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
   const created = e.sentAt || e.receivedAt || e.createdAt;
   const d = created ? new Date(created) : new Date();
   const isToday = new Date().toDateString() === d.toDateString();
+  const safeBodyHtml = sanitizeEmailHtmlForDisplay(e.bodyHtml || "");
 
   return {
     id: e.id,
@@ -563,8 +560,8 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
     cc: ccArr.length > 0 ? ccArr.map((a: any) => ({ name: a.name || a.email || "", email: a.email || "" })) : undefined,
     bcc: bccArr.length > 0 ? bccArr.map((a: any) => ({ name: a.name || a.email || "", email: a.email || "" })) : undefined,
     subject: e.subject || "(No Subject)",
-    preview: e.bodyText ? e.bodyText.slice(0, 120) : (e.bodyHtml ? e.bodyHtml.replace(/<[^>]+>/g, "").slice(0, 120) : ""),
-    body: e.bodyHtml || plainTextToHtml(e.bodyText || "") || "",
+    preview: e.bodyText ? e.bodyText.slice(0, 120) : htmlToPlainText(safeBodyHtml).slice(0, 120),
+    body: safeBodyHtml || plainTextToHtml(e.bodyText || "") || "",
     date: isToday ? "Today" : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
     time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
     sortAt: d.getTime(),
@@ -578,7 +575,6 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
           name: attachment.filename || "Attachment",
           size: formatFileSize(typeof attachment.size === "number" ? attachment.size : Number(attachment.size || 0)),
           type: attachment.mimeType || "file",
-          url: buildAttachmentUrl(attachment.path),
         }))
       : [],
     labels: Array.isArray(e.labels) ? e.labels.map((label) => label.id) : [],
@@ -673,12 +669,14 @@ const getInitialComposeValues = (
 const ComposeEmailDialog = ({
   isOpen,
   onClose,
+  canSend,
   replyTo,
   forwardEmail,
   preset,
 }: {
   isOpen: boolean;
   onClose: () => void;
+  canSend: boolean;
   replyTo?: Email;
   forwardEmail?: Email;
   preset?: {
@@ -737,6 +735,11 @@ const ComposeEmailDialog = ({
   }, [syncEditorState]);
 
   const handleSend = async () => {
+    if (!canSend) {
+      onClose();
+      return;
+    }
+
     if (!to.trim() || !subject.trim()) {
       toast({
         title: "Missing Fields",
@@ -782,6 +785,11 @@ const ComposeEmailDialog = ({
   };
 
   const handleSaveDraft = () => {
+    if (!canSend) {
+      onClose();
+      return;
+    }
+
     const saveDraft = async () => {
       try {
         const toAddresses = to.split(/[,;]/).map((email) => email.trim()).filter(Boolean).map((email) => ({ email }));
@@ -819,6 +827,11 @@ const ComposeEmailDialog = ({
   };
 
   const handleScheduleSend = () => {
+    if (!canSend) {
+      onClose();
+      return;
+    }
+
     const input = window.prompt("Schedule send for (YYYY-MM-DD HH:MM, 24-hour time)");
     if (!input) return;
 
@@ -1205,6 +1218,7 @@ const EmailListItem = ({
   isSelected,
   isActive,
   isMobile = false,
+  canDelete,
   onSelect,
   onClick,
   onStar,
@@ -1217,6 +1231,7 @@ const EmailListItem = ({
   isSelected: boolean;
   isActive: boolean;
   isMobile?: boolean;
+  canDelete: boolean;
   onSelect: () => void;
   onClick: () => void;
   onStar: () => void;
@@ -1340,17 +1355,19 @@ const EmailListItem = ({
             </TooltipTrigger>
             <TooltipContent>Archive</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={onDelete}
-                className="p-1.5 rounded-md hover:bg-red-100 text-[#475569] hover:text-red-500 transition-colors"
-              >
-                <Trash2 size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-          </Tooltip>
+          {canDelete ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={onDelete}
+                  className="p-1.5 rounded-md hover:bg-red-100 text-[#475569] hover:text-red-500 transition-colors"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Delete</TooltipContent>
+            </Tooltip>
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -1377,6 +1394,8 @@ const EmailDetailView = ({
   email,
   labels,
   isMobile = false,
+  canSend,
+  canDelete,
   onClose,
   onReply,
   onReplyAll,
@@ -1389,6 +1408,7 @@ const EmailDetailView = ({
   onMarkRead,
   onPrint,
   onDownload,
+  onDownloadAttachment,
   onToggleLabel,
   onToggleImportant,
   onSnooze,
@@ -1396,6 +1416,8 @@ const EmailDetailView = ({
   email: Email;
   labels: EmailLabel[];
   isMobile?: boolean;
+  canSend: boolean;
+  canDelete: boolean;
   onClose: () => void;
   onReply: () => void;
   onReplyAll: () => void;
@@ -1408,11 +1430,13 @@ const EmailDetailView = ({
   onMarkRead: () => void;
   onPrint: () => void;
   onDownload: () => void;
+  onDownloadAttachment: (attachment: Attachment) => void;
   onToggleLabel: (labelId: string) => void;
   onToggleImportant: () => void;
   onSnooze: () => void;
 }) => {
   const emailLabels = labels.filter((l) => email.labels.includes(l.id));
+  const safeEmailBody = useMemo(() => sanitizeEmailHtmlForDisplay(email.body), [email.body]);
 
   return (
     <motion.div
@@ -1452,19 +1476,21 @@ const EmailDetailView = ({
               </TooltipTrigger>
               <TooltipContent>Archive</TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onDelete}
-                  className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
-                >
-                  <Trash2 size={18} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Delete</TooltipContent>
-            </Tooltip>
+            {canDelete ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={onDelete}
+                    className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 size={18} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Delete</TooltipContent>
+              </Tooltip>
+            ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -1526,7 +1552,7 @@ const EmailDetailView = ({
                   <Clock size={14} className="mr-2" />
                   Snooze
                 </DropdownMenuItem>
-                {email.folder === "trash" ? (
+                {email.folder === "trash" && canDelete ? (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={onDeletePermanently} className="rounded-md text-red-600 focus:text-red-600">
@@ -1628,7 +1654,7 @@ const EmailDetailView = ({
         {/* Email Body */}
         <div
           className="prose prose-sm max-w-none text-[#475569]"
-          dangerouslySetInnerHTML={{ __html: email.body }}
+          dangerouslySetInnerHTML={{ __html: safeEmailBody }}
         />
 
         {/* Attachments */}
@@ -1642,11 +1668,7 @@ const EmailDetailView = ({
                 <motion.div
                   key={attachment.id}
                   whileHover={{ y: -2 }}
-                  onClick={() => {
-                    if (attachment.url) {
-                      window.open(attachment.url, "_blank", "noopener,noreferrer");
-                    }
-                  }}
+                  onClick={() => onDownloadAttachment(attachment)}
                   className="flex items-center gap-3 px-4 py-3 bg-[#F8FAFC] rounded-md border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-md transition-all cursor-pointer group"
                 >
                   <span className="text-2xl">{getAttachmentIcon(attachment.type)}</span>
@@ -1662,9 +1684,7 @@ const EmailDetailView = ({
                     className="h-8 w-8 rounded-md opacity-0 group-hover:opacity-100 transition-opacity"
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (attachment.url) {
-                        window.open(attachment.url, "_blank", "noopener,noreferrer");
-                      }
+                      onDownloadAttachment(attachment);
                     }}
                   >
                     <Download size={14} />
@@ -1677,8 +1697,9 @@ const EmailDetailView = ({
       </div>
 
       {/* Reply Actions */}
-      <div className="p-4 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
-        <div className={cn("flex items-center gap-3", isMobile && "grid grid-cols-1")}>
+      {canSend ? (
+        <div className="p-4 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
+          <div className={cn("flex items-center gap-3", isMobile && "grid grid-cols-1")}>
           <Button
             onClick={onReply}
             variant="outline"
@@ -1703,8 +1724,9 @@ const EmailDetailView = ({
             <CornerUpRight size={16} className="mr-2" />
             Forward
           </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </motion.div>
   );
 };
@@ -1968,6 +1990,10 @@ const MailboxSettingsDialog = ({
 const LetterBoxPage = () => {
   const { isMobile } = useIsMobile();
   const { toast } = useToast();
+  const canViewEmails = useHasPermission("emails.view");
+  const canSendEmails = useHasPermission("emails.send");
+  const canDeleteEmails = useHasPermission("emails.delete");
+  const canAccessMailboxSettings = canViewEmails || canSendEmails;
 
   // State
   const [emails, setEmails] = useState<Email[]>([]);
@@ -1995,7 +2021,20 @@ const LetterBoxPage = () => {
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmationState>(null);
   const autoSyncAttemptedRef = useRef(false);
 
+  const guardPermission = useCallback((allowed: boolean, action: string) => {
+    if (allowed) return true;
+
+    toast({
+      title: "Permission Required",
+      description: `You do not have permission to ${action}.`,
+      variant: "destructive",
+    });
+    return false;
+  }, [toast]);
+
   const refreshMailboxState = useCallback(async () => {
+    if (!canAccessMailboxSettings) return;
+
     try {
       const [status, settings] = await Promise.all([
         getEmailConfigStatus(),
@@ -2013,13 +2052,15 @@ const LetterBoxPage = () => {
       setMailboxSettings(null);
       setMailboxForm({ ...EMPTY_MAILBOX_FORM });
     }
-  }, []);
+  }, [canAccessMailboxSettings]);
 
   useEffect(() => {
     void refreshMailboxState();
   }, [refreshMailboxState]);
 
   const loadLabels = useCallback(async () => {
+    if (!canViewEmails) return;
+
     try {
       const nextLabels = await apiGetEmailLabels();
       if (Array.isArray(nextLabels) && nextLabels.length > 0) {
@@ -2034,7 +2075,7 @@ const LetterBoxPage = () => {
     } catch {
       setAvailableLabels(DEFAULT_EMAIL_LABELS);
     }
-  }, []);
+  }, [canViewEmails]);
 
   useEffect(() => {
     void loadLabels();
@@ -2073,6 +2114,11 @@ const LetterBoxPage = () => {
 
   // Fetch emails from API
   const loadEmails = useCallback(async (silent = false) => {
+    if (!canViewEmails) {
+      setEmailsLoading(false);
+      return;
+    }
+
     try {
       if (!silent) setEmailsLoading(true);
       const selectedApiFolder = folderToApiFolder(selectedFolder);
@@ -2094,7 +2140,7 @@ const LetterBoxPage = () => {
     } finally {
       setEmailsLoading(false);
     }
-  }, [selectedFolder]);
+  }, [canViewEmails, selectedFolder]);
 
   // Initial load
   useEffect(() => {
@@ -2103,15 +2149,17 @@ const LetterBoxPage = () => {
 
   // Auto-refresh every 30 seconds (silent — no loading spinner)
   useEffect(() => {
+    if (!canViewEmails) return;
+
     const interval = setInterval(() => {
       void loadEmails(true);
     }, 30000);
     return () => clearInterval(interval);
-  }, [loadEmails]);
+  }, [canViewEmails, loadEmails]);
 
   // If IMAP is configured but we have no imported emails yet, try one silent sync.
   useEffect(() => {
-    if (!emailConfigured?.imap || emailsLoading || emails.length > 0 || autoSyncAttemptedRef.current) {
+    if (!canViewEmails || !emailConfigured?.imap || emailsLoading || emails.length > 0 || autoSyncAttemptedRef.current) {
       return;
     }
 
@@ -2145,7 +2193,31 @@ const LetterBoxPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [emailConfigured, emailsLoading, emails.length, loadEmails, toast]);
+  }, [canViewEmails, emailConfigured, emailsLoading, emails.length, loadEmails, toast]);
+
+  useEffect(() => {
+    if (!canSendEmails) {
+      setShowCompose(false);
+      setReplyToEmail(undefined);
+      setForwardEmail(undefined);
+      setComposePreset(undefined);
+    }
+
+    if (!canViewEmails) {
+      setEmails([]);
+      setSelectedEmails([]);
+      setActiveEmail(null);
+      setEmailsLoading(false);
+    }
+
+    if (!canDeleteEmails) {
+      setDeleteConfirmation(null);
+    }
+
+    if (!canAccessMailboxSettings) {
+      setShowMailboxSettings(false);
+    }
+  }, [canAccessMailboxSettings, canDeleteEmails, canSendEmails, canViewEmails]);
 
   // Filtered emails
   const filteredEmails = useMemo(() => {
@@ -2216,6 +2288,8 @@ const LetterBoxPage = () => {
 
   // Handlers
   const handleSelectEmail = (emailId: string) => {
+    if (!guardPermission(canViewEmails, "select emails")) return;
+
     setSelectedEmails((prev) =>
       prev.includes(emailId)
         ? prev.filter((id) => id !== emailId)
@@ -2224,6 +2298,8 @@ const LetterBoxPage = () => {
   };
 
   const handleSelectAll = () => {
+    if (!guardPermission(canViewEmails, "select emails")) return;
+
     if (filteredEmails.length === 0 || selectedEmails.length === filteredEmails.length) {
       setSelectedEmails([]);
     } else {
@@ -2232,6 +2308,8 @@ const LetterBoxPage = () => {
   };
 
   const handleStarEmail = async (emailId: string) => {
+    if (!guardPermission(canViewEmails, "star emails")) return;
+
     const email = emails.find((e) => e.id === emailId);
     if (!email) return;
 
@@ -2246,6 +2324,8 @@ const LetterBoxPage = () => {
   };
 
   const handleReadStatus = async (emailId: string, isRead: boolean) => {
+    if (!guardPermission(canViewEmails, "update email read status")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2258,7 +2338,9 @@ const LetterBoxPage = () => {
     }
   };
 
-  const handleArchiveEmail = async (emailId: string) => {
+  const handleArchiveEmail = useCallback(async (emailId: string) => {
+    if (!guardPermission(canViewEmails, "archive emails")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2274,15 +2356,19 @@ const LetterBoxPage = () => {
       patchEmailInState(emailId, (current) => ({ ...current, folder: email.folder }));
       toast({ title: "Archive Failed", description: "Could not archive the email.", variant: "destructive" });
     }
-  };
+  }, [activeEmail, canViewEmails, emails, guardPermission, mergeEmailResponse, patchEmailInState, toast]);
 
   const requestDeleteConfirmation = (ids: string[]) => {
+    if (!guardPermission(canDeleteEmails, "delete emails")) return;
+
     const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
     if (uniqueIds.length === 0) return;
     setDeleteConfirmation({ ids: uniqueIds, count: uniqueIds.length });
   };
 
   const handleDeleteEmail = async (emailId: string) => {
+    if (!guardPermission(canDeleteEmails, "delete emails")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
     const previousActiveEmail = activeEmail;
@@ -2316,6 +2402,8 @@ const LetterBoxPage = () => {
   };
 
   const handleMoveToSpam = async (emailId: string) => {
+    if (!guardPermission(canViewEmails, "move emails between folders")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2345,10 +2433,16 @@ const LetterBoxPage = () => {
   };
 
   const handlePermanentlyDeleteEmail = (emailId: string) => {
+    if (!guardPermission(canDeleteEmails, "permanently delete emails")) return;
     requestDeleteConfirmation([emailId]);
   };
 
   const confirmDeleteEmails = async () => {
+    if (!guardPermission(canDeleteEmails, "permanently delete emails")) {
+      setDeleteConfirmation(null);
+      return;
+    }
+
     const ids = deleteConfirmation?.ids || [];
     if (ids.length === 0) return;
 
@@ -2385,6 +2479,12 @@ const LetterBoxPage = () => {
   };
 
   const handleBulkAction = async (action: "archive" | "delete" | "read" | "unread" | "spam" | "inbox" | "permanentDelete") => {
+    const isDeleteAction = action === "delete" || action === "permanentDelete";
+    if (!guardPermission(
+      isDeleteAction ? canDeleteEmails : canViewEmails,
+      isDeleteAction ? "delete emails" : "update emails",
+    )) return;
+
     const ids = [...selectedEmails];
     if (ids.length === 0) return;
 
@@ -2478,6 +2578,8 @@ const LetterBoxPage = () => {
   };
 
   const handleBulkStarSelected = async () => {
+    if (!guardPermission(canViewEmails, "star emails")) return;
+
     const ids = [...selectedEmails];
     if (ids.length === 0) return;
 
@@ -2495,6 +2597,8 @@ const LetterBoxPage = () => {
   };
 
   const handleBulkMarkImportant = async () => {
+    if (!guardPermission(canViewEmails, "update email importance")) return;
+
     const ids = [...selectedEmails];
     if (ids.length === 0) return;
 
@@ -2511,7 +2615,9 @@ const LetterBoxPage = () => {
     }
   };
 
-  const handleOpenEmail = async (email: Email) => {
+  const handleOpenEmail = useCallback(async (email: Email) => {
+    if (!guardPermission(canViewEmails, "read emails")) return;
+
     setActiveEmail(email);
     if (!email.read) {
       patchEmailInState(email.id, (current) => ({ ...current, read: true }));
@@ -2522,18 +2628,22 @@ const LetterBoxPage = () => {
         patchEmailInState(email.id, (current) => ({ ...current, read: email.read }));
       }
     }
-  };
+  }, [canViewEmails, guardPermission, mergeEmailResponse, patchEmailInState]);
 
-  const handleReply = () => {
+  const handleReply = useCallback(() => {
+    if (!guardPermission(canSendEmails, "reply to emails")) return;
+
     if (activeEmail) {
       setComposePreset(undefined);
       setForwardEmail(undefined);
       setReplyToEmail(activeEmail);
       setShowCompose(true);
     }
-  };
+  }, [activeEmail, canSendEmails, guardPermission]);
 
   const handleReplyAll = () => {
+    if (!guardPermission(canSendEmails, "reply to emails")) return;
+
     if (!activeEmail) return;
 
     const ownAddresses = new Set(
@@ -2568,6 +2678,8 @@ const LetterBoxPage = () => {
   };
 
   const handleForward = () => {
+    if (!guardPermission(canSendEmails, "forward emails")) return;
+
     if (activeEmail) {
       setComposePreset(undefined);
       setReplyToEmail(undefined);
@@ -2577,6 +2689,8 @@ const LetterBoxPage = () => {
   };
 
   const handleToggleImportant = async (emailId: string) => {
+    if (!guardPermission(canViewEmails, "update email importance")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2597,6 +2711,8 @@ const LetterBoxPage = () => {
   };
 
   const handleToggleLabel = async (emailId: string, labelId: string) => {
+    if (!guardPermission(canViewEmails, "update email labels")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2616,6 +2732,8 @@ const LetterBoxPage = () => {
   };
 
   const handleSnoozeEmail = async (emailId: string) => {
+    if (!guardPermission(canViewEmails, "snooze emails")) return;
+
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
@@ -2640,6 +2758,8 @@ const LetterBoxPage = () => {
   };
 
   const handlePrintEmail = useCallback((email: Email) => {
+    if (!guardPermission(canViewEmails, "print emails")) return;
+
     void printEmailDocument({
       subject: email.subject,
       from: email.from,
@@ -2660,9 +2780,11 @@ const LetterBoxPage = () => {
         variant: "destructive",
       });
     });
-  }, [toast]);
+  }, [canViewEmails, guardPermission, toast]);
 
   const handleDownloadEmail = useCallback((email: Email) => {
+    if (!guardPermission(canViewEmails, "download emails")) return;
+
     const html = `
       <html>
         <head><meta charset="utf-8" /><title>${escapeHtml(email.subject)}</title></head>
@@ -2672,7 +2794,7 @@ const LetterBoxPage = () => {
           <p><strong>To:</strong> ${escapeHtml(email.to.map((recipient) => recipient.email).join(", "))}</p>
           <p><strong>Date:</strong> ${escapeHtml(`${email.date} ${email.time}`)}</p>
           <hr />
-          <div>${email.body}</div>
+          <div>${sanitizeEmailHtmlForDisplay(email.body)}</div>
         </body>
       </html>
     `;
@@ -2684,9 +2806,25 @@ const LetterBoxPage = () => {
     anchor.download = `${email.subject.replace(/[^a-z0-9-_]+/gi, "_").slice(0, 80) || "email"}.html`;
     anchor.click();
     window.URL.revokeObjectURL(url);
-  }, []);
+  }, [canViewEmails, guardPermission]);
+
+  const handleDownloadAttachment = useCallback(async (email: Email, attachment: Attachment) => {
+    if (!guardPermission(canViewEmails, "download email attachments")) return;
+
+    try {
+      await apiDownloadEmailAttachment(email.id, attachment.id, attachment.name);
+    } catch {
+      toast({
+        title: "Attachment Download Failed",
+        description: "The attachment could not be downloaded or is no longer available.",
+        variant: "destructive",
+      });
+    }
+  }, [canViewEmails, guardPermission, toast]);
 
   const handleCreateLabel = async () => {
+    if (!guardPermission(canViewEmails, "create email labels")) return;
+
     const name = window.prompt("Enter a new label name");
     if (!name || !name.trim()) return;
 
@@ -2706,6 +2844,8 @@ const LetterBoxPage = () => {
   };
 
   const handleRefresh = async () => {
+    if (!guardPermission(canViewEmails, "fetch emails")) return;
+
     setIsRefreshing(true);
     toast({ title: "Refreshing", description: "Fetching new emails from server..." });
     try {
@@ -2726,6 +2866,7 @@ const LetterBoxPage = () => {
   useEffect(() => {
     const handleMailboxShortcuts = (event: KeyboardEvent) => {
       if (
+        !canViewEmails ||
         event.defaultPrevented ||
         event.metaKey ||
         event.ctrlKey ||
@@ -2762,7 +2903,7 @@ const LetterBoxPage = () => {
 
       const key = event.key.toLowerCase();
 
-      if (key === "r" && activeEmail) {
+      if (key === "r" && activeEmail && canSendEmails) {
         event.preventDefault();
         handleReply();
         return;
@@ -2778,13 +2919,34 @@ const LetterBoxPage = () => {
     return () => window.removeEventListener("keydown", handleMailboxShortcuts);
   }, [
     activeEmail,
+    canSendEmails,
+    canViewEmails,
     deleteConfirmation,
     filteredEmails,
+    handleArchiveEmail,
+    handleOpenEmail,
+    handleReply,
     showCompose,
     showMailboxSettings,
   ]);
 
+  const handleOpenCompose = () => {
+    if (!guardPermission(canSendEmails, "compose emails")) return;
+
+    setComposePreset(undefined);
+    setReplyToEmail(undefined);
+    setForwardEmail(undefined);
+    setShowCompose(true);
+  };
+
+  const handleOpenMailboxSettings = () => {
+    if (!guardPermission(canAccessMailboxSettings, "access mailbox settings")) return;
+    setShowMailboxSettings(true);
+  };
+
   const handleSaveMailboxSettings = async () => {
+    if (!guardPermission(canAccessMailboxSettings, "update mailbox settings")) return;
+
     const smtpHost = mailboxForm.smtpHost.trim();
     const smtpUsername = mailboxForm.smtpUsername.trim();
     const senderEmail = mailboxForm.senderEmail.trim();
@@ -2836,7 +2998,7 @@ const LetterBoxPage = () => {
       if (!connectionTest || connectionTest.ok) {
         setShowMailboxSettings(false);
       }
-      if (settings.imap.configured && (!connectionTest || connectionTest.ok)) {
+      if (canViewEmails && settings.imap.configured && (!connectionTest || connectionTest.ok)) {
         await fetchEmailsNow();
       }
       if (connectionTest?.ok) {
@@ -2856,7 +3018,7 @@ const LetterBoxPage = () => {
           description: "Your personal Zodo Mail settings were saved successfully.",
         });
       }
-      if (!connectionTest || connectionTest.ok) await loadEmails(true);
+      if (canViewEmails && (!connectionTest || connectionTest.ok)) await loadEmails(true);
     } catch (err: any) {
       toast({
         title: "Mailbox Save Failed",
@@ -2883,21 +3045,25 @@ const LetterBoxPage = () => {
             </div>
             <h2 className="text-xl font-bold text-[#0F172A] mb-2">Set Up Your Mailbox</h2>
             <p className="text-[#64748B] text-sm mb-6">
-              Each employee uses their own mailbox in Zodo Mail. Connect your personal SMTP and IMAP settings here to send and receive only your own email.
+              Each employee uses their own mailbox in Zodo Mail. Connect the settings needed for your permitted mail actions.
             </p>
             <div className="space-y-3 text-left mb-6">
-              <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
-                <AlertCircle size={16} className="flex-shrink-0" />
-                <span>SMTP not configured — cannot send emails</span>
-              </div>
-              <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
-                <AlertCircle size={16} className="flex-shrink-0" />
-                <span>IMAP not configured — cannot receive emails</span>
-              </div>
+              {canSendEmails ? (
+                <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
+                  <AlertCircle size={16} className="flex-shrink-0" />
+                  <span>SMTP not configured — cannot send emails</span>
+                </div>
+              ) : null}
+              {canViewEmails ? (
+                <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
+                  <AlertCircle size={16} className="flex-shrink-0" />
+                  <span>IMAP not configured — cannot receive emails</span>
+                </div>
+              ) : null}
             </div>
             <button
               type="button"
-              onClick={() => setShowMailboxSettings(true)}
+              onClick={handleOpenMailboxSettings}
               className="inline-flex items-center gap-2 px-6 py-3 bg-[#0891B2] text-white rounded-xl font-medium text-sm hover:bg-[#0891B2]/90 transition-colors"
             >
               <Settings size={16} />
@@ -2906,8 +3072,8 @@ const LetterBoxPage = () => {
           </div>
         </motion.div>
         <MailboxSettingsDialog
-          open={showMailboxSettings}
-          onOpenChange={setShowMailboxSettings}
+          open={showMailboxSettings && canAccessMailboxSettings}
+          onOpenChange={(open) => open ? handleOpenMailboxSettings() : setShowMailboxSettings(false)}
           form={mailboxForm}
           onFormChange={(updater) => setMailboxForm((current) => updater(current))}
           onSave={() => void handleSaveMailboxSettings()}
@@ -2949,7 +3115,7 @@ const LetterBoxPage = () => {
 
                 <Button
                   variant="outline"
-                  onClick={() => setShowMailboxSettings(true)}
+                  onClick={handleOpenMailboxSettings}
                   className="crm-toolbar-button crm-toolbar-button-secondary hidden sm:inline-flex"
                 >
                   <Settings size={16} className="mr-2" />
@@ -2978,7 +3144,31 @@ const LetterBoxPage = () => {
         </header>
 
         {/* Main Layout */}
-        {isMobile ? (
+        {!canViewEmails ? (
+          <div className="flex flex-1 items-center justify-center bg-[#F8FAFC] p-6">
+            <div className="w-full max-w-md rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-8 text-center card-shadow">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-md bg-[#0891B2]/10">
+                <Send size={28} className="text-[#0891B2]" />
+              </div>
+              <h2 className="text-xl font-semibold text-[#0F172A]">Send Email</h2>
+              <p className="mt-2 text-sm text-[#64748B]">
+                You can compose and send email from your connected mailbox. Inbox access requires the View Emails permission.
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {canSendEmails ? (
+                  <Button onClick={handleOpenCompose} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                    <MailPlus size={16} className="mr-2" />
+                    Compose
+                  </Button>
+                ) : null}
+                <Button variant="outline" onClick={handleOpenMailboxSettings} className="rounded-md">
+                  <Settings size={16} className="mr-2" />
+                  My Mailbox
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : isMobile ? (
           <div className="flex flex-1 min-h-0 overflow-hidden">
             {activeEmail ? (
               <div className="flex-1 bg-white">
@@ -2986,6 +3176,8 @@ const LetterBoxPage = () => {
                   email={activeEmail}
                   labels={availableLabels}
                   isMobile
+                  canSend={canSendEmails}
+                  canDelete={canDeleteEmails}
                   onClose={() => setActiveEmail(null)}
                   onReply={handleReply}
                   onReplyAll={handleReplyAll}
@@ -2998,6 +3190,7 @@ const LetterBoxPage = () => {
                   onMarkRead={() => handleReadStatus(activeEmail.id, !activeEmail.read)}
                   onPrint={() => handlePrintEmail(activeEmail)}
                   onDownload={() => handleDownloadEmail(activeEmail)}
+                  onDownloadAttachment={(attachment) => handleDownloadAttachment(activeEmail, attachment)}
                   onToggleLabel={(labelId) => handleToggleLabel(activeEmail.id, labelId)}
                   onToggleImportant={() => handleToggleImportant(activeEmail.id)}
                   onSnooze={() => handleSnoozeEmail(activeEmail.id)}
@@ -3038,7 +3231,7 @@ const LetterBoxPage = () => {
                     <Button
                       variant="outline"
                       size="icon"
-                      onClick={() => setShowMailboxSettings(true)}
+                      onClick={handleOpenMailboxSettings}
                       className="h-10 w-10 rounded-md border-[rgba(15,23,42,0.06)]"
                     >
                       <Settings size={16} />
@@ -3055,17 +3248,15 @@ const LetterBoxPage = () => {
                         className="h-10 rounded-md border-[rgba(15,23,42,0.06)] pl-9"
                       />
                     </div>
-                    <Button
-                      className="h-10 rounded-md bg-[#0891B2] px-4 text-white hover:bg-[#0891B2]/90"
-                      onClick={() => {
-                        setReplyToEmail(undefined);
-                        setForwardEmail(undefined);
-                        setShowCompose(true);
-                      }}
-                    >
-                      <MailPlus size={16} className="mr-2" />
-                      Compose
-                    </Button>
+                    {canSendEmails ? (
+                      <Button
+                        className="h-10 rounded-md bg-[#0891B2] px-4 text-white hover:bg-[#0891B2]/90"
+                        onClick={handleOpenCompose}
+                      >
+                        <MailPlus size={16} className="mr-2" />
+                        Compose
+                      </Button>
+                    ) : null}
                   </div>
 
                   {selectedEmails.length > 0 ? (
@@ -3075,10 +3266,12 @@ const LetterBoxPage = () => {
                         <Archive size={14} className="mr-1" />
                         Archive
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 border-red-200 hover:bg-red-50">
-                        <Trash2 size={14} className="mr-1" />
-                        Delete
-                      </Button>
+                      {canDeleteEmails ? (
+                        <Button variant="outline" size="sm" onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 border-red-200 hover:bg-red-50">
+                          <Trash2 size={14} className="mr-1" />
+                          Delete
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -3094,6 +3287,7 @@ const LetterBoxPage = () => {
                           isSelected={selectedEmails.includes(email.id)}
                           isActive={activeEmail?.id === email.id}
                           isMobile
+                          canDelete={canDeleteEmails}
                           onSelect={() => handleSelectEmail(email.id)}
                           onClick={() => void handleOpenEmail(email)}
                           onStar={() => handleStarEmail(email.id)}
@@ -3131,17 +3325,15 @@ const LetterBoxPage = () => {
           {/* Folders Sidebar */}
           <aside className="w-64 border-r border-[rgba(15,23,42,0.06)] bg-white p-4 flex flex-col min-h-0 overflow-y-auto">
             {/* Compose Button */}
-            <Button
-              onClick={() => {
-                setReplyToEmail(undefined);
-                setForwardEmail(undefined);
-                setShowCompose(true);
-              }}
-              className="w-full h-12 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md  mb-6"
-            >
-              <MailPlus size={18} className="mr-2" />
-              Compose
-            </Button>
+            {canSendEmails ? (
+              <Button
+                onClick={handleOpenCompose}
+                className="w-full h-12 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md  mb-6"
+              >
+                <MailPlus size={18} className="mr-2" />
+                Compose
+              </Button>
+            ) : null}
 
             {/* Folders */}
             <nav className="flex-1 space-y-1">
@@ -3278,14 +3470,16 @@ const LetterBoxPage = () => {
                     >
                       <Archive size={16} />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleBulkAction("delete")}
-                      className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 size={16} />
-                    </Button>
+                    {canDeleteEmails ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleBulkAction("delete")}
+                        className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    ) : null}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="h-9 w-9 rounded-md">
@@ -3328,7 +3522,7 @@ const LetterBoxPage = () => {
                             Move to Spam
                           </DropdownMenuItem>
                         )}
-                        {selectedFolder === "trash" ? (
+                        {selectedFolder === "trash" && canDeleteEmails ? (
                           <DropdownMenuItem onClick={() => handleBulkAction("permanentDelete")} className="rounded-md text-red-600 focus:text-red-600">
                             <Trash2 size={14} className="mr-2" />
                             Delete Permanently
@@ -3409,6 +3603,7 @@ const LetterBoxPage = () => {
                       labels={availableLabels}
                       isSelected={selectedEmails.includes(email.id)}
                       isActive={activeEmail?.id === email.id}
+                      canDelete={canDeleteEmails}
                       onSelect={() => handleSelectEmail(email.id)}
                       onClick={() => void handleOpenEmail(email)}
                       onStar={() => handleStarEmail(email.id)}
@@ -3474,6 +3669,8 @@ const LetterBoxPage = () => {
                 <EmailDetailView
                   email={activeEmail}
                   labels={availableLabels}
+                  canSend={canSendEmails}
+                  canDelete={canDeleteEmails}
                   onClose={() => setActiveEmail(null)}
                   onReply={handleReply}
                   onReplyAll={handleReplyAll}
@@ -3486,6 +3683,7 @@ const LetterBoxPage = () => {
                   onMarkRead={() => handleReadStatus(activeEmail.id, !activeEmail.read)}
                   onPrint={() => handlePrintEmail(activeEmail)}
                   onDownload={() => handleDownloadEmail(activeEmail)}
+                  onDownloadAttachment={(attachment) => handleDownloadAttachment(activeEmail, attachment)}
                   onToggleLabel={(labelId) => handleToggleLabel(activeEmail.id, labelId)}
                   onToggleImportant={() => handleToggleImportant(activeEmail.id)}
                   onSnooze={() => handleSnoozeEmail(activeEmail.id)}
@@ -3514,12 +3712,14 @@ const LetterBoxPage = () => {
                       </div>
                       Navigate
                     </div>
-                    <div className="flex items-center gap-2 text-sm text-[#475569]">
-                      <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
-                        <span className="text-xs font-bold">R</span>
+                    {canSendEmails ? (
+                      <div className="flex items-center gap-2 text-sm text-[#475569]">
+                        <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
+                          <span className="text-xs font-bold">R</span>
+                        </div>
+                        Reply
                       </div>
-                      Reply
-                    </div>
+                    ) : null}
                     <div className="flex items-center gap-2 text-sm text-[#475569]">
                       <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
                         <span className="text-xs font-bold">E</span>
@@ -3536,8 +3736,8 @@ const LetterBoxPage = () => {
       </main>
 
       <MailboxSettingsDialog
-        open={showMailboxSettings}
-        onOpenChange={setShowMailboxSettings}
+        open={showMailboxSettings && canAccessMailboxSettings}
+        onOpenChange={(open) => open ? handleOpenMailboxSettings() : setShowMailboxSettings(false)}
         form={mailboxForm}
         onFormChange={(updater) => setMailboxForm((current) => updater(current))}
         onSave={() => void handleSaveMailboxSettings()}
@@ -3545,21 +3745,24 @@ const LetterBoxPage = () => {
       />
 
       {/* Compose Email Dialog */}
-      <ComposeEmailDialog
-        isOpen={showCompose}
-        onClose={() => {
-          setShowCompose(false);
-          setReplyToEmail(undefined);
-          setForwardEmail(undefined);
-          setComposePreset(undefined);
-          void loadEmails();
-        }}
-        replyTo={replyToEmail}
-        forwardEmail={forwardEmail}
-        preset={composePreset}
-      />
+      {canSendEmails ? (
+        <ComposeEmailDialog
+          isOpen={showCompose}
+          canSend={canSendEmails}
+          onClose={() => {
+            setShowCompose(false);
+            setReplyToEmail(undefined);
+            setForwardEmail(undefined);
+            setComposePreset(undefined);
+            if (canViewEmails) void loadEmails();
+          }}
+          replyTo={replyToEmail}
+          forwardEmail={forwardEmail}
+          preset={composePreset}
+        />
+      ) : null}
 
-      <AlertDialog open={Boolean(deleteConfirmation)} onOpenChange={(open) => !open && setDeleteConfirmation(null)}>
+      <AlertDialog open={canDeleteEmails && Boolean(deleteConfirmation)} onOpenChange={(open) => !open && setDeleteConfirmation(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>

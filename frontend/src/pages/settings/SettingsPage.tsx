@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import { useToast } from "@/hooks/use-toast";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
   cancelBillingSubscription,
   exportAuditLogs,
@@ -175,7 +176,7 @@ const MAX_EMAIL_SIGNATURE_ASSET_SIZE_BYTES = 2 * 1024 * 1024;
 const EMAIL_SIGNATURE_ASSET_TYPES = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/jpg"]);
 
 const fieldClass =
-  "w-full rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3 text-sm text-[#0F172A] outline-none transition focus:border-[#0891B2] focus:ring-4 focus:ring-[#22D3EE]/30";
+  "w-full rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3 text-sm text-[#0F172A] outline-none transition focus:border-[#0891B2] focus:ring-4 focus:ring-[#22D3EE]/30 disabled:cursor-not-allowed disabled:opacity-70";
 
 const cardClass = "rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm hover:shadow-lg transition-shadow";
 const secondaryButtonClass =
@@ -274,15 +275,17 @@ function SaveButton({
   onClick,
   loading,
   label = "Save changes",
+  disabled = false,
 }: {
   onClick: () => void;
   loading: boolean;
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
-      disabled={loading}
+      disabled={loading || disabled}
       className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#0891B2] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#0E7490] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
@@ -294,16 +297,19 @@ function SaveButton({
 function Toggle({
   checked,
   onChange,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative inline-flex h-7 w-12 items-center rounded-full transition",
+        "relative inline-flex h-7 w-12 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60",
         checked ? "bg-[#0891B2]" : "bg-[#CBD5E1]"
       )}
     >
@@ -371,6 +377,21 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { setTheme } = useTheme();
   const { updateBranding } = useWorkspaceBranding();
+  const canViewSettings = useHasPermission("settings.view");
+  const canUpdateSettings = useHasPermission("settings.update");
+  const canManageEmailSettings = useHasPermission("settings.manage-integrations");
+  const canViewEmails = useHasPermission("emails.view");
+  const canSendEmails = useHasPermission("emails.send");
+  const canViewNotifications = useHasPermission("notifications.view");
+  const canManageNotifications = useHasPermission("notifications.manage");
+  const canViewUsers = useHasPermission("users.view");
+  const canCreateUsers = useHasPermission("users.create");
+  const canUpdateUsers = useHasPermission("users.update");
+  const canDeleteUsers = useHasPermission("users.delete");
+  const canViewRoles = useHasPermission("roles.view");
+  const canAssignRolePermissions = useHasPermission("roles.assign-permissions");
+  const canViewAudit = useHasPermission("audit.view");
+  const canExportAudit = useHasPermission("audit.export");
   const userLocalization = useMemo(() => getUserLocalizationSnapshot(), []);
   const [activeTab, setActiveTab] = useState<SettingsTab>(routeMap[location.pathname] || "general");
   const [isLoading, setIsLoading] = useState(true);
@@ -471,6 +492,9 @@ export default function SettingsPage() {
   );
   const billingStatus = billing?.status.trim().toUpperCase() || "";
   const billingIsCancelled = billingStatus === "CANCELLED";
+  const canViewEmailSettings = canViewSettings || canManageEmailSettings || canViewEmails || canSendEmails;
+  const canInviteUsers = canCreateUsers && canAssignRolePermissions && canViewRoles;
+  const canChangeUserRoles = canUpdateUsers && canAssignRolePermissions && canViewRoles;
 
   const availableTimezones = useMemo(
     () => Array.from(new Set([userLocalization.timezone, ...(general?.timezone ? [general.timezone] : []), ...timezones])).filter(Boolean),
@@ -485,6 +509,16 @@ export default function SettingsPage() {
     });
   }, [billing]);
 
+  const requireActionPermission = useCallback((allowed: boolean, action: string): boolean => {
+    if (allowed) return true;
+    toast({
+      title: "Permission required",
+      description: `You do not have permission to ${action}.`,
+      variant: "destructive",
+    });
+    return false;
+  }, [toast]);
+
   const refreshBillingData = useCallback(async () => {
     const [billingResult, invoicesResult] = await Promise.all([getBillingSettings(), getBillingInvoices()]);
     setBilling(billingResult);
@@ -494,6 +528,20 @@ export default function SettingsPage() {
 
   const loadSettingsData = useCallback(async () => {
     setIsLoading(true);
+
+    if (!canViewSettings) {
+      setGeneral(null);
+      setCompany(null);
+      setBilling(null);
+      setBillingInvoices([]);
+      setSecurity(null);
+      setSessions([]);
+    }
+    if (!canViewEmailSettings) setEmailSettings(null);
+    if (!canViewNotifications) setNotifications(null);
+    if (!canViewAudit) setAuditLogs([]);
+    if (!canViewUsers) setTeamMembers([]);
+    if (!canViewRoles) setRoles([]);
 
     const [
       generalResult,
@@ -508,40 +556,40 @@ export default function SettingsPage() {
       teamResult,
       rolesResult,
     ] = await Promise.allSettled([
-      getGeneralSettings(),
-      getCompanyProfile(),
-      getBillingSettings(),
-      getBillingInvoices(),
-      getEmailSettings(),
-      getSecuritySettings(),
-      getNotificationSettings(),
-      getSessions(),
-      getAuditLogs({ limit: 20 }),
-      getTeamMembers(),
-      getRoles(),
+      canViewSettings ? getGeneralSettings() : Promise.resolve(null),
+      canViewSettings ? getCompanyProfile() : Promise.resolve(null),
+      canViewSettings ? getBillingSettings() : Promise.resolve(null),
+      canViewSettings ? getBillingInvoices() : Promise.resolve(null),
+      canViewEmailSettings ? getEmailSettings() : Promise.resolve(null),
+      canViewSettings ? getSecuritySettings() : Promise.resolve(null),
+      canViewNotifications ? getNotificationSettings() : Promise.resolve(null),
+      canViewSettings ? getSessions() : Promise.resolve(null),
+      canViewAudit ? getAuditLogs({ limit: 20 }) : Promise.resolve(null),
+      canViewUsers ? getTeamMembers() : Promise.resolve(null),
+      canViewRoles ? getRoles() : Promise.resolve(null),
     ]);
 
-    if (generalResult.status === "fulfilled") {
+    if (generalResult.status === "fulfilled" && generalResult.value) {
       setGeneral(generalResult.value);
       setTheme(generalResult.value.theme);
       syncLegacyThemeStorage(generalResult.value.theme);
     }
-    if (companyResult.status === "fulfilled") setCompany(companyResult.value);
-    if (billingResult.status === "fulfilled") setBilling(billingResult.value);
-    if (billingInvoicesResult.status === "fulfilled") setBillingInvoices(billingInvoicesResult.value);
-    if (emailResult.status === "fulfilled") {
+    if (companyResult.status === "fulfilled" && companyResult.value) setCompany(companyResult.value);
+    if (billingResult.status === "fulfilled" && billingResult.value) setBilling(billingResult.value);
+    if (billingInvoicesResult.status === "fulfilled" && billingInvoicesResult.value) setBillingInvoices(billingInvoicesResult.value);
+    if (emailResult.status === "fulfilled" && emailResult.value) {
       setEmailSettings(emailResult.value);
       setTestEmailAddress(emailResult.value.smtp.senderEmail || emailResult.value.smtp.username || emailResult.value.mailboxAddress || "");
     }
-    if (securityResult.status === "fulfilled") setSecurity(securityResult.value);
-    if (notificationResult.status === "fulfilled") {
+    if (securityResult.status === "fulfilled" && securityResult.value) setSecurity(securityResult.value);
+    if (notificationResult.status === "fulfilled" && notificationResult.value) {
       setNotifications(withSmsNotificationSetting(notificationResult.value));
       writeStoredNotificationPreferences(notificationResult.value);
     }
-    if (sessionsResult.status === "fulfilled") setSessions(sessionsResult.value);
-    if (auditResult.status === "fulfilled") setAuditLogs(auditResult.value);
-    if (teamResult.status === "fulfilled") setTeamMembers(teamResult.value);
-    if (rolesResult.status === "fulfilled") {
+    if (sessionsResult.status === "fulfilled" && sessionsResult.value) setSessions(sessionsResult.value);
+    if (auditResult.status === "fulfilled" && auditResult.value) setAuditLogs(auditResult.value);
+    if (teamResult.status === "fulfilled" && teamResult.value) setTeamMembers(teamResult.value);
+    if (rolesResult.status === "fulfilled" && rolesResult.value) {
       setRoles(rolesResult.value);
       setInviteForm((current) => ({
         ...current,
@@ -550,7 +598,15 @@ export default function SettingsPage() {
     }
 
     setIsLoading(false);
-  }, []);
+  }, [
+    canViewAudit,
+    canViewEmailSettings,
+    canViewNotifications,
+    canViewRoles,
+    canViewSettings,
+    canViewUsers,
+    setTheme,
+  ]);
 
   useEffect(() => {
     void loadSettingsData();
@@ -562,6 +618,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveGeneral = async () => {
+    if (!requireActionPermission(canUpdateSettings, "update general settings")) return;
     if (!general) return;
     setSavingSection("general");
     try {
@@ -578,6 +635,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveCompany = async () => {
+    if (!requireActionPermission(canUpdateSettings, "update the company profile")) return;
     if (!company) return;
     setSavingSection("company");
     try {
@@ -608,6 +666,7 @@ export default function SettingsPage() {
   };
 
   const handleUploadLogo = async (file: File) => {
+    if (!requireActionPermission(canUpdateSettings, "upload the company logo")) return;
     if (file.size > MAX_COMPANY_LOGO_SIZE_BYTES) {
       toast({
         title: "Upload failed",
@@ -640,6 +699,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveBilling = async () => {
+    if (!requireActionPermission(canUpdateSettings, "update billing settings")) return;
     if (!billingDraft) return;
     setSavingSection("billing");
     try {
@@ -655,6 +715,7 @@ export default function SettingsPage() {
   };
 
   const handleCancelBilling = async () => {
+    if (!requireActionPermission(canUpdateSettings, "cancel subscription renewal")) return;
     if (!billing) return;
     const confirmed = window.confirm("Cancel future subscription renewals for this workspace?");
     if (!confirmed) return;
@@ -673,6 +734,7 @@ export default function SettingsPage() {
   };
 
   const handleReactivateBilling = async () => {
+    if (!requireActionPermission(canUpdateSettings, "reactivate the subscription")) return;
     setSavingSection("billing-reactivate");
     try {
       const next = await reactivateBillingSubscription();
@@ -687,6 +749,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveNotifications = async () => {
+    if (!requireActionPermission(canManageNotifications, "update notification preferences")) return;
     if (!notifications) return;
     setSavingSection("notifications");
     try {
@@ -722,6 +785,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveSecurity = async () => {
+    if (!requireActionPermission(canUpdateSettings, "update the security policy")) return;
     if (!security) return;
     setSavingSection("security");
     try {
@@ -736,6 +800,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveSmtp = async () => {
+    if (!requireActionPermission(canManageEmailSettings, "update SMTP configuration")) return;
     if (!emailSettings) return;
     setSavingSection("smtp");
     try {
@@ -767,6 +832,7 @@ export default function SettingsPage() {
   };
 
   const handleUploadSignatureAsset = async (kind: "logo" | "signature", file: File) => {
+    if (!requireActionPermission(canManageEmailSettings, "update email signature assets")) return;
     const inputRef = kind === "logo" ? signatureLogoInputRef : signatureImageInputRef;
     const hasAllowedExtension = /\.(svg|png|jpe?g)$/i.test(file.name);
     if ((!EMAIL_SIGNATURE_ASSET_TYPES.has(file.type) && !hasAllowedExtension) || file.size > MAX_EMAIL_SIGNATURE_ASSET_SIZE_BYTES) {
@@ -796,6 +862,7 @@ export default function SettingsPage() {
   };
 
   const handleRemoveSignatureAsset = async (kind: "logo" | "signature") => {
+    if (!requireActionPermission(canManageEmailSettings, "remove email signature assets")) return;
     setSavingSection(`signature-${kind}`);
     try {
       const next = await removeEmailSignatureAsset(kind);
@@ -812,6 +879,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveImap = async () => {
+    if (!requireActionPermission(canManageEmailSettings, "update IMAP configuration")) return;
     if (!emailSettings) return;
     setSavingSection("imap");
     try {
@@ -832,6 +900,7 @@ export default function SettingsPage() {
   };
 
   const handleSaveTemplate = async () => {
+    if (!requireActionPermission(canManageEmailSettings, "update email templates")) return;
     if (!selectedTemplate) return;
     setSavingSection("template");
     try {
@@ -846,6 +915,7 @@ export default function SettingsPage() {
   };
 
   const handleSendTestEmail = async () => {
+    if (!requireActionPermission(canManageEmailSettings, "test the mailbox configuration")) return;
     setSavingSection("test-email");
     try {
       await sendTestEmail(testEmailAddress);
@@ -858,6 +928,7 @@ export default function SettingsPage() {
   };
 
   const handleInviteUser = async () => {
+    if (!requireActionPermission(canInviteUsers, "invite team members and assign roles")) return;
     setSavingSection("invite");
     try {
       const result = await inviteUser({
@@ -889,6 +960,7 @@ export default function SettingsPage() {
   };
 
   const handleRoleChange = async (userId: string, roleId: string) => {
+    if (!requireActionPermission(canChangeUserRoles, "change team member roles")) return;
     try {
       const updated = await updateUserRole(userId, roleId);
       setTeamMembers((current) => current.map((member) => (member.id === userId ? updated : member)));
@@ -899,6 +971,7 @@ export default function SettingsPage() {
   };
 
   const handleRemoveUser = async (userId: string) => {
+    if (!requireActionPermission(canDeleteUsers, "remove team members")) return;
     try {
       await removeUser(userId);
       setTeamMembers((current) => current.filter((member) => member.id !== userId));
@@ -909,6 +982,7 @@ export default function SettingsPage() {
   };
 
   const handleRevokeSession = async (sessionId: string) => {
+    if (!requireActionPermission(canUpdateSettings, "revoke active sessions")) return;
     try {
       await revokeSession(sessionId);
       setSessions((current) => current.filter((session) => session.id !== sessionId));
@@ -919,6 +993,7 @@ export default function SettingsPage() {
   };
 
   const handleExportAudit = async () => {
+    if (!requireActionPermission(canExportAudit, "export audit logs")) return;
     try {
       const blob = await exportAuditLogs();
       const url = URL.createObjectURL(blob);
@@ -1088,6 +1163,7 @@ export default function SettingsPage() {
               {general ? (
                 <div className={cardClass}>
                   <SectionHeader title="General Preferences" description="Define the workspace language, time behavior, and visual defaults." />
+                  <fieldset disabled={!canUpdateSettings} className="contents">
                   <div className="mt-6 grid gap-5 lg:grid-cols-2">
                     <Field label="Organization name">
                       <input className={fieldClass} value={general.organizationName} onChange={(event) => setGeneral({ ...general, organizationName: event.target.value })} />
@@ -1151,6 +1227,7 @@ export default function SettingsPage() {
                   <div className="mt-6 flex justify-end">
                     <SaveButton onClick={handleSaveGeneral} loading={savingSection === "general"} />
                   </div>
+                  </fieldset>
                 </div>
               ) : (
                 <AccessDeniedCard label="general workspace preferences" />
@@ -1163,6 +1240,7 @@ export default function SettingsPage() {
               {company ? (
                 <div className={cardClass}>
                   <SectionHeader title="Company Profile" description="Control how your workspace looks and how customers can contact you." />
+                  <fieldset disabled={!canUpdateSettings} className="contents">
                   <div className="mt-6 grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
                     <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-5">
                       <p className="text-sm font-medium text-[#0F172A]">Company logo</p>
@@ -1261,6 +1339,7 @@ export default function SettingsPage() {
                   <div className="mt-6 flex justify-end">
                     <SaveButton onClick={handleSaveCompany} loading={savingSection === "company"} />
                   </div>
+                  </fieldset>
                 </div>
               ) : (
                 <AccessDeniedCard label="company profile settings" />
@@ -1292,6 +1371,7 @@ export default function SettingsPage() {
                           <button
                             key={cycle}
                             type="button"
+                            disabled={!canUpdateSettings}
                             onClick={() => setBillingDraft((current) => current ? { ...current, billingCycle: cycle } : { planType: billing.key, billingCycle: cycle })}
                             className={cn(
                               "rounded-md px-4 py-2 text-sm font-medium transition",
@@ -1317,6 +1397,7 @@ export default function SettingsPage() {
                           <button
                             key={plan.key}
                             type="button"
+                            disabled={!canUpdateSettings}
                             onClick={() => setBillingDraft((current) => ({ planType: plan.key, billingCycle: current?.billingCycle || billing.billingCycle }))}
                             className={cn(
                               "rounded-md border p-5 text-left transition",
@@ -1419,7 +1500,7 @@ export default function SettingsPage() {
                           <button
                             type="button"
                             onClick={handleReactivateBilling}
-                            disabled={savingSection === "billing-reactivate"}
+                            disabled={!canUpdateSettings || savingSection === "billing-reactivate"}
                             className="inline-flex items-center justify-center gap-2 rounded-md border border-[rgba(15,23,42,0.08)] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {savingSection === "billing-reactivate" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
@@ -1429,14 +1510,19 @@ export default function SettingsPage() {
                           <button
                             type="button"
                             onClick={handleCancelBilling}
-                            disabled={savingSection === "billing-cancel"}
+                            disabled={!canUpdateSettings || savingSection === "billing-cancel"}
                             className="inline-flex items-center justify-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-sm font-medium text-[#991B1B] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {savingSection === "billing-cancel" ? <Loader2 size={15} className="animate-spin" /> : <AlertTriangle size={15} />}
                             {savingSection === "billing-cancel" ? "Cancelling..." : "Cancel renewal"}
                           </button>
                         )}
-                        <SaveButton onClick={handleSaveBilling} loading={savingSection === "billing"} label={billingIsDirty ? "Save billing" : "Confirm plan"} />
+                        <SaveButton
+                          onClick={handleSaveBilling}
+                          loading={savingSection === "billing"}
+                          label={billingIsDirty ? "Save billing" : "Confirm plan"}
+                          disabled={!canUpdateSettings}
+                        />
                       </div>
                     </div>
                   </div>
@@ -1541,6 +1627,7 @@ export default function SettingsPage() {
 
                 <div className={cardClass}>
                   <SectionHeader title="Personal SMTP Configuration" description="Use your own mailbox for Zodo Mail sends, lead/client quick-send, and test email delivery." />
+                  <fieldset disabled={!canManageEmailSettings} className="contents">
                   <div className="mt-6 grid gap-5 lg:grid-cols-2">
                     <Field label="SMTP host">
                       <input className={fieldClass} value={emailSettings.smtp.host} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, host: event.target.value } })} />
@@ -1695,10 +1782,12 @@ export default function SettingsPage() {
                     </div>
                     <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} />
                   </div>
+                  </fieldset>
                 </div>
 
                 <div className={cardClass}>
                   <SectionHeader title="Personal IMAP Configuration" description="Connect your mailbox for Zodo Mail inbox sync. Each user must connect their own mailbox." />
+                  <fieldset disabled={!canManageEmailSettings} className="contents">
                   <div className="mt-6 grid gap-5 lg:grid-cols-2">
                     <Field label="IMAP host">
                       <input className={fieldClass} value={emailSettings.imap.host} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...emailSettings.imap, host: event.target.value } })} />
@@ -1758,12 +1847,14 @@ export default function SettingsPage() {
                     </div>
                     <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} />
                   </div>
+                  </fieldset>
                 </div>
 
                 <div className={cardClass}>
                   <SectionHeader title="Test Email & Templates" description="Verify your own mailbox delivery and manage workspace email templates." />
                   <div className="mt-6 grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
                     <div className="space-y-4 rounded-md bg-[#F8FAFC] p-4">
+                      <fieldset disabled={!canManageEmailSettings} className="space-y-4">
                       <Field label="Send a test email">
                         <input className={fieldClass} type="email" value={testEmailAddress} onChange={(event) => setTestEmailAddress(event.target.value)} />
                       </Field>
@@ -1775,6 +1866,7 @@ export default function SettingsPage() {
                         {savingSection === "test-email" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
                         {savingSection === "test-email" ? "Sending..." : "Send test email"}
                       </button>
+                      </fieldset>
                       <div className="space-y-2">
                         <p className="text-sm font-medium text-[#0F172A]">Templates</p>
                         {emailSettings.templates.map((template) => (
@@ -1797,7 +1889,7 @@ export default function SettingsPage() {
                     </div>
 
                     {selectedTemplate ? (
-                      <div className="space-y-4">
+                      <fieldset disabled={!canManageEmailSettings} className="space-y-4">
                         <Field label="Subject">
                           <input
                             className={fieldClass}
@@ -1843,7 +1935,7 @@ export default function SettingsPage() {
                         <div className="flex justify-end">
                           <SaveButton onClick={handleSaveTemplate} loading={savingSection === "template"} label="Save template" />
                         </div>
-                      </div>
+                      </fieldset>
                     ) : null}
                   </div>
                 </div>
@@ -1858,6 +1950,7 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 <div className={cardClass}>
                   <SectionHeader title="Security Policy" description="Set the authentication requirements and access guardrails for this workspace." />
+                  <fieldset disabled={!canUpdateSettings} className="contents">
                   <div className="mt-6 grid gap-6 lg:grid-cols-2">
                     <div className="rounded-md bg-[#F8FAFC] p-5">
                       <div className="flex items-center justify-between gap-4">
@@ -1890,6 +1983,7 @@ export default function SettingsPage() {
                   <div className="mt-6 flex justify-end">
                     <SaveButton onClick={handleSaveSecurity} loading={savingSection === "security"} />
                   </div>
+                  </fieldset>
                 </div>
 
                 <div className={cardClass}>
@@ -1918,7 +2012,7 @@ export default function SettingsPage() {
                           </div>
                           <button
                             type="button"
-                            disabled={session.current}
+                            disabled={session.current || !canUpdateSettings}
                             onClick={() => void handleRevokeSession(session.id)}
                             className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] transition hover:border-[#DC2626] hover:text-[#DC2626] disabled:cursor-not-allowed disabled:opacity-50"
                           >
@@ -1930,15 +2024,15 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className={cardClass}>
+                {canViewAudit ? <div className={cardClass}>
                   <SectionHeader
                     title="Audit Log"
                     description="Recent profile, security, export, and access events for this workspace."
                     badge={
-                      <button onClick={handleExportAudit} className="inline-flex items-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] hover:text-[#0891B2]">
+                      canExportAudit ? <button onClick={handleExportAudit} className="inline-flex items-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] hover:text-[#0891B2]">
                         <Download size={15} />
                         Export CSV
-                      </button>
+                      </button> : null
                     }
                   />
                   <div className="mt-6 space-y-3">
@@ -1963,7 +2057,7 @@ export default function SettingsPage() {
                       ))
                     )}
                   </div>
-                </div>
+                </div> : <AccessDeniedCard label="audit logs" />}
               </div>
             ) : (
               <AccessDeniedCard label="security settings" />
@@ -1974,6 +2068,7 @@ export default function SettingsPage() {
             notifications ? (
               <div className={cardClass}>
                 <SectionHeader title="Notification Preferences" description="Choose which product and workflow notifications your workspace should receive." />
+                <fieldset disabled={!canManageNotifications} className="contents">
                 <div className="mt-6 space-y-4">
                   {notificationPreferenceItems.map((item) => (
                     <div key={item.key} className="flex items-center justify-between gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
@@ -1984,6 +2079,7 @@ export default function SettingsPage() {
                       <Toggle
                         checked={notifications[item.key]}
                         onChange={async (next) => {
+                          if (!canManageNotifications) return;
                           if (
                             item.key === "desktopNotifications"
                             && next
@@ -2015,6 +2111,7 @@ export default function SettingsPage() {
                 <div className="mt-6 flex justify-end">
                   <SaveButton onClick={handleSaveNotifications} loading={savingSection === "notifications"} />
                 </div>
+                </fieldset>
               </div>
             ) : (
               <AccessDeniedCard label="notification settings" />
@@ -2022,9 +2119,9 @@ export default function SettingsPage() {
           )}
 
           {activeTab === "team" && (
-            teamMembers.length > 0 || roles.length > 0 ? (
+            canViewUsers || canInviteUsers ? (
               <div className="space-y-6">
-                <div className={cardClass}>
+                {canInviteUsers ? <div className={cardClass}>
                   <SectionHeader title="Invite Team Members" description="Invite new members to this workspace and assign their role immediately." />
                   <div className="mt-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-5">
                     <Field label="Email">
@@ -2059,12 +2156,16 @@ export default function SettingsPage() {
                       {savingSection === "invite" ? "Inviting..." : "Invite member"}
                     </button>
                   </div>
-                </div>
+                </div> : null}
 
-                <div className={cardClass}>
+                {canViewUsers ? <div className={cardClass}>
                   <SectionHeader title="Team Directory" description="Review active workspace members, their roles, and access state." />
                   <div className="mt-6 space-y-3">
-                    {teamMembers.map((member) => (
+                    {teamMembers.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] p-6 text-sm text-[#64748B]">
+                        No workspace members were found.
+                      </div>
+                    ) : teamMembers.map((member) => (
                       <div key={member.id} className="flex flex-col gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 xl:flex-row xl:items-center xl:justify-between">
                         <div>
                           <div className="flex items-center gap-3">
@@ -2081,8 +2182,8 @@ export default function SettingsPage() {
                             <span className="rounded-full bg-white px-3 py-1 font-medium text-[#475569]">Last login: {formatDateTime(member.lastLoginAt)}</span>
                           </div>
                         </div>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <select
+                        {canChangeUserRoles || canDeleteUsers ? <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                          {canChangeUserRoles ? <select
                             className={cn(fieldClass, "min-w-[180px] py-2.5")}
                             value={member.role?.id || ""}
                             onChange={(event) => void handleRoleChange(member.id, event.target.value)}
@@ -2092,19 +2193,23 @@ export default function SettingsPage() {
                                 {role.name}
                               </option>
                             ))}
-                          </select>
-                          <button
+                          </select> : null}
+                          {canDeleteUsers ? <button
                             type="button"
                             onClick={() => void handleRemoveUser(member.id)}
                             className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] transition hover:border-[#DC2626] hover:text-[#DC2626]"
                           >
                             Remove
-                          </button>
-                        </div>
+                          </button> : null}
+                        </div> : (
+                          <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#475569]">
+                            Role: {member.role?.name || "Unassigned"}
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>
-                </div>
+                </div> : null}
               </div>
             ) : (
               <AccessDeniedCard label="team management" />

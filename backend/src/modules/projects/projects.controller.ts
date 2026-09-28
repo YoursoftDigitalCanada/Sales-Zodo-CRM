@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { projectsService } from './projects.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { isLegacyRoofingAutomationEnabled } from '../automation/legacy-automation.guard';
+import type { DealReadAccess } from './projects.service';
 
 export class ProjectsController {
   private getTenantId(req: Request): string {
@@ -10,6 +12,19 @@ export class ProjectsController {
 
   private getUserId(req: Request): string | undefined {
     return req.context.userId || req.user?.userId;
+  }
+
+  private getDealReadAccess(req: Request): DealReadAccess {
+    const settings = req.tenant?.settings as { enabledModules?: unknown } | null | undefined;
+    const enabledModules = Array.isArray(settings?.enabledModules)
+      ? settings.enabledModules.filter((value): value is string => typeof value === 'string')
+      : [];
+    const role = req.employee?.role;
+    return {
+      permissions: req.permissions || [],
+      enabledModules,
+      isSystemAdmin: Boolean(role?.isSystemRole && (role.name === 'Owner' || role.name === 'Admin')),
+    };
   }
 
   async create(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -45,7 +60,7 @@ export class ProjectsController {
         req.params.quoteId,
         this.getUserId(req),
       );
-      sendCreated(res, project, 'Legacy project created from proposal');
+      sendCreated(res, project, 'Deal created from proposal');
     } catch (error) {
       next(error);
     }
@@ -107,7 +122,10 @@ export class ProjectsController {
 
   async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const project = await projectsService.getById(req.params.id, this.getTenantId(req));
+      const tenantId = this.getTenantId(req);
+      const project = await isLegacyRoofingAutomationEnabled(tenantId)
+        ? projectsService.getById(req.params.id, tenantId)
+        : projectsService.getDealById(req.params.id, tenantId, this.getDealReadAccess(req));
       sendSuccess(res, project);
     } catch (error) {
       next(error);
@@ -116,8 +134,30 @@ export class ProjectsController {
 
   async getDealDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const deal = await projectsService.getById(req.params.id, this.getTenantId(req));
+      const deal = await projectsService.getDealById(req.params.id, this.getTenantId(req), this.getDealReadAccess(req));
       sendSuccess(res, deal);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getDeals(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await projectsService.getDeals(this.getTenantId(req), req.query, req.dataAccess);
+      sendSuccess(res, result.data, undefined, 200, result.meta);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async createDealFromQuote(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const deal = await projectsService.createDealFromQuote(
+        this.getTenantId(req),
+        req.params.quoteId,
+        this.getUserId(req),
+      );
+      sendCreated(res, deal, 'Deal created from proposal');
     } catch (error) {
       next(error);
     }

@@ -2,6 +2,34 @@ import api from "@/lib/axios";
 
 export type AutomationRecord = Record<string, any>;
 
+export type AutomationReviewResolution = "CONFIRMED_COMPLETED" | "CONFIRMED_NOT_EXECUTED";
+
+export interface AutomationReviewKey {
+  id: string;
+  eventName: string | null;
+  entityType: string | null;
+  entityId: string | null;
+  actionType: string;
+  status: "NEEDS_REVIEW";
+  error: string | null;
+  retryCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FailedAutomationEvent {
+  id: string;
+  eventName: string;
+  entityType: string;
+  entityId: string;
+  attemptCount: number;
+  maxAttempts: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  nextAttemptAt: string;
+}
+
 function extract<T>(res: any): T {
   return res.data?.data ?? res.data ?? res;
 }
@@ -42,6 +70,26 @@ export async function getAutomationRuns(params?: Record<string, unknown>) {
 
 export async function retryAutomationRun(id: string) {
   const res = await api.post(`/automation/runs/${id}/retry`);
+  return extract<AutomationRecord>(res);
+}
+
+export async function getAutomationReviewKeys() {
+  const res = await api.get("/automation/idempotency/needs-review");
+  return extract<AutomationReviewKey[]>(res);
+}
+
+export async function resolveAutomationReviewKey(id: string, resolution: AutomationReviewResolution, evidence: string) {
+  const res = await api.post(`/automation/idempotency/${id}/resolve`, { resolution, evidence });
+  return extract<AutomationRecord>(res);
+}
+
+export async function getFailedAutomationEvents() {
+  const res = await api.get("/automation/outbox/failed");
+  return extract<FailedAutomationEvent[]>(res);
+}
+
+export async function retryFailedAutomationEvent(id: string) {
+  const res = await api.post(`/automation/outbox/${id}/retry`);
   return extract<AutomationRecord>(res);
 }
 

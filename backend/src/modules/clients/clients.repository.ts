@@ -10,8 +10,8 @@ const clientInclude = {
 };
 
 export class ClientsRepository {
-    async create(tenantId: string, data: CreateClientDto) {
-        return prisma.client.create({
+    async create(tenantId: string, data: CreateClientDto, tx?: Prisma.TransactionClient) {
+        return (tx || prisma).client.create({
             data: {
                 tenantId,
                 // Basic Information

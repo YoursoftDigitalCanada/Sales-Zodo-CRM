@@ -247,7 +247,7 @@ const ProjectRow = ({
                 "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white",
                 stage === "completed" || stage === "invoiced" ? "bg-emerald-500" :
                 stage === "production" ? "bg-[#0891B2]" :
-                stage === "on_hold" ? "bg-[#D97706]" : "bg-slate-400"
+                "bg-slate-400"
               )}
             />
           </div>
@@ -284,7 +284,7 @@ const ProjectRow = ({
       <td className="py-4 px-4">
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
-          priorityLabel === "High" || priorityLabel === "Urgent" || priorityLabel === "Emergency"
+          priorityLabel === "High"
             ? "bg-red-100 text-red-700"
             : priorityLabel === "Medium"
             ? "bg-[#D97706]/10 text-[#D97706]"
@@ -456,7 +456,7 @@ const ProjectCard = ({
                 "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white",
                 stage === "completed" || stage === "invoiced" ? "bg-emerald-500" :
                 stage === "production" ? "bg-[#0891B2]" :
-                stage === "on_hold" ? "bg-[#D97706]" : "bg-slate-400"
+                "bg-slate-400"
               )}
             />
           </div>
@@ -519,7 +519,7 @@ const ProjectCard = ({
         </span>
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
-          priorityLabel === "High" || priorityLabel === "Urgent" || priorityLabel === "Emergency"
+          priorityLabel === "High"
             ? "bg-red-100 text-red-700"
             : priorityLabel === "Medium"
             ? "bg-[#D97706]/10 text-[#D97706]"

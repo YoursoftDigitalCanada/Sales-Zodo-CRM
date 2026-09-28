@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { IMPORT_SESSION_STATUSES, RAW_TRANSACTION_STATUSES } from './bookkeeping.dto';
+
+const validDate = z.string().trim().refine((value) => !Number.isNaN(Date.parse(value)), 'Invalid date');
 
 export const createSessionSchema = z.object({
   body: z.object({
@@ -34,7 +37,7 @@ export const matchActionSchema = z.object({
     rawTxId: z.string().uuid(),
   }),
   body: z.object({
-    matchedRawTxId: z.string().uuid().optional(),
+    matchedRawTxId: z.string().uuid(),
   }),
 });
 
@@ -54,10 +57,18 @@ export const updateRawTxSchema = z.object({
 
 export const listRawTxQuerySchema = z.object({
   query: z.object({
-    status: z.string().optional(),
+    status: z.enum(RAW_TRANSACTION_STATUSES).optional(),
     page: z.coerce.number().int().positive().optional(),
     limit: z.coerce.number().int().positive().max(5000).optional(),
-    search: z.string().optional(),
+    search: z.string().trim().max(200).optional(),
+  }).optional(),
+});
+
+export const listSessionsQuerySchema = z.object({
+  query: z.object({
+    status: z.enum(IMPORT_SESSION_STATUSES).optional(),
+    page: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(100).optional(),
   }).optional(),
 });
 
@@ -68,11 +79,11 @@ export const statementExportSchema = z.object({
     mode: z.enum(['BANK', 'CREDIT_CARD']),
     search: z.string().max(200).optional(),
     type: z.string().max(40).optional(),
-    dateFrom: z.string().optional(),
-    dateTo: z.string().optional(),
-    exactDate: z.string().optional(),
-    month: z.string().max(3).optional(),
-    year: z.string().max(4).optional(),
+    dateFrom: validDate.optional(),
+    dateTo: validDate.optional(),
+    exactDate: validDate.optional(),
+    month: z.union([z.literal('ALL'), z.string().regex(/^(0[1-9]|1[0-2])$/)]).optional(),
+    year: z.union([z.literal('ALL'), z.string().regex(/^\d{4}$/)]).optional(),
   }),
 });
 

@@ -20,7 +20,8 @@ import {
 } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { Prisma, LeadStatus, LeadTemperature, LeadLifecycleStage, ClientType } from '@prisma/client';
-import { eventBus } from '../../common/events/event-bus';
+import { randomUUID } from 'crypto';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
@@ -72,6 +73,20 @@ const REASON_REQUIRED_STATUSES: LeadStatus[] = ['LOST', 'DUPLICATE', 'UNQUALIFIE
 
 // Statuses that require reactivateAt date
 const REACTIVATION_REQUIRED_STATUSES: LeadStatus[] = ['FUTURE_FOLLOW_UP'];
+
+type LeadConversionTransactionResult =
+  | {
+      alreadyConverted: true;
+      clientId: string;
+      contactId?: string;
+      dealId: string;
+    }
+  | {
+      alreadyConverted: false;
+      client: any;
+      contact: any | null;
+      deal: any;
+    };
 
 export class LeadsService {
   // ── CREATE ──────────────────────────────────────────────────────────────
@@ -189,7 +204,20 @@ export class LeadsService {
       }
     }
 
-    const lead = await leadsRepository.create(tenantId, data as any, createdById);
+    const lead = await leadsRepository.create(tenantId, data as any, createdById, async (tx, created) => {
+      await domainEventOutbox.enqueue(tx, 'lead.created', {
+        tenantId,
+        leadId: created.id,
+        leadName: [created.firstName, created.middleName, created.lastName].filter(Boolean).join(' '),
+        ownerId: created.assignedToId || undefined,
+        ownerUserId: created.assignedTo?.userId || undefined,
+        source: created.leadSource?.name || detectedSourceName,
+        email: created.email || undefined,
+        phone: created.phone || undefined,
+        companyName: created.companyName || undefined,
+        leadNumber: created.leadNumber || undefined,
+      }, { entityType: 'Lead', entityId: created.id, dedupeKey: `lead.created:${created.id}` });
+    });
     await this.ensureLeadSalesRecords(tenantId, lead as any, createdById);
 
     const hydratedLead = await leadsRepository.findById((lead as any).id, tenantId);
@@ -200,20 +228,6 @@ export class LeadsService {
       name: dto.fullName,
       email: dto.email,
       source: dto.leadSource?.name || detectedSourceName,
-    });
-
-    // ▸ Domain event: lead created
-    eventBus.emit('lead.created', {
-      tenantId,
-      leadId: dto.id,
-      leadName: dto.fullName,
-      ownerId: data.assignedToId || undefined,
-      ownerUserId: dto.assignedTo?.userId,
-      source: dto.leadSource?.name || detectedSourceName,
-      email: dto.email,
-      phone: dto.phone,
-      companyName: dto.companyName,
-      leadNumber: (lead as any).leadNumber || undefined,
     });
 
     // ▸ Audit: centralized audit trail
@@ -244,7 +258,7 @@ export class LeadsService {
       ? new Date(lead.followUpDateTime)
       : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const result = await this.runSerializable(async (tx: Prisma.TransactionClient) => {
       const clientSearch: Prisma.ClientWhereInput[] = [
         { clientName: organizationName },
         { companyName: organizationName },
@@ -475,24 +489,38 @@ export class LeadsService {
       lead = await leadsRepository.findById(lead.id, tenantId);
     }
 
-    const existingDeal = lead.convertedToDealId
-      ? await prisma.project.findFirst({ where: { id: lead.convertedToDealId, tenantId, deletedAt: null } })
-      : await prisma.project.findFirst({ where: { tenantId, leadId: lead.id, deletedAt: null } });
+    const result = await this.runSerializable((tx) => this.createQualifiedLeadDeal(tx, tenantId, lead));
+    await this.logQualifiedDealCreation(tenantId, lead, result, actorUserId);
+    return result.deal.id;
+  }
 
-    if (existingDeal) {
-      return existingDeal.id;
+  private async createQualifiedLeadDeal(tx: Prisma.TransactionClient, tenantId: string, lead: any) {
+    if (!lead.convertedToClientId || !lead.convertedToContactId) {
+      throw new Error('Qualified lead requires linked account and contact before opening a deal');
     }
-
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = lead.companyName || lead.organization || fullName || 'Qualified Lead';
     const dealValue = lead.potentialValue || lead.annualRevenue || null;
-    const propertyType = lead.propertyType === 'Commercial'
-      ? 'COMMERCIAL'
-      : lead.propertyType === 'Multi-Family'
-        ? 'MULTI_FAMILY'
-        : 'RESIDENTIAL';
 
-    const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const existingDeal = lead.convertedToDealId
+        ? await tx.project.findFirst({ where: { id: lead.convertedToDealId, tenantId, deletedAt: null } })
+        : await tx.project.findFirst({ where: { tenantId, leadId: lead.id, deletedAt: null } });
+
+      if (existingDeal) {
+        if (lead.convertedToDealId !== existingDeal.id) {
+          await tx.lead.update({
+            where: { id_tenantId: { id: lead.id, tenantId } },
+            data: { convertedToDealId: existingDeal.id },
+          });
+        }
+        return {
+          deal: existingDeal,
+          scheduleDemoTask: null,
+          scheduleDemoTaskWasCreated: false,
+          dealWasCreated: false,
+        };
+      }
+
       const createdDeal = await tx.project.create({
         data: {
           tenantId,
@@ -504,7 +532,6 @@ export class LeadsService {
           status: 'ACTIVE',
           priority: lead.temperature === 'HOT' ? 'HIGH' : 'NORMAL',
           projectType: 'OTHER',
-          propertyType,
           salesRepId: lead.assignedToId || null,
           projectManagerId: lead.assignedToId || null,
           organization: lead.convertedToClientId || null,
@@ -534,10 +561,6 @@ export class LeadsService {
           total: dealValue,
           netTotal: dealValue,
           currency: 'CAD',
-          jobSiteAddress: null,
-          jobSiteCity: null,
-          jobSiteState: null,
-          jobSiteZip: null,
           createdById: lead.createdById || null,
         },
       });
@@ -555,7 +578,7 @@ export class LeadsService {
       }
 
       await tx.lead.update({
-        where: { id: lead.id },
+        where: { id_tenantId: { id: lead.id, tenantId } },
         data: {
           convertedToDealId: createdDeal.id,
         },
@@ -588,9 +611,27 @@ export class LeadsService {
           },
         });
 
-      return { deal: createdDeal, scheduleDemoTask, scheduleDemoTaskWasCreated: !existingScheduleDemoTask };
-    });
-    const { deal, scheduleDemoTask, scheduleDemoTaskWasCreated } = result;
+      return {
+        deal: createdDeal,
+        scheduleDemoTask,
+        scheduleDemoTaskWasCreated: !existingScheduleDemoTask,
+        dealWasCreated: true,
+      };
+  }
+
+  private async logQualifiedDealCreation(
+    tenantId: string,
+    lead: any,
+    result: Awaited<ReturnType<LeadsService['createQualifiedLeadDeal']>>,
+    actorUserId?: string,
+  ): Promise<void> {
+    const { deal, scheduleDemoTask, scheduleDemoTaskWasCreated, dealWasCreated } = result;
+
+    if (!dealWasCreated || !scheduleDemoTask) {
+      return;
+    }
+    const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
+    const organizationName = lead.companyName || lead.organization || fullName || 'Qualified Lead';
 
     await this.logActivity(tenantId, lead.id, 'CONVERTED', 'Qualified lead opened as deal', {
       dealId: deal.id,
@@ -642,7 +683,6 @@ export class LeadsService {
       },
     });
 
-    return deal.id;
   }
 
   // ── READ ────────────────────────────────────────────────────────────────
@@ -728,31 +768,49 @@ export class LeadsService {
       }
     }
 
-    let lead = await leadsRepository.update(id, tenantId, data as any);
-
-    if (data.status === 'QUALIFIED' && (existing.status !== 'QUALIFIED' || !(existing as any).convertedToDealId)) {
-      await this.ensureQualifiedLeadDeal(tenantId, lead as any);
-      lead = await leadsRepository.findById(id, tenantId) || lead;
+    if (data.status === 'QUALIFIED' && (!existing.convertedToClientId || !existing.convertedToContactId)) {
+      await this.ensureLeadSalesRecords(tenantId, { ...existing, ...data }, undefined, { logPreparation: false });
     }
+    const transitionId = randomUUID();
+    const result = await this.runSerializable(async (tx) => {
+      const previous = await leadsRepository.findById(id, tenantId, tx);
+      if (!previous) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const lifecycle = data.status ? STATUS_TO_LIFECYCLE[data.status] : undefined;
+      const updateData = lifecycle && lifecycle !== previous.lifecycleStage
+        ? { ...data, lifecycleStage: lifecycle }
+        : data;
+      let updated = await leadsRepository.update(id, tenantId, updateData as any, tx);
+      const dealResult = data.status === 'QUALIFIED' && (previous.status !== 'QUALIFIED' || !previous.convertedToDealId)
+        ? await this.createQualifiedLeadDeal(tx, tenantId, updated)
+        : undefined;
+      if (dealResult) updated = await leadsRepository.findById(id, tenantId, tx) || updated;
+      if (data.status) await this.enqueueStatusEvents(tx, tenantId, previous, updated, data.status, transitionId);
+
+      const changedFields = this.detectChangedFields(previous, data);
+      if (changedFields.length > 0) {
+        await domainEventOutbox.enqueue(tx, 'lead.updated', {
+          tenantId,
+          leadId: id,
+          leadName: [updated.firstName, updated.middleName, updated.lastName].filter(Boolean).join(' '),
+          changedFields,
+          ownerId: updated.assignedToId || undefined,
+          ownerUserId: updated.assignedTo?.userId || undefined,
+        }, { entityType: 'Lead', entityId: id, dedupeKey: `lead.updated:${id}:${transitionId}` });
+      }
+      return { updated, dealResult, changedFields };
+    });
+    const lead = result.updated;
+    if (result.dealResult) await this.logQualifiedDealCreation(tenantId, lead, result.dealResult);
 
     const dto = toLeadResponseDto(lead);
 
     // ▸ Timeline: log field changes
-    const changedFields = this.detectChangedFields(existing, data);
+    const { changedFields } = result;
     if (changedFields.length > 0) {
       await this.logActivity(tenantId, id, 'UPDATED', `Updated: ${changedFields.join(', ')}`, {
         changedFields,
       });
     }
-
-    eventBus.emit('lead.updated', {
-      tenantId,
-      leadId: id,
-      leadName: dto.fullName,
-      changedFields,
-      ownerId: dto.assignedTo?.id,
-      ownerUserId: dto.assignedTo?.userId,
-    });
 
     // ▸ Audit: centralized audit trail
     activityLogger.log({
@@ -793,6 +851,109 @@ export class LeadsService {
 
   // ── STATUS UPDATE + LIFECYCLE PROGRESSION ──────────────────────────────
 
+  private async prepareQualifiedLead(id: string, tenantId: string): Promise<void> {
+    const lead = await leadsRepository.findById(id, tenantId);
+    if (!lead) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    if (!lead.convertedToClientId || !lead.convertedToContactId) {
+      // Preparation may commit separately, but neither status nor its event is visible until the deal transaction commits.
+      await this.ensureLeadSalesRecords(tenantId, lead, undefined, { logPreparation: false });
+    }
+  }
+
+  private async enqueueStatusEvents(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    previous: any,
+    lead: any,
+    status: LeadStatus,
+    transitionId: string,
+    closureReason?: string,
+  ): Promise<void> {
+    if (previous.status === status) return;
+
+    const leadName = `${previous.firstName} ${previous.lastName}`;
+    const ownerId = lead.assignedToId || undefined;
+    const ownerUserId = lead.assignedTo?.userId || undefined;
+    const identity = (eventName: string) => ({
+      entityType: 'Lead', entityId: lead.id,
+      dedupeKey: `${eventName}:${lead.id}:${transitionId}`,
+    });
+    await domainEventOutbox.enqueue(tx, 'lead.statusChanged', {
+      tenantId, leadId: lead.id, leadName,
+      oldStatus: previous.status, newStatus: status,
+      ownerId, ownerUserId,
+      email: lead.email || undefined,
+      companyName: lead.companyName || undefined,
+    }, identity('lead.statusChanged'));
+
+    if (status === 'QUALIFIED') {
+      await domainEventOutbox.enqueue(tx, 'lead.qualified', {
+        tenantId, leadId: lead.id, leadName,
+        estimationMethod: 'SALES_QUALIFICATION', ownerId, ownerUserId,
+      }, identity('lead.qualified'));
+    } else if (status === 'CONTACTED') {
+      await domainEventOutbox.enqueue(tx, 'lead.contacted', {
+        tenantId, leadId: lead.id, leadName,
+        ownerId, ownerUserId, contactedAt: new Date(),
+      }, identity('lead.contacted'));
+    } else if (status === 'UNQUALIFIED' || status === 'LOST') {
+      await domainEventOutbox.enqueue(tx, 'lead.disqualified', {
+        tenantId, leadId: lead.id, leadName,
+        ownerId, ownerUserId, reason: closureReason || status,
+      }, identity('lead.disqualified'));
+    }
+  }
+
+  private async persistStatusTransition(
+    id: string,
+    tenantId: string,
+    status: LeadStatus,
+    reason?: { closureReason?: string; duplicateOfLeadId?: string; reactivateAt?: string },
+  ) {
+    if (status === 'QUALIFIED') await this.prepareQualifiedLead(id, tenantId);
+    const transitionId = randomUUID();
+    const result = await this.runSerializable(async (tx) => {
+      const include = {
+        assignedTo: { include: { user: true } },
+        leadSource: true,
+        tags: { include: { tag: true } },
+      };
+      const previous = await tx.lead.findFirst({ where: { id, tenantId }, include });
+      if (!previous) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+      const lifecycle = STATUS_TO_LIFECYCLE[status];
+      const lifecycleChanged = Boolean(lifecycle && lifecycle !== previous.lifecycleStage);
+      const data: Prisma.LeadUpdateInput = {
+        status,
+        ...(lifecycleChanged ? { lifecycleStage: lifecycle } : {}),
+      };
+      const inactive = INACTIVE_STATUSES.includes(status);
+      data.closureReason = inactive ? reason?.closureReason || null : null;
+      data.duplicateOfLeadId = status === 'DUPLICATE' ? reason?.duplicateOfLeadId || null : null;
+      data.reactivateAt = status === 'FUTURE_FOLLOW_UP' && reason?.reactivateAt ? new Date(reason.reactivateAt) : null;
+      data.closedAt = inactive
+        ? previous.status === status ? previous.closedAt || new Date() : new Date()
+        : null;
+
+      let lead = await tx.lead.update({ where: { id_tenantId: { id, tenantId } }, data, include });
+      let dealResult: Awaited<ReturnType<LeadsService['createQualifiedLeadDeal']>> | undefined;
+      if (status === 'QUALIFIED' && (previous.status !== 'QUALIFIED' || !previous.convertedToDealId)) {
+        dealResult = await this.createQualifiedLeadDeal(tx, tenantId, lead);
+        lead = await tx.lead.findFirst({ where: { id, tenantId }, include }) || lead;
+      }
+
+      await this.enqueueStatusEvents(tx, tenantId, previous, lead, status, transitionId, reason?.closureReason);
+      return {
+        lead, oldStatus: previous.status, oldLifecycle: previous.lifecycleStage,
+        lifecycleChanged, dealResult,
+      };
+    });
+    if (result.dealResult) {
+      await this.logQualifiedDealCreation(tenantId, result.lead, result.dealResult);
+    }
+    return result;
+  }
+
   /**
    * Update lead status with automatic lifecycle stage progression
    */
@@ -801,102 +962,30 @@ export class LeadsService {
     tenantId: string,
     status: LeadStatus
   ): Promise<LeadResponseDto> {
-    const existing = await leadsRepository.findById(id, tenantId);
-    if (!existing) {
-      throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    }
-
-    const oldStatus = existing.status;
     if (REASON_REQUIRED_STATUSES.includes(status as LeadStatus)) {
       throw new BadRequestError('A reason is required for this lead status', ErrorCodes.VALIDATION_FAILED);
     }
-    const oldLifecycle = (existing as any).lifecycleStage;
-
-    // ▸ Lifecycle: auto-progress lifecycle stage based on new status
-    const newLifecycle = STATUS_TO_LIFECYCLE[status];
-    const updateData: any = { status };
-
-    if (newLifecycle && newLifecycle !== oldLifecycle) {
-      updateData.lifecycleStage = newLifecycle;
-    }
-
-    // Update status (and optionally lifecycle stage)
-    let rawLead = await prisma.lead.update({
-      where: { id, tenantId },
-      data: updateData,
-      include: {
-        assignedTo: { include: { user: true } },
-        leadSource: true,
-        tags: { include: { tag: true } },
-      },
-    });
-
-    if (status === 'QUALIFIED' && (oldStatus !== 'QUALIFIED' || !(existing as any).convertedToDealId)) {
-      await this.ensureQualifiedLeadDeal(tenantId, rawLead);
-      rawLead = await prisma.lead.findFirst({
-        where: { id, tenantId },
-        include: {
-          assignedTo: { include: { user: true } },
-          leadSource: true,
-          tags: { include: { tag: true } },
-        },
-      }) || rawLead;
-    }
-
-    const dto = toLeadResponseDto(rawLead);
+    const transition = await this.persistStatusTransition(id, tenantId, status);
+    const { oldStatus, oldLifecycle, lifecycleChanged, lead } = transition;
+    const dto = toLeadResponseDto(lead);
 
     // ▸ Timeline: log status change with lifecycle context
     await this.logActivity(tenantId, id, 'STATUS_CHANGE',
-      `Status: ${oldStatus} → ${status}${updateData.lifecycleStage ? ` (lifecycle: ${oldLifecycle} → ${updateData.lifecycleStage})` : ''}`,
-      { oldStatus, newStatus: status, oldLifecycle, newLifecycle: updateData.lifecycleStage }
+      `Status: ${oldStatus} → ${status}${lifecycleChanged ? ` (lifecycle: ${oldLifecycle} → ${STATUS_TO_LIFECYCLE[status]})` : ''}`,
+      { oldStatus, newStatus: status, oldLifecycle, newLifecycle: lifecycleChanged ? STATUS_TO_LIFECYCLE[status] : undefined }
     );
-
-    // ▸ Event: emit for automation engine
-    eventBus.emit('lead.statusChanged', {
-      tenantId,
-      leadId: id,
-      leadName: `${existing.firstName} ${existing.lastName}`,
-      oldStatus,
-      newStatus: status,
-      ownerId: existing.assignedToId || undefined,
-      ownerUserId: dto.assignedTo?.userId,
-      email: dto.email,
-      companyName: dto.companyName,
-    });
-
-    if (status === 'QUALIFIED') {
-      eventBus.emit('lead.qualified', {
-        tenantId,
-        leadId: id,
-        leadName: `${existing.firstName} ${existing.lastName}`,
-        estimationMethod: 'SALES_QUALIFICATION',
-        ownerId: existing.assignedToId || undefined,
-        ownerUserId: dto.assignedTo?.userId,
-      });
-    }
-
-    if (status === 'CONTACTED') {
-      eventBus.emit('lead.contacted', {
-        tenantId,
-        leadId: id,
-        leadName: `${existing.firstName} ${existing.lastName}`,
-        ownerId: existing.assignedToId || undefined,
-        ownerUserId: dto.assignedTo?.userId,
-        contactedAt: new Date(),
-      });
-    }
 
     // ▸ Audit: centralized audit trail
     activityLogger.log({
       tenantId, entityType: 'Lead', entityId: id,
       action: 'STATUS_CHANGE', module: 'leads',
       description: `Lead status: ${oldStatus} → ${status}`,
-      metadata: { oldStatus, newStatus: status, oldLifecycle, newLifecycle: updateData.lifecycleStage },
+      metadata: { oldStatus, newStatus: status, oldLifecycle, newLifecycle: lifecycleChanged ? STATUS_TO_LIFECYCLE[status] : undefined },
     });
 
     logger.info('[LeadsService] Lead status updated', {
       leadId: id, tenantId, oldStatus, newStatus: status,
-      lifecycleChanged: !!updateData.lifecycleStage,
+      lifecycleChanged,
     });
 
     return dto;
@@ -936,6 +1025,26 @@ export class LeadsService {
       );
     }
 
+    if (status === 'DUPLICATE' && duplicateOfLeadId) {
+      if (duplicateOfLeadId === id) {
+        throw new BadRequestError(
+          'A lead cannot be marked as a duplicate of itself',
+          ErrorCodes.VALIDATION_FAILED
+        );
+      }
+
+      const duplicateTarget = await prisma.lead.findFirst({
+        where: { id: duplicateOfLeadId, tenantId },
+        select: { id: true },
+      });
+      if (!duplicateTarget) {
+        throw new BadRequestError(
+          'Duplicate lead target was not found in this organization',
+          ErrorCodes.RESOURCE_NOT_FOUND
+        );
+      }
+    }
+
     if (REACTIVATION_REQUIRED_STATUSES.includes(status) && !reactivateAt) {
       throw new BadRequestError(
         'reactivateAt date is required for FUTURE_FOLLOW_UP status',
@@ -943,61 +1052,15 @@ export class LeadsService {
       );
     }
 
-    const existing = await leadsRepository.findById(id, tenantId);
-    if (!existing) {
-      throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    if (reactivateAt && !Number.isFinite(new Date(reactivateAt).getTime())) {
+      throw new BadRequestError('reactivateAt must be a valid date', ErrorCodes.VALIDATION_FAILED);
     }
 
-    const oldStatus = existing.status;
-    const oldLifecycle = (existing as any).lifecycleStage;
-
-    // Build update data
-    const newLifecycle = STATUS_TO_LIFECYCLE[status];
-    const updateData: any = {
-      status,
-      closureReason: closureReason || null,
-      duplicateOfLeadId: duplicateOfLeadId || null,
-      reactivateAt: reactivateAt ? new Date(reactivateAt) : null,
-    };
-
-    // Set closedAt timestamp for all inactive statuses
-    if (INACTIVE_STATUSES.includes(status)) {
-      updateData.closedAt = new Date();
-    } else {
-      // If reactivating (moving back to an active status), clear closure fields
-      updateData.closedAt = null;
-      updateData.closureReason = null;
-      updateData.duplicateOfLeadId = null;
-      updateData.reactivateAt = null;
-    }
-
-    if (newLifecycle && newLifecycle !== oldLifecycle) {
-      updateData.lifecycleStage = newLifecycle;
-    }
-
-    let rawLead = await prisma.lead.update({
-      where: { id, tenantId },
-      data: updateData,
-      include: {
-        assignedTo: { include: { user: true } },
-        leadSource: true,
-        tags: { include: { tag: true } },
-      },
+    const transition = await this.persistStatusTransition(id, tenantId, status, {
+      closureReason, duplicateOfLeadId, reactivateAt,
     });
-
-    if (status === 'QUALIFIED' && (oldStatus !== 'QUALIFIED' || !(existing as any).convertedToDealId)) {
-      await this.ensureQualifiedLeadDeal(tenantId, rawLead);
-      rawLead = await prisma.lead.findFirst({
-        where: { id, tenantId },
-        include: {
-          assignedTo: { include: { user: true } },
-          leadSource: true,
-          tags: { include: { tag: true } },
-        },
-      }) || rawLead;
-    }
-
-    const dto = toLeadResponseDto(rawLead);
+    const { oldStatus, lead } = transition;
+    const dto = toLeadResponseDto(lead);
 
     // ▸ Timeline
     const reasonText = closureReason ? ` (Reason: ${closureReason})` : '';
@@ -1005,30 +1068,6 @@ export class LeadsService {
       `Status: ${oldStatus} → ${status}${reasonText}`,
       { oldStatus, newStatus: status, closureReason, duplicateOfLeadId, reactivateAt }
     );
-
-    // ▸ Event: emit for automation engine
-    eventBus.emit('lead.statusChanged', {
-      tenantId,
-      leadId: id,
-      leadName: `${existing.firstName} ${existing.lastName}`,
-      oldStatus,
-      newStatus: status,
-      ownerId: existing.assignedToId || undefined,
-      ownerUserId: dto.assignedTo?.userId,
-      email: dto.email,
-      companyName: dto.companyName,
-    });
-
-    if (status === 'UNQUALIFIED' || status === 'LOST') {
-      eventBus.emit('lead.disqualified', {
-        tenantId,
-        leadId: id,
-        leadName: `${existing.firstName} ${existing.lastName}`,
-        ownerId: existing.assignedToId || undefined,
-        ownerUserId: dto.assignedTo?.userId,
-        reason: closureReason || status,
-      });
-    }
 
     // ▸ Audit
     activityLogger.log({
@@ -1069,35 +1108,49 @@ export class LeadsService {
       );
     }
 
-    // Update estimation method
-    const rawLead = await prisma.lead.update({
-      where: { id, tenantId },
-      data: { estimationMethod },
-      include: {
+    if (!existing.convertedToClientId || !existing.convertedToContactId) {
+      await this.prepareQualifiedLead(id, tenantId);
+    }
+    const eventId = randomUUID();
+    const result = await this.runSerializable(async (tx) => {
+      const include = {
         assignedTo: { include: { user: true } },
         leadSource: true,
         tags: { include: { tag: true } },
-      },
-    });
+      };
+      const current = await tx.lead.findFirst({ where: { id, tenantId }, include });
+      if (!current) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (!validStatuses.includes(current.status)) {
+        throw new BadRequestError(`Lead must be at QUALIFIED stage or beyond to set estimation method. Current status: ${current.status}`);
+      }
+      let lead = await tx.lead.update({
+        where: { id_tenantId: { id, tenantId } }, data: { estimationMethod }, include,
+      });
+      const dealResult = !lead.convertedToDealId
+        ? await this.createQualifiedLeadDeal(tx, tenantId, lead)
+        : undefined;
+      if (dealResult) lead = await tx.lead.findFirst({ where: { id, tenantId }, include }) || lead;
 
-    const dto = toLeadResponseDto(rawLead);
+      if (current.estimationMethod !== estimationMethod) {
+        await domainEventOutbox.enqueue(tx, 'lead.qualified', {
+          tenantId, leadId: id,
+          leadName: `${current.firstName} ${current.lastName}`,
+          estimationMethod,
+          propertyAddress: (current as any).propertyAddress || undefined,
+          ownerId: lead.assignedToId || undefined,
+          ownerUserId: lead.assignedTo?.userId || undefined,
+        }, { entityType: 'Lead', entityId: id, dedupeKey: `lead.qualified:${id}:estimation:${eventId}` });
+      }
+      return { lead, dealResult };
+    });
+    if (result.dealResult) await this.logQualifiedDealCreation(tenantId, result.lead, result.dealResult);
+    const dto = toLeadResponseDto(result.lead);
 
     // Log activity
     await this.logActivity(tenantId, id, 'UPDATE',
       `Estimation method set to: ${estimationMethod.replace(/_/g, ' ').toLowerCase()}`,
       { estimationMethod }
     );
-
-    // Emit lead.qualified event to trigger estimation workflow
-    eventBus.emit('lead.qualified', {
-      tenantId,
-      leadId: id,
-      leadName: `${existing.firstName} ${existing.lastName}`,
-      estimationMethod,
-      propertyAddress: (existing as any).propertyAddress || undefined,
-      ownerId: existing.assignedToId || undefined,
-      ownerUserId: dto.assignedTo?.userId,
-    });
 
     logger.info('[LeadsService] Estimation method set', {
       leadId: id, tenantId, estimationMethod,
@@ -1219,21 +1272,48 @@ export class LeadsService {
     }
 
     const accessibleLeadIds = await this.requireAccessibleBulkLeadIds(leadIds, tenantId, dataAccess);
-    const result = await prisma.lead.updateMany({
-      where: { id: { in: accessibleLeadIds }, tenantId },
-      data: updateData,
+    if (status === 'QUALIFIED') {
+      for (const leadId of accessibleLeadIds) await this.prepareQualifiedLead(leadId, tenantId);
+    }
+    const eventId = randomUUID();
+    const where = mergeWhereWithAccess(
+      { tenantId, id: { in: accessibleLeadIds } },
+      buildLeadAccessWhere(dataAccess),
+    );
+    const deals = await this.runSerializable(async (tx) => {
+      const include = {
+        assignedTo: { include: { user: true } },
+        leadSource: true,
+        tags: { include: { tag: true } },
+      };
+      const currentLeads = await tx.lead.findMany({ where, include });
+      if (currentLeads.length !== accessibleLeadIds.length) {
+        throw new NotFoundError('One or more leads were not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      const byId = new Map(currentLeads.map((lead) => [lead.id, lead]));
+      const createdDeals: Array<{ lead: any; dealResult: Awaited<ReturnType<LeadsService['createQualifiedLeadDeal']>> }> = [];
+      for (const leadId of accessibleLeadIds) {
+        const previous = byId.get(leadId)!;
+        let lead = await tx.lead.update({
+          where: { id_tenantId: { id: leadId, tenantId } },
+          data: updateData,
+          include,
+        });
+        if (status === 'QUALIFIED' && (previous.status !== 'QUALIFIED' || !previous.convertedToDealId)) {
+          const dealResult = await this.createQualifiedLeadDeal(tx, tenantId, lead);
+          if (dealResult.dealWasCreated) createdDeals.push({ lead, dealResult });
+          lead = await tx.lead.findFirst({ where: { id: leadId, tenantId }, include }) || lead;
+        }
+        await this.enqueueStatusEvents(tx, tenantId, previous, lead, status, `${eventId}:${leadId}`);
+      }
+      return createdDeals;
     });
+    for (const { lead, dealResult } of deals) {
+      await this.logQualifiedDealCreation(tenantId, lead, dealResult);
+    }
 
-    // ▸ Events + Timeline: emit for each lead
+    // ▸ Timeline: retain the existing bulk operation audit behavior.
     for (const leadId of accessibleLeadIds) {
-      eventBus.emit('lead.statusChanged', {
-        tenantId,
-        leadId,
-        leadName: '',  // bulk ops don't have individual names easily
-        oldStatus: 'UNKNOWN',
-        newStatus: status,
-      });
-
       await this.logActivity(tenantId, leadId, 'STATUS_CHANGE',
         `Bulk status change → ${status}${newLifecycle ? ` (lifecycle → ${newLifecycle})` : ''}`,
         { newStatus: status, newLifecycle, bulkOperation: true }
@@ -1244,16 +1324,16 @@ export class LeadsService {
     activityLogger.log({
       tenantId, entityType: 'Lead', entityId: leadIds[0] || '',
       action: 'UPDATE', module: 'leads',
-      description: `Bulk updated ${result.count} leads to status ${status}`,
-      metadata: { leadIds: accessibleLeadIds, status, count: result.count },
+      description: `Bulk updated ${accessibleLeadIds.length} leads to status ${status}`,
+      metadata: { leadIds: accessibleLeadIds, status, count: accessibleLeadIds.length },
     });
 
     logger.info('[LeadsService] Bulk status update', {
-      count: result.count, tenantId, newStatus: status,
+      count: accessibleLeadIds.length, tenantId, newStatus: status,
       lifecycleStage: newLifecycle,
     });
 
-    return result.count;
+    return accessibleLeadIds.length;
   }
 
   // ── PIPELINE & STATS ──────────────────────────────────────────────────
@@ -1330,8 +1410,7 @@ export class LeadsService {
    * Convert a lead into crm-develop-style sales records:
    * Account/Organization (Client), primary Contact, and Deal (Project).
    *
-   * Transactional: client create + optional contact create + lead status update
-   * are committed atomically. Domain side effects fire AFTER commit.
+   * Transactional: linked records, lead state, and domain events commit together.
    */
   async convertToClient(
     leadId: string,
@@ -1346,8 +1425,18 @@ export class LeadsService {
       throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
-    if (lead.status === 'WON' && lead.convertedToClientId && lead.convertedToDealId) {
-      throw new BadRequestError('Lead has already been converted', ErrorCodes.VALIDATION_FAILED);
+    if (lead.converted && lead.convertedToClientId && lead.convertedToDealId) {
+      return {
+        clientId: lead.convertedToClientId,
+        contactId: lead.convertedToContactId || undefined,
+        dealId: lead.convertedToDealId,
+      };
+    }
+    if (lead.converted) {
+      throw new BadRequestError(
+        'Lead conversion is incomplete and requires review',
+        ErrorCodes.VALIDATION_FAILED
+      );
     }
 
     // ── Atomic writes ─────────────────────────────────────────────────────
@@ -1357,13 +1446,41 @@ export class LeadsService {
     const organizationName = lead.organization || lead.companyName || `${lead.firstName} ${lead.lastName}`;
     const leadFullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ');
     const dealValue = lead.potentialValue || lead.annualRevenue || null;
-    const propertyType = lead.propertyType === 'Commercial'
-      ? 'COMMERCIAL'
-      : lead.propertyType === 'Multi-Family'
-        ? 'MULTI_FAMILY'
-        : 'RESIDENTIAL';
+    const result: LeadConversionTransactionResult = await prisma.$transaction(async (tx) => {
+      // Claim conversion inside the transaction. Concurrent requests for the
+      // same lead cannot both create downstream CRM records.
+      const claim = await tx.lead.updateMany({
+        where: { id: leadId, tenantId, converted: false },
+        data: { converted: true, convertedAt: new Date() },
+      });
+      if (claim.count === 0) {
+        const convertedLead = await tx.lead.findFirst({
+          where: { id: leadId, tenantId },
+          select: {
+            converted: true,
+            convertedToClientId: true,
+            convertedToContactId: true,
+            convertedToDealId: true,
+          },
+        });
+        if (
+          convertedLead?.converted
+          && convertedLead.convertedToClientId
+          && convertedLead.convertedToDealId
+        ) {
+          return {
+            alreadyConverted: true as const,
+            clientId: convertedLead.convertedToClientId,
+            contactId: convertedLead.convertedToContactId || undefined,
+            dealId: convertedLead.convertedToDealId,
+          };
+        }
+        throw new BadRequestError(
+          'Lead conversion is already in progress or requires review',
+          ErrorCodes.VALIDATION_FAILED
+        );
+      }
 
-    const result = await prisma.$transaction(async (tx) => {
       // 1. Create account/organization — maps CRM Lead organization fields.
       const existingClient = lead.convertedToClientId
         ? await tx.client.findFirst({ where: { id: lead.convertedToClientId, tenantId } })
@@ -1399,10 +1516,7 @@ export class LeadsService {
           leadSource: lead.leadSource?.name || lead.leadSourceUTM || null,
           preferredContactMethod: lead.preferredContactMethod || null,
           bestTimeToContact: lead.bestTimeToContact || null,
-          isHOA: lead.isHOA || null,
-          hoaRestrictions: lead.hoaRestrictions || null,
           secondaryPhone: lead.secondaryPhone || null,
-          spouseCoOwnerName: lead.spouseCoOwnerName || null,
         },
       });
 
@@ -1461,7 +1575,6 @@ export class LeadsService {
           status: 'ACTIVE',
           priority: lead.temperature === 'HOT' ? 'HIGH' : 'NORMAL',
           projectType: 'OTHER',
-          propertyType,
           salesRepId: lead.assignedToId,
           projectManagerId: lead.assignedToId,
           organization: client.id,
@@ -1491,17 +1604,13 @@ export class LeadsService {
           total: dealValue,
           netTotal: dealValue,
           currency: 'CAD',
-          jobSiteAddress: null,
-          jobSiteCity: null,
-          jobSiteState: null,
-          jobSiteZip: null,
           createdById: lead.createdById || null,
         },
       });
 
       // 4. Mark lead as converted and store all crm-develop-style links.
       await tx.lead.update({
-        where: { id: leadId },
+        where: { id_tenantId: { id: leadId, tenantId } },
         data: {
           status: 'WON',
           converted: true,
@@ -1512,44 +1621,46 @@ export class LeadsService {
         },
       });
 
-      return { client, contact, deal };
+      if (!existingClient) {
+        await domainEventOutbox.enqueue(tx, 'client.created', {
+          tenantId,
+          clientId: client.id,
+          clientName: client.clientName,
+          clientType: client.clientType,
+          ownerUserId: actorUserId,
+        }, { entityType: 'Client', entityId: client.id, dedupeKey: `client.created:${client.id}` });
+      }
+      await domainEventOutbox.enqueue(tx, 'lead.converted', {
+        tenantId,
+        leadId,
+        leadName: leadFullName,
+        clientId: client.id,
+        contactId: contact?.id,
+        dealId: deal.id,
+        clientType: normalizedClientType,
+        convertedByUserId: actorUserId || '',
+        ownerUserId: lead.assignedTo?.user?.id,
+      }, { entityType: 'Lead', entityId: leadId, dedupeKey: `lead.converted:${leadId}` });
+
+      return { alreadyConverted: false as const, client, contact, deal };
     });
 
-    // ── Post-commit domain side effects ───────────────────────────────────
-    const safeClientType = options.clientType === 'COMPANY'
-      ? 'BUSINESS'
-      : (options.clientType || 'BUSINESS');
+    if (result.alreadyConverted) {
+      return {
+        clientId: result.clientId,
+        contactId: result.contactId,
+        dealId: result.dealId,
+      };
+    }
 
     // Timeline: log conversion activity on the lead
     await this.logActivity(tenantId, leadId, 'CONVERTED', 'Lead converted to account, contact and deal', {
       clientId: result.client.id,
       clientName: result.client.clientName,
-      clientType: safeClientType,
+      clientType: normalizedClientType,
       contactId: result.contact?.id,
       dealId: result.deal.id,
       dealName: result.deal.name,
-    });
-
-    // Event: client.created (mirrors what clientsService.create() emits)
-    eventBus.emit('client.created', {
-      tenantId,
-      clientId: result.client.id,
-      clientName: result.client.clientName,
-      clientType: result.client.clientType,
-      ownerUserId: actorUserId,
-    });
-
-    // Event: lead.converted
-    eventBus.emit('lead.converted', {
-      tenantId,
-      leadId,
-      leadName: `${lead.firstName} ${lead.lastName}`,
-      clientId: result.client.id,
-      contactId: result.contact?.id,
-      dealId: result.deal.id,
-      clientType: safeClientType,
-      convertedByUserId: actorUserId || '',
-      ownerUserId: lead.assignedTo?.user?.id,
     });
 
     // Lifecycle: new client → ONBOARDING
@@ -1923,9 +2034,9 @@ export class LeadsService {
       'city', 'state', 'zipCode', 'urgencyLevel', 'preferredContactMethod',
       'bestTimeToContact', 'issueDescription',
       'confirmedName', 'confirmedPhone', 'confirmedEmail', 'confirmedAddress',
-      'secondaryPhone', 'spouseCoOwnerName', 'isDecisionMaker',
+      'secondaryPhone', 'isDecisionMaker',
       'budgetRange', 'workTimeline',
-      'financingNeeded', 'gettingOtherQuotes', 'topPriority', 'isHOA',
+      'financingNeeded', 'gettingOtherQuotes', 'topPriority',
       'leadScore', 'disqualifiedReason', 'nextStep', 'qualificationCallNotes',
     ];
     const changed: string[] = [];
@@ -1937,6 +2048,29 @@ export class LeadsService {
     }
 
     return changed;
+  }
+
+  private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await prisma.$transaction(work, {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        });
+      } catch (error) {
+        const prismaError = error && typeof error === 'object'
+          ? error as { code?: string; meta?: { target?: string | string[] } }
+          : null;
+        const target = prismaError?.meta?.target;
+        const dealNumberCollision = prismaError?.code === 'P2002'
+          && (Array.isArray(target)
+            ? target.includes('tenantId') && target.includes('projectNumber')
+            : typeof target === 'string' && target.includes('tenantId') && target.includes('projectNumber'));
+        const retryable = prismaError?.code === 'P2034' || dealNumberCollision;
+        if (!retryable || attempt === maxAttempts) throw error;
+      }
+    }
+    throw new Error('Serializable transaction retry limit exceeded');
   }
 }
 

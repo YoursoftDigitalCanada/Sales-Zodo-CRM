@@ -29,6 +29,7 @@ describe('Sales CRM lead hardening', () => {
       isInsuranceClaim: 'Yes',
       claimNumber: 'CLAIM-1',
       inspectionAppointmentDate: '2026-05-24T10:00:00.000Z',
+      contactedDetails: { propertyType: 'Residential' },
     });
 
     expect(cleaned).toMatchObject({
@@ -45,6 +46,7 @@ describe('Sales CRM lead hardening', () => {
     expect(cleaned).not.toHaveProperty('isInsuranceClaim');
     expect(cleaned).not.toHaveProperty('claimNumber');
     expect(cleaned).not.toHaveProperty('inspectionAppointmentDate');
+    expect(cleaned).not.toHaveProperty('contactedDetails');
   });
 
   it('duplicate detection only queries tenant-scoped phone and email matches', async () => {

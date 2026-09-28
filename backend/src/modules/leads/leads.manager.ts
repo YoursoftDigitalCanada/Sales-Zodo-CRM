@@ -280,7 +280,7 @@ export class LeadsManager {
     leadId: string,
     tenantId: string,
     options: ConvertLeadDto
-  ): Promise<{ clientId: string; contactId?: string }> {
+  ): Promise<{ clientId: string; contactId?: string; dealId: string }> {
     const result = await leadsService.convertToClient(
       leadId,
       tenantId,

@@ -4,6 +4,13 @@ export const automationIdSchema = z.object({
   params: z.object({ id: z.string().uuid() }),
 });
 
+export const automationReviewResolutionSchema = z.object({
+  body: z.object({
+    resolution: z.enum(['CONFIRMED_COMPLETED', 'CONFIRMED_NOT_EXECUTED']),
+    evidence: z.string().trim().min(20).max(2000),
+  }).strict(),
+});
+
 export const automationRuleSchema = z.object({
   body: z.object({
     name: z.string().min(1).max(160),

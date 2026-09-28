@@ -33,6 +33,8 @@ interface ChatHeaderProps {
   conversation: Conversation;
   currentUser: User;
   showInfoPanel: boolean;
+  canCreate: boolean;
+  canDelete: boolean;
   onToggleInfoPanel: () => void;
   onVoiceCall?: () => void;
   onVideoCall?: () => void;
@@ -48,6 +50,8 @@ export function ChatHeader({
   conversation,
   currentUser,
   showInfoPanel,
+  canCreate,
+  canDelete,
   onToggleInfoPanel,
   onVoiceCall,
   onVideoCall,
@@ -166,27 +170,35 @@ export function ChatHeader({
             </motion.button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onClick={onPinConversation}>
-              <Pin size={16} className="mr-2" />
-              {conversation.isPinned ? "Unpin Chat" : "Pin Chat"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onMuteConversation}>
-              <BellOff size={16} className="mr-2" />
-              {conversation.isMuted ? "Unmute" : "Mute Notifications"}
-            </DropdownMenuItem>
+            {canCreate && (
+              <DropdownMenuItem onClick={onPinConversation}>
+                <Pin size={16} className="mr-2" />
+                {conversation.isPinned ? "Unpin Chat" : "Pin Chat"}
+              </DropdownMenuItem>
+            )}
+            {canCreate && (
+              <DropdownMenuItem onClick={onMuteConversation}>
+                <BellOff size={16} className="mr-2" />
+                {conversation.isMuted ? "Unmute" : "Mute Notifications"}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={onSearchInChat}>
               <Search size={16} className="mr-2" />
               Search in Chat
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onArchiveConversation}>
-              <Archive size={16} className="mr-2" />
-              Archive Chat
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onDeleteConversation} className="text-red-600">
-              <Trash2 size={16} className="mr-2" />
-              Delete Chat
-            </DropdownMenuItem>
+            {(canCreate || canDelete) && <DropdownMenuSeparator />}
+            {canCreate && (
+              <DropdownMenuItem onClick={onArchiveConversation}>
+                <Archive size={16} className="mr-2" />
+                Archive Chat
+              </DropdownMenuItem>
+            )}
+            {canDelete && (
+              <DropdownMenuItem onClick={onDeleteConversation} className="text-red-600">
+                <Trash2 size={16} className="mr-2" />
+                Delete Chat
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

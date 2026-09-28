@@ -72,9 +72,7 @@ export interface CreateFormDto {
   submissionLimit?: number | null;
 }
 
-export interface UpdateFormDto extends Partial<CreateFormDto> {
-  status?: FormBuilderFormStatus;
-}
+export interface UpdateFormDto extends Partial<CreateFormDto> {}
 
 export interface FormQueryDto {
   page?: number;

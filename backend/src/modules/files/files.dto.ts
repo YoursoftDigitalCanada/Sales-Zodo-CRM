@@ -37,7 +37,7 @@ export interface CopyFileDto {
 }
 
 export interface ShareFileDto {
-    expiresInHours?: number; // hours until link expires, null = never
+    expiresInHours?: number; // defaults to 7 days, maximum 30 days
 }
 
 export interface BulkActionDto {
@@ -70,7 +70,6 @@ export interface FileResponseDto {
     originalName: string;
     mimeType: string;
     size: number;
-    path: string;
     extension: string | null;
     folderId: string | null;
     folder: { id: string; name: string } | null;
@@ -111,13 +110,14 @@ export function toFileResponseDto(f: FileWithRelations): FileResponseDto {
         originalName: f.originalName,
         mimeType: f.mimeType,
         size: Number(f.size),
-        path: f.path,
         extension: f.extension,
         folderId: f.folderId,
         folder: (f as any).folder || null,
         isShared: f.isShared,
         isStarred: (f as any).isStarred ?? false,
-        shareLink: f.shareLink,
+        // Stored values are token digests. Raw share tokens are returned only
+        // once by the create-share endpoint.
+        shareLink: null,
         shareExpiresAt: f.shareExpiresAt,
         checksum: f.checksum,
         uploadedById: (f as any).uploadedById || null,

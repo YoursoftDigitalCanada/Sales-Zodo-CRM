@@ -15,6 +15,12 @@ import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
 import { settingsManager } from '../settings/settings.manager';
 import { prisma } from '../../config/database';
+import {
+    DataAccessContext,
+    buildClientAccessWhere,
+    buildProjectAccessWhere,
+    mergeWhereWithAccess,
+} from '../../common/access/data-access';
 
 export class ContactsService {
     private normalizeContactData<T extends CreateContactDto | UpdateContactDto>(data: T): T {
@@ -36,10 +42,17 @@ export class ContactsService {
         };
     }
 
-    private async validateRelationshipLinks(tenantId: string, data: CreateContactDto | UpdateContactDto): Promise<void> {
+    private async validateRelationshipLinks(
+        tenantId: string,
+        data: CreateContactDto | UpdateContactDto,
+        dataAccess?: DataAccessContext,
+    ): Promise<void> {
         if (data.companyId) {
             const company = await prisma.client.findFirst({
-                where: { id: data.companyId, tenantId },
+                where: mergeWhereWithAccess(
+                    { id: data.companyId, tenantId },
+                    buildClientAccessWhere(dataAccess),
+                ),
                 select: { id: true },
             });
             if (!company) {
@@ -49,7 +62,10 @@ export class ContactsService {
 
         if (data.dealId) {
             const deal = await prisma.project.findFirst({
-                where: { id: data.dealId, tenantId, deletedAt: null },
+                where: mergeWhereWithAccess(
+                    { id: data.dealId, tenantId, deletedAt: null },
+                    buildProjectAccessWhere(dataAccess),
+                ),
                 select: { id: true },
             });
             if (!deal) {
@@ -86,7 +102,7 @@ export class ContactsService {
     /**
      * Create a new contact
      */
-    async create(tenantId: string, data: CreateContactDto): Promise<ContactResponseDto> {
+    async create(tenantId: string, data: CreateContactDto, dataAccess?: DataAccessContext): Promise<ContactResponseDto> {
         await settingsManager.assertUsageWithinPlan(tenantId, 'contacts');
         const normalizedData = this.normalizeContactData(data);
         if (!normalizedData.companyId && !normalizedData.dealId) {
@@ -95,7 +111,7 @@ export class ContactsService {
         if (!normalizedData.contactName) {
             throw new BadRequestError('Contact must include a first and last name', ErrorCodes.VALIDATION_FAILED);
         }
-        await this.validateRelationshipLinks(tenantId, normalizedData);
+        await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess);
         await this.ensureUniqueEmail(tenantId, normalizedData.email);
         const contact = await contactsRepository.create(tenantId, normalizedData);
         const dto = toContactResponseDto(contact);
@@ -120,8 +136,8 @@ export class ContactsService {
     /**
      * Get contact by ID
      */
-    async getById(id: string, tenantId: string): Promise<ContactResponseDto> {
-        const contact = await contactsRepository.findById(id, tenantId);
+    async getById(id: string, tenantId: string, dataAccess?: DataAccessContext): Promise<ContactResponseDto> {
+        const contact = await contactsRepository.findById(id, tenantId, dataAccess);
 
         if (!contact) {
             throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
@@ -133,8 +149,8 @@ export class ContactsService {
     /**
      * Get contacts with filters and pagination
      */
-    async getMany(tenantId: string, query: ContactQueryDto) {
-        const { data, total } = await contactsRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: ContactQueryDto, dataAccess?: DataAccessContext) {
+        const { data, total } = await contactsRepository.findMany(tenantId, query, dataAccess);
         const page = query.page || 1;
         const limit = query.limit || 20;
         const totalPages = Math.ceil(total / limit);
@@ -155,8 +171,8 @@ export class ContactsService {
     /**
      * Update contact
      */
-    async update(id: string, tenantId: string, data: UpdateContactDto): Promise<ContactResponseDto> {
-        const existing = await contactsRepository.findById(id, tenantId);
+    async update(id: string, tenantId: string, data: UpdateContactDto, dataAccess?: DataAccessContext): Promise<ContactResponseDto> {
+        const existing = await contactsRepository.findById(id, tenantId, dataAccess);
         if (!existing) {
             throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
         }
@@ -168,14 +184,14 @@ export class ContactsService {
             throw new BadRequestError('Contact must be linked to an Account or Deal', ErrorCodes.VALIDATION_FAILED);
         }
 
-        await this.validateRelationshipLinks(tenantId, normalizedData);
+        await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess);
         await this.ensureUniqueEmail(tenantId, normalizedData.email, id);
 
-        await contactsRepository.update(id, tenantId, normalizedData);
+        await contactsRepository.update(id, tenantId, normalizedData, dataAccess);
         if (normalizedData.dealId) {
             await contactsRepository.linkDeal(tenantId, id, normalizedData.dealId, normalizedData.roleInBuyingProcess);
         }
-        const contact = await contactsRepository.findById(id, tenantId);
+        const contact = await contactsRepository.findById(id, tenantId, dataAccess);
         if (!contact) {
             throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
         }
@@ -201,8 +217,8 @@ export class ContactsService {
     /**
      * Delete contact
      */
-    async delete(id: string, tenantId: string): Promise<void> {
-        const existing = await contactsRepository.findById(id, tenantId);
+    async delete(id: string, tenantId: string, dataAccess?: DataAccessContext): Promise<void> {
+        const existing = await contactsRepository.findById(id, tenantId, dataAccess);
         if (!existing) {
             throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
         }
@@ -221,7 +237,7 @@ export class ContactsService {
             contactName,
         });
 
-        await contactsRepository.delete(id, tenantId);
+        await contactsRepository.delete(id, tenantId, dataAccess);
     }
 }
 

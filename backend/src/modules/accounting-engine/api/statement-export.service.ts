@@ -10,6 +10,7 @@ import { NotFoundError } from '../../../common/errors/HttpErrors';
 import { settingsRepository } from '../../settings/settings.repository';
 import { toCompanyProfileDto } from '../../settings/settings.dto';
 import { bookkeepingAuditService } from '../event-store/audit.service';
+import { resolveTenantUploadPath } from '../../files/file-storage-path';
 
 type StatementMode = 'BANK' | 'CREDIT_CARD';
 
@@ -25,8 +26,9 @@ export interface StatementExportQuery {
   year?: string;
 }
 
-function csvEscape(value: unknown): string {
-  const text = String(value ?? '');
+export function escapeStatementCsvCell(value: unknown): string {
+  const raw = String(value ?? '');
+  const text = typeof value === 'string' && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -90,12 +92,13 @@ export function summarizeStatementRows(rows: any[]) {
 }
 
 class StatementExportService {
-  private async logoDataUrl(logoUrl: string | null): Promise<string | null> {
+  private async logoDataUrl(logoUrl: string | null, tenantId: string): Promise<string | null> {
     const value = String(logoUrl || '').trim();
     if (!value || /^https?:\/\//i.test(value)) return null;
     const relative = value.startsWith('/uploads/') ? value.replace(/^\/uploads\/?/, '') : value.replace(/^\/+/, '');
     try {
-      const image = await fs.readFile(path.resolve(config.upload.uploadPath, relative));
+      const imagePath = resolveTenantUploadPath(path.resolve(config.upload.uploadPath, relative), tenantId);
+      const image = await fs.readFile(imagePath);
       const png = await sharp(image, { density: 192 }).resize({ width: 500, height: 180, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
       return `data:image/png;base64,${png.toString('base64')}`;
     } catch { return null; }
@@ -133,7 +136,7 @@ class StatementExportService {
     const headings = ['Date', 'Description', 'Reference', 'Type', 'Category', 'Vendor', 'Amount', 'Currency', 'Status', 'AI Confidence', 'Duplicate Score', 'Source File'];
     const lines = report.rows.map((row: any) => {
       const data = normalized(row);
-      return [rowDate(row), data.description, data.reference, rowType(row), rowCategory(row), rowVendor(row), Math.abs(Number(data.amount || 0)), data.currency || 'CAD', row.status, Math.round(Number(row.aiConfidence || 0) * 100), Number(row.duplicateScore || 0), row.uploadedFile?.fileName].map(csvEscape).join(',');
+      return [rowDate(row), data.description, data.reference, rowType(row), rowCategory(row), rowVendor(row), Math.abs(Number(data.amount || 0)), data.currency || 'CAD', row.status, Math.round(Number(row.aiConfidence || 0) * 100), Number(row.duplicateScore || 0), row.uploadedFile?.fileName].map(escapeStatementCsvCell).join(',');
     });
     await bookkeepingAuditService.log({ tenantId, entityType: 'IMPORT_SESSION', entityId: sessionId, action: 'EXPORT_CSV', userId: actorUserId, metadata: { mode: query.mode, rows: report.rows.length } });
     return [headings.join(','), ...lines].join('\n');
@@ -145,7 +148,7 @@ class StatementExportService {
     const width = doc.internal.pageSize.getWidth();
     const margin = 12;
     const title = query.mode === 'BANK' ? 'Bank Statement Report' : 'Credit Card Statement Report';
-    const logo = await this.logoDataUrl(report.company.logoUrl);
+    const logo = await this.logoDataUrl(report.company.logoUrl, tenantId);
     if (logo) { try { doc.addImage(logo, 'PNG', margin, 9, 38, 15); } catch { /* Keep report available if a legacy logo is malformed. */ } }
 
     doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(15, 23, 42); doc.text(title, logo ? 55 : margin, 17);

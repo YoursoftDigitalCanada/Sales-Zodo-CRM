@@ -14,6 +14,7 @@ import {
   requirePermission,
   requirePermissionForBodyFields,
   requirePermissionWhen,
+  requireOwnershipOrPermission,
 } from '../../src/common/middleware/permission.middleware';
 
 describe('permission.middleware', () => {
@@ -124,7 +125,7 @@ describe('permission.middleware', () => {
     });
   });
 
-  it('allows feature permissions through backward-compatible aliases', async () => {
+  it('keeps independent meeting permissions separate from calendar permissions', async () => {
     const middleware = requirePermission('meetings.view');
     const next = jest.fn();
 
@@ -138,7 +139,10 @@ describe('permission.middleware', () => {
       next
     );
 
-    expect(next).toHaveBeenCalledWith();
+    expect(next.mock.calls[0]?.[0]).toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('meetings.view'),
+    });
   });
 
   it('uses aliases for any/all permission checks', async () => {
@@ -157,6 +161,42 @@ describe('permission.middleware', () => {
 
     expect(anyNext).toHaveBeenCalledWith();
     expect(allNext).toHaveBeenCalledWith();
+  });
+
+  it('keeps Form Builder compatibility aliases aligned with lead access', async () => {
+    const middleware = requirePermission('forms.view');
+    const next = jest.fn();
+
+    await middleware(
+      {
+        permissions: ['lead-sources.view'],
+        employee: { role: { name: 'Sales' } },
+        user: { userId: 'user-forms' },
+      } as any,
+      {} as any,
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it('allows system owners through ownership checks when legacy permissions are missing', async () => {
+    const getResourceOwnerId = jest.fn();
+    const middleware = requireOwnershipOrPermission('employees.update', getResourceOwnerId);
+    const next = jest.fn();
+
+    await middleware(
+      {
+        permissions: [],
+        employee: { role: { name: 'Owner', isSystemRole: true } },
+        user: { userId: 'owner-user', employeeId: 'owner-employee' },
+      } as any,
+      {} as any,
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith();
+    expect(getResourceOwnerId).not.toHaveBeenCalled();
   });
 
   it('does not grant administrator access to a custom role with a reserved name', async () => {

@@ -3,13 +3,14 @@ import { QueueManager, QUEUES, BaseAccountingJob, aiQueue, validationQueue } fro
 import { prisma } from '../../../../config/database';
 import { logger } from '../../../../common/utils/logger';
 import { eventStoreService } from '../../event-store/event-store.service';
+import { aiCategorizationService } from '../../ai-brain/ai-categorization.service';
 
 // --- Context Builder Worker ---
 export const contextBuilderWorker = QueueManager.createWorker('context-builder', async (job: Job<BaseAccountingJob>) => {
   const { tenantId, rawTransactionId, version } = job.data;
   
-  const rawTx = await prisma.rawTransaction.findUnique({
-    where: { id: rawTransactionId }
+  const rawTx = await prisma.rawTransaction.findFirst({
+    where: { id: rawTransactionId, tenantId }
   });
 
   if (!rawTx) return;
@@ -38,21 +39,35 @@ export const contextBuilderWorker = QueueManager.createWorker('context-builder',
 
 // --- AI Brain Worker ---
 export const aiWorker = QueueManager.createWorker(QUEUES.AI_BRAIN, async (job: Job<BaseAccountingJob & { context: any[] }>) => {
-  const { tenantId, rawTransactionId, version, context } = job.data;
+  const { tenantId, rawTransactionId, version } = job.data;
   
-  const rawTx = await prisma.rawTransaction.findUnique({
-    where: { id: rawTransactionId }
+  const rawTx = await prisma.rawTransaction.findFirst({
+    where: { id: rawTransactionId, tenantId }
   });
 
   if (!rawTx) return;
 
-  // Call OpenAI (mocked)
-  const aiCategory = 'OFFICE_SUPPLIES';
-  const aiReason = 'Categorized based on similar past transactions.';
+  const [categorization] = await aiCategorizationService.batchCategorize(
+    tenantId,
+    [rawTx.normalizedData as any],
+  );
+  const status = aiCategorizationService.determineStatus(categorization.confidence);
 
   await prisma.rawTransaction.update({
     where: { id: rawTransactionId },
-    data: { aiCategory, aiReason }
+    data: {
+      aiCategory: categorization.category,
+      aiVendor: categorization.vendor,
+      aiConfidence: categorization.confidence,
+      aiTransactionType: categorization.transactionType,
+      aiReason: categorization.reason,
+      aiJournal: categorization.journal as any,
+      taxTreatment: categorization.taxTreatment,
+      requiresReview: categorization.requiresReview || status === 'NEEDS_REVIEW',
+      status,
+      aiModelVersion: 'openai-or-fallback',
+      decisionTimestamp: new Date(),
+    }
   });
 
   await eventStoreService.appendEvent({
@@ -60,7 +75,7 @@ export const aiWorker = QueueManager.createWorker(QUEUES.AI_BRAIN, async (job: J
     aggregateId: rawTransactionId,
     aggregateType: 'TRANSACTION',
     eventType: 'AiCategorizationCompleted',
-    payload: { aiCategory, aiReason, version },
+    payload: { category: categorization.category, confidence: categorization.confidence, version },
   });
 
   await validationQueue.add('validate', {
@@ -71,5 +86,5 @@ export const aiWorker = QueueManager.createWorker(QUEUES.AI_BRAIN, async (job: J
     idempotencyKey: `validation-${rawTransactionId}-v${version}`
   });
 
-  logger.info(`[AiWorker] Categorized ${rawTransactionId} as ${aiCategory}`);
+  logger.info(`[AiWorker] Categorized ${rawTransactionId} as ${categorization.category}`);
 });

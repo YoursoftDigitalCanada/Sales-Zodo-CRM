@@ -3,12 +3,14 @@ import jwt, { SignOptions } from 'jsonwebtoken';
 import { prisma } from '../../config/database';
 import { config } from '../../config';
 import { logger } from '../../common/utils/logger';
+import { decryptSecret } from '../../common/utils/secret-crypto';
+import { verifyTotp } from './totp';
 
 export class AdminAuthService {
     /**
      * Login with email + password. Returns JWT.
      */
-    async login(email: string, password: string, ipAddress?: string) {
+    async login(email: string, password: string, twoFactorCode?: string, ipAddress?: string) {
         const admin = await prisma.superAdmin.findUnique({ where: { email } });
 
         if (!admin || !admin.isActive) {
@@ -20,6 +22,14 @@ export class AdminAuthService {
             // Log failed attempt
             await this.logAction(admin.id, 'LOGIN_FAILED', null, null, { ipAddress });
             throw new Error('Invalid credentials');
+        }
+
+        if (admin.twoFactorEnabled) {
+            const secret = decryptSecret(admin.twoFactorSecret || '');
+            if (!secret || !verifyTotp(twoFactorCode || '', secret)) {
+                await this.logAction(admin.id, 'LOGIN_2FA_FAILED', null, null, { ipAddress });
+                throw new Error(twoFactorCode ? 'Invalid two-factor authentication code' : 'Two-factor authentication code required');
+            }
         }
 
         // Update last login
@@ -110,11 +120,21 @@ export class AdminAuthService {
      * Seed initial super admin if none exists
      */
     async seedSuperAdmin() {
+        const email = config.admin.bootstrapEmail?.trim().toLowerCase();
+        const password = config.admin.bootstrapPassword;
+
+        if (!email || !password) {
+            logger.warn('[AdminAuth] Super admin bootstrap skipped: SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD must both be configured');
+            return;
+        }
+
+        if (password.length < 12) {
+            throw new Error('SUPER_ADMIN_PASSWORD must be at least 12 characters');
+        }
+
         const count = await prisma.superAdmin.count();
         if (count > 0) return;
 
-        const email = process.env.SUPER_ADMIN_EMAIL || 'admin@zodo.ca';
-        const password = process.env.SUPER_ADMIN_PASSWORD || 'Admin@2026!';
         const hash = await bcrypt.hash(password, config.bcrypt.rounds);
 
         await prisma.superAdmin.create({

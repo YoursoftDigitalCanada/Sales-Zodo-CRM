@@ -3,18 +3,39 @@ import {
   BOOKKEEPING_ACCOUNT_TYPES,
   BOOKKEEPING_CATEGORY_TYPES,
   BOOKKEEPING_JOURNAL_STATUSES,
-  BOOKKEEPING_RECONCILIATION_STATUSES,
   BOOKKEEPING_RECURRING_FREQUENCIES,
-  BOOKKEEPING_TRANSACTION_STATUSES,
   BOOKKEEPING_TRANSACTION_TYPES,
 } from '../api/bookkeeping.dto';
+import { ledgerMoney } from '../ledger/ledger-money';
 
 const uuid = z.string().uuid();
 const optionalUuid = uuid.optional().nullable();
-const money = z.coerce.number().finite();
-const positiveMoney = z.coerce.number().finite().positive();
-const dateString = z.string().datetime().or(z.string().min(8));
+const moneyInput = z.union([z.number().finite(), z.string().trim().regex(/^-?\d+(?:\.\d{1,2})?$/)]);
+const money = moneyInput.refine((value) => {
+  try { ledgerMoney(value); return true; } catch { return false; }
+}, 'Enter a valid cent-precision amount');
+export const positiveMoney = money.refine((value) => {
+  try { return ledgerMoney(value).greaterThan(0); } catch { return false; }
+}, 'Amount must be greater than zero');
+const isValidDateValue = (value: string) => {
+  const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/);
+  if (isoDate) {
+    const [, year, month, day] = isoDate.map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (!(parsed.getUTCFullYear() === year
+      && parsed.getUTCMonth() === month - 1
+      && parsed.getUTCDate() === day)) return false;
+  }
+  return !Number.isNaN(Date.parse(value));
+};
+export const dateString = z.string().trim().min(1).refine(isValidDateValue, 'Enter a valid date');
 const jsonObject = z.record(z.any()).default({});
+const directTransactionStatus = z.enum(['PENDING', 'POSTED']);
+const emptyStringAsUndefined = (value: unknown) => (
+  typeof value === 'string' && value.trim() === '' ? undefined : value
+);
+const optionalQueryUuid = z.preprocess(emptyStringAsUndefined, uuid.optional());
+const optionalQueryDate = z.preprocess(emptyStringAsUndefined, dateString.optional());
 const optionalText = (max: number) =>
   z.preprocess(
     (value) => {
@@ -39,28 +60,34 @@ export const listQuerySchema = z.object({
   query: z.object({
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(5000).default(50),
-    search: z.string().optional(),
+    search: z.string().trim().max(200).optional(),
     type: z.string().optional(),
     status: z.string().optional(),
-    accountId: z.string().optional(),
-    categoryId: z.string().optional(),
-    vendorId: z.string().optional(),
+    accountId: optionalQueryUuid,
+    categoryId: optionalQueryUuid,
+    vendorId: optionalQueryUuid,
     sourceType: z.string().optional(),
-    dateFrom: z.string().optional(),
-    dateTo: z.string().optional(),
-    sortBy: z.string().default('createdAt'),
+    dateFrom: optionalQueryDate,
+    dateTo: optionalQueryDate,
+    sortBy: z.enum([
+      'createdAt', 'updatedAt', 'name', 'code', 'type', 'status', 'transactionDate',
+      'amount', 'entryDate', 'statementDate', 'nextRunAt', 'transferDate',
+    ]).default('createdAt'),
     sortOrder: z.enum(['asc', 'desc']).default('desc'),
   }),
 });
 
 export const reportQuerySchema = z.object({
   query: z.object({
-    dateFrom: z.string().optional(),
-    dateTo: z.string().optional(),
-    accountId: z.string().optional(),
-    categoryId: z.string().optional(),
-    vendorId: z.string().optional(),
-  }),
+    dateFrom: optionalQueryDate,
+    dateTo: optionalQueryDate,
+    accountId: optionalQueryUuid,
+    categoryId: optionalQueryUuid,
+    vendorId: optionalQueryUuid,
+  }).refine((query) => {
+    if (!query.dateFrom || !query.dateTo) return true;
+    return new Date(query.dateFrom).getTime() <= new Date(query.dateTo).getTime();
+  }, { message: 'dateFrom must be before or equal to dateTo', path: ['dateTo'] }),
 });
 
 export const createAccountSchema = z.object({
@@ -71,6 +98,7 @@ export const createAccountSchema = z.object({
     subtype: z.string().max(100).optional().nullable(),
     currency: z.string().length(3).default('CAD'),
     openingBalance: money.default(0),
+    openingBalanceDate: dateString.optional(),
     institutionName: z.string().max(160).optional().nullable(),
     accountNumberLast4: z.string().max(8).optional().nullable(),
     isBankAccount: z.boolean().default(false),
@@ -121,7 +149,7 @@ export const createTransactionSchema = z.object({
     invoiceId: optionalUuid,
     expenseId: optionalUuid,
     fileId: optionalUuid,
-    status: z.enum(BOOKKEEPING_TRANSACTION_STATUSES).default('POSTED'),
+    status: directTransactionStatus.default('POSTED'),
     metadata: jsonObject.optional(),
   }),
 });
@@ -175,9 +203,7 @@ export const createReconciliationSchema = z.object({
 });
 
 export const updateReconciliationSchema = z.object({
-  body: createReconciliationSchema.shape.body.partial().extend({
-    status: z.enum(BOOKKEEPING_RECONCILIATION_STATUSES).optional(),
-  }),
+  body: createReconciliationSchema.shape.body.partial().extend({ status: z.never().optional() }),
 });
 
 export const createRecurringRuleSchema = z.object({
@@ -194,7 +220,7 @@ export const createRecurringRuleSchema = z.object({
     projectId: optionalUuid,
     frequency: z.enum(BOOKKEEPING_RECURRING_FREQUENCIES),
     nextRunAt: dateString,
-    endAt: z.string().optional().nullable(),
+    endAt: dateString.optional().nullable(),
     metadata: jsonObject.optional(),
   }),
 });

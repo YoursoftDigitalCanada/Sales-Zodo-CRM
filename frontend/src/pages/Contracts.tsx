@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle, Building2, CalendarClock, CheckCircle2, Download, Eye, FileSignature, FileText, Loader2, Mail, Plus, RefreshCw, Save, Search, Send, UserRound, XCircle, ChevronRight, ChevronDown, ChevronUp, Filter, Check, User, X, MoreHorizontal, Trash2
@@ -25,6 +25,7 @@ import {
   declineContract,
   deleteContract,
   downloadContractPdf,
+  getContractById,
   getContractContacts,
   getContracts,
   saveContractDocument,
@@ -33,6 +34,10 @@ import {
   updateContract,
 } from "@/features/contracts";
 import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
+import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
+import { getQuoteById, getQuotes, type QuoteEntity } from "@/features/quotes/services/quotes-service";
+import api from "@/lib/axios";
+import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const thirtyDays = () => new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -52,7 +57,9 @@ function statusBadge(status: string) {
 
 function contactName(contact?: ContractContactEntity | ContractEntity["contact"] | null) {
   if (!contact) return "";
-  return contact.contactName || [contact.firstName, contact.lastName].filter(Boolean).join(" ").trim() || contact.email || "";
+  const firstName = "firstName" in contact ? contact.firstName : undefined;
+  const lastName = "lastName" in contact ? contact.lastName : undefined;
+  return contact.contactName || [firstName, lastName].filter(Boolean).join(" ").trim() || contact.email || "";
 }
 
 const getContractYear = (value?: string): number | null => {
@@ -159,40 +166,261 @@ const StatCard = ({
   );
 };
 
-function ContractDialog({ contract, clients, contacts, onSaved, trigger }: { contract?: ContractEntity | null; clients: ClientEntity[]; contacts: ContractContactEntity[]; onSaved: () => void; trigger?: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<Record<string, string>>({
+type CompanyChoice = { id: string; clientName: string };
+type DealChoice = { id: string; name: string; clientId?: string | null; clientName?: string | null; quoteId?: string | null };
+type ProposalChoice = { id: string; quoteNumber: string; clientId?: string | null; clientName?: string | null; linkedProjectId?: string | null; total?: number; currency?: string; terms?: string | null };
+
+function toDealChoice(deal: ProjectEntity): DealChoice {
+  return { id: deal.id, name: deal.name, clientId: deal.client?.id, clientName: deal.client?.clientName, quoteId: deal.quoteId };
+}
+
+function toProposalChoice(proposal: QuoteEntity): ProposalChoice {
+  return { id: proposal.id, quoteNumber: proposal.quoteNumber, clientId: proposal.client?.id, clientName: proposal.client?.clientName, linkedProjectId: proposal.linkedProjectId, total: proposal.total, currency: proposal.currency, terms: proposal.terms };
+}
+
+function contractFormValues(contract?: ContractEntity | null) {
+  return {
     title: contract?.title || "",
     clientId: contract?.client?.id || contract?.clientId || "",
     contactId: contract?.contact?.id || contract?.contactId || "",
-    value: String(contract?.value || ""),
+    projectId: contract?.projectId || "",
+    quoteId: contract?.quoteId || "",
+    value: contract?.value == null ? "" : String(contract.value),
     currency: contract?.currency || "CAD",
     startDate: contract?.startDate ? contract.startDate.slice(0, 10) : today(),
     endDate: contract?.endDate ? contract.endDate.slice(0, 10) : thirtyDays(),
     terms: contract?.terms || "",
     notes: contract?.notes || "",
     description: contract?.description || "",
-  });
+  };
+}
+
+function ContractDialog({ contract, clients, contacts, onSaved, trigger, prefill, canViewDeals, canViewProposals }: {
+  contract?: ContractEntity | null;
+  clients: ClientEntity[];
+  contacts: ContractContactEntity[];
+  onSaved: () => void;
+  trigger?: React.ReactNode;
+  prefill?: { dealId?: string | null; quoteId?: string | null; proposalId?: string | null; autoOpen?: boolean };
+  canViewDeals: boolean;
+  canViewProposals: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(contractFormValues(contract));
+  const activeDealId = useRef(form.projectId);
+  const activeProposalId = useRef(form.quoteId);
+  const [companySearch, setCompanySearch] = useState("");
+  const [companyResults, setCompanyResults] = useState<ClientEntity[]>([]);
+  const [selectedCompany, setSelectedCompany] = useState<CompanyChoice | null>(null);
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactResults, setContactResults] = useState<ContractContactEntity[]>([]);
+  const [deals, setDeals] = useState<DealChoice[]>([]);
+  const [proposals, setProposals] = useState<ProposalChoice[]>([]);
+  const [selectedDeal, setSelectedDeal] = useState<DealChoice | null>(null);
+  const [selectedProposal, setSelectedProposal] = useState<ProposalChoice | null>(null);
+  const [dealSearch, setDealSearch] = useState("");
+  const [proposalSearch, setProposalSearch] = useState("");
+  const [dealLookupError, setDealLookupError] = useState(false);
+  const [proposalLookupError, setProposalLookupError] = useState(false);
+  const [prefillLoading, setPrefillLoading] = useState(false);
+
+  useEffect(() => {
+    if (prefill?.autoOpen) setOpen(true);
+  }, [prefill?.autoOpen]);
 
   useEffect(() => {
     if (!open) return;
-    setForm({
-      title: contract?.title || "",
-      clientId: contract?.client?.id || contract?.clientId || "",
-      contactId: contract?.contact?.id || contract?.contactId || "",
-      value: String(contract?.value || ""),
-      currency: contract?.currency || "CAD",
-      startDate: contract?.startDate ? contract.startDate.slice(0, 10) : today(),
-      endDate: contract?.endDate ? contract.endDate.slice(0, 10) : thirtyDays(),
-      terms: contract?.terms || "",
-      notes: contract?.notes || "",
-      description: contract?.description || "",
-    });
+    setForm(contractFormValues(contract));
+    activeDealId.current = contract?.projectId || "";
+    activeProposalId.current = contract?.quoteId || "";
+    setSelectedCompany(contract?.client ? { id: contract.client.id, clientName: contract.client.clientName } : null);
+    const linkedContract = contract as (ContractEntity & { project?: DealChoice | null; quote?: ProposalChoice | null }) | null | undefined;
+    setSelectedDeal(linkedContract?.project ? { id: linkedContract.project.id, name: linkedContract.project.name, clientId: linkedContract.project.clientId, quoteId: linkedContract.project.quoteId } : null);
+    setSelectedProposal(linkedContract?.quote ? { id: linkedContract.quote.id, quoteNumber: linkedContract.quote.quoteNumber, clientId: linkedContract.quote.clientId } : null);
+    setDealSearch("");
+    setProposalSearch("");
+    setCompanySearch("");
+    setContactSearch("");
   }, [contract, open]);
 
+  useEffect(() => {
+    setContactResults([]);
+    setDeals([]);
+    setProposals([]);
+  }, [form.clientId]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void getClients({ search: companySearch.trim() || undefined, limit: 100 })
+        .then((results) => { if (!cancelled) setCompanyResults(results); })
+        .catch(() => { if (!cancelled) setCompanyResults([]); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [open, companySearch]);
+
+  useEffect(() => {
+    if (!open || !form.clientId) { setContactResults([]); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api.get('/contacts', { params: { companyId: form.clientId, search: contactSearch.trim() || undefined, limit: 100 } })
+        .then((response) => { if (!cancelled) setContactResults(response.data?.data || []); })
+        .catch(() => { if (!cancelled) setContactResults([]); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [open, form.clientId, contactSearch]);
+
+  useEffect(() => {
+    if (!open || !canViewDeals) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void getDeals({ limit: 100, search: dealSearch.trim() || undefined, clientId: form.clientId || undefined })
+        .then((result) => { if (!cancelled) { setDeals(result.map(toDealChoice)); setDealLookupError(false); } })
+        .catch(() => { if (!cancelled) { setDeals([]); setDealLookupError(true); } });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [open, canViewDeals, dealSearch, form.clientId]);
+
+  useEffect(() => {
+    if (!open || !canViewProposals) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void getQuotes({ limit: 100, search: proposalSearch.trim() || undefined, clientId: form.clientId || undefined })
+        .then((result) => { if (!cancelled) { setProposals(result.data.map(toProposalChoice)); setProposalLookupError(false); } })
+        .catch(() => { if (!cancelled) { setProposals([]); setProposalLookupError(true); } });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [open, canViewProposals, proposalSearch, form.clientId]);
+
+  useEffect(() => {
+    if (!open || contract || (!prefill?.dealId && !prefill?.quoteId && !prefill?.proposalId)) return;
+    let cancelled = false;
+    setPrefillLoading(true);
+    const applyPrefill = async () => {
+      try {
+        let dealId = prefill.dealId || null;
+        let quoteId = prefill.quoteId || null;
+        if (prefill.proposalId && canViewProposals) {
+          const response = await api.get(`/proposals/${encodeURIComponent(prefill.proposalId)}`);
+          const proposal = response.data?.data || response.data;
+          quoteId = proposal.quoteId || quoteId;
+          dealId = dealId || proposal.projectId || null;
+        }
+        const deal = dealId && canViewDeals ? toDealChoice(await getDealById(dealId)) : null;
+        quoteId = quoteId || deal?.quoteId || null;
+        const proposal = quoteId && canViewProposals ? toProposalChoice(await getQuoteById(quoteId)) : null;
+        if (deal?.clientId && proposal?.clientId && deal.clientId !== proposal.clientId) {
+          throw new Error("The Deal and Proposal belong to different companies.");
+        }
+        if (deal?.quoteId && proposal?.id && deal.quoteId !== proposal.id) {
+          throw new Error("The Proposal does not belong to the selected Deal.");
+        }
+        if (cancelled) return;
+        activeDealId.current = deal?.id || "";
+        activeProposalId.current = proposal?.id || "";
+        setSelectedDeal(deal);
+        setSelectedProposal(proposal);
+        const clientId = proposal?.clientId || deal?.clientId;
+        const clientName = proposal?.clientName || deal?.clientName;
+        if (clientId && clientName) setSelectedCompany({ id: clientId, clientName });
+        setForm((current) => ({
+          ...current,
+          clientId: clientId || current.clientId,
+          projectId: deal?.id || "",
+          quoteId: proposal?.id || "",
+          value: proposal?.total == null ? current.value : String(proposal.total),
+          currency: proposal?.currency || current.currency,
+          terms: proposal?.terms || current.terms,
+        }));
+      } catch (error: any) {
+        if (!cancelled) toast.error(error?.response?.data?.message || error?.message || "Could not load linked sales records");
+      } finally {
+        if (!cancelled) setPrefillLoading(false);
+      }
+    };
+    void applyPrefill();
+    return () => { cancelled = true; };
+  }, [open, contract, prefill?.dealId, prefill?.quoteId, prefill?.proposalId, canViewDeals, canViewProposals]);
+
+  const loadedCompanies = companySearch.trim() ? companyResults : companyResults.length ? companyResults : clients;
+  const companyChoices: CompanyChoice[] = loadedCompanies
+    .filter((client): client is ClientEntity & { id: string; clientName: string } => typeof client.id === 'string' && Boolean(client.clientName))
+    .map((client) => ({ id: client.id, clientName: client.clientName }));
+  if (selectedCompany && !companyChoices.some((company) => company.id === selectedCompany.id)) companyChoices.unshift(selectedCompany);
+  const selectedContact = contract?.contact && (contract.client?.id || contract.clientId) === form.clientId
+    ? { ...contract.contact, companyId: form.clientId }
+    : contacts.find((contact) => contact.id === form.contactId && contact.companyId === form.clientId);
+  const visibleContacts = contactSearch.trim()
+    ? [...contactResults]
+    : contactResults.length ? [...contactResults] : contacts.filter((contact) => contact.companyId === form.clientId);
+  if (selectedContact && !visibleContacts.some((contact) => contact.id === selectedContact.id)) visibleContacts.unshift(selectedContact);
+  const dealChoices = selectedDeal && !deals.some((deal) => deal.id === selectedDeal.id) ? [selectedDeal, ...deals] : deals;
+  const proposalChoices = selectedProposal && !proposals.some((proposal) => proposal.id === selectedProposal.id) ? [selectedProposal, ...proposals] : proposals;
+
+  const selectDeal = (id: string) => {
+    const deal = id === "none" ? null : dealChoices.find((item) => item.id === id) || null;
+    activeDealId.current = deal?.id || "";
+    setSelectedDeal(deal);
+    if (deal?.clientId && deal.clientName) setSelectedCompany({ id: deal.clientId, clientName: deal.clientName });
+    if (deal?.clientId && selectedProposal?.clientId && deal.clientId !== selectedProposal.clientId) {
+      activeProposalId.current = "";
+      setSelectedProposal(null);
+    }
+    if (canViewProposals && deal?.quoteId && deal.quoteId !== form.quoteId) activeProposalId.current = deal.quoteId;
+    setForm((current) => ({
+      ...current,
+      projectId: deal?.id || "",
+      clientId: deal?.clientId || current.clientId,
+      contactId: deal?.clientId && deal.clientId !== current.clientId ? "" : current.contactId,
+      quoteId: canViewProposals && deal?.quoteId && deal.quoteId !== current.quoteId
+        ? deal.quoteId
+        : deal?.clientId && selectedProposal?.clientId && deal.clientId !== selectedProposal.clientId ? "" : current.quoteId,
+    }));
+    if (deal?.quoteId && deal.quoteId !== form.quoteId && canViewProposals) {
+      void getQuoteById(deal.quoteId)
+        .then((quote) => {
+          if (activeDealId.current === deal.id && activeProposalId.current === quote.id) setSelectedProposal(toProposalChoice(quote));
+        })
+        .catch(() => { if (activeDealId.current === deal.id) setSelectedProposal(null); });
+    }
+  };
+
+  const selectProposal = (id: string) => {
+    const proposal = id === "none" ? null : proposalChoices.find((item) => item.id === id) || null;
+    activeProposalId.current = proposal?.id || "";
+    setSelectedProposal(proposal);
+    if (proposal?.clientId && proposal.clientName) setSelectedCompany({ id: proposal.clientId, clientName: proposal.clientName });
+    const linkedDeal = proposal?.linkedProjectId ? dealChoices.find((deal) => deal.id === proposal.linkedProjectId) : null;
+    if (linkedDeal) { activeDealId.current = linkedDeal.id; setSelectedDeal(linkedDeal); }
+    else if (proposal?.clientId && selectedDeal?.clientId && proposal.clientId !== selectedDeal.clientId) { activeDealId.current = ""; setSelectedDeal(null); }
+    if (proposal?.linkedProjectId && !linkedDeal && canViewDeals) {
+      const previousDealId = activeDealId.current;
+      void getDealById(proposal.linkedProjectId)
+        .then((deal) => {
+          if (activeProposalId.current !== proposal.id || activeDealId.current !== previousDealId) return;
+          const choice = toDealChoice(deal);
+          activeDealId.current = choice.id;
+          setSelectedDeal(choice);
+          setForm((current) => current.quoteId === proposal.id ? { ...current, projectId: choice.id } : current);
+        })
+        .catch(() => toast.error("Could not load the Proposal's linked Deal"));
+    }
+    setForm((current) => ({
+      ...current,
+      quoteId: proposal?.id || "",
+      projectId: linkedDeal?.id || (selectedDeal && proposal && ((selectedDeal.quoteId && selectedDeal.quoteId !== proposal.id) || (selectedDeal.clientId && proposal.clientId && selectedDeal.clientId !== proposal.clientId)) ? "" : current.projectId),
+      clientId: proposal?.clientId || current.clientId,
+      contactId: proposal?.clientId && proposal.clientId !== current.clientId ? "" : current.contactId,
+      value: !contract && proposal?.total != null ? String(proposal.total) : current.value,
+      currency: !contract && proposal?.currency ? proposal.currency : current.currency,
+      terms: !contract && !current.terms ? proposal?.terms || "" : current.terms,
+    }));
+  };
+
   const submit = async () => {
-    if (!form.title || !form.clientId || !form.value) {
+    if (!form.title.trim() || !form.clientId || form.value === "") {
       toast.error("Title, company, and value are required");
       return;
     }
@@ -202,6 +430,8 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger }: { con
         title: form.title,
         clientId: form.clientId,
         contactId: form.contactId || null,
+        projectId: form.projectId || null,
+        quoteId: form.quoteId || null,
         value: Number(form.value),
         currency: form.currency || "CAD",
         startDate: form.startDate,
@@ -227,15 +457,17 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger }: { con
       <DialogTrigger asChild>
         {trigger ? trigger : (contract ? <Button size="sm" variant="outline">Edit</Button> : <Button><Plus className="mr-2 h-4 w-4" />Create Contract</Button>)}
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[calc(100svh-2rem)] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{contract ? "Edit Contract" : "Create Contract"}</DialogTitle>
-          <DialogDescription>Prepare a Sales CRM contract linked to a customer company.</DialogDescription>
+          <DialogDescription>Link the contract to a company, Deal, and Proposal.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2"><Label>Title</Label><Input value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} /></div>
-          <div className="space-y-2"><Label>Company</Label><Select value={form.clientId} onValueChange={(value) => setForm((p) => ({ ...p, clientId: value, contactId: "" }))}><SelectTrigger><SelectValue placeholder="Select company" /></SelectTrigger><SelectContent>{clients.map((client) => <SelectItem key={client.id} value={String(client.id)}>{client.clientName}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-2"><Label>Primary Contact</Label><Select value={form.contactId || "none"} onValueChange={(value) => setForm((p) => ({ ...p, contactId: value === "none" ? "" : value }))}><SelectTrigger><SelectValue placeholder="Select contact" /></SelectTrigger><SelectContent><SelectItem value="none">No contact</SelectItem>{contacts.filter((contact) => !form.clientId || !contact.companyId || contact.companyId === form.clientId).map((contact) => <SelectItem key={contact.id} value={contact.id}>{contactName(contact)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label htmlFor="contract-company-search">Company</Label><Input id="contract-company-search" value={companySearch} onChange={(event) => { setCompanyResults([]); setCompanySearch(event.target.value); }} placeholder="Search companies" /><Select value={form.clientId} onValueChange={(value) => { activeDealId.current = ""; activeProposalId.current = ""; setSelectedCompany(companyChoices.find((company) => company.id === value) || null); setSelectedDeal(null); setSelectedProposal(null); setForm((p) => ({ ...p, clientId: value, contactId: "", projectId: "", quoteId: "" })); }}><SelectTrigger><SelectValue placeholder="Select company" /></SelectTrigger><SelectContent>{companyChoices.map((client) => <SelectItem key={client.id} value={client.id}>{client.clientName}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label htmlFor="contract-contact-search">Primary Contact</Label><Input id="contract-contact-search" value={contactSearch} onChange={(event) => { setContactResults([]); setContactSearch(event.target.value); }} placeholder="Search contacts" disabled={!form.clientId} /><Select value={form.contactId || "none"} onValueChange={(value) => setForm((p) => ({ ...p, contactId: value === "none" ? "" : value }))} disabled={!form.clientId}><SelectTrigger><SelectValue placeholder="Select contact" /></SelectTrigger><SelectContent><SelectItem value="none">No contact</SelectItem>{visibleContacts.map((contact) => <SelectItem key={contact.id} value={contact.id}>{contactName(contact)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label htmlFor="contract-deal-search">Deal</Label><Input id="contract-deal-search" value={dealSearch} onChange={(event) => { setDeals([]); setDealSearch(event.target.value); }} placeholder="Search deals" disabled={!canViewDeals} /><Select value={form.projectId || "none"} onValueChange={selectDeal} disabled={!canViewDeals}><SelectTrigger><SelectValue placeholder="Select deal" /></SelectTrigger><SelectContent><SelectItem value="none">No deal</SelectItem>{dealChoices.map((deal) => <SelectItem key={deal.id} value={deal.id}>{deal.name}</SelectItem>)}</SelectContent></Select>{dealLookupError && <p className="text-xs text-destructive">Deals could not be loaded.</p>}{!canViewDeals && <p className="text-xs text-muted-foreground">Deal viewing permission is required to link a deal.</p>}</div>
+          <div className="space-y-2"><Label htmlFor="contract-proposal-search">Proposal</Label><Input id="contract-proposal-search" value={proposalSearch} onChange={(event) => { setProposals([]); setProposalSearch(event.target.value); }} placeholder="Search proposals" disabled={!canViewProposals} /><Select value={form.quoteId || "none"} onValueChange={selectProposal} disabled={!canViewProposals}><SelectTrigger><SelectValue placeholder="Select proposal" /></SelectTrigger><SelectContent><SelectItem value="none">No proposal</SelectItem>{proposalChoices.map((proposal) => <SelectItem key={proposal.id} value={proposal.id}>{proposal.quoteNumber}</SelectItem>)}</SelectContent></Select>{proposalLookupError && <p className="text-xs text-destructive">Proposals could not be loaded.</p>}{!canViewProposals && <p className="text-xs text-muted-foreground">Proposal viewing permission is required to link a proposal.</p>}</div>
           <div className="space-y-2"><Label>Value</Label><Input type="number" min="0" value={form.value} onChange={(e) => setForm((p) => ({ ...p, value: e.target.value }))} /></div>
           <div className="space-y-2"><Label>Start Date</Label><Input type="date" value={form.startDate} onChange={(e) => setForm((p) => ({ ...p, startDate: e.target.value }))} /></div>
           <div className="space-y-2"><Label>End Date</Label><Input type="date" value={form.endDate} onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))} /></div>
@@ -244,7 +476,7 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger }: { con
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button onClick={submit} disabled={saving} style={{ background: "#0F766E", color: "#fff" }}>{saving ? "Saving..." : "Save Contract"}</Button>
+          <Button onClick={submit} disabled={saving || prefillLoading} style={{ background: "#0F766E", color: "#fff" }}>{saving ? "Saving..." : prefillLoading ? "Loading links..." : "Save Contract"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -267,6 +499,12 @@ function ContractDetailDialog({
   onAction,
   onCreateInvoice,
   onSend,
+  onDelete,
+  canUpdate,
+  canDelete,
+  canCreateInvoice,
+  canViewDeals,
+  canViewProposals,
 }: {
   contract: ContractEntity | null;
   onClose: () => void;
@@ -275,6 +513,11 @@ function ContractDetailDialog({
   onCreateInvoice: (contract: ContractEntity) => void;
   onSend: (contract: ContractEntity) => void;
   onDelete: (contract: ContractEntity) => void;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canCreateInvoice: boolean;
+  canViewDeals: boolean;
+  canViewProposals: boolean;
 }) {
   if (!contract) return null;
   const docsUrl = `/documents?linkedEntityType=Contract&linkedEntityId=${encodeURIComponent(contract.id)}`;
@@ -304,8 +547,8 @@ function ContractDetailDialog({
             <section className="rounded-md border bg-white p-4">
               <h3 className="mb-3 flex items-center gap-2 font-semibold text-[#0F172A]"><Building2 className="h-4 w-4 text-[#0F766E]" />Relationships</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl ? <Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(proposalUrl)}>Open</Button> : <span>-</span>}</div>
-                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl ? <Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(dealUrl)}>Open</Button> : <span>-</span>}</div>
+                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl && canViewProposals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={proposalUrl}>{(contract as ContractEntity & { quote?: ProposalChoice | null }).quote?.quoteNumber || "Open Proposal"}</Link></Button> : <span>{proposalUrl ? "Linked" : "-"}</span>}</div>
+                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl && canViewDeals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={dealUrl}>{(contract as ContractEntity & { project?: DealChoice | null }).project?.name || "Open Deal"}</Link></Button> : <span>{dealUrl ? "Linked" : "-"}</span>}</div>
                 <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Documents</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(docsUrl)}>Open</Button></div>
               </div>
             </section>
@@ -334,13 +577,13 @@ function ContractDetailDialog({
         </div>
 
         <DialogFooter className="max-h-[42svh] shrink-0 overflow-y-auto border-t border-[rgba(15,23,42,0.08)] bg-white px-4 py-3 sm:max-h-none sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2 sm:space-x-0 sm:px-6 sm:py-4">
-          {["DRAFT", "SENT"].includes(contract.status) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
-          {contract.status === "SENT" && <Button className="w-full sm:w-auto" onClick={() => onAction("Contract signed", () => signContract(contract.id))} style={{ background: "#10B981" }}><CheckCircle2 className="mr-2 h-4 w-4" />Mark Signed</Button>}
-          {contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
+          {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
+          {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" onClick={() => onAction("Contract signed", () => signContract(contract.id))} style={{ background: "#10B981" }}><CheckCircle2 className="mr-2 h-4 w-4" />Mark Signed</Button>}
+          {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />Download PDF</Button>
-          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>
-          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>
-          <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
+          {canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
+          {canCreateInvoice && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
+          {canDelete && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -437,7 +680,14 @@ function SendContractDialog({
 
 export default function ContractsPage() {
   const navigate = useNavigate();
+  const { id: pathContractId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const canCreate = useCanPerformAction("contracts", "create");
+  const canUpdate = useCanPerformAction("contracts", "update");
+  const canDelete = useCanPerformAction("contracts", "delete");
+  const canCreateInvoice = useHasPermission("invoices.create");
+  const canViewDeals = useCanPerformAction("projects", "view");
+  const canViewProposals = useCanPerformAction("quotes", "view");
   const [contracts, setContracts] = useState<ContractEntity[]>([]);
   const [clients, setClients] = useState<ClientEntity[]>([]);
   const [contacts, setContacts] = useState<ContractContactEntity[]>([]);
@@ -445,6 +695,8 @@ export default function ContractsPage() {
   const [contractToSend, setContractToSend] = useState<ContractEntity | null>(null);
   const [contractToDelete, setContractToDelete] = useState<ContractEntity | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [detailError, setDetailError] = useState(false);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -457,6 +709,7 @@ export default function ContractsPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [contractResult, clientResult, contactResult] = await Promise.all([
         getContracts(),
@@ -473,6 +726,7 @@ export default function ContractsPage() {
       setClients(Array.isArray(clientResult) ? clientResult : []);
       setContacts(contactResult);
     } catch (error: any) {
+      setLoadError(true);
       toast.error(error?.response?.data?.message || "Could not load contracts");
     } finally {
       setLoading(false);
@@ -482,11 +736,21 @@ export default function ContractsPage() {
   useEffect(() => { void load(); }, []);
 
   useEffect(() => {
-    const contractId = searchParams.get("contractId");
-    if (!contractId) return;
+    const contractId = pathContractId || searchParams.get("contractId");
+    if (!contractId || loading) return;
+    let cancelled = false;
+    setDetailError(false);
     const contract = contracts.find((item) => item.id === contractId);
-    if (contract) setSelectedContract(contract);
-  }, [contracts, searchParams]);
+    if (contract) {
+      setSelectedContract(contract);
+    } else {
+      setSelectedContract(null);
+      void getContractById(contractId)
+        .then((record) => { if (!cancelled) setSelectedContract(record); })
+        .catch(() => { if (!cancelled) setDetailError(true); });
+    }
+    return () => { cancelled = true; };
+  }, [contracts, loading, pathContractId, searchParams]);
 
   // Derived filter options
   const uniqueClientNames = useMemo(() => {
@@ -549,7 +813,7 @@ export default function ContractsPage() {
 
   // 2. Tab Filter & Sorting (for the table)
   const filteredContracts = useMemo(() => {
-    let result = baseFilteredContracts.filter((contract) => {
+    const result = baseFilteredContracts.filter((contract) => {
       const status = contract.status.toUpperCase();
       if (activeTab === "signed" && status !== "ACTIVE") return false;
       if (activeTab === "sent" && status !== "SENT") return false;
@@ -648,7 +912,11 @@ export default function ContractsPage() {
     setSelectedContract(null);
     const next = new URLSearchParams(searchParams);
     next.delete("contractId");
-    setSearchParams(next, { replace: true });
+    if (pathContractId) {
+      navigate(`/contracts${next.size ? `?${next.toString()}` : ""}`, { replace: true });
+    } else {
+      setSearchParams(next, { replace: true });
+    }
   };
 
   return (
@@ -674,35 +942,56 @@ export default function ContractsPage() {
                   <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                   <span className="hidden sm:inline">Refresh</span>
                 </Button>
-                <ContractDialog 
-                  clients={clients} 
-                  contacts={contacts} 
-                  onSaved={load} 
-                  trigger={
-                    <Button
-                      className="crm-toolbar-button gap-2 h-9"
-                      size="sm"
-                      style={{
-                        background: "#0F766E",
-                        color: "#FFFFFF",
-                        border: "1px solid rgba(15,118,110,0.16)",
-                        boxShadow: "0 8px 20px rgba(15,118,110,0.16)",
-                      }}
-                    >
-                      <Plus size={16} />
-                      <span className="hidden sm:inline">Create Contract</span>
-                      <span className="sm:hidden">Create</span>
-                    </Button>
-                  } 
-                />
+                {canCreate && (
+                  <ContractDialog
+                    clients={clients}
+                    contacts={contacts}
+                    onSaved={load}
+                    canViewDeals={canViewDeals}
+                    canViewProposals={canViewProposals}
+                    prefill={{
+                      dealId: searchParams.get("dealId"),
+                      quoteId: searchParams.get("quoteId"),
+                      proposalId: searchParams.get("proposalId"),
+                      autoOpen: searchParams.get("create") === "1",
+                    }}
+                    trigger={
+                      <Button
+                        className="crm-toolbar-button gap-2 h-9"
+                        size="sm"
+                        style={{
+                          background: "#0F766E",
+                          color: "#FFFFFF",
+                          border: "1px solid rgba(15,118,110,0.16)",
+                          boxShadow: "0 8px 20px rgba(15,118,110,0.16)",
+                        }}
+                      >
+                        <Plus size={16} />
+                        <span className="hidden sm:inline">Create Contract</span>
+                        <span className="sm:hidden">Create</span>
+                      </Button>
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>
         </header>
 
         <div className="p-4 sm:p-6 lg:p-8">
+          {loadError && (
+            <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <span>Contracts could not be loaded. {contracts.length ? "Showing the last loaded records." : "Records and totals are unavailable."}</span>
+              <Button variant="outline" size="sm" onClick={() => void load()}>Retry</Button>
+            </div>
+          )}
+          {detailError && (
+            <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              This contract is unavailable or you do not have access.
+            </div>
+          )}
           {/* ── Stats Cards ── */}
-          <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
+          {(!loadError || contracts.length > 0) && <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
             <StatCard
               title="Total Contracts"
               value={baseFilteredContracts.length}
@@ -734,7 +1023,7 @@ export default function ContractsPage() {
               delay={0.3}
               sparklineData={[1, 2, 3, 2, 4, 3, signedCount || 1]}
             />
-          </div>
+          </div>}
 
           {/* ── Main Content Card ── */}
           <motion.div
@@ -904,7 +1193,7 @@ export default function ContractsPage() {
                   {[1, 2, 3, 4].map((i) => <div key={i} className="h-14 bg-[#F1F5F9] rounded-md animate-pulse" />)}
                 </div>
               </div>
-            ) : (
+            ) : loadError && contracts.length === 0 ? null : (
               <div className="responsive-table">
                 <Table>
                   <TableHeader>
@@ -979,16 +1268,16 @@ export default function ContractsPage() {
                               <TooltipProvider>
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={() => openContract(contract)}>
+                                    <Button aria-label={`View ${contract.contractNumber}`} variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={() => openContract(contract)}>
                                       <Eye size={16} className="text-[#475569]" />
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>View Details</TooltipContent>
                                 </Tooltip>
-                                {["DRAFT", "SENT"].includes(contract.status) && (
+                                {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
-                                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={() => setContractToSend(contract)}>
+                                      <Button aria-label={`Send ${contract.contractNumber}`} variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={() => setContractToSend(contract)}>
                                         <Send size={16} className="text-[#475569]" />
                                       </Button>
                                     </TooltipTrigger>
@@ -999,7 +1288,7 @@ export default function ContractsPage() {
                               
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+                                  <Button aria-label={`More actions for ${contract.contractNumber}`} variant="ghost" size="icon" className="h-8 w-8 rounded-md">
                                     <MoreHorizontal size={16} className="text-[#475569]" />
                                   </Button>
                                 </DropdownMenuTrigger>
@@ -1007,28 +1296,30 @@ export default function ContractsPage() {
                                   <DropdownMenuItem onClick={() => openContract(contract)} className="rounded-md">
                                     <Eye size={14} className="mr-2" /> View Details
                                   </DropdownMenuItem>
-                                  <ContractDialog 
-                                    contract={contract} 
-                                    clients={clients} 
-                                    contacts={contacts} 
-                                    onSaved={load} 
+                                  {canUpdate && <ContractDialog
+                                    contract={contract}
+                                    clients={clients}
+                                    contacts={contacts}
+                                    onSaved={load}
+                                    canViewDeals={canViewDeals}
+                                    canViewProposals={canViewProposals}
                                     trigger={
                                       <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="rounded-md w-full">
                                         <FileSignature size={14} className="mr-2" /> Edit Contract
                                       </DropdownMenuItem>
-                                    } 
-                                  />
-                                  {["DRAFT", "SENT"].includes(contract.status) && (
+                                    }
+                                  />}
+                                  {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && (
                                     <DropdownMenuItem onClick={() => setContractToSend(contract)} className="rounded-md">
                                       <Send size={14} className="mr-2" /> {contract.status === "SENT" ? "Resend" : "Send"}
                                     </DropdownMenuItem>
                                   )}
-                                  {contract.status === "SENT" && (
+                                  {canUpdate && contract.status === "SENT" && (
                                     <DropdownMenuItem onClick={() => runAction("Contract signed", () => signContract(contract.id))} className="rounded-md">
                                       <CheckCircle2 size={14} className="mr-2 text-emerald-600" /> Mark Signed
                                     </DropdownMenuItem>
                                   )}
-                                  {contract.status === "SENT" && (
+                                  {canUpdate && contract.status === "SENT" && (
                                     <DropdownMenuItem onClick={() => runAction("Contract declined", () => declineContract(contract.id))} className="rounded-md text-red-600 focus:text-red-600">
                                       <XCircle size={14} className="mr-2" /> Decline
                                     </DropdownMenuItem>
@@ -1036,15 +1327,15 @@ export default function ContractsPage() {
                                   <DropdownMenuItem onClick={() => downloadPdf(contract)} className="rounded-md">
                                     <Download size={14} className="mr-2" /> Download PDF
                                   </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))} className="rounded-md">
+                                  {canUpdate && <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))} className="rounded-md">
                                     <Save size={14} className="mr-2" /> Save to Documents
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
+                                  </DropdownMenuItem>}
+                                  {canCreateInvoice && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
                                     <FileText size={14} className="mr-2" /> Create Invoice
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">
+                                  </DropdownMenuItem>}
+                                  {canDelete && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">
                                     <Trash2 size={14} className="mr-2" /> Delete Contract
-                                  </DropdownMenuItem>
+                                  </DropdownMenuItem>}
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             </div>
@@ -1075,16 +1366,21 @@ export default function ContractsPage() {
         onAction={runAction} 
         onCreateInvoice={createInvoice} 
         onSend={setContractToSend} 
+        canUpdate={canUpdate}
+        canDelete={canDelete}
+        canCreateInvoice={canCreateInvoice}
+        canViewDeals={canViewDeals}
+        canViewProposals={canViewProposals}
         onDelete={(c) => {
           closeContract();
           setContractToDelete(c);
         }}
       />
-      <SendContractDialog 
+      {canUpdate && <SendContractDialog
         contract={contractToSend} 
         onClose={() => setContractToSend(null)} 
         onSent={load} 
-      />
+      />}
       
       <AlertDialog open={Boolean(contractToDelete)} onOpenChange={(open) => { if (!open) setContractToDelete(null); }}>
         <AlertDialogContent>
@@ -1096,7 +1392,7 @@ export default function ContractsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white">Delete</AlertDialogAction>
+            {canDelete && <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700 text-white">Delete</AlertDialogAction>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

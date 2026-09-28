@@ -1343,7 +1343,7 @@ const BookingsPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
-  const [selectedBookings, setSelectedBookings] = useState<number[]>([]);
+  const [selectedBookings, setSelectedBookings] = useState<Array<string | number>>([]);
   const [filterStatus, setFilterStatus] = useState("all");
   const [filterDate, setFilterDate] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -1578,10 +1578,11 @@ const BookingsPage = () => {
         switch (filterDate) {
           case "today":
             return bookingDate >= today && bookingDate < tomorrow;
-          case "tomorrow":
+          case "tomorrow": {
             const dayAfterTomorrow = new Date(tomorrow);
             dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 1);
             return bookingDate >= tomorrow && bookingDate < dayAfterTomorrow;
+          }
           case "week":
             return bookingDate >= today && bookingDate < weekEnd;
           case "upcoming":
@@ -1665,7 +1666,7 @@ const BookingsPage = () => {
     }
   };
 
-  const handleSelectBooking = (id: number, checked: boolean) => {
+  const handleSelectBooking = (id: string | number, checked: boolean) => {
     if (checked) {
       setSelectedBookings((prev) => [...prev, id]);
     } else {

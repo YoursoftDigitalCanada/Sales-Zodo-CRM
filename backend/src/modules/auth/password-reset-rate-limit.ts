@@ -1,14 +1,13 @@
 import crypto from 'crypto';
 import { Request } from 'express';
+import { getRequestIp } from '../../common/utils/request-ip';
 
 function fingerprint(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex').slice(0, 32);
 }
 
 function clientAddress(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0];
-  return String(value || req.ip || req.socket?.remoteAddress || 'unknown').trim();
+  return getRequestIp(req);
 }
 
 export function passwordResetRequestRateLimitKey(req: Request): string {

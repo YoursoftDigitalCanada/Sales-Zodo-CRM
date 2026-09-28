@@ -69,10 +69,8 @@ export class SupportTicketsController {
   async createTicketWithAttachments(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const files = ((req as any).files as Express.Multer.File[] | undefined) || [];
-      const baseUrl = `${req.protocol}://${req.get('host')}`;
       const attachments = files.map((file) => ({
         name: file.originalname,
-        url: `${baseUrl}/uploads/${req.context.tenantId}/${file.filename}`,
         type: file.mimetype,
         size: formatFileSize(file.size),
         storedName: file.filename,
@@ -103,6 +101,22 @@ export class SupportTicketsController {
         getRequesterIdentity(req)
       );
       res.json({ success: true, data: ticket });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getAttachment(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const attachment = await supportTicketsService.getRequesterAttachment(
+        req.params.id,
+        req.params.storedName,
+        req.context.tenantId,
+        getRequesterIdentity(req)
+      );
+      res.type(attachment.contentType);
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`);
+      res.sendFile(attachment.filePath);
     } catch (error) {
       next(error);
     }

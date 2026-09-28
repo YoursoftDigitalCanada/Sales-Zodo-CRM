@@ -91,7 +91,6 @@ export interface EmailResponseDto {
         filename: string;
         mimeType: string;
         size: number;
-        path: string;
     }[];
     receivedAt: Date | null;
     sentAt: Date | null;
@@ -215,7 +214,6 @@ export function toEmailResponseDto(e: EmailWithRelations): EmailResponseDto {
             filename: attachment.filename,
             mimeType: attachment.mimeType,
             size: Number(attachment.size || 0),
-            path: attachment.path,
         })),
         receivedAt: e.receivedAt,
         sentAt: e.sentAt,

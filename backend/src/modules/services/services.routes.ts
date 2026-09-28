@@ -11,6 +11,7 @@ router.use(authenticate);
 router.use(loadEmployee);
 
 router.get('/', requirePermission(PERMISSIONS.SERVICES_VIEW), validate(serviceQuerySchema), servicesController.getMany.bind(servicesController));
+router.get('/summary', requirePermission(PERMISSIONS.SERVICES_VIEW), servicesController.getSummary.bind(servicesController));
 router.post('/', requirePermission(PERMISSIONS.SERVICES_CREATE), validate(createServiceSchema), servicesController.create.bind(servicesController));
 router.get('/:id', requirePermission(PERMISSIONS.SERVICES_VIEW), validate(serviceIdSchema), servicesController.getById.bind(servicesController));
 router.patch('/:id', requirePermission(PERMISSIONS.SERVICES_UPDATE), validate(serviceIdSchema), validate(updateServiceSchema), servicesController.update.bind(servicesController));

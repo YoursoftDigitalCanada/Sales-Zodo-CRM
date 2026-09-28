@@ -3,6 +3,20 @@ import { z } from 'zod';
 const calendarEventTypeSchema = z.enum(['MEETING', 'CALL', 'TASK', 'REMINDER', 'OUT_OF_OFFICE', 'OTHER']);
 const calendarRecurrenceSchema = z.enum(['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
 
+function validateTimeOrder(
+    value: { startTime?: string; endTime?: string },
+    ctx: z.RefinementCtx,
+): void {
+    if (!value.startTime || !value.endTime) return;
+    if (new Date(value.endTime).getTime() <= new Date(value.startTime).getTime()) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['endTime'],
+            message: 'End time must be after start time',
+        });
+    }
+}
+
 // ============================================================================
 // CALENDAR - Create Event
 // ============================================================================
@@ -26,14 +40,14 @@ export const createCalendarEventSchema = z.object({
         recurrence: calendarRecurrenceSchema.optional().default('NONE'),
         recurrenceRule: z.string().optional().nullable(),
         recurrenceEndDate: z.string().datetime().optional().nullable(),
-        reminderMinutes: z.number().int().optional().nullable(),
+        reminderMinutes: z.number().int().min(0).max(525600).optional().nullable(),
         attending: z.enum(['Yes', 'No', 'Maybe']).optional().nullable(),
         referenceDoctype: z.string().max(100).optional().nullable(),
         referenceDocname: z.string().max(255).optional().nullable(),
-        attendeeIds: z.array(z.string()).default([]),
+        attendeeIds: z.array(z.string().uuid()).default([]),
         clientId: z.string().uuid().optional().nullable(),
         leadId: z.string().uuid().optional().nullable(),
-    }),
+    }).superRefine(validateTimeOrder),
 });
 
 export const updateCalendarEventSchema = z.object({
@@ -55,14 +69,14 @@ export const updateCalendarEventSchema = z.object({
         recurrence: calendarRecurrenceSchema.optional(),
         recurrenceRule: z.string().optional().nullable(),
         recurrenceEndDate: z.string().datetime().optional().nullable(),
-        reminderMinutes: z.number().int().optional().nullable(),
+        reminderMinutes: z.number().int().min(0).max(525600).optional().nullable(),
         attending: z.enum(['Yes', 'No', 'Maybe']).optional().nullable(),
         referenceDoctype: z.string().max(100).optional().nullable(),
         referenceDocname: z.string().max(255).optional().nullable(),
-        attendeeIds: z.array(z.string()).optional(),
+        attendeeIds: z.array(z.string().uuid()).optional(),
         clientId: z.string().uuid().optional().nullable(),
         leadId: z.string().uuid().optional().nullable(),
-    }),
+    }).superRefine(validateTimeOrder),
 });
 
 export const calendarEventQuerySchema = z.object({
@@ -76,6 +90,8 @@ export const calendarEventQuerySchema = z.object({
         priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
         referenceDoctype: z.string().optional(),
         referenceDocname: z.string().optional(),
+        clientId: z.string().uuid().optional(),
+        leadId: z.string().uuid().optional(),
         sortBy: z.enum(['startTime', 'title', 'createdAt']).default('startTime'),
         sortOrder: z.enum(['asc', 'desc']).default('asc'),
     }),
@@ -83,4 +99,9 @@ export const calendarEventQuerySchema = z.object({
 
 export const calendarEventIdSchema = z.object({
     params: z.object({ id: z.string().uuid() }),
+});
+
+export const calendarEventStatusUpdateSchema = z.object({
+    params: z.object({ id: z.string().uuid() }),
+    body: z.object({ status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']) }),
 });

@@ -71,6 +71,17 @@ export interface DashboardSummaryDto {
   clientsCount: number;
   pendingTasks: number;
   totalEarnings: number;
+  revenueCollected: number;
+  revenueCurrentPeriod: number;
+  revenuePreviousPeriod: number;
+  revenueAvailable: boolean;
+}
+
+interface RevenueSummary {
+  collected: number;
+  currentPeriod: number;
+  previousPeriod: number;
+  available: boolean;
 }
 
 const EMPTY_LEADS_RESULT: LeadsListResult = {
@@ -143,6 +154,55 @@ const EMPTY_TASK_STATS: TaskStatsResult = {
 };
 
 export class DashboardService {
+  private async getRevenueSummary(tenantId: string): Promise<RevenueSummary> {
+    const now = new Date();
+    const currentStart = new Date(now.getTime() - 7 * 86400000);
+    const previousStart = new Date(now.getTime() - 14 * 86400000);
+    const where = { tenantId, invoiceId: { not: null } };
+    const [groups, recentPayments] = await Promise.all([
+      prisma.invoicePayment.groupBy({ by: ['status'], where, _sum: { amount: true, refundAmount: true } }),
+      prisma.invoicePayment.findMany({
+        where: {
+          ...where,
+          OR: [
+            { paymentDate: { gte: previousStart, lte: now } },
+            { refundedAt: { gte: previousStart, lte: now } },
+          ],
+        },
+        select: { status: true, amount: true, refundAmount: true, paymentDate: true, refundedAt: true },
+      }),
+    ]);
+
+    const collected = groups.reduce((total, group) => {
+      const amount = Number(group._sum.amount || 0);
+      const refunded = Number(group._sum.refundAmount || 0);
+      if (group.status === 'SUCCESSFUL') return total + amount;
+      if (group.status === 'PARTIALLY_REFUNDED') return total + amount - refunded;
+      return total;
+    }, 0);
+    const movement = (start: Date, end: Date) => recentPayments.reduce((total, payment) => {
+      const amount = Number(payment.amount || 0);
+      const refund = Number(payment.refundAmount || 0);
+      const paymentTime = payment.paymentDate.getTime();
+      const refundTime = payment.refundedAt?.getTime();
+      if (['SUCCESSFUL', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(payment.status)
+        && paymentTime >= start.getTime() && paymentTime < end.getTime()
+        && (payment.status !== 'REFUNDED' || refundTime !== undefined)) total += amount;
+      if (refundTime !== undefined && refundTime >= start.getTime() && refundTime < end.getTime()) {
+        if (payment.status === 'PARTIALLY_REFUNDED') total -= refund;
+        if (payment.status === 'REFUNDED') total -= amount;
+      }
+      return total;
+    }, 0);
+
+    return {
+      collected: Math.round(collected * 100) / 100,
+      currentPeriod: Math.round(movement(currentStart, now) * 100) / 100,
+      previousPeriod: Math.round(movement(previousStart, currentStart) * 100) / 100,
+      available: true,
+    };
+  }
+
   private shouldLoad(
     enabled: boolean | undefined,
     permissions: Set<string>,
@@ -272,6 +332,11 @@ export class DashboardService {
         }))
       : Promise.resolve(EMPTY_INVOICES_RESULT);
 
+    const revenuePromise = this.shouldLoad(includes.includeInvoices, permissions, PERMISSIONS.INVOICES_VIEW)
+      ? this.safeLoad<RevenueSummary>('revenue', { collected: 0, currentPeriod: 0, previousPeriod: 0, available: false },
+          () => this.getRevenueSummary(input.tenantId))
+      : Promise.resolve<RevenueSummary>({ collected: 0, currentPeriod: 0, previousPeriod: 0, available: false });
+
     const projectsPromise = this.shouldLoad(includes.includeProjects, permissions, PERMISSIONS.PROJECTS_VIEW)
       ? this.safeLoad('projects', EMPTY_PROJECTS_RESULT, () => projectsService.getMany(input.tenantId, {
           limit: 20,
@@ -304,7 +369,7 @@ export class DashboardService {
       ? this.safeLoad('inspections', [], () => this.getRecentInspections(input.tenantId, input.dataAccess))
       : Promise.resolve([]);
 
-    const [leadsResult, invoicesResult, projectsResult, clientsResult, taskStats, quotesResult, inspections] =
+    const [leadsResult, invoicesResult, projectsResult, clientsResult, taskStats, quotesResult, inspections, revenue] =
       await Promise.all([
         leadsPromise,
         invoicesPromise,
@@ -313,11 +378,8 @@ export class DashboardService {
         tasksPromise,
         quotesPromise,
         inspectionsPromise,
+        revenuePromise,
       ]);
-
-    const totalEarnings = invoicesResult.data
-      .filter((invoice) => invoice.status === 'PAID')
-      .reduce((sum, invoice) => sum + Number(invoice.total || 0), 0);
 
     return {
       leads: leadsResult.data,
@@ -329,7 +391,11 @@ export class DashboardService {
       projectsCount: projectsResult.meta.total,
       clientsCount: clientsResult.meta.total,
       pendingTasks: taskStats.todo + taskStats.inProgress,
-      totalEarnings,
+      totalEarnings: revenue.collected,
+      revenueCollected: revenue.collected,
+      revenueCurrentPeriod: revenue.currentPeriod,
+      revenuePreviousPeriod: revenue.previousPeriod,
+      revenueAvailable: revenue.available,
     };
   }
 }

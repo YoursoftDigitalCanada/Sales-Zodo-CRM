@@ -92,7 +92,6 @@ interface QuoteRoofEstimate {
 }
 
 interface PublicQuote {
-  id: string;
   quoteNumber: string;
   status: string;
   company: QuoteCompany;
@@ -110,10 +109,6 @@ interface PublicQuote {
   notes?: string | null;
   terms?: string | null;
   items: QuoteItem[];
-  viewCount: number;
-  firstViewedAt?: string | null;
-  lastViewedAt?: string | null;
-  acceptedAt?: string | null;
   signedAt?: string | null;
   signedBy?: string | null;
   signatureType?: string | null;
@@ -156,7 +151,7 @@ const statusConfig = (status: string) => {
   if (normalized === "accepted") {
     return { bg: "bg-green-100", text: "text-green-600", icon: CheckCircle2, label: "Accepted" };
   }
-  if (normalized === "rejected") {
+  if (normalized === "rejected" || normalized === "declined") {
     return { bg: "bg-red-100", text: "text-red-600", icon: XCircle, label: "Rejected" };
   }
   if (normalized === "viewed") {
@@ -198,6 +193,7 @@ const normalizeRoofEstimatePhotos = (photos?: Array<string | RoofEstimatePhoto> 
 export default function PublicQuoteView() {
   const { token } = useParams<{ token: string }>();
   const [quote, setQuote] = useState<PublicQuote | null>(null);
+  const [publicResource, setPublicResource] = useState<"quotes" | "proposals" | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [responding, setResponding] = useState(false);
@@ -212,20 +208,56 @@ export default function PublicQuoteView() {
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    const existing = document.head.querySelector<HTMLMetaElement>('meta[name="referrer"]');
+    const previousContent = existing?.content;
+    const meta = existing || document.createElement('meta');
+    if (!existing) {
+      meta.name = 'referrer';
+      document.head.appendChild(meta);
+    }
+    meta.content = 'no-referrer';
+
+    return () => {
+      if (existing) {
+        meta.content = previousContent || '';
+      } else {
+        meta.remove();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!token) return;
 
     const loadQuote = async () => {
       try {
         setLoading(true);
         setError(null);
-        const res = await fetch(buildApiUrl(`/public/quotes/${token}`));
-        if (!res.ok) {
+        let loaded: PublicQuote | null = null;
+        let matchedResource: "quotes" | "proposals" | null = null;
+        let lastMessage = "Proposal not found or link has expired.";
+
+        for (const resource of ["quotes", "proposals"] as const) {
+          const res = await fetch(buildApiUrl(`/public/${resource}/${token}`));
+          if (res.ok) {
+            loaded = await res.json();
+            matchedResource = resource;
+            break;
+          }
+
           const payload = await res.json().catch(() => ({}));
-          throw new Error(payload.message || "Proposal not found or link has expired.");
+          lastMessage = payload.message || lastMessage;
+          if (res.status !== 404) {
+            throw new Error(lastMessage);
+          }
         }
-        const data = await res.json();
-        setQuote(data);
-        setFullName((current) => current || data.client?.name || "");
+
+        if (!loaded || !matchedResource) {
+          throw new Error(lastMessage);
+        }
+        setQuote(loaded);
+        setPublicResource(matchedResource);
+        setFullName((current) => current || loaded?.client?.name || "");
       } catch (err: any) {
         setError(err.message || "Unable to load proposal.");
       } finally {
@@ -263,7 +295,7 @@ export default function PublicQuoteView() {
 
   const isExpired = useMemo(() => {
     if (!quote) return false;
-    return new Date(quote.validUntil) < new Date() && !["signed", "accepted", "rejected"].includes(quote.status.toLowerCase());
+    return new Date(quote.validUntil) < new Date() && !["signed", "accepted", "rejected", "declined"].includes(quote.status.toLowerCase());
   }, [quote]);
 
   const currentStatus = responseStatus || quote?.status || "sent";
@@ -332,7 +364,7 @@ export default function PublicQuoteView() {
   };
 
   const handleRespond = async (action: "sign" | "reject") => {
-    if (!token || !quote) return;
+    if (!token || !quote || !publicResource) return;
 
     const name = fullName.trim();
     const typedValue = typedSignature.trim() || name;
@@ -362,17 +394,28 @@ export default function PublicQuoteView() {
     try {
       setResponding(true);
       setError(null);
-      const res = await fetch(buildApiUrl(`/public/quotes/${token}/respond`), {
+      const responsePath = publicResource === "quotes"
+        ? `/public/quotes/${token}/respond`
+        : action === "sign"
+          ? `/public/proposals/${token}/sign`
+          : `/public/proposals/${token}/decline`;
+      const responseBody = publicResource === "quotes"
+        ? {
+            action,
+            signedByName: name,
+            signatureType: action === "sign" ? normalizedSignatureType : undefined,
+            signatureData: action === "sign" ? (signatureMode === "type" ? typedValue : drawnSignature) : undefined,
+            agreeToTerms,
+            hasDrawnSignature,
+          }
+        : {
+            signedByName: action === "sign" ? name : undefined,
+            signatureData: action === "sign" ? (signatureMode === "type" ? typedValue : drawnSignature) : undefined,
+          };
+      const res = await fetch(buildApiUrl(responsePath), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          signedByName: name,
-          signatureType: action === "sign" ? normalizedSignatureType : undefined,
-          signatureData: action === "sign" ? (signatureMode === "type" ? typedValue : drawnSignature) : undefined,
-          agreeToTerms,
-          hasDrawnSignature,
-        }),
+        body: JSON.stringify(responseBody),
       });
 
       if (!res.ok) {
@@ -385,9 +428,9 @@ export default function PublicQuoteView() {
       setQuote((current) => current ? {
         ...current,
         status: result.status,
-        signedAt: result.status === "SIGNED" ? new Date().toISOString() : current.signedAt,
-        signedBy: result.status === "SIGNED" ? name : current.signedBy,
-        signatureType: result.status === "SIGNED" ? normalizedSignatureType : current.signatureType,
+        signedAt: ["SIGNED", "ACCEPTED"].includes(result.status) ? new Date().toISOString() : current.signedAt,
+        signedBy: ["SIGNED", "ACCEPTED"].includes(result.status) ? name : current.signedBy,
+        signatureType: ["SIGNED", "ACCEPTED"].includes(result.status) ? normalizedSignatureType : current.signatureType,
         isContract: result.status === "SIGNED" ? true : current.isContract,
       } : current);
     } catch (err: any) {
@@ -707,19 +750,10 @@ export default function PublicQuoteView() {
           <div className="space-y-6">
             <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
               <p className="text-sm font-semibold text-[#0F172A] mb-4">Contract Status</p>
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="p-3 bg-[#F8FAFC] rounded-md">
-                  <p className="text-xs text-[#94A3B8]">Views</p>
-                  <p className="text-sm font-semibold text-[#0F172A]">{quote.viewCount}</p>
-                </div>
-                <div className="p-3 bg-[#F8FAFC] rounded-md">
-                  <p className="text-xs text-[#94A3B8]">Total</p>
-                  <p className="text-sm font-semibold text-[#0F172A]">{formatCurrency(quote.total, quote.currency)}</p>
-                </div>
+              <div className="p-3 bg-[#F8FAFC] rounded-md">
+                <p className="text-xs text-[#94A3B8]">Total</p>
+                <p className="text-sm font-semibold text-[#0F172A]">{formatCurrency(quote.total, quote.currency)}</p>
               </div>
-              {quote.lastViewedAt && (
-                <p className="text-xs text-[#94A3B8]">Last viewed on {formatDate(quote.lastViewedAt)}</p>
-              )}
             </div>
 
             <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
@@ -737,19 +771,21 @@ export default function PublicQuoteView() {
                 </div>
               )}
 
-              {normalizedCurrentStatus === "signed" && (
+              {["signed", "accepted"].includes(normalizedCurrentStatus) && (
                 <div className="p-4 rounded-md bg-green-50 border border-green-200 mb-4">
                   <div className="flex items-start gap-3">
                     <CheckCircle2 className="h-5 w-5 text-green-600 mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-green-700">Contract Active</p>
+                      <p className="text-sm font-semibold text-green-700">
+                        {normalizedCurrentStatus === "signed" ? "Contract Active" : "Proposal Accepted"}
+                      </p>
                       <p className="text-sm text-green-700">Signed by {quote.signedBy || fullName || "Client"} on {formatDate(quote.signedAt || new Date().toISOString())}.</p>
                     </div>
                   </div>
                 </div>
               )}
 
-              {normalizedCurrentStatus === "rejected" && (
+              {["rejected", "declined"].includes(normalizedCurrentStatus) && (
                 <div className="p-4 rounded-md bg-red-50 border border-red-200 mb-4">
                   <div className="flex items-start gap-3">
                     <XCircle className="h-5 w-5 text-red-600 mt-0.5" />

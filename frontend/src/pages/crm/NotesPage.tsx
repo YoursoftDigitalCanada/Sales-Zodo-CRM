@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, Loader2, MoreHorizontal, Pencil, Pin, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ import {
   type ProjectEntity,
   type ProjectNoteEntity,
 } from "@/features/projects/services/projects-service";
-import { canPerformAction } from "@/lib/access-control";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 function readError(error: unknown, fallback: string) {
   const candidate = error as { response?: { data?: { message?: string } }; message?: string };
@@ -31,41 +31,75 @@ export default function NotesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const requestedProjectId = searchParams.get("projectId") || searchParams.get("dealId") || "";
+  const createRequested = searchParams.get("create") === "1";
   const [projects, setProjects] = useState<ProjectEntity[]>([]);
   const [notes, setNotes] = useState<ProjectNoteEntity[]>([]);
   const [projectId, setProjectId] = useState(requestedProjectId);
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState(false);
+  const [notesError, setNotesError] = useState("");
+  const notesRequestRef = useRef(0);
   const [isSaving, setIsSaving] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<ProjectNoteEntity | null>(null);
   const [content, setContent] = useState("");
   const [isPinned, setIsPinned] = useState(false);
-  const canUpdateNotes = canPerformAction("projects", "update");
-  const canDeleteNotes = canPerformAction("projects", "delete");
+  const canUpdateNotes = useCanPerformAction("projects", "update");
+  const canDeleteNotes = useCanPerformAction("projects", "delete");
 
-  useEffect(() => {
-    getProjects({ limit: 200 })
-      .then((records) => {
-        setProjects(records);
-        setProjectId((current) => current || records[0]?.id || "");
-      })
-      .catch((error) => toast({ title: "Projects could not be loaded", description: readError(error, "Please try again."), variant: "destructive" }));
-  }, [toast]);
+  const loadProjects = useCallback(async () => {
+    setProjectsLoading(true);
+    setProjectsError(false);
+    try {
+      const records = await getProjects({ limit: 200 });
+      setProjects(records);
+      setProjectId((current) => current || records[0]?.id || "");
+    } catch {
+      setProjects([]);
+      setProjectsError(true);
+    } finally {
+      setProjectsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadProjects(); }, [loadProjects]);
+  useEffect(() => { setProjectId(requestedProjectId); }, [requestedProjectId]);
 
   const loadNotes = useCallback(async () => {
-    if (!projectId) { setNotes([]); setIsLoading(false); return; }
+    const requestId = ++notesRequestRef.current;
+    setNotes([]);
+    setNotesError("");
+    if (!projectId) { setIsLoading(false); return; }
     setIsLoading(true);
     try {
-      setNotes(await getProjectNotes(projectId));
+      const records = await getProjectNotes(projectId);
+      if (requestId === notesRequestRef.current) setNotes(records);
     } catch (error) {
-      toast({ title: "Notes could not be loaded", description: readError(error, "Please try again."), variant: "destructive" });
+      if (requestId === notesRequestRef.current) {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        setNotesError(status === 403 || status === 404
+          ? "This deal is unavailable or you do not have access to it."
+          : "Notes could not be loaded. Please try again.");
+      }
     } finally {
-      setIsLoading(false);
+      if (requestId === notesRequestRef.current) setIsLoading(false);
     }
-  }, [projectId, toast]);
+  }, [projectId]);
 
   useEffect(() => { void loadNotes(); }, [loadNotes]);
+
+  useEffect(() => {
+    if (!createRequested || !canUpdateNotes || !projectId || isLoading || projectsLoading || projectsError || notesError) return;
+    setEditingNote(null);
+    setContent("");
+    setIsPinned(false);
+    setEditorOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [canUpdateNotes, createRequested, isLoading, notesError, projectId, projectsError, projectsLoading, searchParams, setSearchParams]);
 
   const visibleNotes = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -75,6 +109,10 @@ export default function NotesPage() {
   }, [notes, query]);
 
   const openEditor = (note?: ProjectNoteEntity) => {
+    if (!canUpdateNotes) {
+      toast({ title: "Permission required", description: "You cannot create or edit deal notes.", variant: "destructive" });
+      return;
+    }
     setEditingNote(note || null);
     setContent(note?.content || "");
     setIsPinned(note?.isPinned || false);
@@ -82,7 +120,11 @@ export default function NotesPage() {
   };
 
   const saveNote = async () => {
-    if (!projectId || !content.trim()) return;
+    if (!canUpdateNotes) {
+      toast({ title: "Permission required", description: "You cannot create or edit deal notes.", variant: "destructive" });
+      return;
+    }
+    if (!projectId || notesError || !content.trim()) return;
     setIsSaving(true);
     try {
       const payload = { content: content.trim(), noteType: "GENERAL", isInternal: true, visibleToClient: false, isPinned };
@@ -99,6 +141,10 @@ export default function NotesPage() {
   };
 
   const removeNote = async (note: ProjectNoteEntity) => {
+    if (!canDeleteNotes) {
+      toast({ title: "Permission required", description: "You cannot delete deal notes.", variant: "destructive" });
+      return;
+    }
     if (!window.confirm("Delete this note? This cannot be undone.")) return;
     try {
       await deleteProjectNote(projectId, note.id);
@@ -123,14 +169,14 @@ export default function NotesPage() {
   return <div className="min-h-screen bg-[#F8FAFC]">
     <header className="border-b border-[#E2E8F0] bg-white">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-        <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0369A1]"><FileText size={20} /></div><div><h1 className="text-xl font-semibold text-[#0F172A]">Deal Notes</h1><p className="text-sm text-[#64748B]">Internal notes stored with the selected deal or project.</p></div></div>
-        <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => void loadNotes()} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => openEditor()} disabled={!projectId}><Plus size={16} />New Note</Button>}</div>
+        <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0369A1]"><FileText size={20} /></div><div><h1 className="text-xl font-semibold text-[#0F172A]">Deal Notes</h1><p className="text-sm text-[#64748B]">Internal notes stored with the selected deal.</p></div></div>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Plus size={16} />New Note</Button>}</div>
       </div>
     </header>
     <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(260px,360px)]"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" /><Input className="pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" /></div><Select value={projectId} onValueChange={(value) => { setProjectId(value); setSearchParams({ projectId: value }); }}><SelectTrigger><SelectValue placeholder="Select a deal" /></SelectTrigger><SelectContent>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectContent></Select></div>
-      {isLoading ? <div className="flex min-h-64 items-center justify-center text-sm text-[#64748B]"><Loader2 className="mr-2 animate-spin" size={18} />Loading notes...</div> : !projectId ? <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center"><p className="font-medium text-[#0F172A]">No deals available</p><p className="mt-1 text-sm text-[#64748B]">Create a deal first, then attach notes to it.</p></div> : !visibleNotes.length ? <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center"><FileText className="mx-auto text-[#94A3B8]" /><p className="mt-3 font-medium text-[#0F172A]">No notes found</p><p className="mt-1 text-sm text-[#64748B]">{canUpdateNotes ? "Add the first internal note for this deal." : "No internal notes are available for this deal."}</p></div> : <div className="grid gap-3 md:grid-cols-2">{visibleNotes.map((note) => <article key={note.id} className="rounded-lg border border-[#E2E8F0] bg-white p-4"><div className="flex items-start justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{note.noteType.toLowerCase()}</Badge>{note.isPinned && <Badge className="gap-1 bg-amber-50 text-amber-700 hover:bg-amber-50"><Pin size={11} />Pinned</Badge>}</div>{(canUpdateNotes || canDeleteNotes) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Note actions"><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canUpdateNotes && <DropdownMenuItem onClick={() => openEditor(note)}><Pencil className="mr-2" size={14} />Edit</DropdownMenuItem>}{canDeleteNotes && <DropdownMenuItem className="text-red-600" onClick={() => void removeNote(note)}><Trash2 className="mr-2" size={14} />Delete</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#334155]">{note.content}</p><p className="mt-4 text-xs text-[#94A3B8]">Updated {new Date(note.updatedAt).toLocaleString()}</p></article>)}</div>}
+      {projectsError ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">Deals could not be loaded. <Button variant="outline" size="sm" className="ml-2" onClick={() => void loadProjects()}>Retry</Button></div> : isLoading || projectsLoading ? <div className="flex min-h-64 items-center justify-center text-sm text-[#64748B]"><Loader2 className="mr-2 animate-spin" size={18} />Loading notes...</div> : notesError ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-8 text-center text-sm text-red-800">{notesError} <Button variant="outline" size="sm" className="ml-2" onClick={() => void loadNotes()}>Retry</Button></div> : !projectId ? <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center"><p className="font-medium text-[#0F172A]">No deals available</p><p className="mt-1 text-sm text-[#64748B]">Create a deal first, then attach notes to it.</p></div> : !visibleNotes.length ? <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center"><FileText className="mx-auto text-[#94A3B8]" /><p className="mt-3 font-medium text-[#0F172A]">No notes found</p><p className="mt-1 text-sm text-[#64748B]">{canUpdateNotes ? "Add the first internal note for this deal." : "No internal notes are available for this deal."}</p></div> : <div className="grid gap-3 md:grid-cols-2">{visibleNotes.map((note) => <article key={note.id} className="rounded-lg border border-[#E2E8F0] bg-white p-4"><div className="flex items-start justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{note.noteType.toLowerCase()}</Badge>{note.isPinned && <Badge className="gap-1 bg-amber-50 text-amber-700 hover:bg-amber-50"><Pin size={11} />Pinned</Badge>}</div>{(canUpdateNotes || canDeleteNotes) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Note actions"><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canUpdateNotes && <DropdownMenuItem onClick={() => openEditor(note)}><Pencil className="mr-2" size={14} />Edit</DropdownMenuItem>}{canDeleteNotes && <DropdownMenuItem className="text-red-600" onClick={() => void removeNote(note)}><Trash2 className="mr-2" size={14} />Delete</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#334155]">{note.content}</p><p className="mt-4 text-xs text-[#94A3B8]">Updated {new Date(note.updatedAt).toLocaleString()}</p></article>)}</div>}
     </main>
-    <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editingNote ? "Edit note" : "New deal note"}</DialogTitle><DialogDescription>This is an internal CRM note and is not sent to the customer.</DialogDescription></DialogHeader><div className="space-y-4 py-2"><div className="space-y-2"><Label htmlFor="note-content">Note</Label><Textarea id="note-content" rows={7} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Add context, next steps, or a decision..." /></div><div className="flex items-center justify-between rounded-md border border-[#E2E8F0] p-3"><div><Label htmlFor="pin-note">Pin note</Label><p className="text-xs text-[#64748B]">Keep this note at the top.</p></div><Switch id="pin-note" checked={isPinned} onCheckedChange={setIsPinned} /></div></div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button><Button onClick={() => void saveNote()} disabled={!content.trim() || isSaving} className="bg-[#0891B2] hover:bg-[#0E7490]">{isSaving && <Loader2 className="mr-2 animate-spin" size={16} />}{editingNote ? "Save changes" : "Add note"}</Button></DialogFooter></DialogContent></Dialog>
+    {canUpdateNotes && <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editingNote ? "Edit note" : "New deal note"}</DialogTitle><DialogDescription>This is an internal CRM note and is not sent to the customer.</DialogDescription></DialogHeader><div className="space-y-4 py-2"><div className="space-y-2"><Label htmlFor="note-content">Note</Label><Textarea id="note-content" rows={7} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Add context, next steps, or a decision..." /></div><div className="flex items-center justify-between rounded-md border border-[#E2E8F0] p-3"><div><Label htmlFor="pin-note">Pin note</Label><p className="text-xs text-[#64748B]">Keep this note at the top.</p></div><Switch id="pin-note" checked={isPinned} onCheckedChange={setIsPinned} /></div></div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button><Button onClick={() => void saveNote()} disabled={!content.trim() || isSaving} className="bg-[#0891B2] hover:bg-[#0E7490]">{isSaving && <Loader2 className="mr-2 animate-spin" size={16} />}{editingNote ? "Save changes" : "Add note"}</Button></DialogFooter></DialogContent></Dialog>}
   </div>;
 }

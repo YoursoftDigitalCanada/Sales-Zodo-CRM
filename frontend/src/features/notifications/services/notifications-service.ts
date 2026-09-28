@@ -21,6 +21,24 @@ export interface NotificationCounts {
     [key: string]: unknown;
 }
 
+export interface NotificationPage {
+    data: NotificationEntity[];
+    meta: {
+        page: number;
+        total: number;
+        hasNextPage: boolean;
+    };
+}
+
+export async function getNotificationPage(params: { page: number; limit: number; isRead?: boolean; type?: string }): Promise<NotificationPage> {
+    const response = await api.get("/notifications", { params });
+    const meta = response.data?.meta;
+    if (!Array.isArray(response.data?.data) || !meta || typeof meta.page !== "number" || typeof meta.total !== "number" || typeof meta.hasNextPage !== "boolean") {
+        throw new Error("Notification pagination data is unavailable");
+    }
+    return { data: extractApiArray<NotificationEntity>(response.data), meta };
+}
+
 export async function getNotifications(params?: Record<string, unknown>): Promise<NotificationEntity[]> {
     const response = await api.get("/notifications", { params });
     return extractApiArray<NotificationEntity>(response.data);

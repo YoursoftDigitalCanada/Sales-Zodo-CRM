@@ -80,8 +80,8 @@ export class TenantsService {
         return toTenantResponseDto(tenant);
     }
 
-    async getMany(query: TenantQueryDto) {
-        const { data, total } = await tenantsRepository.findMany(query);
+    async getMany(tenantId: string, query: TenantQueryDto) {
+        const { data, total } = await tenantsRepository.findMany(tenantId, query);
         const page = query.page || 1, limit = query.limit || 20;
         return {
             data: data.map(toTenantResponseDto),

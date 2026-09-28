@@ -26,6 +26,7 @@ router.post('/sequences/:id/stop', requirePermission(PERMISSIONS.SEQUENCES_UPDAT
 router.get('/calls', requirePermission(PERMISSIONS.CALLS_VIEW), engagementController.listCalls.bind(engagementController));
 router.post('/calls', requirePermission(PERMISSIONS.CALLS_CREATE), validate(bodySchema), engagementController.logCall.bind(engagementController));
 router.put('/calls/:id', requirePermission(PERMISSIONS.CALLS_UPDATE), validate(idSchema), validate(bodySchema), engagementController.updateCall.bind(engagementController));
+router.delete('/calls/:id', requirePermission(PERMISSIONS.CALLS_DELETE), validate(idSchema), engagementController.deleteCall.bind(engagementController));
 
 router.post('/meetings', requirePermission(PERMISSIONS.MEETINGS_CREATE), validate(bodySchema), engagementController.scheduleMeeting.bind(engagementController));
 router.patch('/meetings/:id/complete', requirePermission(PERMISSIONS.MEETINGS_UPDATE), validate(idSchema), validate(bodySchema), engagementController.completeMeeting.bind(engagementController));

@@ -1,8 +1,9 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { Request } from 'express';
+import { config } from '../../config';
 
 // Blocked file extensions (security)
 const BLOCKED_EXTENSIONS = new Set([
@@ -10,14 +11,17 @@ const BLOCKED_EXTENSIONS = new Set([
     '.js', '.jar', '.scr', '.pif', '.hta', '.cpl', '.inf', '.reg',
 ]);
 
-// Max file size: 50MB default
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILE_SIZE = config.upload.maxFileSize;
 
 // Tenant-scoped disk storage
 const storage = multer.diskStorage({
     destination: (req: Request, _file, cb) => {
-        const tenantId = (req as any).context?.tenantId || 'unknown';
-        const uploadDir = path.join(process.cwd(), 'uploads', tenantId);
+        const tenantId = (req as any).context?.tenantId;
+        if (typeof tenantId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(tenantId)) {
+            cb(new Error('Authenticated tenant context is required for file uploads'), '');
+            return;
+        }
+        const uploadDir = path.resolve(config.upload.uploadPath, tenantId);
         
         // Create directory if it doesn't exist
         fs.mkdirSync(uploadDir, { recursive: true });

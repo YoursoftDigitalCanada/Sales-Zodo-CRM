@@ -9,6 +9,15 @@ export const SIGNUP_COMPANY_TYPES = [
   'enterprise',
 ] as const;
 
+export const FINANCE_MODULE_SLUGS = [
+  'finance',
+  'invoices',
+  'payments',
+  'subscriptions',
+  'pricing-plans',
+  'bookkeeping',
+] as const;
+
 export type SignupCompanyType = (typeof SIGNUP_COMPANY_TYPES)[number];
 
 export interface SignupPlanDefinition {
@@ -29,7 +38,7 @@ export const PLAN_FEATURES: Record<SignupPlan, SignupPlanDefinition> = {
       'clients',
       'tasks',
       'calendar',
-      'finance',
+      ...FINANCE_MODULE_SLUGS,
       'letterbox',
       'support',
     ],
@@ -64,7 +73,7 @@ export const PLAN_FEATURES: Record<SignupPlan, SignupPlanDefinition> = {
       'clients',
       'tasks',
       'calendar',
-      'finance',
+      ...FINANCE_MODULE_SLUGS,
       'letterbox',
       'support',
       'chat',
@@ -109,7 +118,7 @@ export const PLAN_FEATURES: Record<SignupPlan, SignupPlanDefinition> = {
       'clients',
       'tasks',
       'calendar',
-      'finance',
+      ...FINANCE_MODULE_SLUGS,
       'letterbox',
       'support',
       'chat',

@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Project, Task, TimeEntry } from "./types";
-import { getProjectColor, formatDuration } from "./utils";
+import { getProjectColor, formatDuration, localDateKey } from "./utils";
 
 interface AddTimeEntryDialogProps {
   open: boolean;
@@ -45,11 +45,11 @@ export function AddTimeEntryDialog({
     projectId: "",
     taskId: "",
     description: "",
-    date: new Date().toISOString().split("T")[0],
+    date: localDateKey(new Date()),
     startTime: "09:00",
     endTime: "17:00",
     isBillable: true,
-    hourlyRate: "75",
+    hourlyRate: "",
   });
   const [isSaving, setIsSaving] = useState(false);
 
@@ -60,24 +60,24 @@ export function AddTimeEntryDialog({
         projectId: editingEntry.projectId,
         taskId: editingEntry.taskId || "",
         description: editingEntry.description,
-        date: editingEntry.startTime.toISOString().split("T")[0],
+        date: localDateKey(editingEntry.startTime),
         startTime: editingEntry.startTime.toTimeString().slice(0, 5),
         endTime: editingEntry.endTime
           ? editingEntry.endTime.toTimeString().slice(0, 5)
           : "17:00",
         isBillable: editingEntry.isBillable,
-        hourlyRate: editingEntry.hourlyRate?.toString() || "75",
+        hourlyRate: editingEntry.hourlyRate?.toString() || "",
       });
     } else {
       setFormData({
         projectId: "",
         taskId: "",
         description: "",
-        date: new Date().toISOString().split("T")[0],
+        date: localDateKey(new Date()),
         startTime: "09:00",
         endTime: "17:00",
         isBillable: true,
-        hourlyRate: "75",
+        hourlyRate: "",
       });
     }
   }, [editingEntry, open]);
@@ -110,7 +110,7 @@ export function AddTimeEntryDialog({
         endTime: endDateTime,
         duration,
         isBillable: formData.isBillable,
-        hourlyRate: formData.isBillable ? parseFloat(formData.hourlyRate) : undefined,
+        hourlyRate: formData.isBillable && formData.hourlyRate.trim() ? Number(formData.hourlyRate) : undefined,
         createdAt: editingEntry?.createdAt || new Date(),
         updatedAt: new Date(),
       });
@@ -147,13 +147,13 @@ export function AddTimeEntryDialog({
 
           {/* Project */}
           <div className="space-y-2">
-            <Label>Project *</Label>
+            <Label>Deal *</Label>
             <Select
               value={formData.projectId}
               onValueChange={(value) => setFormData({ ...formData, projectId: value, taskId: "" })}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select a project" />
+                <SelectValue placeholder="Select a deal" />
               </SelectTrigger>
               <SelectContent>
                 {projects.map((project) => {

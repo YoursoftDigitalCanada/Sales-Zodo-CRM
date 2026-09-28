@@ -8,6 +8,11 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Starting database seeding...');
 
+  const demoSeedEnabled = process.env.ALLOW_DEMO_SEED === 'true';
+  if (demoSeedEnabled && process.env.NODE_ENV === 'production') {
+    throw new Error('Demo data seeding is disabled in production');
+  }
+
   // =========================================================================
   // 1. SEED PERMISSIONS
   // =========================================================================
@@ -33,6 +38,17 @@ async function main() {
   }
 
   console.log(`✅ Seeded ${PERMISSION_DEFINITIONS.length} permissions`);
+
+  if (!demoSeedEnabled) {
+    console.log('✅ Reference-data seed complete. Demo records were not created.');
+    console.log('Set ALLOW_DEMO_SEED=true and DEMO_SEED_PASSWORD in a non-production environment to create demo data.');
+    return;
+  }
+
+  const demoPassword = process.env.DEMO_SEED_PASSWORD;
+  if (!demoPassword || demoPassword.length < 12) {
+    throw new Error('DEMO_SEED_PASSWORD must be configured with at least 12 characters');
+  }
 
   // =========================================================================
   // 2. SEED DEMO TENANT
@@ -134,7 +150,7 @@ async function main() {
   // =========================================================================
   console.log('👤 Seeding demo users...');
 
-  const passwordHash = await hash('Demo@123!', 12);
+  const passwordHash = await hash(demoPassword, 12);
 
   // Owner user
   const ownerUser = await prisma.user.upsert({
@@ -176,7 +192,7 @@ async function main() {
     },
   });
 
-  console.log(`  ✅ Owner: owner@demo.com (Password: Demo@123!)`);
+  console.log('  ✅ Demo owner created');
 
   // Admin user
   const adminUser = await prisma.user.upsert({
@@ -218,7 +234,7 @@ async function main() {
     },
   });
 
-  console.log(`  ✅ Admin: admin@demo.com (Password: Demo@123!)`);
+  console.log('  ✅ Demo admin created');
 
   // Manager user
   const managerUser = await prisma.user.upsert({
@@ -260,7 +276,7 @@ async function main() {
     },
   });
 
-  console.log(`  ✅ Manager: manager@demo.com (Password: Demo@123!)`);
+  console.log('  ✅ Demo manager created');
 
   // Employee user
   const employeeUser = await prisma.user.upsert({
@@ -302,7 +318,7 @@ async function main() {
     },
   });
 
-  console.log(`  ✅ Employee: employee@demo.com (Password: Demo@123!)`);
+  console.log('  ✅ Demo employee created');
 
   // =========================================================================
   // 6. SEED LEAD SOURCES
@@ -475,10 +491,7 @@ async function main() {
   console.log('🎉 Database seeding completed successfully!');
   console.log('');
   console.log('📋 Demo Credentials:');
-  console.log('   Owner:    owner@demo.com    / Demo@123!');
-  console.log('   Admin:    admin@demo.com    / Demo@123!');
-  console.log('   Manager:  manager@demo.com  / Demo@123!');
-  console.log('   Employee: employee@demo.com / Demo@123!');
+  console.log('   Demo users were created with the password supplied through DEMO_SEED_PASSWORD.');
   console.log('');
 }
 

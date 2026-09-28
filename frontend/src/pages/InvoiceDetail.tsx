@@ -30,6 +30,7 @@ import {
   saveInvoicePdfToDocuments,
   updateInvoicePaymentStatus,
 } from "@/services/invoiceService";
+import type { InvoiceDetailEntity } from "@/features/invoices/services/invoice-service";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   ArrowLeft,
@@ -65,85 +66,7 @@ import { cn } from "@/lib/utils";
 // TYPES
 // ============================================
 
-interface InvoiceItem {
-  id: string;
-  description: string;
-  quantity: number;
-  unitPrice: number;
-  amount: number;
-  taxRate?: number;
-}
-
-interface InvoiceData {
-  id: string;
-  invoiceNumber: string;
-  status: string;
-  issueDate: string;
-  dueDate: string;
-  currency: string;
-  subtotal: number;
-  taxRate?: number;
-  taxAmount: number;
-  discountAmount: number;
-  total: number;
-  amountPaid: number;
-  amountDue: number;
-  sentAt?: string;
-  viewedAt?: string;
-  paidAt?: string;
-  notes?: string;
-  terms?: string;
-  businessName?: string;
-  businessEmail?: string;
-  businessPhone?: string;
-  businessAddress?: Record<string, string>;
-  businessGstHstNumber?: string;
-  clientBusinessName?: string;
-  clientEmail?: string;
-  clientPhone?: string;
-  clientAddress?: Record<string, string>;
-  clientGstHstNumber?: string;
-  client?: {
-    id: string;
-    clientName: string;
-    companyName?: string;
-    primaryEmail?: string;
-    primaryPhone?: string;
-    streetAddress?: string;
-    city?: string;
-    province?: string;
-    postalCode?: string;
-    country?: string;
-  };
-  contact?: {
-    id: string;
-    contactName: string;
-    email?: string | null;
-    officePhone?: string | null;
-    mobilePhone?: string | null;
-  } | null;
-  quote?: { id: string; quoteNumber: string } | null;
-  project?: { id: string; name?: string | null; projectNumber?: string | null } | null;
-  contract?: { id: string; contractNumber: string; title: string } | null;
-  quoteId?: string | null;
-  projectId?: string | null;
-  contractId?: string | null;
-  contactId?: string | null;
-  items: InvoiceItem[];
-  payments?: Array<{
-    id: string;
-    amount: number;
-    paymentMethod: string;
-    paymentDate: string;
-    reference?: string | null;
-    notes?: string | null;
-    status?: string;
-    refundAmount?: number;
-    refundedAt?: string | null;
-    voidedAt?: string | null;
-  }>;
-  createdAt: string;
-}
+type InvoiceData = InvoiceDetailEntity;
 
 // ============================================
 // UTILITIES
@@ -159,7 +82,7 @@ const formatCurrency = (amount?: number, currency = "CAD") => {
   }).format(amount);
 };
 
-const formatDate = (dateString?: string) => {
+const formatDate = (dateString?: string | null) => {
   if (!dateString) return "-";
   return new Date(dateString).toLocaleDateString("en-CA", {
     day: "2-digit",
@@ -253,7 +176,7 @@ const InvoiceDetailPage = () => {
     if (!invoice) return;
     setActionLoading("send");
     try {
-      await sendInvoice(invoice.id, invoice.clientEmail || invoice.client?.primaryEmail);
+      await sendInvoice(invoice.id, invoice.clientEmail || invoice.client?.primaryEmail || undefined);
       toast({ title: "Invoice Sent!", description: `Invoice ${invoice.invoiceNumber} has been sent.` });
       const updated = await getInvoiceById(invoice.id);
       setInvoice(updated);
@@ -320,7 +243,7 @@ const InvoiceDetailPage = () => {
           amount: item.amount,
           sortOrder: index,
         })),
-      } as any);
+      });
       toast({
         title: "Invoice Duplicated",
         description: `Created ${duplicate.invoiceNumber}.`,
@@ -374,7 +297,7 @@ const InvoiceDetailPage = () => {
     setActionLoading(`payment-${paymentId}`);
     try {
       const updated = await updateInvoicePaymentStatus(invoice.id, paymentId, { status, refundAmount });
-      setInvoice(updated as InvoiceData);
+      setInvoice(updated);
       toast({ title: "Payment Updated", description: "Invoice balance and bookkeeping sync were updated." });
     } catch {
       toast({ title: "Error", description: "Failed to update payment status.", variant: "destructive" });

@@ -1,9 +1,13 @@
 import { prisma } from '../../../config/database';
-import { BadRequestError, NotFoundError } from '../../../common/errors/HttpErrors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../../common/errors/errorCodes';
 import { activityLogger } from '../../../common/services/activity-logger.service';
 import { bookkeepingRepository } from './bookkeeping.repository';
 import { serializeMoney, toDate, toNumber } from '../api/bookkeeping.dto';
+import { importTransactionDate } from '../api/bookkeeping.import.dto';
+import { Prisma } from '@prisma/client';
+import { createHash, randomUUID } from 'crypto';
+import { ledgerMoney, ledgerMoneyString } from './ledger-money';
 
 const DEFAULT_ACCOUNTS = [
   ['Cash', '1000', 'ASSET', 'Cash on hand', true],
@@ -63,130 +67,66 @@ const DEFAULT_CATEGORY_ACCOUNT_NAMES: Record<string, string> = {
   'Other Expense': 'Office Expenses',
 };
 
-function db(): any {
-  return prisma as any;
+const TRANSACTION_JOURNAL_SOURCE = 'BOOKKEEPING_TRANSACTION';
+const TRANSFER_JOURNAL_SOURCE = 'BOOKKEEPING_TRANSFER';
+const OPENING_JOURNAL_SOURCE = 'BOOKKEEPING_OPENING';
+const RESERVED_JOURNAL_SOURCES = [TRANSACTION_JOURNAL_SOURCE, TRANSFER_JOURNAL_SOURCE, OPENING_JOURNAL_SOURCE];
+const BALANCED_SOURCE_TYPES = new Set(['INVOICE_PAYMENT', 'EXPENSE']);
+const CSV_IMPORT_REVIEW_REASON = 'Map this transaction to an active asset account and a same-currency income or expense category before posting';
+
+type HistoricalBackfillApproval = {
+  transactionId: string;
+  fingerprint: string;
+  offsetAccountId: string;
+  effectiveDate: string;
+  reviewedBy: string;
+  evidenceReference: string;
+};
+
+type HistoricalBackfillAssessment = {
+  transactionId: string;
+  status: 'READY_FOR_REVIEW' | 'NEEDS_REVIEW' | 'ALREADY_APPLIED' | 'ALREADY_BALANCED';
+  reasons: string[];
+  fingerprint: string | null;
+  effectiveDate: string;
+  amount: string;
+  currency: string;
+  cashAccountId: string | null;
+  offsetAccountId: string | null;
+  proposedLines: Array<{ accountId: string; debit: string; credit: string }>;
+  cashBalance: string | null;
+  offsetBalance: string | null;
+  sourceHash: string;
+};
+
+function historicalSourceHash(record: Record<string, any>) {
+  const { historicalBackfill: _historicalBackfill, ...metadata } = record.metadata || {};
+  return createHash('sha256').update(JSON.stringify({
+    tenantId: record.tenantId, id: record.id, accountId: record.accountId,
+    categoryId: record.categoryId, type: record.type, sourceType: record.sourceType,
+    sourceId: record.sourceId, amount: ledgerMoney(record.amount).toFixed(2),
+    currency: String(record.currency || 'CAD').toUpperCase(),
+    transactionDate: toDate(record.transactionDate).toISOString(),
+    status: record.status, isReconciled: record.isReconciled, metadata,
+  })).digest('hex');
 }
 
-// ─── Self-Healing Migration ──────────────────────────────────────────
-// Adds missing columns/tables for the AI-Native Bookkeeping Engine.
-// Runs once per server restart via $executeRawUnsafe with IF NOT EXISTS.
-let _migrationApplied = false;
-async function ensureSchemaUpToDate() {
-  if (_migrationApplied) return;
-  _migrationApplied = true;
-  try {
-    await prisma.$executeRawUnsafe(`
-      -- Add new columns to BookkeepingTransaction
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "hash" TEXT;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "confidenceScore" DOUBLE PRECISION;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "isTransfer" BOOLEAN NOT NULL DEFAULT false;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "matchedTransactionId" TEXT;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "journalEntryId" TEXT;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "importSessionId" TEXT;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "uploadedFileId" TEXT;
-      ALTER TABLE "BookkeepingTransaction" ADD COLUMN IF NOT EXISTS "rawTransactionId" TEXT;
-    `);
-    await prisma.$executeRawUnsafe(`
-      ALTER TABLE "BookkeepingAccount" ADD COLUMN IF NOT EXISTS "creditLimit" DECIMAL(15,2);
-    `);
-    // Create indexes (no-op if they exist)
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "BookkeepingTransaction_hash_idx" ON "BookkeepingTransaction"("hash")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "BookkeepingTransaction_importSessionId_idx" ON "BookkeepingTransaction"("importSessionId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "BookkeepingTransaction_isTransfer_idx" ON "BookkeepingTransaction"("isTransfer")`);
-    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "BookkeepingTransaction_rawTransactionId_key" ON "BookkeepingTransaction"("rawTransactionId")`);
-    // Create new tables
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "ImportSession" (
-        "id" TEXT NOT NULL DEFAULT gen_random_uuid(),
-        "tenantId" TEXT NOT NULL,
-        "status" TEXT NOT NULL DEFAULT 'DRAFT',
-        "name" TEXT, "notes" TEXT,
-        "totalFiles" INTEGER NOT NULL DEFAULT 0, "totalRawTx" INTEGER NOT NULL DEFAULT 0,
-        "totalCreated" INTEGER NOT NULL DEFAULT 0, "totalSkipped" INTEGER NOT NULL DEFAULT 0,
-        "totalDupes" INTEGER NOT NULL DEFAULT 0, "createdById" TEXT,
-        "completedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "ImportSession_pkey" PRIMARY KEY ("id")
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "ImportSession" ADD CONSTRAINT IF NOT EXISTS "ImportSession_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "ImportSession_tenantId_idx" ON "ImportSession"("tenantId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "ImportSession_status_idx" ON "ImportSession"("status")`);
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "UploadedFile" (
-        "id" TEXT NOT NULL DEFAULT gen_random_uuid(), "tenantId" TEXT NOT NULL,
-        "sessionId" TEXT NOT NULL, "accountId" TEXT, "fileName" TEXT NOT NULL,
-        "originalName" TEXT NOT NULL, "provider" TEXT, "statementStart" TIMESTAMP(3),
-        "statementEnd" TIMESTAMP(3), "checksum" TEXT NOT NULL,
-        "rowCount" INTEGER NOT NULL DEFAULT 0, "processedCount" INTEGER NOT NULL DEFAULT 0,
-        "duplicateCount" INTEGER NOT NULL DEFAULT 0, "status" TEXT NOT NULL DEFAULT 'PENDING',
-        "errorMessage" TEXT, "metadata" JSONB NOT NULL DEFAULT '{}',
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "UploadedFile_pkey" PRIMARY KEY ("id")
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "UploadedFile" ADD CONSTRAINT IF NOT EXISTS "UploadedFile_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`ALTER TABLE "UploadedFile" ADD CONSTRAINT IF NOT EXISTS "UploadedFile_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "ImportSession"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "UploadedFile_tenantId_idx" ON "UploadedFile"("tenantId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "UploadedFile_sessionId_idx" ON "UploadedFile"("sessionId")`);
-    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "UploadedFile_tenantId_checksum_key" ON "UploadedFile"("tenantId", "checksum")`);
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "RawTransaction" (
-        "id" TEXT NOT NULL DEFAULT gen_random_uuid(), "tenantId" TEXT NOT NULL,
-        "sessionId" TEXT NOT NULL, "uploadedFileId" TEXT NOT NULL,
-        "originalRow" JSONB NOT NULL, "normalizedData" JSONB NOT NULL, "hash" TEXT NOT NULL,
-        "status" TEXT NOT NULL DEFAULT 'PENDING', "transactionId" TEXT,
-        "aiCategory" TEXT, "aiVendor" TEXT, "aiConfidence" DOUBLE PRECISION,
-        "aiTransactionType" TEXT, "aiReason" TEXT,
-        "aiPossibleTransfer" BOOLEAN NOT NULL DEFAULT false, "matchedRawTxId" TEXT,
-        "isTransfer" BOOLEAN NOT NULL DEFAULT false, "isDuplicate" BOOLEAN NOT NULL DEFAULT false,
-        "duplicateOfId" TEXT, "manualOverrides" JSONB NOT NULL DEFAULT '{}',
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "RawTransaction_pkey" PRIMARY KEY ("id")
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "RawTransaction" ADD CONSTRAINT IF NOT EXISTS "RawTransaction_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`ALTER TABLE "RawTransaction" ADD CONSTRAINT IF NOT EXISTS "RawTransaction_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "ImportSession"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`ALTER TABLE "RawTransaction" ADD CONSTRAINT IF NOT EXISTS "RawTransaction_uploadedFileId_fkey" FOREIGN KEY ("uploadedFileId") REFERENCES "UploadedFile"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "RawTransaction_transactionId_key" ON "RawTransaction"("transactionId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "RawTransaction_tenantId_idx" ON "RawTransaction"("tenantId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "RawTransaction_sessionId_idx" ON "RawTransaction"("sessionId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "RawTransaction_hash_idx" ON "RawTransaction"("hash")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "RawTransaction_status_idx" ON "RawTransaction"("status")`);
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "BookkeepingAuditLog" (
-        "id" TEXT NOT NULL DEFAULT gen_random_uuid(), "tenantId" TEXT NOT NULL,
-        "entityType" TEXT NOT NULL, "entityId" TEXT NOT NULL, "action" TEXT NOT NULL,
-        "beforeValue" JSONB, "afterValue" JSONB, "aiResponse" JSONB, "userId" TEXT,
-        "metadata" JSONB NOT NULL DEFAULT '{}',
-        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        CONSTRAINT "BookkeepingAuditLog_pkey" PRIMARY KEY ("id")
-      )
-    `);
-    await prisma.$executeRawUnsafe(`ALTER TABLE "BookkeepingAuditLog" ADD CONSTRAINT IF NOT EXISTS "BookkeepingAuditLog_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE`).catch(() => {});
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "BookkeepingAuditLog_tenantId_idx" ON "BookkeepingAuditLog"("tenantId")`);
-    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "BookkeepingAuditLog_entityType_entityId_idx" ON "BookkeepingAuditLog"("entityType", "entityId")`);
-    console.log('✅ Bookkeeping engine schema up to date');
-  } catch (err) {
-    console.error('⚠️ Bookkeeping schema migration warning (non-fatal):', (err as any)?.message);
-    // Non-fatal — tables may already exist or DB might not be fully initialized
-  }
+function requiresBalancedJournal(sourceType: string | null | undefined, type: string) {
+  if (BALANCED_SOURCE_TYPES.has(sourceType || '') || sourceType === 'CSV_IMPORT') return true;
+  return (sourceType === 'MANUAL' || sourceType === 'RECURRING_RULE' || !sourceType)
+    && (type === 'INCOME' || type === 'EXPENSE');
 }
 
-function requirePositiveAmount(amount: unknown) {
-  const value = toNumber(amount);
-  if (!Number.isFinite(value) || value <= 0) throw new BadRequestError('Amount must be greater than zero', ErrorCodes.INVALID_INPUT);
-  return value;
+function db(client?: any): any {
+  return client || prisma as any;
 }
 
 function isDebitIncrease(type: string) {
   return type === 'ASSET' || type === 'EXPENSE';
 }
 
-function applyJournalAmount(accountType: string, debit: number, credit: number) {
-  return isDebitIncrease(accountType) ? debit - credit : credit - debit;
+function applyJournalAmount(accountType: string, debit: Prisma.Decimal, credit: Prisma.Decimal) {
+  return isDebitIncrease(accountType) ? debit.minus(credit) : credit.minus(debit);
 }
 
 function addMonths(date: Date, months: number) {
@@ -196,7 +136,8 @@ function addMonths(date: Date, months: number) {
 }
 
 function csvEscape(value: unknown) {
-  const str = value === null || value === undefined ? '' : String(value);
+  const raw = value === null || value === undefined ? '' : String(value);
+  const str = typeof value === 'string' && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return `"${str.replace(/"/g, '""')}"`;
 }
 
@@ -208,9 +149,58 @@ function isReconciled(tx: Record<string, any> | null | undefined) {
   return Boolean(tx && (tx.status === 'RECONCILED' || tx.isReconciled));
 }
 
+function isUniqueConstraintError(error: unknown) {
+  return Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2002');
+}
+
+function isTransactionWriteConflict(error: unknown) {
+  return Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2034');
+}
+
+function comparableValue(value: unknown): unknown {
+  if (value instanceof Date) return value.getTime();
+  if (value && typeof value === 'object' && typeof (value as any).toFixed === 'function') return (value as any).toFixed();
+  return value;
+}
+
+function jsonComparable(value: unknown): string {
+  if (!value || typeof value !== 'object') return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map(jsonComparable).join(',')}]`;
+  return `{${Object.entries(value as Record<string, unknown>)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, nested]) => `${JSON.stringify(key)}:${jsonComparable(nested)}`)
+    .join(',')}}`;
+}
+
+function transactionDataMatches(existing: Record<string, any>, data: Record<string, any>) {
+  const fields = [
+    'transactionNumber', 'accountId', 'categoryId', 'vendorId', 'type', 'sourceType', 'sourceId',
+    'description', 'currency', 'paymentMethod', 'reference', 'clientId', 'projectId', 'invoiceId',
+    'expenseId', 'fileId', 'status', 'isReconciled', 'reconciledAt',
+  ];
+  for (const field of fields) {
+    if (data[field] === undefined) continue;
+    if (field === 'status' && existing.status === 'RECONCILED' && data.status === 'POSTED') continue;
+    if (comparableValue(existing[field]) !== comparableValue(data[field])) return false;
+  }
+  if (data.amount !== undefined && !ledgerMoney(existing.amount).equals(ledgerMoney(data.amount))) return false;
+  if (data.transactionDate !== undefined && toDate(existing.transactionDate).getTime() !== toDate(data.transactionDate).getTime()) return false;
+  if (data.metadata !== undefined && jsonComparable(existing.metadata) !== jsonComparable(data.metadata)) return false;
+  return true;
+}
+
+function reconciledSourceIdentityMatches(existing: Record<string, any>, data: Record<string, any>) {
+  const fields = [
+    'accountId', 'categoryId', 'vendorId', 'type', 'sourceType', 'sourceId', 'currency',
+    'paymentMethod', 'reference', 'clientId', 'projectId', 'invoiceId', 'expenseId', 'fileId',
+  ];
+  if (fields.some((field) => data[field] !== undefined && existing[field] !== undefined && comparableValue(existing[field]) !== comparableValue(data[field]))) return false;
+  return existing.transactionDate === undefined
+    || toDate(existing.transactionDate).getTime() === toDate(data.transactionDate).getTime();
+}
+
 export class BookkeepingService {
   async setup(tenantId: string, actorUserId?: string) {
-    await ensureSchemaUpToDate();
     const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
     const currency = String((tenant?.settings as any)?.currency || 'CAD').toUpperCase();
 
@@ -269,16 +259,59 @@ export class BookkeepingService {
   }
 
   async listAccounts(tenantId: string, query: Record<string, any>) {
-    await ensureSchemaUpToDate();
     return bookkeepingRepository.list('bookkeepingAccount', tenantId, query, ['name', 'code', 'subtype', 'institutionName']);
   }
 
   async createAccount(tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const created = await bookkeepingRepository.create('bookkeepingAccount', {
-      tenantId,
-      ...data,
-      openingBalance: toNumber(data.openingBalance),
-      currentBalance: toNumber(data.openingBalance),
+    const openingBalance = ledgerMoney(data.openingBalance ?? 0);
+    if (!openingBalance.isZero() && (!data.openingBalanceDate || !['ASSET', 'LIABILITY'].includes(data.type))) {
+      throw new BadRequestError('A nonzero asset or liability opening balance needs an effective date', ErrorCodes.INVALID_INPUT);
+    }
+    if (data.openingBalanceDate && !importTransactionDate.safeParse(data.openingBalanceDate).success) {
+      throw new BadRequestError('Opening balance effective date is invalid', ErrorCodes.INVALID_INPUT);
+    }
+    const openingDate = data.openingBalanceDate ? toDate(data.openingBalanceDate) : null;
+    const { openingBalanceDate: _openingBalanceDate, ...accountData } = data;
+    const created = await this.withLedgerTransaction(undefined, async (database) => {
+      const account = await database.bookkeepingAccount.create({
+        data: { ...accountData, tenantId, openingBalance: openingBalance.toFixed(2), currentBalance: '0.00' },
+      });
+      if (openingBalance.isZero()) return account;
+      const currency = String(account.currency || 'CAD').toUpperCase();
+      const equity = await database.bookkeepingAccount.upsert({
+        where: { tenantId_name: { tenantId, name: `Opening Balance Equity (${currency})` } },
+        create: {
+          tenantId, name: `Opening Balance Equity (${currency})`, type: 'EQUITY', currency,
+          isSystem: true, openingBalance: '0.00', currentBalance: '0.00',
+        },
+        update: {},
+      });
+      if (!equity.isActive || equity.type !== 'EQUITY' || String(equity.currency || 'CAD').toUpperCase() !== currency) {
+        throw new BadRequestError('Opening balance equity account is misconfigured', ErrorCodes.INVALID_INPUT);
+      }
+      const debitToAccount = (account.type === 'ASSET') === openingBalance.greaterThan(0);
+      const amount = openingBalance.abs().toFixed(2);
+      const entry = await database.bookkeepingJournalEntry.create({
+        data: {
+          tenantId,
+          entryNumber: `AJ-${randomUUID()}`,
+          description: `Opening balance for ${account.name}`,
+          entryDate: openingDate,
+          sourceType: OPENING_JOURNAL_SOURCE,
+          sourceId: account.id,
+          status: 'POSTED',
+          postedAt: new Date(),
+          createdById: actorUserId || null,
+          lines: { create: [
+            { tenantId, accountId: account.id, debit: debitToAccount ? amount : '0.00', credit: debitToAccount ? '0.00' : amount },
+            { tenantId, accountId: equity.id, debit: debitToAccount ? '0.00' : amount, credit: debitToAccount ? amount : '0.00' },
+          ] },
+        },
+        include: { lines: true },
+      });
+      this.assertBalanced(entry.lines);
+      await this.applyJournal(entry, 1, database);
+      return database.bookkeepingAccount.findFirst({ where: { id: account.id, tenantId } });
     });
     activityLogger.log({ tenantId, entityType: 'BookkeepingAccount', entityId: created.id, action: 'CREATE', module: 'bookkeeping', description: `Created bookkeeping account "${created.name}"`, userId: actorUserId });
     return created;
@@ -291,8 +324,38 @@ export class BookkeepingService {
   }
 
   async updateAccount(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    await this.getAccount(id, tenantId);
-    const updated = await bookkeepingRepository.update('bookkeepingAccount', id, tenantId, data);
+    const allowed = ['name', 'code', 'type', 'subtype', 'currency', 'openingBalance', 'institutionName', 'accountNumberLast4', 'isBankAccount', 'isActive'];
+    const changes = Object.fromEntries(allowed.filter((field) => data[field] !== undefined).map((field) => [field, data[field]]));
+    const updated = await this.withLedgerTransaction(undefined, async (database) => {
+      const existing = await database.bookkeepingAccount.findFirst({ where: { id, tenantId } });
+      if (!existing) throw new NotFoundError('Bookkeeping account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const classificationChanged = (changes.type !== undefined && changes.type !== existing.type)
+        || (changes.currency !== undefined && changes.currency !== existing.currency)
+        || (changes.isBankAccount !== undefined && changes.isBankAccount !== existing.isBankAccount);
+      if (classificationChanged) {
+        const [transactionCount, journalLineCount, transferCount] = await Promise.all([
+          database.bookkeepingTransaction.count({ where: { tenantId, accountId: id } }),
+          database.bookkeepingJournalLine.count({ where: { tenantId, accountId: id } }),
+          database.bookkeepingTransfer.count({ where: { tenantId, OR: [{ fromAccountId: id }, { toAccountId: id }] } }),
+        ]);
+        if (transactionCount || journalLineCount || transferCount || toNumber(existing.openingBalance) !== 0 || toNumber(existing.currentBalance) !== 0) {
+          throw new BadRequestError('Account type, currency, and cash classification cannot change after financial activity', ErrorCodes.INVALID_INPUT);
+        }
+      }
+      if (changes.openingBalance !== undefined) {
+        const nextOpening = ledgerMoney(changes.openingBalance);
+        if (!nextOpening.equals(ledgerMoney(existing.openingBalance))) {
+          throw new BadRequestError('Opening balances cannot be edited; post a dated adjusting journal', ErrorCodes.INVALID_INPUT);
+        }
+        changes.openingBalance = nextOpening.toFixed(2);
+      }
+      const claim = await database.bookkeepingAccount.updateMany({
+        where: { id, tenantId, openingBalance: existing.openingBalance },
+        data: changes,
+      });
+      if (claim.count !== 1) throw new ConflictError('Account changed while updating its opening balance');
+      return database.bookkeepingAccount.findFirst({ where: { id, tenantId } });
+    });
     activityLogger.log({ tenantId, entityType: 'BookkeepingAccount', entityId: id, action: 'UPDATE', module: 'bookkeeping', description: 'Updated bookkeeping account', userId: actorUserId });
     return updated;
   }
@@ -364,7 +427,6 @@ export class BookkeepingService {
   }
 
   async listTransactions(tenantId: string, query: Record<string, any>) {
-    await ensureSchemaUpToDate();
     return bookkeepingRepository.list('bookkeepingTransaction', tenantId, query, ['transactionNumber', 'description', 'reference']);
   }
 
@@ -374,188 +436,374 @@ export class BookkeepingService {
     return record;
   }
 
-  private async validateTransactionLinks(tenantId: string, data: Record<string, any>) {
-    if (data.accountId) await this.getAccount(data.accountId, tenantId);
+  private async validateTransactionLinks(tenantId: string, data: Record<string, any>, client?: Prisma.TransactionClient) {
+    const database = db(client);
+    if (data.accountId) {
+      const account = await database.bookkeepingAccount.findFirst({ where: { id: data.accountId, tenantId } });
+      if (!account) throw new BadRequestError('Account does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+    }
     if (data.categoryId) {
-      const category = await bookkeepingRepository.findById('bookkeepingCategory', data.categoryId, tenantId);
+      const category = await database.bookkeepingCategory.findFirst({ where: { id: data.categoryId, tenantId } });
       if (!category) throw new BadRequestError('Category does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
-    if (data.vendorId) await this.getVendor(data.vendorId, tenantId);
+    if (data.vendorId) {
+      const vendor = await database.bookkeepingVendor.findFirst({ where: { id: data.vendorId, tenantId } });
+      if (!vendor) throw new BadRequestError('Vendor does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+    }
     if (data.fileId) {
-      const file = await prisma.file.findFirst({ where: { id: data.fileId, tenantId, deletedAt: null } });
+      const file = await database.file.findFirst({ where: { id: data.fileId, tenantId, deletedAt: null } });
       if (!file) throw new BadRequestError('Receipt file does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.invoiceId) {
-      const invoice = await prisma.invoice.findFirst({ where: { id: data.invoiceId, tenantId } });
+      const invoice = await database.invoice.findFirst({ where: { id: data.invoiceId, tenantId } });
       if (!invoice) throw new BadRequestError('Invoice does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.paymentId || data.sourceType === 'INVOICE_PAYMENT') {
       const paymentId = data.paymentId || data.sourceId;
       if (paymentId) {
-        const payment = await db().invoicePayment.findFirst({ where: { id: paymentId, tenantId } });
+        const payment = await database.invoicePayment.findFirst({ where: { id: paymentId, tenantId } });
         if (!payment) throw new BadRequestError('Invoice payment does not belong to this tenant', ErrorCodes.INVALID_INPUT);
       }
     }
     if (data.expenseId) {
-      const expense = await prisma.expense.findFirst({ where: { id: data.expenseId, tenantId } });
+      const expense = await database.expense.findFirst({ where: { id: data.expenseId, tenantId } });
       if (!expense) throw new BadRequestError('Expense does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.sourceType === 'EXPENSE' && data.sourceId && data.sourceId !== data.expenseId) {
-      const expense = await prisma.expense.findFirst({ where: { id: data.sourceId, tenantId } });
+      const expense = await database.expense.findFirst({ where: { id: data.sourceId, tenantId } });
       if (!expense) throw new BadRequestError('Expense does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.clientId) {
-      const client = await prisma.client.findFirst({ where: { id: data.clientId, tenantId } });
-      if (!client) throw new BadRequestError('Client does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+      const linkedClient = await database.client.findFirst({ where: { id: data.clientId, tenantId } });
+      if (!linkedClient) throw new BadRequestError('Client does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.companyId) {
-      const company = await prisma.client.findFirst({ where: { id: data.companyId, tenantId } });
+      const company = await database.client.findFirst({ where: { id: data.companyId, tenantId } });
       if (!company) throw new BadRequestError('Company/account does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.contactId) {
-      const contact = await (prisma as any).contact.findFirst({ where: { id: data.contactId, tenantId } });
+      const contact = await database.contact.findFirst({ where: { id: data.contactId, tenantId } });
       if (!contact) throw new BadRequestError('Contact does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
     if (data.projectId) {
-      const project = await prisma.project.findFirst({ where: { id: data.projectId, tenantId } });
+      const project = await database.project.findFirst({ where: { id: data.projectId, tenantId } });
       if (!project) throw new BadRequestError('Deal/project does not belong to this tenant', ErrorCodes.INVALID_INPUT);
     }
   }
 
-  async createTransaction(tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const amount = requirePositiveAmount(data.amount);
-    await this.validateTransactionLinks(tenantId, data);
-    if (data.sourceType && data.sourceId && data.skipSourceIdempotency !== true) {
-      const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: data.sourceType, sourceId: data.sourceId } });
-      if (existing) return existing;
+  private async withLedgerTransaction<T>(client: Prisma.TransactionClient | undefined, work: (database: any) => Promise<T>): Promise<T> {
+    if (client) return work(client);
+    const transaction = (prisma as any).$transaction;
+    if (typeof transaction !== 'function') return work(db());
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await transaction.call(prisma, work, {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        });
+      } catch (error) {
+        if (!isTransactionWriteConflict(error) || attempt === maxAttempts) throw error;
+      }
     }
-    const transactionNumber = data.transactionNumber || await this.nextNumber(tenantId, 'BT');
-    const created = await db().bookkeepingTransaction.create({
-      data: {
-        tenantId,
-        transactionNumber,
-        type: data.type,
-        sourceType: data.sourceType || 'MANUAL',
-        sourceId: data.sourceId || null,
-        description: data.description,
-        amount,
-        currency: data.currency || 'CAD',
-        transactionDate: toDate(data.transactionDate),
-        paymentMethod: data.paymentMethod || null,
-        reference: data.reference || null,
-        status: data.status || 'POSTED',
-        accountId: data.accountId || null,
-        categoryId: data.categoryId || null,
-        vendorId: data.vendorId || null,
-        clientId: data.clientId || null,
-        projectId: data.projectId || null,
-        invoiceId: data.invoiceId || null,
-        expenseId: data.expenseId || null,
-        fileId: data.fileId || null,
-        metadata: data.metadata || {},
-        createdById: actorUserId || null,
-      },
-    });
-    if (created.status === 'POSTED' && created.accountId) await this.applyTransactionBalance(created, 1);
-    activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: created.id, action: 'CREATE', module: 'bookkeeping', description: `Posted ${created.type.toLowerCase()} transaction "${created.description}"`, userId: actorUserId, metadata: { amount } });
-    return created;
+    throw new Error('Unable to complete bookkeeping transaction');
   }
 
-  async updateTransaction(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const existing = await this.getTransaction(id, tenantId);
-    if (existing.status === 'VOID') throw new BadRequestError('Void transactions cannot be edited', ErrorCodes.INVALID_INPUT);
-    if (isReconciled(existing)) throw new BadRequestError('Unreconcile this transaction before editing or voiding it.', ErrorCodes.INVALID_INPUT);
-    await this.validateTransactionLinks(tenantId, data);
-    if (existing.status === 'POSTED' && existing.accountId) await this.applyTransactionBalance(existing, -1);
-    const updateData = {
-      transactionNumber: data.transactionNumber,
-      accountId: data.accountId,
-      categoryId: data.categoryId,
-      vendorId: data.vendorId,
-      type: data.type,
-      sourceType: data.sourceType,
-      sourceId: data.sourceId,
-      description: data.description,
-      amount: data.amount !== undefined ? requirePositiveAmount(data.amount) : undefined,
-      currency: data.currency,
-      transactionDate: data.transactionDate ? toDate(data.transactionDate) : undefined,
-      paymentMethod: data.paymentMethod,
-      reference: data.reference,
-      clientId: data.clientId,
-      projectId: data.projectId,
-      invoiceId: data.invoiceId,
-      expenseId: data.expenseId,
-      fileId: data.fileId,
-      status: data.status,
-      isReconciled: data.isReconciled,
-      reconciledAt: data.reconciledAt,
-      metadata: data.metadata,
+  async createTransaction(tenantId: string, data: Record<string, any>, actorUserId?: string, client?: Prisma.TransactionClient) {
+    const amount = ledgerMoneyString(data.amount, true);
+    const sourceType = data.sourceType || 'MANUAL';
+    const sourceId = data.sourceId || null;
+    let created = false;
+
+    const execute = async (database: any) => {
+      created = false;
+      await this.validateTransactionLinks(tenantId, data, database);
+      if (sourceType && sourceId && data.skipSourceIdempotency !== true) {
+        const existing = await database.bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
+        if (existing) {
+          if (!transactionDataMatches(existing, { ...data, amount, sourceType, sourceId })) {
+            throw new ConflictError('Bookkeeping source already has a different transaction');
+          }
+          return existing;
+        }
+      }
+      if (data.type === 'TRANSFER' && !['IN', 'OUT'].includes(data.metadata?.transferDirection)) {
+        throw new BadRequestError('Imported transfers require an IN or OUT direction', ErrorCodes.INVALID_INPUT);
+      }
+
+      const transactionNumber = data.transactionNumber || await this.nextNumber(tenantId, 'BT', database);
+      let record = await database.bookkeepingTransaction.create({
+        data: {
+          tenantId,
+          transactionNumber,
+          type: data.type,
+          sourceType,
+          sourceId,
+          description: data.description,
+          amount,
+          currency: data.currency || 'CAD',
+          transactionDate: toDate(data.transactionDate),
+          paymentMethod: data.paymentMethod || null,
+          reference: data.reference || null,
+          status: data.status || 'POSTED',
+          accountId: data.accountId || null,
+          categoryId: data.categoryId || null,
+          vendorId: data.vendorId || null,
+          clientId: data.clientId || null,
+          projectId: data.projectId || null,
+          invoiceId: data.invoiceId || null,
+          expenseId: data.expenseId || null,
+          fileId: data.fileId || null,
+          metadata: data.metadata || {},
+          createdById: actorUserId || null,
+        },
+      });
+      if (record.status === 'POSTED') {
+        const requireJournal = requiresBalancedJournal(sourceType, record.type) || data.requireJournal === true;
+        if (requireJournal && !record.accountId) {
+          throw new BadRequestError('A posted source needs a mapped cash account and balanced journal', ErrorCodes.INVALID_INPUT);
+        }
+        if (record.accountId) record = await this.postTransactionBalance(record, database, requireJournal);
+      }
+      created = true;
+      return record;
     };
-    const updated = await db().bookkeepingTransaction.update({ where: { id }, data: updateData });
-    if (updated.status === 'POSTED' && updated.accountId) await this.applyTransactionBalance(updated, 1);
-    activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: id, action: 'UPDATE', module: 'bookkeeping', description: 'Updated bookkeeping transaction', userId: actorUserId });
+
+    let record: any;
+    try {
+      record = await this.withLedgerTransaction(client, execute);
+    } catch (error) {
+      if (client || !sourceId || !isUniqueConstraintError(error)) throw error;
+      record = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
+      if (!record) throw error;
+      if (!transactionDataMatches(record, { ...data, amount, sourceType, sourceId })) {
+        throw new ConflictError('Bookkeeping source already has a different transaction');
+      }
+    }
+
+    if (created && !client) {
+      activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: record.id, action: 'CREATE', module: 'bookkeeping', description: `Posted ${record.type.toLowerCase()} transaction "${record.description}"`, userId: actorUserId, metadata: { amount } });
+    }
+    return record;
+  }
+
+  async updateTransaction(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string, client?: Prisma.TransactionClient) {
+    let changed = false;
+    const updated = await this.withLedgerTransaction(client, async (database) => {
+      changed = false;
+      const existing = await database.bookkeepingTransaction.findFirst({ where: { id, tenantId } });
+      if (!existing) throw new NotFoundError('Bookkeeping transaction not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (existing.type === 'TRANSFER' && existing.sourceType === 'TRANSFER') {
+        throw new BadRequestError('Transfer ledger legs cannot be edited individually', ErrorCodes.INVALID_INPUT);
+      }
+      if (existing.status === 'VOID') throw new BadRequestError('Void transactions cannot be edited', ErrorCodes.INVALID_INPUT);
+      if (isReconciled(existing)) throw new BadRequestError('Unreconcile this transaction before editing or voiding it.', ErrorCodes.INVALID_INPUT);
+      await this.validateTransactionLinks(tenantId, data, database);
+      if (transactionDataMatches(existing, data)) return existing;
+      const wasJournaled = Boolean(existing.journalEntryId);
+      const wasPosted = existing.status === 'POSTED';
+      const originalType = existing.type;
+      const originalSourceType = existing.sourceType;
+
+      const updateData = {
+        transactionNumber: data.transactionNumber,
+        accountId: data.accountId,
+        categoryId: data.categoryId,
+        vendorId: data.vendorId,
+        type: data.type,
+        sourceType: data.sourceType,
+        sourceId: data.sourceId,
+        description: data.description,
+        amount: data.amount !== undefined ? ledgerMoneyString(data.amount, true) : undefined,
+        currency: data.currency,
+        transactionDate: data.transactionDate ? toDate(data.transactionDate) : undefined,
+        paymentMethod: data.paymentMethod,
+        reference: data.reference,
+        clientId: data.clientId,
+        projectId: data.projectId,
+        invoiceId: data.invoiceId,
+        expenseId: data.expenseId,
+        fileId: data.fileId,
+        status: data.status,
+        isReconciled: data.isReconciled,
+        reconciledAt: data.reconciledAt,
+        metadata: data.metadata,
+        journalEntryId: wasJournaled ? null : undefined,
+      };
+      if (existing.status === 'POSTED' && existing.accountId) await this.reverseTransactionBalance(existing, database);
+      const next = await database.bookkeepingTransaction.update({ where: { id }, data: updateData });
+      if (next.type === 'TRANSFER' && next.sourceType !== 'TRANSFER'
+        && !['IN', 'OUT'].includes(next.metadata?.transferDirection)
+        && (existing.type !== 'TRANSFER' || existing.metadata?.transferDirection)) {
+        throw new BadRequestError('Transfer direction is required', ErrorCodes.INVALID_INPUT);
+      }
+      const requireJournal = wasJournaled || (requiresBalancedJournal(next.sourceType, next.type)
+        && (!wasPosted || originalType !== next.type || originalSourceType !== next.sourceType));
+      if (next.status === 'POSTED' && !next.accountId
+        && requireJournal) {
+        throw new BadRequestError('A balanced posting requires its cash account', ErrorCodes.INVALID_INPUT);
+      }
+      let posted = next;
+      if (next.status === 'POSTED' && next.accountId) {
+        if (requireJournal) {
+          posted = await this.postTransactionBalance(next, database, true);
+        }
+        else await this.applyTransactionBalance(next, 1, database);
+      }
+      changed = true;
+      return posted;
+    });
+    if (changed && !client) activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: id, action: 'UPDATE', module: 'bookkeeping', description: 'Updated bookkeeping transaction', userId: actorUserId });
     return updated;
   }
 
-  async voidTransaction(id: string, tenantId: string, actorUserId?: string) {
-    const existing = await this.getTransaction(id, tenantId);
-    if (isReconciled(existing)) throw new BadRequestError('Unreconcile this transaction before editing or voiding it.', ErrorCodes.INVALID_INPUT);
-    if (existing.status === 'VOID') return existing;
-    if (existing.status !== 'VOID' && existing.status === 'POSTED' && existing.accountId) await this.applyTransactionBalance(existing, -1);
-    const updated = await db().bookkeepingTransaction.update({ where: { id }, data: { status: 'VOID', isReconciled: false, metadata: withSyncStatus(existing.metadata, 'voided') } });
-    activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Voided bookkeeping transaction', userId: actorUserId });
+  async voidTransaction(id: string, tenantId: string, actorUserId?: string, client?: Prisma.TransactionClient) {
+    let changed = false;
+    const updated = await this.withLedgerTransaction(client, async (database) => {
+      changed = false;
+      const existing = await database.bookkeepingTransaction.findFirst({ where: { id, tenantId } });
+      if (!existing) throw new NotFoundError('Bookkeeping transaction not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (existing.type === 'TRANSFER' && existing.sourceType === 'TRANSFER') {
+        throw new BadRequestError('Transfer ledger legs cannot be voided individually', ErrorCodes.INVALID_INPUT);
+      }
+      if (isReconciled(existing)) throw new BadRequestError('Unreconcile this transaction before editing or voiding it.', ErrorCodes.INVALID_INPUT);
+      if (existing.status === 'VOID') return existing;
+      if (existing.status === 'POSTED' && existing.accountId) await this.reverseTransactionBalance(existing, database);
+      changed = true;
+      return database.bookkeepingTransaction.update({ where: { id }, data: { status: 'VOID', isReconciled: false, journalEntryId: existing.journalEntryId ? null : undefined, metadata: withSyncStatus(existing.metadata, 'voided') } });
+    });
+    if (changed && !client) activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Voided bookkeeping transaction', userId: actorUserId });
     return updated;
   }
 
-  async voidSourceTransaction(tenantId: string, sourceType: string, sourceId: string, actorUserId?: string) {
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
-    if (!existing) return null;
-    if (isReconciled(existing)) return this.createSourceReversalTransaction(tenantId, existing, toNumber(existing.amount), 'VOIDED', actorUserId);
-    return this.voidTransaction(existing.id, tenantId, actorUserId);
-  }
-
-  private async reverseOrVoidSourceTransaction(tenantId: string, sourceType: string, sourceId: string, amount: number, reason: string, actorUserId?: string) {
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
+  async voidSourceTransaction(tenantId: string, sourceType: string, sourceId: string, actorUserId?: string, client?: Prisma.TransactionClient) {
+    const existing = await db(client).bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
     if (!existing) return null;
     if (isReconciled(existing)) {
-      return this.createPaymentReversalTransaction(tenantId, existing, amount, reason, actorUserId);
+      if (sourceType === 'INVOICE_PAYMENT') {
+        return this.syncPaymentReversalTarget(tenantId, existing, existing.amount, 'VOIDED', actorUserId, client);
+      }
+      return this.syncSourceCorrectionTarget(tenantId, existing, 0, 'VOIDED', actorUserId, client);
     }
-    return this.voidTransaction(existing.id, tenantId, actorUserId);
+    if (sourceType === 'INVOICE_PAYMENT') {
+      await this.syncPaymentReversalTarget(tenantId, existing, 0, 'REFUND_REDUCED', actorUserId, client);
+    } else if (sourceType === 'EXPENSE') {
+      await this.syncSourceCorrectionTarget(tenantId, existing, existing.amount, 'EXPENSE_REDUCED', actorUserId, client);
+    }
+    return this.voidTransaction(existing.id, tenantId, actorUserId, client);
   }
 
-  private async createPaymentReversalTransaction(tenantId: string, original: Record<string, any>, amount: number, reason: string, actorUserId?: string) {
-    const reversalAmount = requirePositiveAmount(amount);
-    const sourceId = `${original.sourceId}:${reason}:${serializeMoney(reversalAmount)}`;
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'INVOICE_PAYMENT_REVERSAL', sourceId } });
-    if (existing) return existing;
+  private async reverseOrVoidSourceTransaction(tenantId: string, sourceType: string, sourceId: string, amount: unknown, reason: string, actorUserId?: string, client?: Prisma.TransactionClient) {
+    const existing = await db(client).bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
+    if (!existing) return null;
+    if (isReconciled(existing)) {
+      return this.syncPaymentReversalTarget(tenantId, existing, amount, reason, actorUserId, client);
+    }
+    await this.syncPaymentReversalTarget(tenantId, existing, 0, 'REFUND_REDUCED', actorUserId, client);
+    return this.voidTransaction(existing.id, tenantId, actorUserId, client);
+  }
+
+  private async syncPaymentReversalTarget(
+    tenantId: string,
+    original: Record<string, any>,
+    targetAmount: unknown,
+    reason: string,
+    actorUserId?: string,
+    client?: Prisma.TransactionClient,
+    effectiveDate?: Date,
+  ) {
+    const target = ledgerMoney(targetAmount);
+    if (target.lessThan(0) || target.greaterThan(ledgerMoney(original.amount, true))) {
+      throw new BadRequestError('Payment reversal cannot exceed the original receipt', ErrorCodes.INVALID_INPUT);
+    }
+    const sourcePrefix = `${original.sourceId}:`;
+    const corrections = await db(client).bookkeepingTransaction.findMany({
+      where: {
+        tenantId,
+        sourceType: 'INVOICE_PAYMENT_REVERSAL',
+        sourceId: { startsWith: sourcePrefix },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const current = corrections.reduce((sum: Prisma.Decimal, correction: any) => {
+      if (correction.status === 'VOID') return sum;
+      return sum.plus(correction.type === 'REFUND' ? ledgerMoney(correction.amount) : correction.type === 'INCOME' ? ledgerMoney(correction.amount).negated() : 0);
+    }, ledgerMoney(0));
+    const delta = target.minus(current);
+    if (delta.isZero()) return corrections[corrections.length - 1] || original;
+
+    const correctionReason = delta.greaterThan(0) ? reason : 'REFUND_REDUCED';
+    const amount = delta.abs().toFixed(2);
+    const baseSourceId = `${original.sourceId}:${correctionReason}:${amount}`;
+    const sameKey = await db(client).bookkeepingTransaction.findFirst({
+      where: { tenantId, sourceType: 'INVOICE_PAYMENT_REVERSAL', sourceId: baseSourceId },
+    });
+    const sourceId = sameKey
+      ? `${baseSourceId}:v${corrections.length + 1}`
+      : baseSourceId;
+
     return this.createTransaction(tenantId, {
       accountId: original.accountId || null,
       categoryId: original.categoryId || null,
-      type: 'REFUND',
+      type: delta.greaterThan(0) ? 'REFUND' : 'INCOME',
       sourceType: 'INVOICE_PAYMENT_REVERSAL',
       sourceId,
-      description: `Payment ${reason.toLowerCase().replace(/_/g, ' ')} for ${original.description || original.sourceId}`,
-      amount: reversalAmount,
+      description: `Payment ${correctionReason.toLowerCase().replace(/_/g, ' ')} for ${original.description || original.sourceId}`,
+      amount,
       currency: original.currency || 'CAD',
-      transactionDate: new Date(),
+      transactionDate: effectiveDate || new Date(),
       paymentMethod: original.paymentMethod || null,
       reference: original.reference || null,
       clientId: original.clientId || null,
       projectId: original.projectId || null,
       invoiceId: original.invoiceId || null,
       status: 'POSTED',
-      metadata: withSyncStatus({ originalTransactionId: original.id, originalSourceType: original.sourceType, originalSourceId: original.sourceId, reason }, 'reversed'),
+      metadata: withSyncStatus({
+        originalTransactionId: original.id,
+        originalSourceType: original.sourceType,
+        originalSourceId: original.sourceId,
+        reason: correctionReason,
+        previousReversalAmount: current.toFixed(2),
+        targetReversalAmount: target.toFixed(2),
+      }, 'reversed'),
+      requireJournal: Boolean(original.journalEntryId),
       skipSourceIdempotency: true,
-    }, actorUserId);
+    }, actorUserId, client);
   }
 
-  private async createSourceReversalTransaction(tenantId: string, original: Record<string, any>, amount: number, reason: string, actorUserId?: string) {
-    const reversalAmount = requirePositiveAmount(amount);
+  private async syncSourceCorrectionTarget(
+    tenantId: string,
+    original: Record<string, any>,
+    targetAmount: unknown,
+    reason: string,
+    actorUserId?: string,
+    client?: Prisma.TransactionClient,
+  ) {
     const sourceType = `${original.sourceType || 'SOURCE'}_REVERSAL`;
-    const sourceId = `${original.sourceId || original.id}:${reason}:${serializeMoney(reversalAmount)}`;
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId } });
-    if (existing) return existing;
-    const type = original.type === 'INCOME' ? 'REFUND' : reason.includes('INCREASED') ? 'EXPENSE' : 'ADJUSTMENT';
+    const sourcePrefix = `${original.sourceId || original.id}:`;
+    const corrections = await db(client).bookkeepingTransaction.findMany({
+      where: { tenantId, sourceType, sourceId: { startsWith: sourcePrefix } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const originalImpact = original.status === 'VOID' ? ledgerMoney(0) : ledgerMoney(original.amount);
+    const current = corrections.reduce((sum: Prisma.Decimal, correction: any) => {
+      if (correction.status === 'VOID') return sum;
+      if (correction.type === 'EXPENSE') return sum.plus(ledgerMoney(correction.amount));
+      if (correction.type === 'ADJUSTMENT') return sum.minus(ledgerMoney(correction.amount));
+      return sum;
+    }, originalImpact);
+    const target = ledgerMoney(targetAmount);
+    if (target.lessThan(0)) throw new BadRequestError('Expense correction cannot be negative', ErrorCodes.INVALID_INPUT);
+    const delta = target.minus(current);
+    if (delta.isZero()) return corrections[corrections.length - 1] || original;
+
+    const correctionReason = delta.greaterThan(0) ? 'EXPENSE_INCREASED' : target.isZero() ? reason : 'EXPENSE_REDUCED';
+    const amount = delta.abs().toFixed(2);
+    const baseSourceId = `${original.sourceId || original.id}:${correctionReason}:${amount}`;
+    const sameKey = await db(client).bookkeepingTransaction.findFirst({ where: { tenantId, sourceType, sourceId: baseSourceId } });
+    const sourceId = sameKey
+      ? `${baseSourceId}:v${corrections.length + 1}`
+      : baseSourceId;
+    const type = delta.greaterThan(0) ? 'EXPENSE' : 'ADJUSTMENT';
     return this.createTransaction(tenantId, {
       accountId: original.accountId || null,
       categoryId: original.categoryId || null,
@@ -563,8 +811,8 @@ export class BookkeepingService {
       type,
       sourceType,
       sourceId,
-      description: `${original.type === 'INCOME' ? 'Revenue' : 'Expense'} ${reason.toLowerCase().replace(/_/g, ' ')} reversal for ${original.description || original.sourceId || original.id}`,
-      amount: reversalAmount,
+      description: `Expense ${correctionReason.toLowerCase().replace(/_/g, ' ')} correction for ${original.description || original.sourceId || original.id}`,
+      amount,
       currency: original.currency || 'CAD',
       transactionDate: new Date(),
       paymentMethod: original.paymentMethod || null,
@@ -572,12 +820,20 @@ export class BookkeepingService {
       clientId: original.clientId || null,
       projectId: original.projectId || null,
       invoiceId: original.invoiceId || null,
-      expenseId: original.expenseId || null,
+      expenseId: target.isZero() ? null : (original.expenseId || null),
       fileId: original.fileId || null,
       status: 'POSTED',
-      metadata: withSyncStatus({ originalTransactionId: original.id, originalSourceType: original.sourceType, originalSourceId: original.sourceId, reason }, 'reversed'),
+      metadata: withSyncStatus({
+        originalTransactionId: original.id,
+        originalSourceType: original.sourceType,
+        originalSourceId: original.sourceId,
+        reason: correctionReason,
+        previousEffectiveAmount: current.toFixed(2),
+        targetEffectiveAmount: target.toFixed(2),
+      }, 'reversed'),
+      requireJournal: Boolean(original.journalEntryId),
       skipSourceIdempotency: true,
-    }, actorUserId);
+    }, actorUserId, client);
   }
 
   async attachReceipt(id: string, tenantId: string, fileId: string, actorUserId?: string) {
@@ -588,36 +844,618 @@ export class BookkeepingService {
   }
 
   async reconcileTransaction(id: string, tenantId: string, actorUserId?: string) {
-    await this.getTransaction(id, tenantId);
-    const updated = await db().bookkeepingTransaction.update({ where: { id }, data: { status: 'RECONCILED', isReconciled: true, reconciledAt: new Date() } });
-    activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Reconciled transaction', userId: actorUserId });
-    return updated;
+    const existing = await this.getTransaction(id, tenantId);
+    if (isReconciled(existing)) return existing;
+    if (existing.status !== 'POSTED') throw new BadRequestError('Only posted transactions can be reconciled', ErrorCodes.INVALID_INPUT);
+    throw new BadRequestError('Complete a balanced statement reconciliation to reconcile transactions', ErrorCodes.INVALID_INPUT);
   }
 
   async unreconcileTransaction(id: string, tenantId: string) {
-    await this.getTransaction(id, tenantId);
-    return db().bookkeepingTransaction.update({ where: { id }, data: { status: 'POSTED', isReconciled: false, reconciledAt: null } });
+    const existing = await this.getTransaction(id, tenantId);
+    if (existing.status === 'POSTED' && !existing.isReconciled) return existing;
+    if (existing.status !== 'RECONCILED' || !existing.isReconciled) {
+      throw new BadRequestError('Only reconciled transactions can be unreconciled', ErrorCodes.INVALID_INPUT);
+    }
+    const closed = await db().bookkeepingReconciliation.findFirst({
+      where: { tenantId, accountId: existing.accountId, status: 'RECONCILED', statementDate: { gte: existing.transactionDate } },
+      select: { id: true },
+    });
+    if (closed) throw new BadRequestError('A completed statement period cannot be unreconciled transaction by transaction', ErrorCodes.INVALID_INPUT);
+    const result = await db().bookkeepingTransaction.updateMany({
+      where: { id, tenantId, status: 'RECONCILED', isReconciled: true },
+      data: { status: 'POSTED', isReconciled: false, reconciledAt: null },
+    });
+    if (result.count !== 1) throw new ConflictError('Transaction changed while unreconciling');
+    return this.getTransaction(id, tenantId);
   }
 
-  private async applyTransactionBalance(tx: Record<string, any>, direction: 1 | -1) {
-    const amount = toNumber(tx.amount) * direction;
-    if (tx.type === 'EXPENSE' || tx.type === 'REFUND') await db().bookkeepingAccount.update({ where: { id: tx.accountId }, data: { currentBalance: { decrement: amount } } });
-    else await db().bookkeepingAccount.update({ where: { id: tx.accountId }, data: { currentBalance: { increment: amount } } });
+  private async applyTransactionBalance(tx: Record<string, any>, direction: 1 | -1, client?: Prisma.TransactionClient) {
+    if (!tx.tenantId) throw new BadRequestError('Transaction is missing its tenant', ErrorCodes.INVALID_INPUT);
+    await this.assertPostingPeriodOpen(tx.tenantId, tx.accountId, tx.transactionDate, db(client));
+    const transferDirection = tx.metadata?.transferDirection;
+    // Historical imported transfers had no direction and increased their account.
+    // Keep that reversal behavior; new imports must carry an explicit direction.
+    const amount = ledgerMoney(tx.amount, true);
+    const impact = tx.type === 'TRANSFER'
+      ? amount.times(transferDirection === 'OUT' ? -1 : 1)
+      : amount.times(Math.sign(this.cashInImpact(tx) - this.cashOutImpact(tx)));
+    if (impact.isZero()) throw new BadRequestError('This transaction type requires a balanced journal entry', ErrorCodes.INVALID_INPUT);
+    const signedAmount = impact.times(direction);
+    const changed = await db(client).bookkeepingAccount.updateMany({
+      where: { id: tx.accountId, tenantId: tx.tenantId },
+      data: { currentBalance: signedAmount.greaterThanOrEqualTo(0) ? { increment: signedAmount.toFixed(2) } : { decrement: signedAmount.abs().toFixed(2) } },
+    });
+    if (changed.count !== 1) throw new NotFoundError('Bookkeeping account not found for this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+  }
+
+  private async assertPostingPeriodOpen(tenantId: string, accountId: string, postingDate: Date, database: any) {
+    const closed = await database.bookkeepingReconciliation.findFirst({
+      where: { tenantId, accountId, status: 'RECONCILED', statementDate: { gte: toDate(postingDate) } },
+      select: { id: true, status: true },
+    });
+    if (closed?.status === 'RECONCILED') {
+      throw new BadRequestError('Posting date falls in a reconciled statement period', ErrorCodes.INVALID_INPUT);
+    }
+  }
+
+  private async postTransactionBalance(tx: Record<string, any>, database: any, requireJournal = false) {
+    if (tx.type === 'TRANSFER') return this.postImportedTransferBalance(tx, database);
+    const category = tx.categoryId
+      ? await database.bookkeepingCategory.findFirst({ where: { id: tx.categoryId, tenantId: tx.tenantId, isActive: true } })
+      : null;
+    const amount = ledgerMoney(tx.amount, true);
+    const income = amount.times(Math.sign(this.incomeImpact(tx)));
+    const expense = amount.times(Math.sign(this.expenseImpact(tx)));
+    const cash = amount.times(Math.sign(this.cashInImpact(tx) - this.cashOutImpact(tx)));
+    const mapped = Boolean(category?.accountId && !cash.isZero() && (income.isZero() !== expense.isZero()));
+    if (!mapped) {
+      if (requireJournal) throw new BadRequestError('A balanced posting requires a category mapped to an active income or expense account', ErrorCodes.INVALID_INPUT);
+      await this.applyTransactionBalance(tx, 1, database);
+      return tx;
+    }
+    const cashAccount = await database.bookkeepingAccount.findFirst({ where: { id: tx.accountId, tenantId: tx.tenantId, isActive: true } });
+    const offsetAccount = await database.bookkeepingAccount.findFirst({ where: { id: category.accountId, tenantId: tx.tenantId, isActive: true } });
+    const offsetType = !income.isZero() ? 'INCOME' : 'EXPENSE';
+    if (!cashAccount || !offsetAccount || cashAccount.id === offsetAccount.id
+      || cashAccount.type !== 'ASSET' || offsetAccount.type !== offsetType
+      || (category.type && category.type !== offsetType)
+      || String(cashAccount.currency || 'CAD').toUpperCase() !== String(tx.currency || 'CAD').toUpperCase()
+      || String(offsetAccount.currency || 'CAD').toUpperCase() !== String(tx.currency || 'CAD').toUpperCase()
+      || !income.minus(expense).equals(cash)) {
+      throw new BadRequestError('Category account cannot produce a balanced posting in this currency', ErrorCodes.INVALID_INPUT);
+    }
+    return this.createLinkedJournal(tx, database, cashAccount, offsetAccount, cash);
+  }
+
+  private async postImportedTransferBalance(tx: Record<string, any>, database: any) {
+    if (!['IN', 'OUT'].includes(tx.metadata?.transferDirection)) {
+      throw new BadRequestError('Transfer direction is required', ErrorCodes.INVALID_INPUT);
+    }
+    const currency = String(tx.currency || 'CAD').toUpperCase();
+    const cashAccount = await database.bookkeepingAccount.findFirst({ where: { id: tx.accountId, tenantId: tx.tenantId, isActive: true } });
+    if (!cashAccount || cashAccount.type !== 'ASSET' || String(cashAccount.currency || 'CAD').toUpperCase() !== currency) {
+      throw new BadRequestError('Transfer account must be an active asset in the transfer currency', ErrorCodes.INVALID_INPUT);
+    }
+    const name = `Transfer Clearing (${currency})`;
+    const clearing = await database.bookkeepingAccount.upsert({
+      where: { tenantId_name: { tenantId: tx.tenantId, name } },
+      create: { tenantId: tx.tenantId, name, type: 'ASSET', currency, isSystem: true, isBankAccount: false, openingBalance: 0, currentBalance: 0 },
+      update: {},
+    });
+    if (clearing.id === cashAccount.id || clearing.type !== 'ASSET' || clearing.isBankAccount
+      || String(clearing.currency || 'CAD').toUpperCase() !== currency || !clearing.isActive) {
+      throw new BadRequestError('Transfer clearing account is misconfigured', ErrorCodes.INVALID_INPUT);
+    }
+    const cash = ledgerMoney(tx.amount, true).times(tx.metadata?.transferDirection === 'IN' ? 1 : -1);
+    return this.createLinkedJournal(tx, database, cashAccount, clearing, cash);
+  }
+
+  private async createLinkedJournal(tx: Record<string, any>, database: any, cashAccount: any, offsetAccount: any, cash: Prisma.Decimal) {
+    const amount = cash.abs().toFixed(2);
+    const lines = [
+      { tenantId: tx.tenantId, accountId: cashAccount.id, debit: cash.greaterThan(0) ? amount : '0.00', credit: cash.lessThan(0) ? amount : '0.00' },
+      { tenantId: tx.tenantId, accountId: offsetAccount.id, debit: cash.lessThan(0) ? amount : '0.00', credit: cash.greaterThan(0) ? amount : '0.00' },
+    ];
+    this.assertBalanced(lines);
+    const entry = await database.bookkeepingJournalEntry.create({
+      data: {
+        tenantId: tx.tenantId,
+        entryNumber: `AJ-${randomUUID()}`,
+        description: tx.description,
+        entryDate: tx.transactionDate,
+        sourceType: TRANSACTION_JOURNAL_SOURCE,
+        sourceId: tx.id,
+        status: 'POSTED',
+        postedAt: new Date(),
+        createdById: tx.createdById || null,
+        lines: { create: lines },
+      },
+      include: { lines: true },
+    });
+    await this.applyJournal(entry, 1, database);
+    return database.bookkeepingTransaction.update({ where: { id: tx.id, tenantId: tx.tenantId }, data: { journalEntryId: entry.id } });
+  }
+
+  private async reverseTransactionBalance(tx: Record<string, any>, database: any) {
+    if (!tx.journalEntryId) return this.applyTransactionBalance(tx, -1, database);
+    const entry = await database.bookkeepingJournalEntry.findFirst({
+      where: { id: tx.journalEntryId, tenantId: tx.tenantId, sourceType: TRANSACTION_JOURNAL_SOURCE, sourceId: tx.id },
+      include: { lines: true },
+    });
+    if (!entry || entry.status !== 'POSTED') throw new ConflictError('Linked journal is missing or no longer posted');
+    const claim = await database.bookkeepingJournalEntry.updateMany({
+      where: { id: entry.id, tenantId: tx.tenantId, status: 'POSTED' }, data: { status: 'VOID' },
+    });
+    if (claim.count !== 1) throw new ConflictError('Linked journal changed while reversing');
+    await this.applyJournal(entry, -1, database);
+  }
+
+  private historicalCashImpact(tx: Record<string, any>): Prisma.Decimal | null {
+    const amount = ledgerMoney(tx.amount, true);
+    if (tx.type === 'INCOME' || tx.type === 'CASHBACK' || tx.type === 'OWNER_CONTRIBUTION' || tx.type === 'LOAN_PRINCIPAL') return amount;
+    if (['EXPENSE', 'PAYROLL', 'TAX_PAYMENT', 'OWNER_DRAW', 'LOAN_PAYMENT', 'CREDIT_CARD_PAYMENT'].includes(tx.type)) return amount.negated();
+    if (tx.type === 'REFUND') return this.isIncomeRefund(tx) ? amount.negated() : amount;
+    if (tx.type === 'ADJUSTMENT' && tx.metadata?.originalSourceType === 'EXPENSE') return amount;
+    if (tx.type === 'TRANSFER' && tx.sourceType !== 'TRANSFER') return amount.times(tx.metadata?.transferDirection === 'OUT' ? -1 : 1);
+    return null;
+  }
+
+  private matchesHistoricalJournal(record: Record<string, any>, offsetAccountId: string, lines: any[], tenantId: string) {
+    if (lines.length !== 2 || !['INCOME', 'EXPENSE'].includes(record.type)) return false;
+    try { this.assertBalanced(lines); } catch { return false; }
+    const value = ledgerMoney(record.amount).toFixed(2);
+    const expected = record.type === 'INCOME'
+      ? [{ accountId: record.accountId, debit: value, credit: '0.00' }, { accountId: offsetAccountId, debit: '0.00', credit: value }]
+      : [{ accountId: record.accountId, debit: '0.00', credit: value }, { accountId: offsetAccountId, debit: value, credit: '0.00' }];
+    return new Set(lines.map((line) => line.accountId)).size === expected.length
+      && lines.every((line) => {
+        const match = expected.find((candidate) => candidate.accountId === line.accountId);
+        return line.tenantId === tenantId && Boolean(match)
+          && ledgerMoney(line.debit).toFixed(2) === match!.debit
+          && ledgerMoney(line.credit).toFixed(2) === match!.credit;
+      });
+  }
+
+  private async historicalAccountParity(tenantId: string, account: Record<string, any>, database: any) {
+    const [transactions, journals] = await Promise.all([
+      database.bookkeepingTransaction.findMany({
+        where: { tenantId, accountId: account.id, status: { in: ['POSTED', 'RECONCILED'] } },
+      }),
+      database.bookkeepingJournalEntry.findMany({
+        where: { tenantId, status: 'POSTED', lines: { some: { tenantId, accountId: account.id } } },
+        include: { lines: true },
+      }),
+    ]);
+    const opening = ledgerMoney(account.openingBalance);
+    const openingJournals = journals.filter((entry: any) => entry.sourceType === OPENING_JOURNAL_SOURCE && entry.sourceId === account.id);
+    if ((!opening.isZero() && openingJournals.length !== 1) || (opening.isZero() && openingJournals.length > 0)) {
+      return { reason: 'UNDATED_OR_INCONSISTENT_OPENING', expected: null, openingDate: null };
+    }
+    if (openingJournals.length === 1) {
+      const openingImpact = openingJournals[0].lines
+        .filter((line: any) => line.accountId === account.id && line.tenantId === tenantId)
+        .reduce((sum: Prisma.Decimal, line: any) => sum.plus(applyJournalAmount(account.type, ledgerMoney(line.debit), ledgerMoney(line.credit))), ledgerMoney(0));
+      if (!openingImpact.equals(opening)) return { reason: 'INCONSISTENT_OPENING_JOURNAL', expected: null, openingDate: null };
+    }
+    let expected = openingJournals.length ? ledgerMoney(0) : opening;
+    for (const entry of journals) {
+      try { this.assertBalanced(entry.lines); } catch { return { reason: 'UNBALANCED_EXISTING_JOURNAL', expected: null, openingDate: null }; }
+      for (const line of entry.lines) {
+        if (line.accountId !== account.id || line.tenantId !== tenantId) continue;
+        expected = expected.plus(applyJournalAmount(account.type, ledgerMoney(line.debit), ledgerMoney(line.credit)));
+      }
+    }
+    for (const transaction of transactions) {
+      if (transaction.journalEntryId) {
+        if (!journals.some((entry: any) => entry.id === transaction.journalEntryId)) {
+          return { reason: 'MISSING_LINKED_JOURNAL', expected: null, openingDate: null };
+        }
+        continue;
+      }
+      if (transaction.sourceType === 'TRANSFER' && transaction.type === 'TRANSFER') {
+        const transferId = String(transaction.sourceId || '').replace(/:(in|out)$/, '');
+        if (!journals.some((entry: any) => entry.sourceType === TRANSFER_JOURNAL_SOURCE && entry.sourceId === transferId)) {
+          return { reason: 'UNVERIFIABLE_TRANSFER', expected: null, openingDate: null };
+        }
+        continue;
+      }
+      const impact = this.historicalCashImpact(transaction);
+      if (!impact) return { reason: 'UNVERIFIABLE_ACTIVITY', expected: null, openingDate: null };
+      expected = expected.plus(impact);
+    }
+    if (!expected.equals(ledgerMoney(account.currentBalance))) {
+      return { reason: 'ACCOUNT_BALANCE_MISMATCH', expected: expected.toFixed(2), openingDate: openingJournals[0]?.entryDate?.toISOString() || null };
+    }
+    return { reason: null, expected: expected.toFixed(2), openingDate: openingJournals[0]?.entryDate?.toISOString() || null };
+  }
+
+  private async assessHistoricalTransaction(tenantId: string, transactionId: string, database: any): Promise<HistoricalBackfillAssessment> {
+    const record = await database.bookkeepingTransaction.findFirst({ where: { id: transactionId, tenantId } });
+    if (!record) throw new NotFoundError('Bookkeeping transaction not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const amount = ledgerMoney(record.amount);
+    const sourceHash = historicalSourceHash(record);
+    const assessment: HistoricalBackfillAssessment = {
+      transactionId, status: 'NEEDS_REVIEW', reasons: [], fingerprint: null,
+      effectiveDate: toDate(record.transactionDate).toISOString(), amount: amount.toFixed(2),
+      currency: String(record.currency || 'CAD').toUpperCase(), cashAccountId: record.accountId || null,
+      offsetAccountId: null, proposedLines: [], cashBalance: null, offsetBalance: null, sourceHash,
+    };
+    if (record.journalEntryId) {
+      assessment.status = record.metadata?.historicalBackfill?.status === 'APPLIED'
+        && record.metadata.historicalBackfill.journalEntryId === record.journalEntryId ? 'ALREADY_APPLIED' : 'NEEDS_REVIEW';
+      assessment.reasons.push(assessment.status === 'ALREADY_APPLIED' ? 'BACKFILL_ALREADY_APPLIED' : 'EXISTING_JOURNAL');
+      return assessment;
+    }
+    if (record.type === 'TRANSFER' && record.sourceType === 'TRANSFER') {
+      const transferId = String(record.sourceId || '').replace(/:(in|out)$/, '');
+      const transferJournal = await database.bookkeepingJournalEntry.findFirst({
+        where: { tenantId, sourceType: TRANSFER_JOURNAL_SOURCE, sourceId: transferId, status: 'POSTED' },
+        select: { id: true },
+      });
+      if (transferJournal) assessment.status = 'ALREADY_BALANCED';
+      assessment.reasons.push(transferJournal ? 'TRANSFER_JOURNAL_PRESENT' : 'MISSING_TRANSFER_JOURNAL');
+      return assessment;
+    }
+    if (record.status !== 'POSTED' || isReconciled(record)) assessment.reasons.push('RECONCILED_OR_NOT_POSTED');
+    if (!['INCOME', 'EXPENSE'].includes(record.type) || !amount.greaterThan(0)) assessment.reasons.push('AMBIGUOUS_TRANSACTION_TYPE');
+    if (!record.accountId || !record.categoryId) assessment.reasons.push('MISSING_ACCOUNT_OR_CATEGORY');
+    if (record.metadata?.historicalBackfill?.status === 'APPLIED') assessment.reasons.push('INCONSISTENT_BACKFILL_MARKER');
+    const [cashAccount, category] = await Promise.all([
+      record.accountId ? database.bookkeepingAccount.findFirst({ where: { id: record.accountId, tenantId } }) : null,
+      record.categoryId ? database.bookkeepingCategory.findFirst({ where: { id: record.categoryId, tenantId } }) : null,
+    ]);
+    const offsetAccount = category?.accountId
+      ? await database.bookkeepingAccount.findFirst({ where: { id: category.accountId, tenantId } }) : null;
+    assessment.offsetAccountId = offsetAccount?.id || null;
+    if (!cashAccount || !offsetAccount || !category?.isActive || !cashAccount.isActive || !offsetAccount.isActive
+      || cashAccount.id === offsetAccount.id || cashAccount.type !== 'ASSET'
+      || offsetAccount.type !== record.type || category.type !== record.type
+      || String(cashAccount.currency || 'CAD').toUpperCase() !== assessment.currency
+      || String(offsetAccount.currency || 'CAD').toUpperCase() !== assessment.currency) {
+      assessment.reasons.push('INVALID_OR_CHANGED_CATEGORY_MAPPING');
+    }
+    if (assessment.reasons.length) return assessment;
+    const postedJournal = await database.bookkeepingJournalEntry.findFirst({
+      where: { tenantId, sourceType: TRANSACTION_JOURNAL_SOURCE, sourceId: transactionId, status: 'POSTED' },
+      select: { id: true },
+    });
+    if (postedJournal) assessment.reasons.push('ORPHAN_POSTED_JOURNAL');
+    for (const account of [cashAccount, offsetAccount]) {
+      const closed = await database.bookkeepingReconciliation.findFirst({
+        where: { tenantId, accountId: account.id, status: 'RECONCILED', statementDate: { gte: record.transactionDate } },
+        select: { id: true },
+      });
+      if (closed) assessment.reasons.push('CLOSED_POSTING_PERIOD');
+    }
+    if (assessment.reasons.length) return assessment;
+    const [cashParity, offsetParity] = await Promise.all([
+      this.historicalAccountParity(tenantId, cashAccount, database),
+      this.historicalAccountParity(tenantId, offsetAccount, database),
+    ]);
+    if (cashParity.reason) assessment.reasons.push(`CASH_${cashParity.reason}`);
+    if (offsetParity.reason) assessment.reasons.push(`OFFSET_${offsetParity.reason}`);
+    assessment.cashBalance = ledgerMoney(cashAccount.currentBalance).toFixed(2);
+    assessment.offsetBalance = ledgerMoney(offsetAccount.currentBalance).toFixed(2);
+    if (assessment.reasons.length) return assessment;
+    const value = amount.toFixed(2);
+    assessment.proposedLines = record.type === 'INCOME'
+      ? [{ accountId: cashAccount.id, debit: value, credit: '0.00' }, { accountId: offsetAccount.id, debit: '0.00', credit: value }]
+      : [{ accountId: cashAccount.id, debit: '0.00', credit: value }, { accountId: offsetAccount.id, debit: value, credit: '0.00' }];
+    this.assertBalanced(assessment.proposedLines);
+    assessment.fingerprint = createHash('sha256').update(JSON.stringify({
+      sourceHash, offsetAccountId: offsetAccount.id, categoryType: category.type,
+      cashBalance: assessment.cashBalance, offsetBalance: assessment.offsetBalance,
+      cashOpeningDate: cashParity.openingDate, offsetOpeningDate: offsetParity.openingDate,
+      proposedLines: assessment.proposedLines,
+    })).digest('hex');
+    assessment.status = 'READY_FOR_REVIEW';
+    return assessment;
+  }
+
+  async auditHistoricalTransaction(tenantId: string, transactionId: string) {
+    return this.assessHistoricalTransaction(tenantId, transactionId, db());
+  }
+
+  async inventoryHistoricalTransactions(tenantId: string, afterId?: string, requestedLimit = 50) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const records = await db().bookkeepingTransaction.findMany({
+      where: { tenantId, status: { in: ['POSTED', 'RECONCILED'] }, journalEntryId: null, ...(afterId ? { id: { gt: afterId } } : {}) },
+      select: { id: true }, orderBy: { id: 'asc' }, take: limit,
+    });
+    const items = [];
+    for (const record of records) items.push(await this.auditHistoricalTransaction(tenantId, record.id));
+    return { items, nextCursor: records.length === limit ? records[records.length - 1].id : null };
+  }
+
+  async inventoryHistoricalLinkedTransactions(tenantId: string, afterId?: string, requestedLimit = 50) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const records = await db().bookkeepingTransaction.findMany({
+      where: { tenantId, status: { in: ['POSTED', 'RECONCILED'] }, journalEntryId: { not: null },
+        ...(afterId ? { id: { gt: afterId } } : {}) },
+      orderBy: { id: 'asc' }, take: limit,
+    });
+    const items = [];
+    for (const record of records) {
+      const reasons: string[] = [];
+      const entry = await db().bookkeepingJournalEntry.findFirst({
+        where: { id: record.journalEntryId, tenantId }, include: { lines: true },
+      });
+      if (!entry || entry.status !== 'POSTED' || entry.sourceType !== TRANSACTION_JOURNAL_SOURCE
+        || entry.sourceId !== record.id) {
+        reasons.push('MISSING_OR_WRONG_LINKED_JOURNAL');
+      } else {
+        if (toDate(entry.entryDate).getTime() !== toDate(record.transactionDate).getTime()) {
+          reasons.push('LINKED_JOURNAL_DATE_MISMATCH');
+        }
+        const account = record.accountId
+          ? await db().bookkeepingAccount.findFirst({ where: { id: record.accountId, tenantId } }) : null;
+        if (!account || account.type !== 'ASSET'
+          || String(account.currency || 'CAD').toUpperCase() !== String(record.currency || 'CAD').toUpperCase()) {
+          reasons.push('INVALID_LINKED_CASH_ACCOUNT');
+        }
+        let cashMatches = false;
+        try {
+          const cash = this.historicalCashImpact(record);
+          const cashLine = entry.lines.find((line: any) => line.accountId === record.accountId);
+          cashMatches = Boolean(cash && cashLine
+            && ledgerMoney(cashLine.debit).minus(ledgerMoney(cashLine.credit)).equals(cash));
+        } catch { /* Invalid historical money is reported for review below. */ }
+        if (!cashMatches) {
+          reasons.push('LINKED_JOURNAL_AMOUNT_MISMATCH');
+        }
+        if (entry.lines.length !== 2 || new Set(entry.lines.map((line: any) => line.accountId)).size !== 2) {
+          reasons.push('UNEXPECTED_LINKED_JOURNAL_LINES');
+        }
+      }
+      items.push({ transactionId: record.id, journalEntryId: record.journalEntryId,
+        status: reasons.length ? 'NEEDS_REVIEW' : 'VALID_LINK', reasons });
+    }
+    return { items, nextCursor: records.length === limit ? records[records.length - 1].id : null };
+  }
+
+  async inventoryHistoricalPostedJournals(tenantId: string, afterId?: string, requestedLimit = 50) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const records = await db().bookkeepingJournalEntry.findMany({
+      where: { tenantId, status: 'POSTED', ...(afterId ? { id: { gt: afterId } } : {}) },
+      include: { lines: true }, orderBy: { id: 'asc' }, take: limit,
+    });
+    const items = [];
+    for (const entry of records) {
+      const reasons: string[] = [];
+      try { this.assertBalanced(entry.lines); } catch { reasons.push('UNBALANCED_JOURNAL'); }
+      const accountIds = [...new Set<string>(entry.lines.map((line: any) => String(line.accountId)))];
+      const accounts = await db().bookkeepingAccount.findMany({ where: { tenantId, id: { in: accountIds } } });
+      const accountById = new Map<string, any>(accounts.map((account: any) => [String(account.id), account]));
+      const currencies = new Set<string>();
+      for (const line of entry.lines) {
+        if (line.tenantId !== tenantId || !accountById.has(String(line.accountId))) {
+          reasons.push('CROSS_TENANT_OR_MISSING_JOURNAL_ACCOUNT');
+        } else {
+          currencies.add(String(accountById.get(String(line.accountId)).currency || 'CAD').toUpperCase());
+        }
+      }
+      if (currencies.size > 1) reasons.push('MIXED_CURRENCY_JOURNAL');
+      if (entry.sourceType === TRANSACTION_JOURNAL_SOURCE) {
+        const source = entry.sourceId
+          ? await db().bookkeepingTransaction.findFirst({ where: { id: entry.sourceId, tenantId } }) : null;
+        if (!source || source.journalEntryId !== entry.id || !['POSTED', 'RECONCILED'].includes(source.status)) {
+          reasons.push('ORPHAN_OR_WRONG_JOURNAL_SOURCE');
+        }
+      }
+      items.push({ journalEntryId: entry.id, status: reasons.length ? 'NEEDS_REVIEW' : 'VALID_JOURNAL',
+        reasons: [...new Set(reasons)] });
+    }
+    return { items, nextCursor: records.length === limit ? records[records.length - 1].id : null };
+  }
+
+  async inventoryHistoricalAccountParity(tenantId: string, afterId?: string, requestedLimit = 50) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const accounts = await db().bookkeepingAccount.findMany({
+      where: { tenantId, ...(afterId ? { id: { gt: afterId } } : {}) },
+      orderBy: { id: 'asc' }, take: limit,
+    });
+    const items = [];
+    for (const account of accounts) {
+      let parity: { reason: string | null; expected: string | null };
+      try { parity = await this.historicalAccountParity(tenantId, account, db()); } catch {
+        parity = { reason: 'ACCOUNT_PARITY_UNAVAILABLE', expected: null };
+      }
+      items.push({ accountId: account.id, currentBalance: ledgerMoney(account.currentBalance).toFixed(2),
+        expectedBalance: parity.expected, status: parity.reason ? 'NEEDS_REVIEW' : 'MATCHED',
+        reasons: parity.reason ? [parity.reason] : [] });
+    }
+    return { items, nextCursor: accounts.length === limit ? accounts[accounts.length - 1].id : null };
+  }
+
+  async inventoryHistoricalOpenings(tenantId: string, afterId?: string, requestedLimit = 50) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+    const accounts = await db().bookkeepingAccount.findMany({
+      where: { tenantId, openingBalance: { not: 0 }, ...(afterId ? { id: { gt: afterId } } : {}) },
+      orderBy: { id: 'asc' }, take: limit,
+    });
+    const items = [];
+    for (const account of accounts) {
+      const entries = await db().bookkeepingJournalEntry.findMany({
+        where: { tenantId, sourceType: OPENING_JOURNAL_SOURCE, sourceId: account.id, status: 'POSTED' }, include: { lines: true },
+      });
+      const opening = ledgerMoney(account.openingBalance);
+      const impact = entries.length === 1 ? entries[0].lines
+        .filter((line: any) => line.tenantId === tenantId && line.accountId === account.id)
+        .reduce((sum: Prisma.Decimal, line: any) => sum.plus(applyJournalAmount(account.type, ledgerMoney(line.debit), ledgerMoney(line.credit))), ledgerMoney(0)) : null;
+      const dated = entries.length === 1 && impact?.equals(opening);
+      items.push({ accountId: account.id, currency: String(account.currency || 'CAD').toUpperCase(),
+        openingBalance: opening.toFixed(2), status: dated ? 'DATED' : 'NEEDS_REVIEW',
+        effectiveDate: dated ? entries[0].entryDate.toISOString() : null,
+        reason: dated ? null : 'Opening balance lacks one matching posted dated journal; original effective date and equity source are unproven' });
+    }
+    return { items, nextCursor: accounts.length === limit ? accounts[accounts.length - 1].id : null };
+  }
+
+  async applyHistoricalTransactionBackfill(tenantId: string, approval: HistoricalBackfillApproval) {
+    if (!approval.transactionId || !approval.fingerprint || !approval.offsetAccountId || !approval.effectiveDate
+      || !approval.reviewedBy?.trim() || !approval.evidenceReference?.trim()) {
+      throw new BadRequestError('Backfill needs a reviewed dry-run fingerprint, effective date, and evidence reference', ErrorCodes.INVALID_INPUT);
+    }
+    const result = await this.withLedgerTransaction(undefined, async (database) => {
+      const record = await database.bookkeepingTransaction.findFirst({ where: { id: approval.transactionId, tenantId } });
+      if (!record) throw new NotFoundError('Bookkeeping transaction not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const previous = record.metadata?.historicalBackfill;
+      if (previous?.status === 'APPLIED' && record.journalEntryId === previous.journalEntryId) {
+        if (previous.fingerprint !== approval.fingerprint || previous.offsetAccountId !== approval.offsetAccountId
+          || previous.effectiveDate !== toDate(approval.effectiveDate).toISOString()
+          || previous.reviewedBy !== approval.reviewedBy.trim() || previous.evidenceReference !== approval.evidenceReference.trim()) {
+          throw new ConflictError('Historical backfill was already applied with different approval');
+        }
+        const linked = await database.bookkeepingJournalEntry.findFirst({
+          where: { id: previous.journalEntryId, tenantId, sourceType: TRANSACTION_JOURNAL_SOURCE,
+            sourceId: record.id, status: 'POSTED' },
+          include: { lines: true },
+        });
+        if (historicalSourceHash(record) !== previous.sourceHash || !linked
+          || toDate(linked.entryDate).toISOString() !== previous.effectiveDate
+          || !this.matchesHistoricalJournal(record, previous.offsetAccountId, linked.lines, tenantId)) {
+          throw new ConflictError('Previously applied historical backfill changed after approval');
+        }
+        return { record, changed: false };
+      }
+      const assessment = await this.assessHistoricalTransaction(tenantId, approval.transactionId, database);
+      if (assessment.status !== 'READY_FOR_REVIEW' || !assessment.fingerprint) {
+        throw new BadRequestError(`Historical transaction needs review: ${assessment.reasons.join(', ')}`, ErrorCodes.INVALID_INPUT);
+      }
+      if (assessment.fingerprint !== approval.fingerprint || assessment.offsetAccountId !== approval.offsetAccountId) {
+        throw new ConflictError('Historical backfill dry run is stale or offset account changed');
+      }
+      if (toDate(approval.effectiveDate).getTime() !== toDate(record.transactionDate).getTime()) {
+        throw new BadRequestError('Historical journal effective date must match the reviewed transaction date', ErrorCodes.INVALID_INPUT);
+      }
+      await this.reverseTransactionBalance(record, database);
+      const posted = await this.postTransactionBalance(record, database, true);
+      if (!posted.journalEntryId) throw new ConflictError('Historical journal was not linked');
+      const cashAccount = await database.bookkeepingAccount.findFirst({ where: { id: record.accountId, tenantId } });
+      const offsetAccount = await database.bookkeepingAccount.findFirst({ where: { id: approval.offsetAccountId, tenantId } });
+      if (!cashAccount || !offsetAccount
+        || !ledgerMoney(cashAccount.currentBalance).equals(ledgerMoney(assessment.cashBalance))
+        || !ledgerMoney(offsetAccount.currentBalance).equals(ledgerMoney(assessment.offsetBalance).plus(ledgerMoney(record.amount)))) {
+        throw new ConflictError('Backfill did not preserve cash and post the exact offset');
+      }
+      const marker = {
+        status: 'APPLIED', journalEntryId: posted.journalEntryId, fingerprint: assessment.fingerprint,
+        sourceHash: assessment.sourceHash, offsetAccountId: approval.offsetAccountId,
+        currency: assessment.currency,
+        effectiveDate: assessment.effectiveDate, reviewedBy: approval.reviewedBy.trim(),
+        evidenceReference: approval.evidenceReference.trim(), appliedAt: new Date().toISOString(),
+      };
+      const updated = await database.bookkeepingTransaction.update({
+        where: { id: record.id, tenantId }, data: { metadata: { ...(record.metadata || {}), historicalBackfill: marker } },
+      });
+      return { record: updated, changed: true };
+    });
+    if (result.changed) activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: approval.transactionId,
+      action: 'UPDATE', module: 'bookkeeping', description: 'Applied reviewed historical balanced-journal backfill',
+      userId: approval.reviewedBy, metadata: { evidenceReference: approval.evidenceReference } });
+    return result.record;
+  }
+
+  async rollbackHistoricalTransactionBackfill(tenantId: string, transactionId: string, journalEntryId: string, reviewedBy: string, evidenceReference: string) {
+    if (!transactionId || !journalEntryId || !reviewedBy?.trim() || !evidenceReference?.trim()) {
+      throw new BadRequestError('Rollback needs the backfill journal and a reviewed evidence reference', ErrorCodes.INVALID_INPUT);
+    }
+    const result = await this.withLedgerTransaction(undefined, async (database) => {
+      const record = await database.bookkeepingTransaction.findFirst({ where: { id: transactionId, tenantId } });
+      if (!record) throw new NotFoundError('Bookkeeping transaction not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const marker = record.metadata?.historicalBackfill;
+      if (marker?.status === 'ROLLED_BACK' && marker.journalEntryId === journalEntryId && !record.journalEntryId) {
+        return { record, changed: false };
+      }
+      if (marker?.status !== 'APPLIED' || marker.journalEntryId !== journalEntryId || record.journalEntryId !== journalEntryId) {
+        throw new BadRequestError('Transaction has no matching active historical backfill', ErrorCodes.INVALID_INPUT);
+      }
+      if (record.status !== 'POSTED' || isReconciled(record)) {
+        throw new BadRequestError('Reconciled or changed backfills require a new accounting review', ErrorCodes.INVALID_INPUT);
+      }
+      if (historicalSourceHash(record) !== marker.sourceHash) {
+        throw new ConflictError('Historical transaction changed after the backfill');
+      }
+      const entry = await database.bookkeepingJournalEntry.findFirst({
+        where: { id: journalEntryId, tenantId, sourceType: TRANSACTION_JOURNAL_SOURCE, sourceId: transactionId }, include: { lines: true },
+      });
+      if (!entry || entry.status !== 'POSTED' || toDate(entry.entryDate).toISOString() !== marker.effectiveDate
+        || !this.matchesHistoricalJournal(record, marker.offsetAccountId, entry.lines, tenantId)) {
+        throw new ConflictError('Backfill journal lines changed after approval');
+      }
+      const beforeCash = await database.bookkeepingAccount.findFirst({ where: { id: record.accountId, tenantId } });
+      const beforeOffset = await database.bookkeepingAccount.findFirst({ where: { id: marker.offsetAccountId, tenantId } });
+      const approvedCurrency = String(marker.currency || record.currency || 'CAD').toUpperCase();
+      if (!beforeCash || !beforeOffset || beforeCash.type !== 'ASSET' || beforeOffset.type !== record.type
+        || String(beforeCash.currency || 'CAD').toUpperCase() !== approvedCurrency
+        || String(beforeOffset.currency || 'CAD').toUpperCase() !== approvedCurrency) {
+        throw new ConflictError('Backfill accounts changed after approval');
+      }
+      await this.reverseTransactionBalance(record, database);
+      await this.applyTransactionBalance(record, 1, database);
+      const afterCash = await database.bookkeepingAccount.findFirst({ where: { id: record.accountId, tenantId } });
+      const afterOffset = await database.bookkeepingAccount.findFirst({ where: { id: marker.offsetAccountId, tenantId } });
+      if (!ledgerMoney(afterCash.currentBalance).equals(ledgerMoney(beforeCash.currentBalance))
+        || !ledgerMoney(afterOffset.currentBalance).equals(ledgerMoney(beforeOffset.currentBalance).minus(ledgerMoney(record.amount)))) {
+        throw new ConflictError('Rollback did not preserve cash and reverse the exact offset');
+      }
+      const updated = await database.bookkeepingTransaction.update({
+        where: { id: transactionId, tenantId }, data: {
+          journalEntryId: null,
+          metadata: { ...(record.metadata || {}), historicalBackfill: {
+            ...marker, status: 'ROLLED_BACK', rolledBackAt: new Date().toISOString(),
+            rolledBackBy: reviewedBy.trim(), rollbackEvidenceReference: evidenceReference.trim(),
+          } },
+        },
+      });
+      return { record: updated, changed: true };
+    });
+    if (result.changed) activityLogger.log({ tenantId, entityType: 'BookkeepingTransaction', entityId: transactionId,
+      action: 'UPDATE', module: 'bookkeeping', description: 'Rolled back reviewed historical backfill',
+      userId: reviewedBy, metadata: { evidenceReference } });
+    return result.record;
   }
 
   async createTransfer(tenantId: string, data: Record<string, any>, actorUserId?: string) {
     if (data.fromAccountId === data.toAccountId) throw new BadRequestError('Transfer accounts must be different', ErrorCodes.INVALID_INPUT);
-    await this.getAccount(data.fromAccountId, tenantId);
-    await this.getAccount(data.toAccountId, tenantId);
-    const amount = requirePositiveAmount(data.amount);
-    const transfer = await db().$transaction(async (tx: any) => {
-      const created = await tx.bookkeepingTransfer.create({ data: { tenantId, ...data, amount, transferDate: toDate(data.transferDate), createdById: actorUserId || null } });
-      await tx.bookkeepingAccount.update({ where: { id: data.fromAccountId }, data: { currentBalance: { decrement: amount } } });
-      await tx.bookkeepingAccount.update({ where: { id: data.toAccountId }, data: { currentBalance: { increment: amount } } });
+    const fromAccount = await this.getAccount(data.fromAccountId, tenantId);
+    const toAccount = await this.getAccount(data.toAccountId, tenantId);
+    if (fromAccount.type !== 'ASSET' || toAccount.type !== 'ASSET') {
+      throw new BadRequestError('Transfers require two asset accounts; use a journal entry for liabilities or equity', ErrorCodes.INVALID_INPUT);
+    }
+    const currency = String(data.currency || 'CAD').toUpperCase();
+    if ((fromAccount.currency && fromAccount.currency !== currency) || (toAccount.currency && toAccount.currency !== currency)) {
+      throw new BadRequestError('Transfers between different currencies require an exchange entry', ErrorCodes.INVALID_INPUT);
+    }
+    const amount = ledgerMoneyString(data.amount, true);
+    const transfer = await this.withLedgerTransaction(undefined, async (tx: any) => {
+      await this.assertPostingPeriodOpen(tenantId, data.fromAccountId, toDate(data.transferDate), tx);
+      await this.assertPostingPeriodOpen(tenantId, data.toAccountId, toDate(data.transferDate), tx);
+      const created = await tx.bookkeepingTransfer.create({ data: { ...data, tenantId, currency, amount, transferDate: toDate(data.transferDate), createdById: actorUserId || null } });
+      const from = await tx.bookkeepingAccount.updateMany({ where: { id: data.fromAccountId, tenantId, isActive: true }, data: { currentBalance: { decrement: amount } } });
+      const to = await tx.bookkeepingAccount.updateMany({ where: { id: data.toAccountId, tenantId, isActive: true }, data: { currentBalance: { increment: amount } } });
+      if (from.count !== 1 || to.count !== 1) throw new ConflictError('Transfer account changed or is no longer active');
       await tx.bookkeepingTransaction.createMany({ data: [
-        { tenantId, transactionNumber: await this.nextNumber(tenantId, 'BT'), accountId: data.fromAccountId, type: 'TRANSFER', sourceType: 'TRANSFER', sourceId: `${created.id}:out`, description: `Transfer to account`, amount, currency: data.currency || 'CAD', transactionDate: toDate(data.transferDate), reference: data.reference || null, status: 'POSTED', createdById: actorUserId || null },
-        { tenantId, transactionNumber: await this.nextNumber(tenantId, 'BT'), accountId: data.toAccountId, type: 'TRANSFER', sourceType: 'TRANSFER', sourceId: `${created.id}:in`, description: `Transfer from account`, amount, currency: data.currency || 'CAD', transactionDate: toDate(data.transferDate), reference: data.reference || null, status: 'POSTED', createdById: actorUserId || null },
+        { tenantId, transactionNumber: await this.nextNumber(tenantId, 'BT', tx), accountId: data.fromAccountId, type: 'TRANSFER', sourceType: 'TRANSFER', sourceId: `${created.id}:out`, description: `Transfer to account`, amount, currency, transactionDate: toDate(data.transferDate), reference: data.reference || null, status: 'POSTED', createdById: actorUserId || null },
+        { tenantId, transactionNumber: await this.nextNumber(tenantId, 'BT', tx), accountId: data.toAccountId, type: 'TRANSFER', sourceType: 'TRANSFER', sourceId: `${created.id}:in`, description: `Transfer from account`, amount, currency, transactionDate: toDate(data.transferDate), reference: data.reference || null, status: 'POSTED', createdById: actorUserId || null },
       ] });
+      await tx.bookkeepingJournalEntry.create({
+        data: {
+          tenantId,
+          entryNumber: `AJ-${randomUUID()}`,
+          description: 'Account transfer',
+          entryDate: toDate(data.transferDate),
+          sourceType: TRANSFER_JOURNAL_SOURCE,
+          sourceId: created.id,
+          status: 'POSTED',
+          postedAt: new Date(),
+          createdById: actorUserId || null,
+          lines: { create: [
+            { tenantId, accountId: data.fromAccountId, debit: 0, credit: amount },
+            { tenantId, accountId: data.toAccountId, debit: amount, credit: 0 },
+          ] },
+        },
+      });
       return created;
     });
     activityLogger.log({ tenantId, entityType: 'BookkeepingTransfer', entityId: transfer.id, action: 'CREATE', module: 'bookkeeping', description: 'Created bookkeeping transfer', userId: actorUserId, metadata: { amount } });
@@ -639,8 +1477,12 @@ export class BookkeepingService {
   }
 
   async createJournalEntry(tenantId: string, data: Record<string, any>, actorUserId?: string) {
+    if (RESERVED_JOURNAL_SOURCES.includes(data.sourceType)) {
+      throw new BadRequestError('This journal source is reserved for ledger postings', ErrorCodes.INVALID_INPUT);
+    }
     this.assertBalanced(data.lines || []);
     for (const line of data.lines || []) await this.getAccount(line.accountId, tenantId);
+    if (data.status === 'VOID') throw new BadRequestError('A new journal entry cannot be voided', ErrorCodes.INVALID_INPUT);
     const entry = await db().bookkeepingJournalEntry.create({
       data: {
         tenantId,
@@ -649,60 +1491,96 @@ export class BookkeepingService {
         entryDate: toDate(data.entryDate),
         sourceType: data.sourceType || null,
         sourceId: data.sourceId || null,
-        status: data.status || 'DRAFT',
+        status: 'DRAFT',
         createdById: actorUserId || null,
-        lines: { create: data.lines.map((line: any) => ({ tenantId, accountId: line.accountId, debit: toNumber(line.debit), credit: toNumber(line.credit), description: line.description || null })) },
+        lines: { create: data.lines.map((line: any) => ({ tenantId, accountId: line.accountId, debit: ledgerMoneyString(line.debit ?? 0), credit: ledgerMoneyString(line.credit ?? 0), description: line.description || null })) },
       },
       include: { lines: true },
     });
-    if (entry.status === 'POSTED') await this.applyJournal(entry, actorUserId);
-    return entry;
+    return data.status === 'POSTED' ? this.postJournalEntry(entry.id, tenantId, actorUserId) : entry;
   }
 
   async updateJournalEntry(id: string, tenantId: string, data: Record<string, any>) {
     const existing = await this.getJournalEntry(id, tenantId);
-    if (existing.status === 'POSTED') throw new BadRequestError('Posted journal entries cannot be edited', ErrorCodes.INVALID_INPUT);
+    if (RESERVED_JOURNAL_SOURCES.includes(existing.sourceType) || RESERVED_JOURNAL_SOURCES.includes(data.sourceType)) {
+      throw new BadRequestError('Linked posting journals cannot be edited independently', ErrorCodes.INVALID_INPUT);
+    }
+    if (existing.status !== 'DRAFT') throw new BadRequestError('Only draft journal entries can be edited', ErrorCodes.INVALID_INPUT);
+    if (data.status && data.status !== 'DRAFT') {
+      throw new BadRequestError('Use the post or void action to change journal status', ErrorCodes.INVALID_INPUT);
+    }
     if (data.lines) this.assertBalanced(data.lines);
     return db().$transaction(async (tx: any) => {
-      await tx.bookkeepingJournalEntry.update({ where: { id }, data: { description: data.description, entryDate: data.entryDate ? toDate(data.entryDate) : undefined, sourceType: data.sourceType, sourceId: data.sourceId, status: data.status } });
+      const updated = await tx.bookkeepingJournalEntry.updateMany({ where: { id, tenantId, status: 'DRAFT' }, data: { description: data.description, entryDate: data.entryDate ? toDate(data.entryDate) : undefined, sourceType: data.sourceType, sourceId: data.sourceId } });
+      if (updated.count !== 1) throw new ConflictError('Journal entry changed while it was being edited');
       if (data.lines) {
         await tx.bookkeepingJournalLine.deleteMany({ where: { journalEntryId: id, tenantId } });
-        await tx.bookkeepingJournalLine.createMany({ data: data.lines.map((line: any) => ({ tenantId, journalEntryId: id, accountId: line.accountId, debit: toNumber(line.debit), credit: toNumber(line.credit), description: line.description || null })) });
+        await tx.bookkeepingJournalLine.createMany({ data: data.lines.map((line: any) => ({ tenantId, journalEntryId: id, accountId: line.accountId, debit: ledgerMoneyString(line.debit ?? 0), credit: ledgerMoneyString(line.credit ?? 0), description: line.description || null })) });
       }
       return tx.bookkeepingJournalEntry.findFirst({ where: { id, tenantId }, include: { lines: true } });
     });
   }
 
   async postJournalEntry(id: string, tenantId: string, actorUserId?: string) {
-    const entry = await this.getJournalEntry(id, tenantId);
-    if (entry.status === 'POSTED') return entry;
-    this.assertBalanced(entry.lines);
-    await this.applyJournal(entry, actorUserId);
-    const updated = await db().bookkeepingJournalEntry.update({ where: { id }, data: { status: 'POSTED', postedAt: new Date() }, include: { lines: true } });
-    activityLogger.log({ tenantId, entityType: 'BookkeepingJournalEntry', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Posted journal entry', userId: actorUserId });
-    return updated;
+    const result = await db().$transaction(async (tx: any) => {
+      const entry = await tx.bookkeepingJournalEntry.findFirst({ where: { id, tenantId }, include: { lines: true } });
+      if (!entry) throw new NotFoundError('Journal entry not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (entry.status === 'POSTED') return { entry, changed: false };
+      if (RESERVED_JOURNAL_SOURCES.includes(entry.sourceType)) {
+        throw new BadRequestError('Linked posting journals cannot be posted independently', ErrorCodes.INVALID_INPUT);
+      }
+      if (entry.status !== 'DRAFT') throw new BadRequestError('Voided journal entries cannot be posted', ErrorCodes.INVALID_INPUT);
+      this.assertBalanced(entry.lines);
+      const claim = await tx.bookkeepingJournalEntry.updateMany({ where: { id, tenantId, status: 'DRAFT' }, data: { status: 'POSTED', postedAt: new Date() } });
+      if (claim.count !== 1) throw new ConflictError('Journal entry was already posted or changed');
+      await this.applyJournal(entry, 1, tx);
+      return { entry: await tx.bookkeepingJournalEntry.findFirst({ where: { id, tenantId }, include: { lines: true } }), changed: true };
+    });
+    if (result.changed) activityLogger.log({ tenantId, entityType: 'BookkeepingJournalEntry', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Posted journal entry', userId: actorUserId });
+    return result.entry;
   }
 
   async voidJournalEntry(id: string, tenantId: string, actorUserId?: string) {
-    const entry = await this.getJournalEntry(id, tenantId);
-    if (entry.status === 'POSTED') await this.applyJournal(entry, actorUserId, -1);
-    return db().bookkeepingJournalEntry.update({ where: { id }, data: { status: 'VOID' }, include: { lines: true } });
+    const result = await db().$transaction(async (tx: any) => {
+      const entry = await tx.bookkeepingJournalEntry.findFirst({ where: { id, tenantId }, include: { lines: true } });
+      if (!entry) throw new NotFoundError('Journal entry not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (RESERVED_JOURNAL_SOURCES.includes(entry.sourceType)) {
+        throw new BadRequestError('Linked posting journals cannot be voided independently', ErrorCodes.INVALID_INPUT);
+      }
+      if (entry.status === 'VOID') return { entry, changed: false };
+      const claim = await tx.bookkeepingJournalEntry.updateMany({ where: { id, tenantId, status: entry.status }, data: { status: 'VOID' } });
+      if (claim.count !== 1) throw new ConflictError('Journal entry changed while it was being voided');
+      if (entry.status === 'POSTED') await this.applyJournal(entry, -1, tx);
+      return { entry: await tx.bookkeepingJournalEntry.findFirst({ where: { id, tenantId }, include: { lines: true } }), changed: true };
+    });
+    if (result.changed) activityLogger.log({ tenantId, entityType: 'BookkeepingJournalEntry', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Voided journal entry', userId: actorUserId });
+    return result.entry;
   }
 
   private assertBalanced(lines: any[]) {
-    const debit = serializeMoney(lines.reduce((sum, line) => sum + toNumber(line.debit), 0));
-    const credit = serializeMoney(lines.reduce((sum, line) => sum + toNumber(line.credit), 0));
-    if (debit <= 0 || credit <= 0 || debit !== credit) throw new BadRequestError('Journal entry must balance before posting', ErrorCodes.INVALID_INPUT);
+    if (lines.length < 2 || lines.some((line) => {
+      const debit = ledgerMoney(line.debit ?? 0);
+      const credit = ledgerMoney(line.credit ?? 0);
+      return debit.lessThan(0) || credit.lessThan(0) || (debit.greaterThan(0) === credit.greaterThan(0));
+    })) throw new BadRequestError('Journal lines need one positive, cent-precision debit or credit', ErrorCodes.INVALID_INPUT);
+    const debit = lines.reduce((sum, line) => sum.plus(ledgerMoney(line.debit ?? 0)), ledgerMoney(0));
+    const credit = lines.reduce((sum, line) => sum.plus(ledgerMoney(line.credit ?? 0)), ledgerMoney(0));
+    if (!debit.greaterThan(0) || !debit.equals(credit)) throw new BadRequestError('Journal entry must balance before posting', ErrorCodes.INVALID_INPUT);
   }
 
-  private async applyJournal(entry: any, actorUserId?: string, direction: 1 | -1 = 1) {
+  private async applyJournal(entry: any, direction: 1 | -1, tx: any) {
     for (const line of entry.lines || []) {
-      const account = await this.getAccount(line.accountId, entry.tenantId);
-      const delta = applyJournalAmount(account.type, toNumber(line.debit), toNumber(line.credit)) * direction;
-      if (delta >= 0) await db().bookkeepingAccount.update({ where: { id: account.id }, data: { currentBalance: { increment: delta } } });
-      else await db().bookkeepingAccount.update({ where: { id: account.id }, data: { currentBalance: { decrement: Math.abs(delta) } } });
+      await this.assertPostingPeriodOpen(entry.tenantId, line.accountId, entry.entryDate, tx);
+      const accountWhere = { id: line.accountId, tenantId: entry.tenantId, ...(direction === 1 ? { isActive: true } : {}) };
+      const account = await tx.bookkeepingAccount.findFirst({ where: accountWhere });
+      if (!account) throw new NotFoundError('Journal account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const delta = applyJournalAmount(account.type, ledgerMoney(line.debit ?? 0), ledgerMoney(line.credit ?? 0)).times(direction);
+      const balanceUpdate = await tx.bookkeepingAccount.updateMany({
+        where: accountWhere,
+        data: { currentBalance: delta.greaterThanOrEqualTo(0) ? { increment: delta.toFixed(2) } : { decrement: delta.abs().toFixed(2) } },
+      });
+      if (balanceUpdate.count !== 1) throw new ConflictError('Journal account changed while posting');
     }
-    activityLogger.log({ tenantId: entry.tenantId, entityType: 'BookkeepingJournalEntry', entityId: entry.id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: direction > 0 ? 'Applied journal entry balances' : 'Reversed journal entry balances', userId: actorUserId });
   }
 
   async listReconciliations(tenantId: string, query: Record<string, any>) {
@@ -717,37 +1595,108 @@ export class BookkeepingService {
 
   async createReconciliation(tenantId: string, data: Record<string, any>, actorUserId?: string) {
     const account = await this.getAccount(data.accountId, tenantId);
+    const statementDate = toDate(data.statementDate);
     const selectedIds = Array.isArray(data.transactionIds) ? data.transactionIds : [];
-    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId: data.accountId, status: { not: 'VOID' } } }) : [];
+    if (new Set(selectedIds).size !== selectedIds.length) throw new BadRequestError('Reconciliation includes duplicate transactions', ErrorCodes.INVALID_INPUT);
+    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId: data.accountId, transactionDate: { lte: statementDate }, status: 'POSTED', isReconciled: false } }) : [];
     if (selected.length !== selectedIds.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
-    const systemEndingBalance = toNumber(account.currentBalance);
-    const difference = serializeMoney(toNumber(data.statementEndingBalance) - systemEndingBalance);
-    const created = await db().bookkeepingReconciliation.create({ data: { tenantId, accountId: data.accountId, statementDate: toDate(data.statementDate), statementStartingBalance: toNumber(data.statementStartingBalance), statementEndingBalance: toNumber(data.statementEndingBalance), systemEndingBalance, difference, status: 'DRAFT', notes: data.notes || null, metadata: { transactionIds: selectedIds } } });
+    const systemEndingBalance = ledgerMoney(account.currentBalance);
+    const statementEndingBalance = ledgerMoney(data.statementEndingBalance);
+    const difference = statementEndingBalance.minus(systemEndingBalance);
+    const created = await db().bookkeepingReconciliation.create({ data: { tenantId, accountId: data.accountId, statementDate, statementStartingBalance: ledgerMoneyString(data.statementStartingBalance ?? 0), statementEndingBalance: statementEndingBalance.toFixed(2), systemEndingBalance: systemEndingBalance.toFixed(2), difference: difference.toFixed(2), status: 'DRAFT', notes: data.notes || null, metadata: { transactionIds: selectedIds } } });
     activityLogger.log({ tenantId, entityType: 'BookkeepingReconciliation', entityId: created.id, action: 'CREATE', module: 'bookkeeping', description: 'Created account reconciliation draft', userId: actorUserId, metadata: { accountId: data.accountId, difference } });
     return created;
   }
 
   async updateReconciliation(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    await this.getReconciliation(id, tenantId);
-    const updated = await db().bookkeepingReconciliation.update({ where: { id }, data: { ...data, statementDate: data.statementDate ? toDate(data.statementDate) : undefined } });
+    const existing = await this.getReconciliation(id, tenantId);
+    if (existing.status !== 'DRAFT') throw new BadRequestError('Completed or voided reconciliations cannot be edited', ErrorCodes.INVALID_INPUT);
+    if (data.status && data.status !== 'DRAFT') throw new BadRequestError('Use the complete or void action to change reconciliation status', ErrorCodes.INVALID_INPUT);
+    const accountId = data.accountId ?? existing.accountId;
+    const account = await this.getAccount(accountId, tenantId);
+    const selectedIds = data.transactionIds ?? (Array.isArray(existing.metadata?.transactionIds) ? existing.metadata.transactionIds : []);
+    if (new Set(selectedIds).size !== selectedIds.length) throw new BadRequestError('Reconciliation includes duplicate transactions', ErrorCodes.INVALID_INPUT);
+    const statementDate = data.statementDate ? toDate(data.statementDate) : existing.statementDate;
+    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId, transactionDate: { lte: statementDate }, status: 'POSTED', isReconciled: false }, select: { id: true } }) : [];
+    if (selected.length !== selectedIds.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
+    const systemEndingBalance = ledgerMoney(account.currentBalance);
+    const statementEndingBalance = ledgerMoney(data.statementEndingBalance === undefined ? existing.statementEndingBalance : data.statementEndingBalance);
+    const result = await db().bookkeepingReconciliation.updateMany({
+      where: { id, tenantId, status: 'DRAFT' },
+      data: {
+        accountId,
+        statementDate,
+        statementStartingBalance: data.statementStartingBalance === undefined ? existing.statementStartingBalance : ledgerMoneyString(data.statementStartingBalance),
+        statementEndingBalance: statementEndingBalance.toFixed(2),
+        systemEndingBalance: systemEndingBalance.toFixed(2),
+        difference: statementEndingBalance.minus(systemEndingBalance).toFixed(2),
+        notes: data.notes === undefined ? existing.notes : data.notes,
+        metadata: { ...(existing.metadata || {}), transactionIds: selectedIds },
+      },
+    });
+    if (result.count !== 1) throw new ConflictError('Reconciliation changed while editing');
+    const updated = await this.getReconciliation(id, tenantId);
     activityLogger.log({ tenantId, entityType: 'BookkeepingReconciliation', entityId: id, action: 'UPDATE', module: 'bookkeeping', description: 'Updated account reconciliation', userId: actorUserId });
     return updated;
   }
 
   async deleteReconciliation(id: string, tenantId: string, actorUserId?: string) {
-    await this.getReconciliation(id, tenantId);
+    const existing = await this.getReconciliation(id, tenantId);
+    if (existing.status === 'RECONCILED') {
+      throw new BadRequestError('Completed reconciliations cannot be voided.', ErrorCodes.INVALID_INPUT);
+    }
     const updated = await db().bookkeepingReconciliation.update({ where: { id }, data: { status: 'VOID' } });
     activityLogger.log({ tenantId, entityType: 'BookkeepingReconciliation', entityId: id, action: 'DELETE', module: 'bookkeeping', description: 'Voided account reconciliation', userId: actorUserId });
     return updated;
   }
 
   async completeReconciliation(id: string, tenantId: string, actorUserId?: string) {
-    const reconciliation = await this.getReconciliation(id, tenantId);
-    const ids = Array.isArray(reconciliation.metadata?.transactionIds) ? reconciliation.metadata.transactionIds : [];
-    if (toNumber(reconciliation.difference) !== 0) throw new BadRequestError('Reconciliation difference must be zero before completing', ErrorCodes.INVALID_INPUT);
-    await db().bookkeepingTransaction.updateMany({ where: { tenantId, id: { in: ids }, accountId: reconciliation.accountId }, data: { isReconciled: true, status: 'RECONCILED', reconciledAt: new Date() } });
-    const updated = await db().bookkeepingReconciliation.update({ where: { id }, data: { status: 'RECONCILED', reconciledAt: new Date(), reconciledById: actorUserId || null } });
-    activityLogger.log({ tenantId, entityType: 'BookkeepingReconciliation', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Completed account reconciliation', userId: actorUserId });
+    let changed = false;
+    const updated = await this.withLedgerTransaction(undefined, async (database) => {
+      changed = false;
+      const reconciliation = await database.bookkeepingReconciliation.findFirst({ where: { id, tenantId } });
+      if (!reconciliation) throw new NotFoundError('Reconciliation not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (reconciliation.status === 'RECONCILED') return reconciliation;
+      if (reconciliation.status !== 'DRAFT') throw new BadRequestError('Only draft reconciliations can be completed', ErrorCodes.INVALID_INPUT);
+      const ids = Array.isArray(reconciliation.metadata?.transactionIds) ? reconciliation.metadata.transactionIds : [];
+      if (new Set(ids).size !== ids.length) throw new BadRequestError('Reconciliation includes duplicate transactions', ErrorCodes.INVALID_INPUT);
+      const account = await database.bookkeepingAccount.findFirst({ where: { id: reconciliation.accountId, tenantId } });
+      if (!account) throw new NotFoundError('Bookkeeping account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const futureTransactionCount = await database.bookkeepingTransaction.count({
+        where: {
+          tenantId, accountId: reconciliation.accountId,
+          status: { in: ['POSTED', 'RECONCILED'] },
+          transactionDate: { gt: reconciliation.statementDate },
+        },
+      });
+      const futureJournal = await database.bookkeepingJournalEntry.findFirst({
+        where: {
+          tenantId, status: 'POSTED', entryDate: { gt: reconciliation.statementDate },
+          lines: { some: { tenantId, accountId: reconciliation.accountId } },
+        },
+        select: { id: true },
+      });
+      if (futureTransactionCount || futureJournal) {
+        throw new BadRequestError('Cannot close a statement before later account activity without an as-of balance', ErrorCodes.INVALID_INPUT);
+      }
+      if (!ledgerMoney(reconciliation.statementEndingBalance).equals(ledgerMoney(account.currentBalance))) {
+        throw new BadRequestError('Reconciliation difference must be zero against the current account balance', ErrorCodes.INVALID_INPUT);
+      }
+      const selected = ids.length
+        ? await database.bookkeepingTransaction.findMany({ where: { tenantId, id: { in: ids }, accountId: reconciliation.accountId, transactionDate: { lte: reconciliation.statementDate }, status: 'POSTED', isReconciled: false }, select: { id: true } })
+        : [];
+      if (selected.length !== ids.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
+      const reconciledAt = new Date();
+      const claimed = await database.bookkeepingReconciliation.updateMany({ where: { id, tenantId, status: 'DRAFT' }, data: { status: 'RECONCILED', systemEndingBalance: ledgerMoneyString(account.currentBalance), difference: '0.00', reconciledAt, reconciledById: actorUserId || null } });
+      if (claimed.count !== 1) throw new ConflictError('Reconciliation was already completed or changed');
+      if (ids.length) {
+        const marked = await database.bookkeepingTransaction.updateMany({ where: { tenantId, id: { in: ids }, accountId: reconciliation.accountId, status: 'POSTED', isReconciled: false }, data: { isReconciled: true, status: 'RECONCILED', reconciledAt } });
+        if (marked.count !== ids.length) throw new ConflictError('A selected transaction changed while reconciling');
+      }
+      changed = true;
+      return database.bookkeepingReconciliation.findFirst({ where: { id, tenantId } });
+    });
+    if (changed) activityLogger.log({ tenantId, entityType: 'BookkeepingReconciliation', entityId: id, action: 'STATUS_CHANGE', module: 'bookkeeping', description: 'Completed account reconciliation', userId: actorUserId });
     return updated;
   }
 
@@ -757,7 +1706,7 @@ export class BookkeepingService {
 
   async createRecurringRule(tenantId: string, data: Record<string, any>, actorUserId?: string) {
     await this.validateTransactionLinks(tenantId, data);
-    const created = await db().bookkeepingRecurringRule.create({ data: { tenantId, ...data, amount: requirePositiveAmount(data.amount), nextRunAt: toDate(data.nextRunAt), endAt: data.endAt ? toDate(data.endAt) : null, createdById: actorUserId || null } });
+    const created = await db().bookkeepingRecurringRule.create({ data: { tenantId, ...data, amount: ledgerMoneyString(data.amount, true), nextRunAt: toDate(data.nextRunAt), endAt: data.endAt ? toDate(data.endAt) : null, createdById: actorUserId || null } });
     activityLogger.log({ tenantId, entityType: 'BookkeepingRecurringRule', entityId: created.id, action: 'CREATE', module: 'bookkeeping', description: `Created recurring ${created.type.toLowerCase()} rule "${created.name}"`, userId: actorUserId });
     return created;
   }
@@ -766,7 +1715,7 @@ export class BookkeepingService {
     const existing = await bookkeepingRepository.findById('bookkeepingRecurringRule', id, tenantId);
     if (!existing) throw new NotFoundError('Recurring rule not found', ErrorCodes.RESOURCE_NOT_FOUND);
     await this.validateTransactionLinks(tenantId, data);
-    const updated = await db().bookkeepingRecurringRule.update({ where: { id }, data: { ...data, amount: data.amount ? requirePositiveAmount(data.amount) : undefined, nextRunAt: data.nextRunAt ? toDate(data.nextRunAt) : undefined, endAt: data.endAt ? toDate(data.endAt) : undefined } });
+    const updated = await db().bookkeepingRecurringRule.update({ where: { id }, data: { ...data, amount: data.amount !== undefined ? ledgerMoneyString(data.amount, true) : undefined, nextRunAt: data.nextRunAt ? toDate(data.nextRunAt) : undefined, endAt: data.endAt ? toDate(data.endAt) : undefined } });
     activityLogger.log({ tenantId, entityType: 'BookkeepingRecurringRule', entityId: id, action: 'UPDATE', module: 'bookkeeping', description: 'Updated recurring rule', userId: actorUserId });
     return updated;
   }
@@ -788,6 +1737,9 @@ export class BookkeepingService {
       const sourceId = `${rule.id}:${scheduledFor.toISOString().slice(0, 10)}`;
       const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'RECURRING_RULE', sourceId } });
       if (!existing) {
+        if (!rule.accountId || !rule.categoryId) {
+          throw new BadRequestError('Recurring rule requires an account and mapped category before posting', ErrorCodes.INVALID_INPUT);
+        }
         created.push(await this.createTransaction(tenantId, {
           accountId: rule.accountId,
           categoryId: rule.categoryId,
@@ -825,24 +1777,34 @@ export class BookkeepingService {
     // The ledger is the reporting source of truth. Invoice payments are already
     // synchronized into bookkeeping transactions and must not be counted twice.
     const transactions: any[] = await this.reportTransactions(tenantId, from, to);
-    const income = transactions.reduce((sum: number, tx: any) => sum + this.incomeImpact(tx), 0);
-    const expenses = transactions.reduce((sum: number, tx: any) => sum + this.expenseImpact(tx), 0);
-
-    const [accounts, unpaidInvoices, overdueInvoices, pendingExpenses, recentTransactions] = await Promise.all([
-      db().bookkeepingAccount.findMany({ where: { tenantId, isActive: true } }),
+    const [accounts, journals, unpaidInvoices, overdueInvoices, pendingExpenses, recentTransactions] = await Promise.all([
+      db().bookkeepingAccount.findMany({ where: { tenantId } }),
+      this.reportJournals(tenantId, from, to),
       prisma.invoice.count({ where: { tenantId, status: { in: ['SENT', 'OVERDUE', 'PARTIALLY_PAID'] } as any } }),
       prisma.invoice.count({ where: { tenantId, dueDate: { lt: new Date() }, status: { notIn: ['PAID', 'CANCELLED'] } as any } }),
       prisma.expense.count({ where: { tenantId, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } as any } }),
       db().bookkeepingTransaction.findMany({ where: { tenantId }, orderBy: { transactionDate: 'desc' }, take: 8 }),
     ]);
-    const bankAccountIds = new Set(accounts
-      .filter((a: any) => a.type === 'ASSET' && (a.isBankAccount || ['Cash', 'Bank Account'].includes(a.name)))
-      .map((a: any) => a.id));
-    const cashBalance = transactions
-      .filter((tx: any) => tx.accountId && bankAccountIds.has(tx.accountId))
-      .reduce((sum: number, tx: any) => sum + this.cashInImpact(tx) - this.cashOutImpact(tx), 0);
+    const before = new Date(from.getTime() - 1);
+    const [priorTransactions, priorJournals] = from.getTime() > 0
+      ? await Promise.all([
+        this.reportTransactions(tenantId, undefined, before),
+        this.reportJournals(tenantId, undefined, before),
+      ])
+      : [[], []];
+    const currency = this.assertReportCurrency(tenantId, accounts, [...priorTransactions, ...transactions], [...priorJournals, ...journals], true);
+    const journalEffects = this.journalEffects(tenantId, journals, accounts);
+    const income = transactions.reduce((sum: number, tx: any) => sum + this.incomeImpact(tx), 0)
+      + journalEffects.income.reduce((sum, row) => sum + row.amount, 0);
+    const expenses = transactions.reduce((sum: number, tx: any) => sum + this.expenseImpact(tx), 0)
+      + journalEffects.expenses.reduce((sum, row) => sum + row.amount, 0);
+    const movements = this.cashMovements([...priorTransactions, ...transactions], [...priorJournals, ...journals], accounts, tenantId);
+    const cashBalance = (await this.legacyCashOpeningBalance(tenantId, accounts, to)).toNumber()
+      + movements.reduce((sum, movement) => sum + movement.moneyIn - movement.moneyOut, 0);
+    const trendRows = this.withJournalProfitLossRows(transactions, journalEffects);
     return {
       totals: {
+        currency,
         totalIncome: serializeMoney(income),
         totalExpenses: serializeMoney(expenses),
         netProfit: serializeMoney(income - expenses),
@@ -851,8 +1813,8 @@ export class BookkeepingService {
         overdueInvoices,
         pendingExpenses,
       },
-      monthlyIncomeTrend: this.monthlyTrend(transactions, 'INCOME'),
-      monthlyExpenseTrend: this.monthlyTrend(transactions, 'EXPENSE'),
+      monthlyIncomeTrend: this.monthlyTrend(trendRows, 'INCOME'),
+      monthlyExpenseTrend: this.monthlyTrend(trendRows, 'EXPENSE'),
       recentTransactions,
       topExpenseCategories: await this.topCategories(tenantId, 'EXPENSE', from, to),
       topCustomersByIncome: await this.topCustomersByIncome(tenantId, from, to),
@@ -863,34 +1825,85 @@ export class BookkeepingService {
 
   async profitLoss(tenantId: string, query: Record<string, any>) {
     const { from, to } = this.dateRange(query);
-    const transactions: any[] = await this.reportTransactions(tenantId, from, to);
+    const [transactions, journals, accounts] = await Promise.all([
+      this.reportTransactions(tenantId, from, to),
+      this.reportJournals(tenantId, from, to),
+      db().bookkeepingAccount.findMany({ where: { tenantId } }),
+    ]);
+    const currency = this.assertReportCurrency(tenantId, accounts, transactions, journals);
+    const journalEffects = this.journalEffects(tenantId, journals, accounts);
     const incomeRows = transactions.filter((tx: any) => this.incomeImpact(tx) !== 0);
     const expenseRows = transactions.filter((tx: any) => this.expenseImpact(tx) !== 0);
-    const incomeTotal = incomeRows.reduce((sum: number, tx: any) => sum + this.incomeImpact(tx), 0);
-    const expenseTotal = expenseRows.reduce((sum: number, tx: any) => sum + this.expenseImpact(tx), 0);
+    const incomeTotal = incomeRows.reduce((sum: number, tx: any) => sum + this.incomeImpact(tx), 0)
+      + journalEffects.income.reduce((sum, row) => sum + row.amount, 0);
+    const expenseTotal = expenseRows.reduce((sum: number, tx: any) => sum + this.expenseImpact(tx), 0)
+      + journalEffects.expenses.reduce((sum, row) => sum + row.amount, 0);
+    const [incomeCategories, expenseCategories] = await Promise.all([
+      this.groupByCategory(tenantId, incomeRows, (tx) => this.incomeImpact(tx)),
+      this.groupByCategory(tenantId, expenseRows, (tx) => this.expenseImpact(tx)),
+    ]);
+    const directCostAccountIds = new Set<string>(accounts
+      .filter((account: any) => this.isDirectCostAccount(account))
+      .map((account: any) => String(account.id)));
+    const expenseCategoryIds = expenseRows.map((tx: any) => tx.categoryId).filter(Boolean);
+    const expenseCategoriesWithAccounts = expenseCategoryIds.length
+      ? await db().bookkeepingCategory.findMany({ where: { tenantId, id: { in: expenseCategoryIds } } })
+      : [];
+    const directCostCategoryIds = new Set<string>(expenseCategoriesWithAccounts
+      .filter((category: any) => category.accountId && directCostAccountIds.has(String(category.accountId)))
+      .map((category: any) => String(category.id)));
+    const costOfGoodsSold = expenseRows.reduce((sum: number, tx: any) => sum + (
+      directCostCategoryIds.has(String(tx.categoryId)) || directCostAccountIds.has(String(tx.accountId))
+        ? this.expenseImpact(tx)
+        : 0
+    ), 0) + journalEffects.expenses.reduce((sum, row) => sum + (directCostAccountIds.has(row.accountId) ? row.amount : 0), 0);
     return {
       dateFrom: from,
       dateTo: to,
-      income: await this.groupByCategory(tenantId, incomeRows, (tx) => this.incomeImpact(tx)),
-      expenses: await this.groupByCategory(tenantId, expenseRows, (tx) => this.expenseImpact(tx)),
-      grossProfit: serializeMoney(incomeTotal),
+      currency,
+      income: this.mergeReportGroups(incomeCategories, journalEffects.income),
+      expenses: this.mergeReportGroups(expenseCategories, journalEffects.expenses),
+      costOfGoodsSold: serializeMoney(costOfGoodsSold),
+      grossProfit: serializeMoney(incomeTotal - costOfGoodsSold),
       netProfit: serializeMoney(incomeTotal - expenseTotal),
       totals: { income: serializeMoney(incomeTotal), expenses: serializeMoney(expenseTotal) },
+      openingBalancesExcluded: true,
     };
   }
 
   async cashFlow(tenantId: string, query: Record<string, any>) {
     const { from, to } = this.dateRange(query);
-    const transactions: any[] = await this.reportTransactions(tenantId, from, to);
-    const moneyIn = transactions.reduce((sum: number, tx: any) => sum + this.cashInImpact(tx), 0);
-    const moneyOut = transactions.reduce((sum: number, tx: any) => sum + this.cashOutImpact(tx), 0);
-    return { moneyIn: serializeMoney(moneyIn), moneyOut: serializeMoney(moneyOut), netCashMovement: serializeMoney(moneyIn - moneyOut), byMonth: this.cashFlowTrend(transactions) };
+    const before = new Date(from.getTime() - 1);
+    const [transactions, priorTransactions, journals, priorJournals, accounts] = await Promise.all([
+      this.reportTransactions(tenantId, from, to),
+      this.reportTransactions(tenantId, undefined, before),
+      this.reportJournals(tenantId, from, to),
+      this.reportJournals(tenantId, undefined, before),
+      db().bookkeepingAccount.findMany({ where: { tenantId } }),
+    ]);
+    const currency = this.assertReportCurrency(tenantId, accounts, [...transactions, ...priorTransactions], [...journals, ...priorJournals], true);
+    const movements = this.cashMovements(transactions, journals, accounts, tenantId);
+    const priorMovements = this.cashMovements(priorTransactions, priorJournals, accounts, tenantId);
+    const openingBalance = (await this.legacyCashOpeningBalance(tenantId, accounts, to)).toNumber()
+      + priorMovements.reduce((sum, movement) => sum + movement.moneyIn - movement.moneyOut, 0);
+    const moneyIn = movements.reduce((sum, movement) => sum + movement.moneyIn, 0);
+    const moneyOut = movements.reduce((sum, movement) => sum + movement.moneyOut, 0);
+    const netCashMovement = serializeMoney(moneyIn - moneyOut);
+    return {
+      currency,
+      moneyIn: serializeMoney(moneyIn),
+      moneyOut: serializeMoney(moneyOut),
+      netCashMovement,
+      openingBalance: serializeMoney(openingBalance),
+      closingBalance: serializeMoney(openingBalance + netCashMovement),
+      byMonth: this.cashFlowTrend(movements),
+    };
   }
 
   async taxSummary(tenantId: string, query: Record<string, any>) {
     const { from, to } = this.dateRange(query);
     const [invoiceAgg, expenseAgg, taxExpenseTransactions, taxCategories] = await Promise.all([
-      prisma.invoice.aggregate({ where: { tenantId, issueDate: { gte: from, lte: to }, status: { not: 'CANCELLED' } as any }, _sum: { taxAmount: true, subtotal: true } }),
+      prisma.invoice.aggregate({ where: { tenantId, issueDate: { gte: from, lte: to }, status: { notIn: ['DRAFT', 'CANCELLED'] } as any }, _sum: { taxAmount: true, subtotal: true } }),
       prisma.expense.aggregate({ where: { tenantId, paymentDate: { gte: from, lte: to }, status: { in: ['APPROVED', 'REIMBURSED'] } as any }, _sum: { amount: true } }),
       this.reportTransactions(tenantId, from, to),
       db().bookkeepingCategory.findMany({ where: { tenantId, name: 'Taxes', type: 'EXPENSE', isActive: true } }),
@@ -910,13 +1923,28 @@ export class BookkeepingService {
   }
 
   async balanceSheet(tenantId: string) {
-    const accounts = await db().bookkeepingAccount.findMany({ where: { tenantId, isActive: true } });
-    const grouped = ['ASSET', 'LIABILITY', 'EQUITY'].reduce((acc: Record<string, any>, type) => {
+    const [accounts, transactions, journals] = await Promise.all([
+      db().bookkeepingAccount.findMany({ where: { tenantId } }),
+      this.reportTransactions(tenantId),
+      this.reportJournals(tenantId),
+    ]);
+    const currency = this.assertReportCurrency(tenantId, accounts, transactions, journals, true);
+    const journalEffects = this.journalEffects(tenantId, journals, accounts);
+    const currentEarnings = serializeMoney(
+      transactions.reduce((sum: number, tx: any) => sum + this.incomeImpact(tx) - this.expenseImpact(tx), 0)
+      + journalEffects.income.reduce((sum, row) => sum + row.amount, 0)
+      - journalEffects.expenses.reduce((sum, row) => sum + row.amount, 0),
+    );
+    const summarize = (type: string) => {
       const rows = accounts.filter((a: any) => a.type === type);
-      acc[type.toLowerCase()] = { total: serializeMoney(rows.reduce((sum: number, a: any) => sum + toNumber(a.currentBalance), 0)), accounts: rows };
-      return acc;
-    }, {});
-    return grouped;
+      return { total: serializeMoney(rows.reduce((sum: number, a: any) => sum + toNumber(a.currentBalance), 0)), accounts: rows };
+    };
+    const asset = summarize('ASSET');
+    const liability = summarize('LIABILITY');
+    const contributedEquity = summarize('EQUITY');
+    const equity = { ...contributedEquity, contributedEquity: contributedEquity.total, currentEarnings, total: serializeMoney(contributedEquity.total + currentEarnings) };
+    const difference = serializeMoney(asset.total - liability.total - equity.total);
+    return { currency, asset, liability, equity, difference, isBalanced: difference === 0 };
   }
 
   async transactionsCsv(tenantId: string, query: Record<string, any>) {
@@ -936,32 +1964,49 @@ export class BookkeepingService {
     return rows.map((row) => row.map(csvEscape).join(',')).join('\n');
   }
 
-  async syncInvoicePayment(tenantId: string, paymentId: string) {
-    await this.setupIfEmpty(tenantId);
-    const payment = await db().invoicePayment.findFirst({ where: { id: paymentId, tenantId }, include: { invoice: { include: { items: true } } } });
-    if (!payment) return this.voidSourceTransaction(tenantId, 'INVOICE_PAYMENT', paymentId);
-    const account = await this.defaultAccount(tenantId, 'Bank Account');
-    const category = await this.defaultCategory(tenantId, this.invoiceIncomeCategoryName(payment), 'INCOME')
-      || await this.defaultCategory(tenantId, 'Sales', 'INCOME');
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'INVOICE_PAYMENT', sourceId: payment.id } });
+  async syncInvoicePayment(tenantId: string, paymentId: string, client?: Prisma.TransactionClient): Promise<Record<string, any> | null> {
+    if (!client) {
+      await this.setupIfEmpty(tenantId);
+      return this.withLedgerTransaction(undefined, (database) => this.syncInvoicePayment(tenantId, paymentId, database));
+    }
+    const database = db(client);
+    const payment = await database.invoicePayment.findFirst({ where: { id: paymentId, tenantId }, include: { invoice: { include: { items: true } } } });
+    if (!payment) return this.voidSourceTransaction(tenantId, 'INVOICE_PAYMENT', paymentId, undefined, client);
+    const account = await this.defaultAccount(tenantId, 'Bank Account', database);
+    const category = await this.defaultCategory(tenantId, this.invoiceIncomeCategoryName(payment), 'INCOME', database)
+      || await this.defaultCategory(tenantId, 'Sales', 'INCOME', database);
+    const existing = await database.bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'INVOICE_PAYMENT', sourceId: payment.id } });
     const paymentStatus = String(payment.status || '').toUpperCase();
-    const refundAmount = toNumber(payment.refundAmount);
+    const refundAmount = ledgerMoney(payment.refundAmount ?? 0);
     const voidedPayment = ['FAILED', 'VOID', 'VOIDED', 'CANCELLED', 'CANCELED'].includes(paymentStatus);
+    if (paymentStatus === 'PARTIALLY_REFUNDED'
+      && (refundAmount.lessThanOrEqualTo(0) || refundAmount.greaterThan(ledgerMoney(payment.amount, true)))) {
+      throw new BadRequestError('Payment reversal cannot exceed the original receipt and must be positive', ErrorCodes.INVALID_INPUT);
+    }
     if (voidedPayment) {
-      if (existing) return this.reverseOrVoidSourceTransaction(tenantId, 'INVOICE_PAYMENT', payment.id, toNumber(payment.amount), paymentStatus);
+      if (existing) {
+        return this.reverseOrVoidSourceTransaction(tenantId, 'INVOICE_PAYMENT', payment.id, payment.amount, paymentStatus, undefined, client);
+      }
       return null;
     }
     if (paymentStatus === 'REFUNDED') {
-      if (!existing) await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category));
-      return this.createInvoicePaymentReversal(tenantId, payment.id, toNumber(payment.amount), 'REFUNDED');
+      if (!existing) await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category), undefined, client);
+      return this.createInvoicePaymentReversal(tenantId, payment.id, payment.amount, 'REFUNDED', undefined, client);
     }
     if (paymentStatus === 'PARTIALLY_REFUNDED') {
-      if (!existing) await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category));
-      return this.createInvoicePaymentReversal(tenantId, payment.id, refundAmount, 'PARTIALLY_REFUNDED');
+      if (!existing) await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category), undefined, client);
+      return this.createInvoicePaymentReversal(tenantId, payment.id, refundAmount, 'PARTIALLY_REFUNDED', undefined, client);
     }
     const data = this.invoicePaymentTransactionData(payment, account, category);
-    if (existing) return this.updateTransaction(existing.id, tenantId, data);
-    return this.createTransaction(tenantId, data);
+    if (existing) {
+      await this.syncPaymentReversalTarget(tenantId, existing, 0, 'REFUND_REDUCED', undefined, client);
+      if (transactionDataMatches(existing, data)) return existing;
+      if (isReconciled(existing)) {
+        throw new BadRequestError('Reconciled payment transactions cannot be changed; post a correction instead.', ErrorCodes.INVALID_INPUT);
+      }
+      return this.updateTransaction(existing.id, tenantId, data, undefined, client);
+    }
+    return this.createTransaction(tenantId, data, undefined, client);
   }
 
   private invoicePaymentTransactionData(payment: Record<string, any>, account: Record<string, any> | null, category: Record<string, any> | null) {
@@ -972,7 +2017,7 @@ export class BookkeepingService {
       sourceType: 'INVOICE_PAYMENT',
       sourceId: payment.id,
       description: `Invoice payment ${payment.invoice?.invoiceNumber || payment.paymentNumber || payment.reference || payment.id}`,
-      amount: toNumber(payment.amount),
+      amount: payment.amount,
       currency: payment.invoice?.currency || 'CAD',
       transactionDate: payment.paymentDate,
       paymentMethod: payment.paymentMethod,
@@ -992,30 +2037,42 @@ export class BookkeepingService {
     };
   }
 
-  async createInvoicePaymentReversal(tenantId: string, paymentId: string, amount: number, reason = 'REFUNDED', actorUserId?: string) {
-    await this.setupIfEmpty(tenantId);
-    const payment = await db().invoicePayment.findFirst({ where: { id: paymentId, tenantId }, include: { invoice: { include: { items: true } } } });
-    if (!payment) throw new NotFoundError('Invoice payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    const original = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'INVOICE_PAYMENT', sourceId: payment.id } });
-    if (!original) {
-      const account = await this.defaultAccount(tenantId, 'Bank Account');
-      const category = await this.defaultCategory(tenantId, this.invoiceIncomeCategoryName(payment), 'INCOME')
-        || await this.defaultCategory(tenantId, 'Sales', 'INCOME');
-      const created = await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category), actorUserId);
-      return this.createPaymentReversalTransaction(tenantId, created, amount, reason, actorUserId);
+  async createInvoicePaymentReversal(tenantId: string, paymentId: string, amount: unknown, reason = 'REFUNDED', actorUserId?: string, client?: Prisma.TransactionClient): Promise<Record<string, any> | null> {
+    if (!client) {
+      await this.setupIfEmpty(tenantId);
+      return this.withLedgerTransaction(undefined, (database) => this.createInvoicePaymentReversal(tenantId, paymentId, amount, reason, actorUserId, database));
     }
-    return this.createPaymentReversalTransaction(tenantId, original, amount, reason, actorUserId);
+    const database = db(client);
+    const payment = await database.invoicePayment.findFirst({ where: { id: paymentId, tenantId }, include: { invoice: { include: { items: true } } } });
+    if (!payment) throw new NotFoundError('Invoice payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const reversalAmount = ledgerMoney(amount);
+    if (reversalAmount.lessThan(0) || reversalAmount.greaterThan(ledgerMoney(payment.amount, true))) {
+      throw new BadRequestError('Payment reversal cannot exceed the original receipt', ErrorCodes.INVALID_INPUT);
+    }
+    const original = await database.bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'INVOICE_PAYMENT', sourceId: payment.id } });
+    if (!original) {
+      const account = await this.defaultAccount(tenantId, 'Bank Account', database);
+      const category = await this.defaultCategory(tenantId, this.invoiceIncomeCategoryName(payment), 'INCOME', database)
+        || await this.defaultCategory(tenantId, 'Sales', 'INCOME', database);
+      const created = await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category), actorUserId, client);
+      return this.syncPaymentReversalTarget(tenantId, created, amount, reason, actorUserId, client, payment.refundedAt || payment.voidedAt || undefined);
+    }
+    return this.syncPaymentReversalTarget(tenantId, original, amount, reason, actorUserId, client, payment.refundedAt || payment.voidedAt || undefined);
   }
 
-  async syncExpense(tenantId: string, expenseId: string) {
-    await this.setupIfEmpty(tenantId);
-    const expense = await prisma.expense.findFirst({ where: { id: expenseId, tenantId } });
-    if (!expense) return this.voidSourceTransaction(tenantId, 'EXPENSE', expenseId);
-    const account = await this.defaultAccount(tenantId, 'Bank Account');
+  async syncExpense(tenantId: string, expenseId: string, client?: Prisma.TransactionClient): Promise<Record<string, any> | null> {
+    if (!client) {
+      await this.setupIfEmpty(tenantId);
+      return this.withLedgerTransaction(undefined, (database) => this.syncExpense(tenantId, expenseId, database));
+    }
+    const database = db(client);
+    const expense = await database.expense.findFirst({ where: { id: expenseId, tenantId } });
+    if (!expense) return this.voidSourceTransaction(tenantId, 'EXPENSE', expenseId, undefined, client);
+    const account = await this.defaultAccount(tenantId, 'Bank Account', database);
     const categoryName = this.expenseCategoryName(String(expense.category || 'Other Expense'));
-    const category = await this.defaultCategory(tenantId, categoryName, 'EXPENSE') || await this.defaultCategory(tenantId, 'Other Expense', 'EXPENSE');
-    const vendor = expense.vendor ? await this.findOrCreateVendor(tenantId, expense.vendor) : null;
-    const existing = await db().bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'EXPENSE', sourceId: expense.id } });
+    const category = await this.defaultCategory(tenantId, categoryName, 'EXPENSE', database) || await this.defaultCategory(tenantId, 'Other Expense', 'EXPENSE', database);
+    const vendor = expense.vendor ? await this.findOrCreateVendor(tenantId, expense.vendor, database) : null;
+    const existing = await database.bookkeepingTransaction.findFirst({ where: { tenantId, sourceType: 'EXPENSE', sourceId: expense.id } });
     const expenseStatus = String(expense.status || '').toUpperCase();
     const shouldVoid = ['REJECTED', 'VOID', 'VOIDED', 'DELETED', 'CANCELLED', 'CANCELED'].includes(expenseStatus);
     const posted = ['APPROVED', 'PAID', 'REIMBURSED', 'POSTED'].includes(expenseStatus);
@@ -1027,7 +2084,7 @@ export class BookkeepingService {
       sourceType: 'EXPENSE',
       sourceId: expense.id,
       description: expense.description || expense.title,
-      amount: toNumber(expense.amount),
+      amount: expense.amount,
       currency: expense.currency || 'CAD',
       transactionDate: expense.paymentDate,
       paymentMethod: expense.paymentMethod,
@@ -1045,43 +2102,53 @@ export class BookkeepingService {
       skipSourceIdempotency: true,
     };
     if (existing) {
-      if (shouldVoid) return this.voidSourceTransaction(tenantId, 'EXPENSE', expense.id);
+      if (shouldVoid) return this.voidSourceTransaction(tenantId, 'EXPENSE', expense.id, undefined, client);
       if (isReconciled(existing)) {
-        const changedAmount = serializeMoney(toNumber(existing.amount) - toNumber(expense.amount));
-        if (changedAmount !== 0) return this.createSourceReversalTransaction(tenantId, existing, Math.abs(changedAmount), changedAmount > 0 ? 'EXPENSE_REDUCED' : 'EXPENSE_INCREASED');
-        return existing;
+        if (!reconciledSourceIdentityMatches(existing, data)) {
+          throw new BadRequestError('Reconciled expense transactions cannot change account, category, vendor, currency, payment date, or payment reference.', ErrorCodes.INVALID_INPUT);
+        }
+        return this.syncSourceCorrectionTarget(tenantId, existing, expense.amount, 'EXPENSE_REDUCED', undefined, client);
       }
-      return this.updateTransaction(existing.id, tenantId, data);
+      if (transactionDataMatches(existing, data)) return existing;
+      return this.updateTransaction(existing.id, tenantId, data, undefined, client);
     }
     if (shouldVoid) return null;
-    return this.createTransaction(tenantId, data);
+    return this.createTransaction(tenantId, data, undefined, client);
   }
 
   async setupIfEmpty(tenantId: string) {
-    await ensureSchemaUpToDate();
     const count = await db().bookkeepingAccount.count({ where: { tenantId } });
     if (count === 0) await this.setup(tenantId);
   }
 
-  private async nextNumber(tenantId: string, prefix: string) {
+  private async nextNumber(tenantId: string, prefix: string, client?: Prisma.TransactionClient) {
+    const database = db(client);
     const count = prefix === 'JE'
-      ? await db().bookkeepingJournalEntry.count({ where: { tenantId } }).catch(() => 0)
-      : await db().bookkeepingTransaction.count({ where: { tenantId } }).catch(() => 0);
-    const entropy = Date.now().toString(36).slice(-4);
+      ? await database.bookkeepingJournalEntry.count({ where: { tenantId } }).catch(() => 0)
+      : await database.bookkeepingTransaction.count({ where: { tenantId } }).catch(() => 0);
+    const entropy = randomUUID().replace(/-/g, '').slice(0, 8);
     return `${prefix}-${new Date().getFullYear()}-${String(count + 1).padStart(5, '0')}-${entropy}`;
   }
 
-  private async defaultAccount(tenantId: string, name: string) {
-    return db().bookkeepingAccount.findFirst({ where: { tenantId, name, isActive: true } });
+  private async defaultAccount(tenantId: string, name: string, client?: Prisma.TransactionClient) {
+    return db(client).bookkeepingAccount.findFirst({ where: { tenantId, name, isActive: true } });
   }
 
-  private async defaultCategory(tenantId: string, name: string, type: string) {
-    return db().bookkeepingCategory.findFirst({ where: { tenantId, name, type, isActive: true } });
+  private async defaultCategory(tenantId: string, name: string, type: string, client?: Prisma.TransactionClient) {
+    return db(client).bookkeepingCategory.findFirst({ where: { tenantId, name, type, isActive: true } });
   }
 
-  private async findOrCreateVendor(tenantId: string, name: string) {
-    const existing = await db().bookkeepingVendor.findFirst({ where: { tenantId, name } });
-    return existing || db().bookkeepingVendor.create({ data: { tenantId, name, isActive: true } });
+  private async findOrCreateVendor(tenantId: string, name: string, client?: Prisma.TransactionClient) {
+    const database = db(client);
+    if (typeof database.bookkeepingVendor.upsert === 'function') {
+      return database.bookkeepingVendor.upsert({
+        where: { tenantId_name: { tenantId, name } },
+        update: {},
+        create: { tenantId, name, isActive: true },
+      });
+    }
+    const existing = await database.bookkeepingVendor.findFirst({ where: { tenantId, name } });
+    return existing || database.bookkeepingVendor.create({ data: { tenantId, name, isActive: true } });
   }
 
   private expenseCategoryName(value: string) {
@@ -1114,11 +2181,177 @@ export class BookkeepingService {
     const now = new Date();
     const from = query.dateFrom ? new Date(query.dateFrom) : new Date(now.getFullYear(), 0, 1);
     const to = query.dateTo ? new Date(query.dateTo) : now;
+    if (query.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(String(query.dateTo))) {
+      to.setUTCHours(23, 59, 59, 999);
+    }
     return { from, to };
   }
 
-  private reportTransactions(tenantId: string, from: Date, to: Date): Promise<any[]> {
-    return db().bookkeepingTransaction.findMany({ where: { tenantId, transactionDate: { gte: from, lte: to }, status: { not: 'VOID' } }, orderBy: { transactionDate: 'asc' } });
+  private reportTransactions(tenantId: string, from?: Date, to?: Date): Promise<any[]> {
+    return db().bookkeepingTransaction.findMany({
+      where: {
+        tenantId,
+        ...(from || to ? { transactionDate: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}),
+        status: { in: ['POSTED', 'RECONCILED'] },
+      },
+      orderBy: { transactionDate: 'asc' },
+    });
+  }
+
+  private reportJournals(tenantId: string, from?: Date, to?: Date): Promise<any[]> {
+    return db().bookkeepingJournalEntry.findMany({
+      where: {
+        tenantId,
+        status: 'POSTED',
+        OR: [
+          { sourceType: null },
+          { sourceType: { notIn: [TRANSACTION_JOURNAL_SOURCE, TRANSFER_JOURNAL_SOURCE] } },
+        ],
+        ...(from || to ? { entryDate: { ...(from && { gte: from }), ...(to && { lte: to }) } } : {}),
+      },
+      include: { lines: true },
+      orderBy: { entryDate: 'asc' },
+    });
+  }
+
+  private async legacyCashOpeningBalance(tenantId: string, accounts: any[], asOf: Date): Promise<Prisma.Decimal> {
+    const entries = await db().bookkeepingJournalEntry.findMany({
+      where: { tenantId, sourceType: OPENING_JOURNAL_SOURCE, status: 'POSTED' },
+      select: { sourceId: true },
+    });
+    const datedAccountIds = new Set(entries.map((entry: any) => String(entry.sourceId)));
+    return accounts.filter((account: any) => this.isCashAccount(account)
+      && !datedAccountIds.has(String(account.id))
+      && (!account.createdAt || new Date(account.createdAt).getTime() <= asOf.getTime()))
+      .reduce((sum: Prisma.Decimal, account: any) => sum.plus(ledgerMoney(account.openingBalance)), ledgerMoney(0));
+  }
+
+  private isCashAccount(account: any) {
+    return account.type === 'ASSET' && (account.isBankAccount || ['Cash', 'Bank Account'].includes(account.name));
+  }
+
+  private isDirectCostAccount(account: any) {
+    return account.type === 'EXPENSE' && (
+      String(account.code || '').startsWith('5')
+      || /cost of goods sold|direct costs?/i.test(`${account.name || ''} ${account.subtype || ''}`)
+    );
+  }
+
+  private assertReportCurrency(tenantId: string, accounts: any[], transactions: any[], journals: any[], includeBalances = false) {
+    const accountById = new Map<string, any>(accounts.map((account: any) => [String(account.id), account]));
+    const currencies = new Set<string>();
+    const currencyOf = (value: unknown) => String(value || 'CAD').toUpperCase();
+    if (includeBalances) {
+      for (const account of accounts) {
+        if (toNumber(account.openingBalance) !== 0 || toNumber(account.currentBalance) !== 0) currencies.add(currencyOf(account.currency));
+      }
+    }
+    for (const tx of transactions) {
+      if (toNumber(tx.amount) === 0) continue;
+      const currency = currencyOf(tx.currency);
+      const account = tx.accountId ? accountById.get(String(tx.accountId)) : null;
+      if (tx.accountId && !account) {
+        throw new BadRequestError('Posted transaction references an account outside this tenant', ErrorCodes.INVALID_INPUT);
+      }
+      if (account && currencyOf(account.currency) !== currency) {
+        throw new BadRequestError('Transaction currency does not match its account currency', ErrorCodes.INVALID_INPUT);
+      }
+      currencies.add(currency);
+    }
+    for (const entry of journals) {
+      for (const line of entry.lines || []) {
+        if (line.tenantId && line.tenantId !== tenantId) throw new BadRequestError('Journal line belongs to another tenant', ErrorCodes.INVALID_INPUT);
+        const account = accountById.get(String(line.accountId));
+        if (!account) throw new BadRequestError('Posted journal references an account outside this tenant', ErrorCodes.INVALID_INPUT);
+        if (toNumber(line.debit) !== 0 || toNumber(line.credit) !== 0) currencies.add(currencyOf(account.currency));
+      }
+    }
+    if (currencies.size > 1) {
+      throw new BadRequestError('Mixed-currency reports require recorded exchange conversions', ErrorCodes.INVALID_INPUT);
+    }
+    return currencies.values().next().value || currencyOf(accounts[0]?.currency);
+  }
+
+  private journalEffects(tenantId: string, journals: any[], accounts: any[]) {
+    const accountById = new Map<string, any>(accounts.map((account: any) => [String(account.id), account]));
+    const income: Array<{ accountId: string; name: string; amount: number; date: Date }> = [];
+    const expenses: Array<{ accountId: string; name: string; amount: number; date: Date }> = [];
+    for (const entry of journals) {
+      for (const line of entry.lines || []) {
+        if (line.tenantId && line.tenantId !== tenantId) throw new BadRequestError('Journal line belongs to another tenant', ErrorCodes.INVALID_INPUT);
+        const account = accountById.get(String(line.accountId));
+        if (!account) throw new BadRequestError('Posted journal references an account outside this tenant', ErrorCodes.INVALID_INPUT);
+        const amount = account.type === 'INCOME'
+          ? serializeMoney(toNumber(line.credit) - toNumber(line.debit))
+          : account.type === 'EXPENSE'
+            ? serializeMoney(toNumber(line.debit) - toNumber(line.credit))
+            : 0;
+        if (amount === 0) continue;
+        const row = { accountId: String(account.id), name: String(account.name), amount, date: new Date(entry.entryDate) };
+        if (account.type === 'INCOME') income.push(row);
+        if (account.type === 'EXPENSE') expenses.push(row);
+      }
+    }
+    return { income, expenses };
+  }
+
+  private mergeReportGroups(groups: Array<{ name: string; total: number }>, journalRows: Array<{ name: string; amount: number }>) {
+    const totals = new Map<string, number>(groups.map((group) => [group.name, group.total]));
+    for (const row of journalRows) totals.set(row.name, (totals.get(row.name) || 0) + row.amount);
+    return Array.from(totals.entries()).map(([name, total]) => ({ name, total: serializeMoney(total) }));
+  }
+
+  private withJournalProfitLossRows(transactions: any[], effects: ReturnType<BookkeepingService['journalEffects']>) {
+    return transactions.concat(
+      effects.income.map((row) => ({ type: 'INCOME', amount: row.amount, status: 'POSTED', transactionDate: row.date })),
+      effects.expenses.map((row) => ({ type: 'EXPENSE', amount: row.amount, status: 'POSTED', transactionDate: row.date })),
+    );
+  }
+
+  private cashMovements(transactions: any[], journals: any[], accounts: any[], tenantId: string) {
+    const cashAccountIds = new Set<string>(accounts.filter((account: any) => this.isCashAccount(account)).map((account: any) => String(account.id)));
+    const cashTransferLegs = new Map<string, Set<string>>();
+    for (const tx of transactions) {
+      if (tx.type !== 'TRANSFER' || tx.sourceType !== 'TRANSFER' || !tx.sourceId) continue;
+      const match = String(tx.sourceId).match(/^(.*):(in|out)$/);
+      if (!match) continue;
+      const legs = cashTransferLegs.get(match[1]) || new Set<string>();
+      if (cashAccountIds.has(String(tx.accountId))) legs.add(match[2]);
+      cashTransferLegs.set(match[1], legs);
+    }
+
+    const movements: Array<{ date: Date; moneyIn: number; moneyOut: number }> = [];
+    for (const tx of transactions) {
+      if (!cashAccountIds.has(String(tx.accountId))) continue;
+      let moneyIn = this.cashInImpact(tx);
+      let moneyOut = this.cashOutImpact(tx);
+      if (tx.type === 'TRANSFER' && tx.sourceType === 'TRANSFER') {
+        const match = String(tx.sourceId || '').match(/^(.*):(in|out)$/);
+        if (!match) throw new BadRequestError('Transfer ledger leg has no direction', ErrorCodes.INVALID_INPUT);
+        const legs = cashTransferLegs.get(match[1]);
+        if (legs?.has('in') && legs.has('out')) continue;
+        moneyIn = match[2] === 'in' ? toNumber(tx.amount) : 0;
+        moneyOut = match[2] === 'out' ? toNumber(tx.amount) : 0;
+      } else if (tx.type === 'TRANSFER' && ['IN', 'OUT'].includes(tx.metadata?.transferDirection)) {
+        moneyIn = tx.metadata.transferDirection === 'IN' ? toNumber(tx.amount) : 0;
+        moneyOut = tx.metadata.transferDirection === 'OUT' ? toNumber(tx.amount) : 0;
+      }
+      if (moneyIn || moneyOut) movements.push({ date: new Date(tx.transactionDate), moneyIn, moneyOut });
+    }
+
+    const accountById = new Map<string, any>(accounts.map((account: any) => [String(account.id), account]));
+    for (const entry of journals) {
+      let cashDelta = 0;
+      for (const line of entry.lines || []) {
+        if (line.tenantId && line.tenantId !== tenantId) throw new BadRequestError('Journal line belongs to another tenant', ErrorCodes.INVALID_INPUT);
+        const account = accountById.get(String(line.accountId));
+        if (!account) throw new BadRequestError('Posted journal references an account outside this tenant', ErrorCodes.INVALID_INPUT);
+        if (cashAccountIds.has(String(line.accountId))) cashDelta += toNumber(line.debit) - toNumber(line.credit);
+      }
+      cashDelta = serializeMoney(cashDelta);
+      if (cashDelta) movements.push({ date: new Date(entry.entryDate), moneyIn: Math.max(cashDelta, 0), moneyOut: Math.max(-cashDelta, 0) });
+    }
+    return movements;
   }
 
   private monthlyTrend(transactions: any[], type: string) {
@@ -1131,14 +2364,14 @@ export class BookkeepingService {
     return Array.from(map.entries()).map(([month, total]) => ({ month, total: serializeMoney(total) }));
   }
 
-  private cashFlowTrend(transactions: any[]) {
+  private cashFlowTrend(movements: Array<{ date: Date; moneyIn: number; moneyOut: number }>) {
     const map = new Map<string, { in: number; out: number }>();
-    transactions.forEach((tx: any) => {
-      const date = new Date(tx.transactionDate);
+    movements.forEach((movement) => {
+      const date = movement.date;
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
       const current = map.get(key) || { in: 0, out: 0 };
-      current.in += this.cashInImpact(tx);
-      current.out += this.cashOutImpact(tx);
+      current.in += movement.moneyIn;
+      current.out += movement.moneyOut;
       map.set(key, current);
     });
     return Array.from(map.entries()).map(([month, value]) => ({ month, moneyIn: serializeMoney(value.in), moneyOut: serializeMoney(value.out), net: serializeMoney(value.in - value.out) }));
@@ -1156,11 +2389,18 @@ export class BookkeepingService {
   }
 
   private async topCategories(tenantId: string, type: string, from: Date, to: Date) {
-    return this.groupByCategory(
+    const [transactions, journals, accounts] = await Promise.all([
+      this.reportTransactions(tenantId, from, to),
+      this.reportJournals(tenantId, from, to),
+      db().bookkeepingAccount.findMany({ where: { tenantId } }),
+    ]);
+    const categories = await this.groupByCategory(
       tenantId,
-      (await this.reportTransactions(tenantId, from, to)).filter((tx: any) => type === 'INCOME' ? this.incomeImpact(tx) !== 0 : this.expenseImpact(tx) !== 0),
+      transactions.filter((tx: any) => type === 'INCOME' ? this.incomeImpact(tx) !== 0 : this.expenseImpact(tx) !== 0),
       (tx) => type === 'INCOME' ? this.incomeImpact(tx) : this.expenseImpact(tx),
     );
+    const effects = this.journalEffects(tenantId, journals, accounts);
+    return this.mergeReportGroups(categories, type === 'INCOME' ? effects.income : effects.expenses);
   }
 
   private async topCustomersByIncome(tenantId: string, from: Date, to: Date) {
@@ -1220,73 +2460,151 @@ export class BookkeepingService {
     return 0;
   }
 
+  private async canPostImportedRow(tenantId: string, row: Record<string, any>, database: any): Promise<boolean> {
+    if (!row.accountId || !row.categoryId) return false;
+    const [cashAccount, category] = await Promise.all([
+      database.bookkeepingAccount.findFirst({ where: { id: row.accountId, tenantId, isActive: true } }),
+      database.bookkeepingCategory.findFirst({ where: { id: row.categoryId, tenantId, isActive: true } }),
+    ]);
+    if (!cashAccount || !category?.accountId) return false;
+    const offsetAccount = await database.bookkeepingAccount.findFirst({ where: { id: category.accountId, tenantId, isActive: true } });
+    const currency = String(row.currency || 'CAD').toUpperCase();
+    return cashAccount.type === 'ASSET' && category.type === row.type
+      && offsetAccount?.type === row.type && cashAccount.id !== offsetAccount.id
+      && String(cashAccount.currency || 'CAD').toUpperCase() === currency
+      && String(offsetAccount.currency || 'CAD').toUpperCase() === currency;
+  }
+
   async importTransactions(tenantId: string, payload: any, actorUserId?: string) {
-    const { accountsToCreate, vendorsToCreate, categoriesToCreate, transactions } = payload;
-    const mappedAccounts: Record<string, string> = {};
-    const mappedVendors: Record<string, string> = {};
-    const mappedCategories: Record<string, string> = {};
+    const { accountsToCreate = [], vendorsToCreate = [], categoriesToCreate = [], transactions = [] } = payload;
+    const strategy = payload.duplicateStrategy || 'SKIP';
+    if (!['SKIP', 'REPLACE', 'IMPORT_ALL'].includes(strategy)) {
+      throw new BadRequestError('Invalid duplicate strategy', ErrorCodes.INVALID_INPUT);
+    }
 
-    for (const acc of accountsToCreate || []) {
-      let existing = await db().bookkeepingAccount.findFirst({ where: { tenantId, name: acc.name } });
-      if (!existing) {
-        existing = await this.createAccount(tenantId, { name: acc.name, type: acc.type, isBankAccount: acc.isBankAccount, openingBalance: 0 }, actorUserId);
+    const result = await this.withLedgerTransaction(undefined, async (database) => {
+      const mappedAccounts: Record<string, string> = {};
+      const mappedVendors: Record<string, string> = {};
+      const mappedCategories: Record<string, string> = {};
+      const counts = { createdCount: 0, skippedCount: 0, replacedCount: 0, needsReviewCount: 0, newAccounts: 0, newVendors: 0, newCategories: 0 };
+
+      for (const account of accountsToCreate) {
+        let existing = await database.bookkeepingAccount.findFirst({ where: { tenantId, name: account.name } });
+        if (!existing) {
+          existing = await database.bookkeepingAccount.create({
+            data: { tenantId, name: account.name, type: account.type, isBankAccount: account.isBankAccount || false, openingBalance: 0, currentBalance: 0 },
+          });
+          counts.newAccounts += 1;
+        }
+        mappedAccounts[account.tempId] = existing.id;
       }
-      mappedAccounts[acc.tempId] = existing.id;
-    }
 
-    for (const v of vendorsToCreate || []) {
-      let existing = await db().bookkeepingVendor.findFirst({ where: { tenantId, name: v.name } });
-      if (!existing) {
-        existing = await this.createVendor(tenantId, { name: v.name }, actorUserId);
+      for (const vendor of vendorsToCreate) {
+        let existing = await database.bookkeepingVendor.findFirst({ where: { tenantId, name: vendor.name } });
+        if (!existing) {
+          existing = await database.bookkeepingVendor.create({ data: { tenantId, name: vendor.name } });
+          counts.newVendors += 1;
+        }
+        mappedVendors[vendor.tempId] = existing.id;
       }
-      mappedVendors[v.tempId] = existing.id;
-    }
 
-    for (const c of categoriesToCreate || []) {
-      let existing = await db().bookkeepingCategory.findFirst({ where: { tenantId, name: c.name, type: c.type } });
-      if (!existing) {
-        existing = await this.createCategory(tenantId, { name: c.name, type: c.type }, actorUserId);
+      for (const category of categoriesToCreate) {
+        let existing = await database.bookkeepingCategory.findFirst({ where: { tenantId, name: category.name, type: category.type } });
+        if (!existing) {
+          existing = await database.bookkeepingCategory.create({ data: { tenantId, name: category.name, type: category.type } });
+          counts.newCategories += 1;
+        }
+        mappedCategories[category.tempId] = existing.id;
       }
-      mappedCategories[c.tempId] = existing.id;
-    }
 
-    let createdCount = 0;
+      const occurrences = new Map<string, number>();
+      for (const row of transactions) {
+        const accountId = mappedAccounts[row.accountId] || row.accountId;
+        const vendorId = mappedVendors[row.vendorId] || row.vendorId || null;
+        const categoryId = mappedCategories[row.categoryId] || row.categoryId || null;
+        if (!accountId) throw new BadRequestError('An imported transaction needs an account', ErrorCodes.INVALID_INPUT);
+        if (!importTransactionDate.safeParse(row.transactionDate).success) {
+          throw new BadRequestError('Imported transactions need a positive amount and valid date', ErrorCodes.INVALID_INPUT);
+        }
+        const importAmount = ledgerMoneyString(row.amount, true);
 
-    for (const tx of transactions || []) {
-      const accountId = mappedAccounts[tx.accountId] || tx.accountId;
-      const vendorId = mappedVendors[tx.vendorId] || tx.vendorId;
-      const categoryId = mappedCategories[tx.categoryId] || tx.categoryId;
+        const fingerprint = createHash('sha256').update(JSON.stringify([
+          accountId, row.type, String(row.currency || 'CAD').toUpperCase(),
+          importAmount, new Date(row.transactionDate).toISOString().slice(0, 10),
+          String(row.description).trim().toLowerCase(), String(row.reference || '').trim().toLowerCase(),
+        ])).digest('hex');
+        const occurrence = (occurrences.get(fingerprint) || 0) + 1;
+        occurrences.set(fingerprint, occurrence);
+        const sourceId = strategy === 'IMPORT_ALL' ? `${fingerprint}:${randomUUID()}` : `${fingerprint}:${occurrence}`;
+        const existing = strategy === 'IMPORT_ALL' ? null : await database.bookkeepingTransaction.findFirst({
+          where: { tenantId, sourceType: 'CSV_IMPORT', sourceId },
+        });
+        if (existing && strategy === 'SKIP') {
+          counts.skippedCount += 1;
+          continue;
+        }
+        const postingReady = await this.canPostImportedRow(tenantId, { accountId, categoryId, currency: row.currency, type: row.type }, database);
+        const data = {
+          description: row.description,
+          amount: importAmount,
+          currency: row.currency || 'CAD',
+          transactionDate: row.transactionDate,
+          type: row.type,
+          accountId,
+          categoryId,
+          vendorId,
+          reference: row.reference || null,
+          paymentMethod: row.paymentMethod || null,
+          status: postingReady ? 'POSTED' : 'PENDING',
+          sourceType: 'CSV_IMPORT',
+          sourceId,
+          metadata: {
+            importFingerprint: fingerprint,
+            importOccurrence: occurrence,
+            syncStatus: postingReady ? 'synced' : 'needs_review',
+            ...(!postingReady ? { postingIssue: CSV_IMPORT_REVIEW_REASON } : {}),
+          },
+        };
+        if (existing && strategy === 'REPLACE') {
+          if (existing.status === 'POSTED' && !existing.journalEntryId) {
+            throw new BadRequestError('Historical single-sided imports cannot be replaced; preserve the old row and import a mapped correction', ErrorCodes.INVALID_INPUT);
+          }
+          if (existing.status === 'POSTED' && !postingReady) {
+            throw new BadRequestError('A posted import cannot be replaced with an unmapped pending row', ErrorCodes.INVALID_INPUT);
+          }
+          await this.updateTransaction(existing.id, tenantId, data, actorUserId, database);
+          counts.replacedCount += 1;
+          if (!postingReady) counts.needsReviewCount += 1;
+          continue;
+        }
+        await this.createTransaction(tenantId, data, actorUserId, database);
+        counts.createdCount += 1;
+        if (!postingReady) counts.needsReviewCount += 1;
+      }
 
-      if (!accountId) continue;
+      return counts;
+    });
 
-      await this.createTransaction(tenantId, {
-        ...tx,
-        accountId,
-        vendorId: vendorId || null,
-        categoryId: categoryId || null,
-        skipSourceIdempotency: true
-      }, actorUserId);
-
-      createdCount++;
-    }
-
-    return { success: true, createdCount, newAccounts: (accountsToCreate || []).length, newVendors: (vendorsToCreate || []).length, newCategories: (categoriesToCreate || []).length };
+    activityLogger.log({ tenantId, entityType: 'BookkeepingImport', entityId: tenantId, action: 'CREATE', module: 'bookkeeping', description: 'Imported bookkeeping transactions', userId: actorUserId, metadata: result });
+    return { success: true, ...result };
   }
 
 
   async deleteTransaction(id: string, tenantId: string, actorUserId?: string) {
-    const existing = await db().bookkeepingTransaction.findUnique({ where: { id, tenantId } });
-    if (!existing) throw new Error('Transaction not found');
-    if (isReconciled(existing)) {
-      throw new BadRequestError('Unreconcile this transaction before deleting it.', ErrorCodes.INVALID_INPUT);
-    }
-    if (existing.sourceType && existing.sourceType !== 'MANUAL') {
-      throw new BadRequestError('Synced transactions cannot be deleted. Void the transaction or update its source record instead.', ErrorCodes.INVALID_INPUT);
-    }
+    let existing: any;
+    await this.withLedgerTransaction(undefined, async (database) => {
+      existing = await database.bookkeepingTransaction.findUnique({ where: { id, tenantId } });
+      if (!existing) throw new Error('Transaction not found');
+      if (isReconciled(existing)) {
+        throw new BadRequestError('Unreconcile this transaction before deleting it.', ErrorCodes.INVALID_INPUT);
+      }
+      if (existing.sourceType && existing.sourceType !== 'MANUAL') {
+        throw new BadRequestError('Synced transactions cannot be deleted. Void the transaction or update its source record instead.', ErrorCodes.INVALID_INPUT);
+      }
 
-    if (existing.accountId && existing.status === 'POSTED') await this.applyTransactionBalance(existing, -1);
-
-    await db().bookkeepingTransaction.delete({ where: { id, tenantId } });
+      if (existing.accountId && existing.status === 'POSTED') await this.reverseTransactionBalance(existing, database);
+      await database.bookkeepingTransaction.delete({ where: { id, tenantId } });
+    });
     activityLogger.log({
       tenantId,
       entityType: 'BookkeepingTransaction',

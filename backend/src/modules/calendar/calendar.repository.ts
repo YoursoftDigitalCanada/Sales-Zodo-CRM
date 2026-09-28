@@ -1,8 +1,14 @@
-import { Prisma, CalendarEventType } from '@prisma/client';
-import { CreateCalendarEventDto, UpdateCalendarEventDto, CalendarEventQueryDto } from './calendar.dto';
+import { Prisma } from '@prisma/client';
+import { CreateCalendarEventDto, UpdateCalendarEventDto, CalendarEventQueryDto, CalendarVisibilityContext } from './calendar.dto';
 import { prisma } from '../../config/database';
-const calendarEventInclude = {
+import { NotFoundError } from '../../common/errors/HttpErrors';
+import { ErrorCodes } from '../../common/errors/errorCodes';
+const calendarEventInclude = (tenantId: string) => ({
     attendees: {
+        where: {
+            tenantId,
+            employee: { tenantId },
+        },
         include: {
             employee: {
                 include: {
@@ -19,8 +25,64 @@ const calendarEventInclude = {
             },
         },
     },
-    createdBy: { include: { user: { select: { firstName: true, lastName: true } } } },
-};
+    createdBy: {
+        select: {
+            id: true,
+            tenantId: true,
+            user: { select: { firstName: true, lastName: true } },
+        },
+    },
+});
+
+function privateEventVisibilityWhere(
+    tenantId: string,
+    visibility?: CalendarVisibilityContext
+): Prisma.CalendarEventWhereInput {
+    if (visibility?.canViewAllPrivateEvents) return {};
+
+    if (!visibility?.employeeId) {
+        return { isPrivate: false };
+    }
+
+    return {
+        OR: [
+            { isPrivate: false },
+            { createdById: visibility.employeeId },
+            {
+                attendees: {
+                    some: {
+                        tenantId,
+                        employeeId: visibility.employeeId,
+                    },
+                },
+            },
+        ],
+    };
+}
+
+function scopedEventWhere(
+    tenantId: string,
+    base: Prisma.CalendarEventWhereInput,
+    visibility?: CalendarVisibilityContext
+): Prisma.CalendarEventWhereInput {
+    const resourceWhere = visibility?.requiredEventType
+        ? { ...base, eventType: visibility.requiredEventType }
+        : base;
+    const visibilityWhere = privateEventVisibilityWhere(tenantId, visibility);
+    if (Object.keys(visibilityWhere).length === 0) return { tenantId, ...resourceWhere };
+    return { AND: [{ tenantId, ...resourceWhere }, visibilityWhere] };
+}
+
+function scopedUniqueEventWhere(
+    id: string,
+    tenantId: string,
+    visibility?: CalendarVisibilityContext,
+): Prisma.CalendarEventWhereUniqueInput {
+    return {
+        id_tenantId: { id, tenantId },
+        ...(visibility?.requiredEventType && { eventType: visibility.requiredEventType }),
+    };
+}
 
 export class CalendarRepository {
     async create(tenantId: string, data: CreateCalendarEventDto, createdById?: string) {
@@ -60,44 +122,47 @@ export class CalendarRepository {
                     },
                 }),
             },
-            include: calendarEventInclude,
+            include: calendarEventInclude(tenantId),
         });
     }
 
-    async findById(id: string, tenantId: string) {
-        return prisma.calendarEvent.findFirst({ where: { id, tenantId }, include: calendarEventInclude });
+    async findById(id: string, tenantId: string, visibility?: CalendarVisibilityContext) {
+        return prisma.calendarEvent.findFirst({
+            where: scopedEventWhere(tenantId, { id }, visibility),
+            include: calendarEventInclude(tenantId),
+        });
     }
 
-    async findMany(tenantId: string, query: CalendarEventQueryDto) {
-        const { page = 1, limit = 50, startDate, endDate, eventType, category, priority, referenceDoctype, referenceDocname, sortBy = 'startTime', sortOrder = 'asc' } = query;
-        const where: Prisma.CalendarEventWhereInput = {
-            tenantId,
+    async findMany(tenantId: string, query: CalendarEventQueryDto, visibility?: CalendarVisibilityContext) {
+        const { page = 1, limit = 50, startDate, endDate, eventType, category, priority, referenceDoctype, referenceDocname, clientId, leadId, sortBy = 'startTime', sortOrder = 'asc' } = query;
+        const baseWhere: Prisma.CalendarEventWhereInput = {
             ...(eventType && { eventType }),
             ...(category && { category }),
             ...(priority && { priority }),
             ...(referenceDoctype && { referenceDoctype }),
             ...(referenceDocname && { referenceDocname }),
+            ...(clientId && { clientId }),
+            ...(leadId && { leadId }),
             ...(startDate && { startTime: { gte: new Date(startDate) } }),
             ...(endDate && { endTime: { lte: new Date(endDate) } }),
         };
+        const where = scopedEventWhere(tenantId, baseWhere, visibility);
         const [data, total] = await Promise.all([
-            prisma.calendarEvent.findMany({ where, include: calendarEventInclude, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
+            prisma.calendarEvent.findMany({ where, include: calendarEventInclude(tenantId), orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
             prisma.calendarEvent.count({ where }),
         ]);
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateCalendarEventDto) {
-        // Verify tenant ownership
-        const existing = await prisma.calendarEvent.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Calendar event not found or access denied');
-
-        if (data.attendeeIds) {
-            await prisma.calendarEventAttendee.deleteMany({ where: { eventId: id, tenantId } });
-        }
+    async update(id: string, tenantId: string, data: UpdateCalendarEventDto, visibility?: CalendarVisibilityContext) {
+        const existing = await prisma.calendarEvent.findFirst({
+            where: scopedEventWhere(tenantId, { id }, visibility),
+            select: { id: true },
+        });
+        if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
         return prisma.calendarEvent.update({
-            where: { id_tenantId: { id, tenantId } },
+            where: scopedUniqueEventWhere(id, tenantId, visibility),
             data: {
                 ...(data.title !== undefined && { title: data.title }),
                 ...(data.description !== undefined && { description: data.description }),
@@ -124,6 +189,7 @@ export class CalendarRepository {
                 ...(data.leadId !== undefined && { leadId: data.leadId || null }),
                 ...(data.attendeeIds && {
                     attendees: {
+                        deleteMany: {},
                         create: data.attendeeIds.map((employeeId) => ({
                             tenantId,
                             employeeId,
@@ -131,28 +197,37 @@ export class CalendarRepository {
                     },
                 }),
             },
-            include: calendarEventInclude,
+            include: calendarEventInclude(tenantId),
         });
     }
 
-    async updateStatus(id: string, tenantId: string, status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED') {
-        const existing = await prisma.calendarEvent.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Calendar event not found or access denied');
+    async updateStatus(
+        id: string,
+        tenantId: string,
+        status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED',
+        visibility?: CalendarVisibilityContext
+    ) {
+        const existing = await prisma.calendarEvent.findFirst({
+            where: scopedEventWhere(tenantId, { id }, visibility),
+            select: { id: true },
+        });
+        if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
         return prisma.calendarEvent.update({
-            where: { id_tenantId: { id, tenantId } },
+            where: scopedUniqueEventWhere(id, tenantId, visibility),
             data: { status },
-            include: calendarEventInclude,
+            include: calendarEventInclude(tenantId),
         });
     }
 
-    async delete(id: string, tenantId: string) {
-        // Verify tenant ownership
-        const existing = await prisma.calendarEvent.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Calendar event not found or access denied');
+    async delete(id: string, tenantId: string, visibility?: CalendarVisibilityContext) {
+        const existing = await prisma.calendarEvent.findFirst({
+            where: scopedEventWhere(tenantId, { id }, visibility),
+            select: { id: true },
+        });
+        if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        await prisma.calendarEventAttendee.deleteMany({ where: { eventId: id, tenantId } });
-        return prisma.calendarEvent.delete({ where: { id_tenantId: { id, tenantId } } });
+        return prisma.calendarEvent.delete({ where: scopedUniqueEventWhere(id, tenantId, visibility) });
     }
 }
 

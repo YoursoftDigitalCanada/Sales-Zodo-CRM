@@ -4,8 +4,24 @@ import { NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
+import { prisma } from '../../config/database';
 
 export class GroupsService {
+    private async requireTenantClients(tenantId: string, clientIds: string[]): Promise<string[]> {
+        const uniqueClientIds = Array.from(new Set(clientIds));
+        if (uniqueClientIds.length === 0) return uniqueClientIds;
+
+        const clients = await prisma.client.findMany({
+            where: { id: { in: uniqueClientIds }, tenantId },
+            select: { id: true },
+        });
+        if (clients.length !== uniqueClientIds.length) {
+            throw new NotFoundError('One or more clients were not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+
+        return uniqueClientIds;
+    }
+
     async create(tenantId: string, data: CreateGroupDto) {
         const group = await groupsRepository.create(tenantId, data);
         const dto = toGroupResponseDto(group);
@@ -80,30 +96,32 @@ export class GroupsService {
     async addMembers(id: string, tenantId: string, clientIds: string[]) {
         const existing = await groupsRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Group not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        for (const clientId of clientIds) {
+        const tenantClientIds = await this.requireTenantClients(tenantId, clientIds);
+        for (const clientId of tenantClientIds) {
             await groupsRepository.addMember(id, clientId);
         }
 
         activityLogger.log({
             tenantId, entityType: 'ClientGroup', entityId: id,
             action: 'UPDATE', module: 'groups',
-            description: `Added ${clientIds.length} member(s) to group "${(existing as any).name || id}"`,
-            metadata: { addedClientIds: clientIds },
+            description: `Added ${tenantClientIds.length} member(s) to group "${(existing as any).name || id}"`,
+            metadata: { addedClientIds: tenantClientIds },
         });
     }
 
     async removeMembers(id: string, tenantId: string, clientIds: string[]) {
         const existing = await groupsRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Group not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        for (const clientId of clientIds) {
+        const tenantClientIds = await this.requireTenantClients(tenantId, clientIds);
+        for (const clientId of tenantClientIds) {
             await groupsRepository.removeMember(id, clientId);
         }
 
         activityLogger.log({
             tenantId, entityType: 'ClientGroup', entityId: id,
             action: 'UPDATE', module: 'groups',
-            description: `Removed ${clientIds.length} member(s) from group "${(existing as any).name || id}"`,
-            metadata: { removedClientIds: clientIds },
+            description: `Removed ${tenantClientIds.length} member(s) from group "${(existing as any).name || id}"`,
+            metadata: { removedClientIds: tenantClientIds },
         });
     }
 }

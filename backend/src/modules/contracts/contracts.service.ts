@@ -1,4 +1,4 @@
-import { ContractStatus } from '@prisma/client';
+import { ContractStatus, Prisma } from '@prisma/client';
 import { contractsRepository } from './contracts.repository';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto, toContractResponseDto } from './contracts.dto';
 import { prisma } from '../../config/database';
@@ -7,8 +7,9 @@ import { documentsService } from '../documents/documents.service';
 import { filesService } from '../files/files.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
-import { eventBus } from '../../common/events/event-bus';
-import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
+import { automationIdempotencyService } from '../automation/automation-idempotency.service';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
+import { BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { invoicesService } from '../invoices/invoices.service';
 import crypto from 'crypto';
@@ -149,97 +150,118 @@ export class ContractsService {
         return { html, text };
     }
 
-    private emitStatusEvent(contract: any, tenantId: string, status: ContractStatus, overrides: Record<string, unknown> = {}) {
-        if (status === 'SENT') {
-            eventBus.emit('contract.sent', {
-                tenantId,
-                contractId: contract.id,
-                contractNumber: contract.contractNumber,
-                clientId: contract.client?.id,
-                contactId: contract.contactId || undefined,
-                projectId: contract.projectId || undefined,
-                quoteId: contract.quoteId || undefined,
-                recipientEmail: overrides.recipientEmail || contract.contact?.email || contract.client?.primaryEmail || undefined,
-                ownerUserId: contract.createdBy?.userId || undefined,
-                ...overrides,
-            });
-        }
-        if (status === 'ACTIVE') {
-            eventBus.emit('contract.signed', {
-                tenantId,
-                contractId: contract.id,
-                contractNumber: contract.contractNumber,
-                clientId: contract.client?.id,
-                contactId: contract.contactId || undefined,
-                projectId: contract.projectId || undefined,
-                quoteId: contract.quoteId || undefined,
-                signedAt: contract.signedAt || undefined,
-                recipientEmail: contract.contact?.email || contract.client?.primaryEmail || undefined,
-                ownerUserId: contract.createdBy?.userId || undefined,
-            });
-        }
-        if (status === 'CANCELLED') {
-            eventBus.emit('contract.declined', {
-                tenantId,
-                contractId: contract.id,
-                contractNumber: contract.contractNumber,
-                clientId: contract.client?.id,
-                contactId: contract.contactId || undefined,
-                projectId: contract.projectId || undefined,
-                quoteId: contract.quoteId || undefined,
-                ownerUserId: contract.createdBy?.userId || undefined,
-            });
-        }
-        if (status === 'EXPIRED') {
-            eventBus.emit('contract.expired', {
-                tenantId,
-                contractId: contract.id,
-                contractNumber: contract.contractNumber,
-                clientId: contract.client?.id,
-                contactId: contract.contactId || undefined,
-                projectId: contract.projectId || undefined,
-                quoteId: contract.quoteId || undefined,
-                expiredAt: new Date(),
-                ownerUserId: contract.createdBy?.userId || undefined,
-            });
+    private assertStatusTransition(from: ContractStatus, to: ContractStatus) {
+        const allowed: Record<ContractStatus, ContractStatus[]> = {
+            DRAFT: ['SENT', 'ACTIVE', 'CANCELLED', 'EXPIRED'],
+            SENT: ['ACTIVE', 'CANCELLED', 'EXPIRED'],
+            ACTIVE: ['COMPLETED'],
+            COMPLETED: [],
+            CANCELLED: [],
+            EXPIRED: [],
+        };
+        if (!allowed[from].includes(to)) {
+            throw new ConflictError(`Contract cannot move from ${from} to ${to}.`, ErrorCodes.INVALID_INPUT);
         }
     }
 
-    private async validateContractLinks(tenantId: string, data: Partial<CreateContractDto | UpdateContractDto>) {
-        if (data.clientId) {
-            const client = await prisma.client.findFirst({ where: { id: data.clientId, tenantId }, select: { id: true } });
-            if (!client) throw new BadRequestError('Client does not exist for this tenant.');
+    private async enqueueStatusEvent(tx: Prisma.TransactionClient, contract: any, tenantId: string, status: ContractStatus, overrides: Record<string, unknown> = {}) {
+        const base = {
+            tenantId,
+            contractId: contract.id,
+            contractNumber: contract.contractNumber,
+            clientId: contract.client?.id || contract.clientId || undefined,
+            contactId: contract.contactId || undefined,
+            projectId: contract.projectId || undefined,
+            quoteId: contract.quoteId || undefined,
+            ownerUserId: contract.createdBy?.userId || undefined,
+        };
+        if (status === 'SENT') {
+            await domainEventOutbox.enqueue(tx, 'contract.sent', {
+                ...base,
+                recipientEmail: typeof overrides.recipientEmail === 'string' ? overrides.recipientEmail : contract.contact?.email || contract.client?.primaryEmail || undefined,
+                ...(overrides.emailAlreadySent === true ? { emailAlreadySent: true } : {}),
+            }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.sent:${contract.id}` });
         }
-        if ((data as any).contactId) {
-            const contact = await prisma.contact.findFirst({ where: { id: (data as any).contactId, tenantId }, select: { id: true, companyId: true } });
+        if (status === 'ACTIVE') {
+            await domainEventOutbox.enqueue(tx, 'contract.signed', {
+                ...base,
+                signedAt: contract.signedAt || undefined,
+                recipientEmail: contract.contact?.email || contract.client?.primaryEmail || undefined,
+            }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.signed:${contract.id}` });
+        }
+        if (status === 'CANCELLED') {
+            await domainEventOutbox.enqueue(tx, 'contract.declined', {
+                ...base,
+                reason: typeof overrides.reason === 'string' ? overrides.reason : undefined,
+            }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.declined:${contract.id}` });
+        }
+        if (status === 'EXPIRED') {
+            await domainEventOutbox.enqueue(tx, 'contract.expired', {
+                ...base,
+                expiredAt: new Date(),
+            }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.expired:${contract.id}` });
+        }
+    }
+
+    private async validateContractLinks(tenantId: string, data: Pick<CreateContractDto, 'clientId' | 'contactId' | 'quoteId' | 'projectId'>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
+        const client = await clientDb.client.findFirst({ where: { id: data.clientId, tenantId }, select: { id: true } });
+        if (!client) throw new BadRequestError('Company does not exist for this tenant.');
+
+        if (data.contactId) {
+            const contact = await clientDb.contact.findFirst({ where: { id: data.contactId, tenantId }, select: { id: true, companyId: true } });
             if (!contact) throw new BadRequestError('Contact does not exist for this tenant.');
-            if (data.clientId && contact.companyId && contact.companyId !== data.clientId) {
-                throw new BadRequestError('Contact does not belong to the selected company.');
+            if (contact.companyId !== data.clientId) throw new BadRequestError('Contact does not belong to the selected company.');
+        }
+
+        let linkedDeal: { clientId: string | null; quoteId: string | null } | null = null;
+        if (data.projectId) {
+            const deal = await clientDb.project.findFirst({ where: { id: data.projectId, tenantId, deletedAt: null }, select: { id: true, clientId: true, quoteId: true } });
+            if (!deal) throw new BadRequestError('Deal does not exist for this tenant.');
+            if (deal.clientId !== data.clientId) throw new BadRequestError('Deal does not belong to the selected company.');
+            linkedDeal = deal;
+            if (data.quoteId && deal.quoteId && deal.quoteId !== data.quoteId) {
+                throw new BadRequestError('Proposal does not belong to the selected deal.');
             }
         }
+
         if (data.quoteId) {
-            const quote = await prisma.quote.findFirst({ where: { id: data.quoteId, tenantId }, select: { id: true } });
+            const quote = await clientDb.quote.findFirst({ where: { id: data.quoteId, tenantId }, select: { id: true, clientId: true } });
             if (!quote) throw new BadRequestError('Proposal does not exist for this tenant.');
-        }
-        if (data.projectId) {
-            const deal = await prisma.project.findFirst({ where: { id: data.projectId, tenantId }, select: { id: true } });
-            if (!deal) throw new BadRequestError('Deal does not exist for this tenant.');
+            if (quote.clientId && quote.clientId !== data.clientId) {
+                throw new BadRequestError('Proposal does not belong to the selected company.');
+            }
+            if (!quote.clientId && linkedDeal?.quoteId !== data.quoteId) {
+                throw new BadRequestError('Proposal must be linked to the selected company or deal.');
+            }
         }
     }
 
     async create(tenantId: string, data: CreateContractDto, createdById?: string) {
-        await this.validateContractLinks(tenantId, data);
-        const contract = await contractsRepository.create(tenantId, data, createdById);
-        eventBus.emit('contract.created', {
-            tenantId,
-            contractId: contract.id,
+        const create = () => prisma.$transaction(async (tx) => {
+            await this.validateContractLinks(tenantId, data, tx);
+            const contract = await contractsRepository.create(tenantId, data, createdById, tx);
+            await domainEventOutbox.enqueue(tx, 'contract.created', {
+                tenantId,
+                contractId: contract.id,
                 contractNumber: contract.contractNumber,
-                clientId: contract.client?.id || (contract as any).clientId || undefined,
-                contactId: (contract as any).contactId || undefined,
+                clientId: contract.client?.id || contract.clientId || undefined,
+                contactId: contract.contactId || undefined,
                 projectId: contract.projectId || undefined,
-            quoteId: contract.quoteId || undefined,
-            value: contract.value ? Number(contract.value) : undefined,
+                quoteId: contract.quoteId || undefined,
+                value: contract.value ? Number(contract.value) : undefined,
+            }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.created:${contract.id}` });
+            return contract;
         });
+        let contract: Awaited<ReturnType<typeof create>>;
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                contract = await create();
+                break;
+            } catch (error) {
+                const code = (error as { code?: string })?.code;
+                if (data.contractNumber || attempt >= 2 || !['P2002', 'P2034'].includes(code || '')) throw error;
+            }
+        }
         return toContractResponseDto(contract);
     }
 
@@ -265,98 +287,166 @@ export class ContractsService {
     }
 
     async update(id: string, tenantId: string, data: UpdateContractDto) {
-        await this.validateContractLinks(tenantId, data);
-        const contract = await contractsRepository.update(id, tenantId, data);
+        const contract = await prisma.$transaction(async (tx) => {
+            const existing = await contractsRepository.findById(id, tenantId, tx);
+            if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            await this.validateContractLinks(tenantId, {
+                clientId: data.clientId ?? existing.clientId,
+                contactId: data.contactId === undefined ? existing.contactId : data.contactId,
+                quoteId: data.quoteId === undefined ? existing.quoteId : data.quoteId,
+                projectId: data.projectId === undefined ? existing.projectId : data.projectId,
+            }, tx);
+            if (data.status === 'SENT' && existing.status !== 'SENT') {
+                throw new BadRequestError('Use the contract send action to email this contract before marking it sent.', ErrorCodes.INVALID_INPUT);
+            }
+            if (!data.status || data.status === existing.status) {
+                const fields = { ...data };
+                delete fields.status;
+                return contractsRepository.update(id, tenantId, fields, tx);
+            }
+            this.assertStatusTransition(existing.status, data.status);
+            const updated = await contractsRepository.updateIfStatus(id, tenantId, existing.status, data, tx);
+            if (!updated) throw new ConflictError('Contract status changed. Refresh and try again.', ErrorCodes.INVALID_INPUT);
+            await this.enqueueStatusEvent(tx, updated, tenantId, data.status);
+            return updated;
+        });
         return toContractResponseDto(contract);
     }
 
+    private async transitionStatus(id: string, tenantId: string, status: ContractStatus, eventOverrides: Record<string, unknown> = {}) {
+        return prisma.$transaction(async (tx) => {
+            const existing = await contractsRepository.findById(id, tenantId, tx);
+            if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            if (existing.status === status) {
+                return { contract: toContractResponseDto(existing), changed: false };
+            }
+            this.assertStatusTransition(existing.status, status);
+            const contract = await contractsRepository.updateIfStatus(id, tenantId, existing.status, { status }, tx);
+            if (!contract) {
+                const latest = await contractsRepository.findById(id, tenantId, tx);
+                if (latest?.status === status) return { contract: toContractResponseDto(latest), changed: false };
+                throw new ConflictError('Contract status changed. Refresh and try again.', ErrorCodes.INVALID_INPUT);
+            }
+            await this.enqueueStatusEvent(tx, contract, tenantId, status, eventOverrides);
+            return { contract: toContractResponseDto(contract), changed: true };
+        });
+    }
+
     async updateStatus(id: string, tenantId: string, status: ContractStatus, actorUserId?: string, eventOverrides: Record<string, unknown> = {}) {
-        const contract = await contractsRepository.updateStatus(id, tenantId, status);
-        this.emitStatusEvent(contract, tenantId, status, eventOverrides);
-        return toContractResponseDto(contract);
+        if (status === 'SENT') return this.send(id, tenantId, actorUserId);
+        const transition = await this.transitionStatus(id, tenantId, status, eventOverrides);
+        return transition.contract;
     }
 
     async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string) {
         const existing = await contractsRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
-
-        const recipientEmail = String(recipientEmailOverride || (existing as any).contact?.email || (existing as any).client?.primaryEmail || '').trim();
-        if (!recipientEmail) {
-            throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+        if (['SENT', 'ACTIVE', 'COMPLETED'].includes(existing.status)) return toContractResponseDto(existing);
+        if (['CANCELLED', 'EXPIRED'].includes(existing.status)) {
+            throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
         }
 
-        const company = await this.getCompanyProfile(tenantId);
-        const recipientName = (existing as any).contact?.contactName || (existing as any).client?.clientName || 'Customer';
-        const { buffer, fileName } = await this.generatePdf(id, tenantId);
-        const logoAttachment = await this.loadLogoEmailAttachment(company.logoUrl);
-        const emailContent = this.buildContractEmailContent({ contract: existing, company, recipientName, logoCid: logoAttachment?.cid || null });
-        const attachments = [
-            { filename: fileName, content: buffer, contentType: 'application/pdf' },
-            ...(logoAttachment ? [logoAttachment] : []),
-        ];
-        const delivery = await tenantMailerService.sendTenantEmail({
+        const key = automationIdempotencyService.buildKey(tenantId, 'contract.send', 'Contract', id, 'email');
+        const deliveryAttempt = await automationIdempotencyService.runOnce(
             tenantId,
-            preferredUserId: actorUserId,
-            to: recipientEmail,
-            subject: `Contract ${existing.contractNumber} from ${company.companyName}`,
-            html: emailContent.html,
-            text: emailContent.text,
-            relatedEntityType: 'Contract',
-            relatedEntityId: id,
-            attachments,
-        });
-        if (!delivery.sent) {
-            const errorMessage = delivery.error || 'Check the configured SMTP credentials and try again.';
-            if (this.isAuthenticationError(errorMessage)) {
-                throw new BadRequestError(`Contract email delivery failed because the configured SMTP credentials were rejected. ${errorMessage}`, ErrorCodes.INVALID_INPUT);
-            }
-            throw new ServiceUnavailableError(`Contract email delivery failed. ${errorMessage}`);
-        }
+            key,
+            { eventName: 'contract.send', entityType: 'Contract', entityId: id, actionType: 'email' },
+            async () => {
+                const current = await contractsRepository.findById(id, tenantId);
+                if (!current) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                if (['SENT', 'ACTIVE', 'COMPLETED'].includes(current.status)) return toContractResponseDto(current);
+                if (['CANCELLED', 'EXPIRED'].includes(current.status)) {
+                    throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
+                }
 
-        const contract = await this.updateStatus(id, tenantId, 'SENT', actorUserId, {
-            emailAlreadySent: true,
-            recipientEmail,
-        });
-        activityLogger.log({
-            tenantId,
-            entityType: 'Contract',
-            entityId: id,
-            action: 'STATUS_CHANGE',
-            module: 'contracts',
-            description: `Contract "${contract.contractNumber}" emailed to ${recipientEmail}`,
-            userId: actorUserId,
-            metadata: { recipientEmail, senderEmail: delivery.senderEmail },
-        });
-        return contract;
+                const recipientEmail = String(recipientEmailOverride || (current as any).contact?.email || (current as any).client?.primaryEmail || '').trim();
+                if (!recipientEmail) {
+                    throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+                }
+
+                const company = await this.getCompanyProfile(tenantId);
+                const recipientName = (current as any).contact?.contactName || (current as any).client?.clientName || 'Customer';
+                const { buffer, fileName } = await this.generatePdf(id, tenantId);
+                const logoAttachment = await this.loadLogoEmailAttachment(company.logoUrl);
+                const emailContent = this.buildContractEmailContent({ contract: current, company, recipientName, logoCid: logoAttachment?.cid || null });
+                const attachments = [
+                    { filename: fileName, content: buffer, contentType: 'application/pdf' },
+                    ...(logoAttachment ? [logoAttachment] : []),
+                ];
+                const delivery = await tenantMailerService.sendTenantEmail({
+                    tenantId,
+                    preferredUserId: actorUserId,
+                    to: recipientEmail,
+                    subject: `Contract ${current.contractNumber} from ${company.companyName}`,
+                    html: emailContent.html,
+                    text: emailContent.text,
+                    relatedEntityType: 'Contract',
+                    relatedEntityId: id,
+                    attachments,
+                });
+                if (!delivery.sent) {
+                    const errorMessage = delivery.error || 'Check the configured SMTP credentials and try again.';
+                    if (this.isAuthenticationError(errorMessage)) {
+                        throw new BadRequestError(`Contract email delivery failed because the configured SMTP credentials were rejected. ${errorMessage}`, ErrorCodes.INVALID_INPUT);
+                    }
+                    throw new ServiceUnavailableError(`Contract email delivery failed. ${errorMessage}`);
+                }
+
+                const transition = await this.transitionStatus(id, tenantId, 'SENT', {
+                    emailAlreadySent: true,
+                    recipientEmail,
+                });
+                const contract = transition.contract;
+                activityLogger.log({
+                    tenantId,
+                    entityType: 'Contract',
+                    entityId: id,
+                    action: 'STATUS_CHANGE',
+                    module: 'contracts',
+                    description: `Contract "${contract.contractNumber}" emailed to ${recipientEmail}`,
+                    userId: actorUserId,
+                    metadata: { recipientEmail, senderEmail: delivery.senderEmail },
+                });
+                return contract;
+            },
+        );
+        if (deliveryAttempt.executed && deliveryAttempt.result) return deliveryAttempt.result;
+        const latest = await contractsRepository.findById(id, tenantId);
+        if (latest && ['SENT', 'ACTIVE', 'COMPLETED'].includes(latest.status)) return toContractResponseDto(latest);
+        throw new ConflictError('Contract delivery is already in progress or needs review before retrying.', ErrorCodes.INVALID_INPUT);
     }
 
     async sign(id: string, tenantId: string, actorUserId?: string) {
-        const contract = await this.updateStatus(id, tenantId, 'ACTIVE', actorUserId);
-        activityLogger.log({
-            tenantId,
-            entityType: 'Contract',
-            entityId: id,
-            action: 'STATUS_CHANGE',
-            module: 'contracts',
-            description: `Contract "${contract.contractNumber}" signed`,
-            userId: actorUserId,
-        });
-        return contract;
+        const transition = await this.transitionStatus(id, tenantId, 'ACTIVE');
+        if (transition.changed) {
+            activityLogger.log({
+                tenantId,
+                entityType: 'Contract',
+                entityId: id,
+                action: 'STATUS_CHANGE',
+                module: 'contracts',
+                description: `Contract "${transition.contract.contractNumber}" signed`,
+                userId: actorUserId,
+            });
+        }
+        return transition.contract;
     }
 
     async decline(id: string, tenantId: string, actorUserId?: string, reason?: string) {
-        const contract = await this.updateStatus(id, tenantId, 'CANCELLED', actorUserId);
-        activityLogger.log({
-            tenantId,
-            entityType: 'Contract',
-            entityId: id,
-            action: 'STATUS_CHANGE',
-            module: 'contracts',
-            description: `Contract "${contract.contractNumber}" declined${reason ? `: ${reason}` : ''}`,
-            userId: actorUserId,
-            metadata: reason ? { reason } : undefined,
-        });
-        return contract;
+        const transition = await this.transitionStatus(id, tenantId, 'CANCELLED', { reason });
+        if (transition.changed) {
+            activityLogger.log({
+                tenantId,
+                entityType: 'Contract',
+                entityId: id,
+                action: 'STATUS_CHANGE',
+                module: 'contracts',
+                description: `Contract "${transition.contract.contractNumber}" declined${reason ? `: ${reason}` : ''}`,
+                userId: actorUserId,
+                metadata: reason ? { reason } : undefined,
+            });
+        }
+        return transition.contract;
     }
 
     async generatePdf(id: string, tenantId: string): Promise<{ buffer: Buffer; fileName: string }> {
@@ -510,21 +600,61 @@ export class ContractsService {
         return document;
     }
 
-    async createInvoiceFromContract(contractId: string, tenantId: string) {
+    async createInvoiceFromContract(contractId: string, tenantId: string, options?: { dueInDays?: number }) {
         const contract = await contractsRepository.findById(contractId, tenantId);
         if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        const existing = await prisma.invoice.findFirst({
+        const automationKey = `contract-invoice:${contractId}`;
+        const include = { client: true, items: true, payments: true };
+        const generated = await db.invoice.findFirst({ where: { tenantId, automationKey }, include });
+        if (generated) {
+            if (generated.contractId !== contractId) {
+                throw new ConflictError('The generated invoice is linked to a different contract. Review the invoice before retrying.');
+            }
+            return generated;
+        }
+
+        const linked = await db.invoice.findMany({
+            where: { tenantId, contractId }, orderBy: { createdAt: 'asc' }, take: 2, include,
+        });
+        // Older contract-signed automation omitted contractId. Claim only an exact, unambiguous draft.
+        const legacy = await db.invoice.findMany({
             where: {
                 tenantId,
-                clientId: (contract as any).clientId,
-                ...(contract.quoteId ? { quoteId: contract.quoteId } : {}),
-                ...(contract.projectId ? { projectId: contract.projectId } : {}),
-                notes: { contains: `Contract: ${contract.contractNumber}` },
+                contractId: null,
+                clientId: contract.clientId,
+                ...(contract.quoteId && { quoteId: contract.quoteId }),
+                ...(contract.projectId && { projectId: contract.projectId }),
+                notes: `Draft invoice created from signed contract ${contract.contractNumber}.`,
             },
-            include: { client: true, items: true, payments: true },
+            take: 2,
+            include,
         });
-        if (existing) return existing;
+        if (linked.length > 1 || (linked.length > 0 && legacy.length > 0)) {
+            throw new ConflictError('Multiple invoices match this contract. Review them before generating another invoice.');
+        }
+        if (linked.length === 1) return linked[0];
+        if (legacy.length > 1) {
+            throw new ConflictError('Multiple older draft invoices match this contract. Review them before generating another invoice.');
+        }
+        if (legacy.length === 1) {
+            try {
+                const claimed = await db.invoice.updateMany({
+                    where: { id: legacy[0].id, tenantId, contractId: null, automationKey: null },
+                    data: { contractId, automationKey },
+                });
+                if (claimed.count === 1) {
+                    const adopted = await db.invoice.findFirst({ where: { id: legacy[0].id, tenantId }, include });
+                    if (adopted) return adopted;
+                    throw new ConflictError('The existing contract invoice changed during linking. Refresh and retry.');
+                }
+            } catch (error) {
+                if ((error as { code?: string })?.code !== 'P2002') throw error;
+            }
+            const claimedByAnotherWorker = await db.invoice.findFirst({ where: { tenantId, automationKey }, include });
+            if (claimedByAnotherWorker) return claimedByAnotherWorker;
+            throw new ConflictError('The existing contract invoice changed during linking. Refresh and retry.');
+        }
 
         const quoteItems = Array.isArray((contract as any).quote?.items) ? (contract as any).quote.items : [];
         const items = quoteItems.length > 0
@@ -543,36 +673,60 @@ export class ContractsService {
                 sortOrder: 0,
             }];
 
+        const dueInDays = options?.dueInDays ?? 30;
+        if (!Number.isInteger(dueInDays) || dueInDays < 0 || dueInDays > 365) {
+            throw new BadRequestError('Invoice due period must be between 0 and 365 days.');
+        }
         const dueDate = new Date();
-        dueDate.setDate(dueDate.getDate() + 30);
-        const invoiceNumber = await this.generateInvoiceNumber(tenantId);
-        return invoicesService.create(tenantId, {
-            invoiceNumber,
-            clientId: (contract as any).clientId,
-            contactId: (contract as any).contactId || undefined,
-            quoteId: (contract as any).quoteId || undefined,
-            projectId: (contract as any).projectId || undefined,
-            contractId,
-            issueDate: new Date().toISOString(),
-            dueDate: dueDate.toISOString(),
-            currency: (contract as any).currency || 'CAD',
-            taxRate: 0,
-            discountAmount: 0,
-            notes: `Contract: ${contract.contractNumber}`,
-            terms: (contract as any).terms || undefined,
-            items,
-        } as any);
+        dueDate.setDate(dueDate.getDate() + dueInDays);
+        const quote = (contract as any).quote;
+        const discountAmount = Number(quote?.discountAmount || 0);
+        const subtotal = quote?.subtotal != null
+            ? Number(quote.subtotal)
+            : items.reduce((sum: number, item: { amount: number }) => sum + item.amount, 0);
+        const taxableSubtotal = Math.max(subtotal - discountAmount, 0);
+        const taxRate = Number(quote?.taxRate || (taxableSubtotal > 0 ? (Number(quote?.taxAmount || 0) / taxableSubtotal) * 100 : 0));
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            const invoiceNumber = await this.generateInvoiceNumber(tenantId);
+            try {
+                return await invoicesService.create(tenantId, {
+                    invoiceNumber,
+                    clientId: (contract as any).clientId,
+                    contactId: (contract as any).contactId || undefined,
+                    clientEmail: (contract as any).contact?.email || (contract as any).client?.primaryEmail || undefined,
+                    clientPhone: (contract as any).client?.primaryPhone || undefined,
+                    quoteId: (contract as any).quoteId || undefined,
+                    projectId: (contract as any).projectId || undefined,
+                    contractId,
+                    issueDate: new Date().toISOString(),
+                    dueDate: dueDate.toISOString(),
+                    currency: (contract as any).currency || 'CAD',
+                    taxRate,
+                    discountAmount,
+                    notes: `Contract: ${contract.contractNumber}`,
+                    terms: (contract as any).terms || undefined,
+                    items,
+                } as any, { automationKey });
+            } catch (error) {
+                if ((error as { code?: string })?.code !== 'P2002') throw error;
+                const winner = await db.invoice.findFirst({ where: { tenantId, automationKey }, include });
+                if (winner) return winner;
+                if (attempt === 2) throw error;
+            }
+        }
+        throw new ServiceUnavailableError('Unable to create the contract invoice.');
     }
 
     private async generateInvoiceNumber(tenantId: string): Promise<string> {
         const count = await prisma.invoice.count({ where: { tenantId } });
         let next = count + 1;
-        while (true) {
+        for (let attempt = 0; attempt < 10_000; attempt += 1) {
             const candidate = `INV-${String(next).padStart(5, '0')}`;
             const existing = await prisma.invoice.findFirst({ where: { tenantId, invoiceNumber: candidate }, select: { id: true } });
             if (!existing) return candidate;
             next += 1;
         }
+        throw new ServiceUnavailableError('Unable to allocate a unique invoice number.');
     }
 
     async delete(id: string, tenantId: string) {

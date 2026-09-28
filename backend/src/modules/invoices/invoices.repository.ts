@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto, RecordInvoicePaymentDto } from '@contracts/invoice';
 import { prisma } from '../../config/database';
+import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 const invoiceInclude = {
     client: {
         select: {
@@ -70,21 +71,54 @@ function invoiceSnapshotData(data: Record<string, any>) {
     };
 }
 
+function effectivePaymentAmount(payment: { amount: unknown; refundAmount?: unknown; status?: unknown }) {
+    const status = String(payment.status || 'SUCCESSFUL').toUpperCase();
+    if (status === 'SUCCESSFUL') return Number(payment.amount || 0);
+    if (status === 'PARTIALLY_REFUNDED') {
+        return Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0);
+    }
+    return 0;
+}
+
+function isTransactionWriteConflict(error: unknown) {
+    return Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2034');
+}
+
 export class InvoicesRepository {
-    async create(tenantId: string, data: CreateInvoiceDto) {
+    private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            try {
+                return await prisma.$transaction(work, {
+                    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+                });
+            } catch (error) {
+                if (!isTransactionWriteConflict(error) || attempt === maxAttempts) throw error;
+            }
+        }
+        throw new Error('Unable to complete invoice transaction');
+    }
+
+    async create(
+        tenantId: string,
+        data: CreateInvoiceDto,
+        onCreated?: (tx: Prisma.TransactionClient, invoice: any) => Promise<void>,
+        automationKey?: string,
+    ) {
         const { subtotal, taxAmount, total, amountDue } = calculateTotals(
             data.items as any,
             data.taxRate as any,
             data.discountAmount as any,
         );
 
-        return prisma.invoice.create({
+        const create = (client: Pick<Prisma.TransactionClient, 'invoice'>) => client.invoice.create({
             data: {
                 tenantId,
                 invoiceNumber: data.invoiceNumber,
                 clientId: data.clientId || undefined,
                 contactId: (data as any).contactId || undefined,
                 contractId: (data as any).contractId || undefined,
+                automationKey,
                 issueDate: data.issueDate ? new Date(data.issueDate) : data.invoiceDate ? new Date(data.invoiceDate as any) : new Date(),
                 dueDate: new Date(data.dueDate),
                 currency: data.currency || 'USD',
@@ -121,6 +155,12 @@ export class InvoicesRepository {
             } as any,
             include: invoiceInclude,
         });
+        if (!onCreated) return create(prisma);
+        return this.runSerializable(async (tx) => {
+            const invoice = await create(tx);
+            await onCreated(tx, invoice);
+            return invoice;
+        });
     }
 
     async findById(id: string, tenantId: string) {
@@ -156,79 +196,97 @@ export class InvoicesRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateInvoiceDto) {
-        // Verify tenant ownership
-        const existing = await prisma.invoice.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Invoice not found or access denied');
-
-        let totals = {};
-        if (data.items || data.taxRate !== undefined || data.discountAmount !== undefined) {
-            const itemsForTotals = data.items
-                ? (data.items as any)
-                : await prisma.invoiceItem.findMany({
-                    where: { invoiceId: id, tenantId },
-                    select: { quantity: true, unitPrice: true, amount: true },
-                });
-
-            if (data.items) {
-                await prisma.invoiceItem.deleteMany({ where: { invoiceId: id, tenantId } });
+    async update(
+        id: string,
+        tenantId: string,
+        data: UpdateInvoiceDto,
+        onUpdated?: (tx: Prisma.TransactionClient, updated: any, previous: any) => Promise<void>,
+    ) {
+        return this.runSerializable(async (tx) => {
+            const existing = await tx.invoice.findFirst({ where: { id, tenantId } });
+            if (!existing) throw new NotFoundError('Invoice not found');
+            if (data.status && ['PAID', 'PARTIALLY_PAID', 'REFUNDED'].includes(data.status)) {
+                throw new BadRequestError('Payment status is managed through invoice payments');
+            }
+            if (data.status === 'DRAFT' && (existing.status !== 'DRAFT' || existing.sentAt || existing.viewedAt)) {
+                throw new BadRequestError('Issued invoices cannot return to draft');
             }
 
-            const calculated = calculateTotals(
-                itemsForTotals as any,
-                data.taxRate !== undefined ? (data.taxRate as any) : (existing as any).taxRate,
-                data.discountAmount !== undefined ? (data.discountAmount as any) : (existing as any).discountAmount,
-            );
-            totals = {
-                ...calculated,
-                amountDue: Math.max(calculated.total - Number((existing as any).amountPaid || 0), 0),
-            };
-        }
+            const changingAmounts = Boolean(data.items || data.taxRate !== undefined || data.discountAmount !== undefined);
+            if (changingAmounts || (data.status !== undefined && data.status !== existing.status)) {
+                const paymentCount = await tx.invoicePayment.count({ where: { invoiceId: id, tenantId } });
+                if (paymentCount > 0 || Number(existing.amountPaid || 0) > 0) {
+                    throw new BadRequestError('Invoices with payments cannot change amounts or status');
+                }
+            }
 
-        return prisma.invoice.update({
-            where: { id_tenantId: { id, tenantId } },
-            data: {
-                ...(data.invoiceNumber !== undefined && { invoiceNumber: data.invoiceNumber }),
-                ...((data.issueDate !== undefined || (data as any).invoiceDate !== undefined) && {
-                    issueDate: new Date((data.issueDate ?? (data as any).invoiceDate) as any),
-                }),
-                ...(data.dueDate !== undefined && { dueDate: new Date(data.dueDate) }),
-                ...((data as any).sentAt !== undefined && { sentAt: new Date((data as any).sentAt) }),
-                ...((data as any).viewedAt !== undefined && { viewedAt: new Date((data as any).viewedAt) }),
-                ...(data.currency !== undefined && { currency: data.currency }),
-                ...(data.status !== undefined && { status: data.status }),
-                ...invoiceSnapshotData(data as any),
-                ...(data.taxRate !== undefined && { taxRate: data.taxRate }),
-                ...(data.clientId !== undefined && { clientId: data.clientId }),
-                ...((data as any).contactId !== undefined && { contactId: (data as any).contactId }),
-                ...((data as any).contractId !== undefined && { contractId: (data as any).contractId }),
-                ...((data as any).quoteId !== undefined && { quoteId: (data as any).quoteId }),
-                ...((data as any).projectId !== undefined && { projectId: (data as any).projectId }),
-                ...(data.notes !== undefined && { notes: data.notes }),
-                ...(data.terms !== undefined && { terms: data.terms }),
-                ...(data.discountAmount !== undefined && { discountAmount: data.discountAmount }),
-                ...totals,
-                ...(data.items && {
-                    items: {
-                        create: data.items.map((item: any, index: number) => {
-                            const itemName = item.itemName || item.name || item.description || `Item ${index + 1}`;
-                            const details = item.details ?? (item.itemName || item.name ? item.description : null);
-                            return {
-                                tenantId,
-                                itemName,
-                                details: details || null,
-                                description: itemName,
-                                quantity: item.quantity || 0,
-                                unitPrice: item.unitPrice ?? item.rate ?? 0,
-                                amount: item.amount || item.lineTotal || ((item.quantity || 0) * (item.unitPrice ?? item.rate ?? 0)),
-                                taxRate: item.taxRate,
-                                sortOrder: item.sortOrder || index,
-                            };
-                        }),
-                    },
-                }),
-            } as any,
-            include: invoiceInclude,
+            let totals = {};
+            if (changingAmounts) {
+                const itemsForTotals = data.items
+                    ? (data.items as any)
+                    : await tx.invoiceItem.findMany({
+                        where: { invoiceId: id, tenantId },
+                        select: { quantity: true, unitPrice: true, amount: true },
+                    });
+
+                const calculated = calculateTotals(
+                    itemsForTotals as any,
+                    data.taxRate !== undefined ? (data.taxRate as any) : existing.taxRate,
+                    data.discountAmount !== undefined ? (data.discountAmount as any) : existing.discountAmount,
+                );
+                totals = calculated;
+                if (data.items) {
+                    await tx.invoiceItem.deleteMany({ where: { invoiceId: id, tenantId } });
+                }
+            }
+
+            const updated = await tx.invoice.update({
+                where: { id_tenantId: { id, tenantId } },
+                data: {
+                    ...(data.invoiceNumber !== undefined && { invoiceNumber: data.invoiceNumber }),
+                    ...((data.issueDate !== undefined || (data as any).invoiceDate !== undefined) && {
+                        issueDate: new Date((data.issueDate ?? (data as any).invoiceDate) as any),
+                    }),
+                    ...(data.dueDate !== undefined && { dueDate: new Date(data.dueDate) }),
+                    ...((data as any).sentAt !== undefined && { sentAt: new Date((data as any).sentAt) }),
+                    ...((data as any).viewedAt !== undefined && { viewedAt: new Date((data as any).viewedAt) }),
+                    ...(data.currency !== undefined && { currency: data.currency }),
+                    ...(data.status !== undefined && { status: data.status }),
+                    ...invoiceSnapshotData(data as any),
+                    ...(data.taxRate !== undefined && { taxRate: data.taxRate }),
+                    ...(data.clientId !== undefined && { clientId: data.clientId }),
+                    ...((data as any).contactId !== undefined && { contactId: (data as any).contactId }),
+                    ...((data as any).contractId !== undefined && { contractId: (data as any).contractId }),
+                    ...((data as any).quoteId !== undefined && { quoteId: (data as any).quoteId }),
+                    ...((data as any).projectId !== undefined && { projectId: (data as any).projectId }),
+                    ...(data.notes !== undefined && { notes: data.notes }),
+                    ...(data.terms !== undefined && { terms: data.terms }),
+                    ...(data.discountAmount !== undefined && { discountAmount: data.discountAmount }),
+                    ...totals,
+                    ...(data.items && {
+                        items: {
+                            create: data.items.map((item: any, index: number) => {
+                                const itemName = item.itemName || item.name || item.description || `Item ${index + 1}`;
+                                const details = item.details ?? (item.itemName || item.name ? item.description : null);
+                                return {
+                                    tenantId,
+                                    itemName,
+                                    details: details || null,
+                                    description: itemName,
+                                    quantity: item.quantity || 0,
+                                    unitPrice: item.unitPrice ?? item.rate ?? 0,
+                                    amount: item.amount || item.lineTotal || ((item.quantity || 0) * (item.unitPrice ?? item.rate ?? 0)),
+                                    taxRate: item.taxRate,
+                                    sortOrder: item.sortOrder || index,
+                                };
+                            }),
+                        },
+                    }),
+                } as any,
+                include: invoiceInclude,
+            });
+            if (onUpdated) await onUpdated(tx, updated, existing);
+            return updated;
         });
     }
 
@@ -244,25 +302,36 @@ export class InvoicesRepository {
         });
     }
 
-    async recordPayment(id: string, tenantId: string, data: RecordInvoicePaymentDto) {
-        const invoice = await prisma.invoice.findFirst({ where: { id, tenantId } });
-        if (!invoice) throw new Error('Invoice not found or access denied');
-
+    async recordPayment(
+        id: string,
+        tenantId: string,
+        data: RecordInvoicePaymentDto,
+        onRecorded?: (tx: Prisma.TransactionClient, payment: Record<string, any>, invoice: Record<string, any>) => Promise<void>,
+    ) {
         const paymentAmount = Number(data.amount || 0);
         if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
             throw new Error('Payment amount must be greater than zero');
         }
-        const currentBalance = Number(invoice.amountDue ?? invoice.total ?? 0);
-        if (paymentAmount > currentBalance) {
-            throw new Error('Payment cannot exceed invoice balance');
-        }
 
-        const nextAmountPaid = Number(invoice.amountPaid || 0) + paymentAmount;
-        const invoiceTotal = Number(invoice.total || 0);
-        const nextAmountDue = Math.max(invoiceTotal - nextAmountPaid, 0);
+        return this.runSerializable(async (tx) => {
+            const invoice = await tx.invoice.findFirst({ where: { id, tenantId } });
+            if (!invoice) throw new Error('Invoice not found or access denied');
 
-        return prisma.$transaction(async (tx) => {
-            await tx.invoicePayment.create({
+            const existingPayments = await tx.invoicePayment.findMany({
+                where: { invoiceId: id, tenantId },
+                select: { amount: true, refundAmount: true, status: true },
+            });
+            const currentAmountPaid = existingPayments.reduce(
+                (sum, payment) => sum + effectivePaymentAmount(payment),
+                0,
+            );
+            const invoiceTotal = Number(invoice.total || 0);
+            const currentBalance = Math.max(invoiceTotal - currentAmountPaid, 0);
+            if (paymentAmount > currentBalance) {
+                throw new Error('Payment cannot exceed invoice balance');
+            }
+
+            const payment = await tx.invoicePayment.create({
                 data: {
                     invoiceId: id,
                     clientId: invoice.clientId,
@@ -276,26 +345,55 @@ export class InvoicesRepository {
                 },
             });
 
-            return tx.invoice.update({
+            const nextAmountPaid = currentAmountPaid + paymentAmount;
+            const nextAmountDue = Math.max(invoiceTotal - nextAmountPaid, 0);
+
+            const updatedInvoice = await tx.invoice.update({
                 where: { id_tenantId: { id, tenantId } },
                 data: {
                     amountPaid: nextAmountPaid,
                     amountDue: nextAmountDue,
-                    paidAt: nextAmountDue === 0 ? new Date() : null,
+                    paidAt: nextAmountDue === 0 ? (invoice.paidAt || new Date()) : null,
                     status: nextAmountDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
                 },
                 include: invoiceInclude,
             });
+
+            if (onRecorded) await onRecorded(tx, payment, updatedInvoice);
+
+            return Object.assign(updatedInvoice, { recordedPayment: payment });
         });
     }
 
     async delete(id: string, tenantId: string) {
-        // Verify tenant ownership
-        const existing = await prisma.invoice.findFirst({ where: { id, tenantId } });
-        if (!existing) throw new Error('Invoice not found or access denied');
+        return this.runSerializable(async (tx) => {
+            const existing = await tx.invoice.findFirst({ where: { id, tenantId } });
+            if (!existing) throw new NotFoundError('Invoice not found');
+            if (existing.status !== 'DRAFT' || existing.sentAt || existing.viewedAt || existing.paidAt) {
+                throw new BadRequestError('Only draft invoices without payments can be deleted');
+            }
+            const paymentCount = await tx.invoicePayment.count({ where: { invoiceId: id, tenantId } });
+            if (paymentCount > 0) {
+                throw new BadRequestError('Only draft invoices without payments can be deleted');
+            }
 
-        await prisma.invoiceItem.deleteMany({ where: { invoiceId: id, tenantId } });
-        return prisma.invoice.delete({ where: { id_tenantId: { id, tenantId } } });
+            await tx.invoiceItem.deleteMany({ where: { invoiceId: id, tenantId } });
+            const deleted = await tx.invoice.deleteMany({
+                where: {
+                    id,
+                    tenantId,
+                    status: 'DRAFT',
+                    sentAt: null,
+                    viewedAt: null,
+                    paidAt: null,
+                    payments: { none: {} },
+                },
+            });
+            if (deleted.count !== 1) {
+                throw new BadRequestError('Only draft invoices without payments can be deleted');
+            }
+            return existing;
+        });
     }
 }
 

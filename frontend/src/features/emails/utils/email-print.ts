@@ -1,3 +1,5 @@
+import { sanitizeEmailHtmlForDisplay } from "./email-html-sanitizer";
+
 export interface PrintableEmailRecipient {
   name?: string;
   email: string;
@@ -27,9 +29,6 @@ const escapeHtml = (value?: string | null) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-
-const sanitizeBodyHtml = (value: string) =>
-  value.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
 
 const formatRecipient = (recipient: PrintableEmailRecipient) => {
   const name = (recipient.name || "").trim();
@@ -110,7 +109,7 @@ const renderEmailHtml = (email: PrintableEmailDocument) => `
           }
         </div>
 
-        <div class="body">${sanitizeBodyHtml(email.bodyHtml || "")}</div>
+        <div class="body">${sanitizeEmailHtmlForDisplay(email.bodyHtml || "")}</div>
 
         ${
           email.attachments && email.attachments.length > 0

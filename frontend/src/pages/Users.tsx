@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -16,7 +16,6 @@ import {
   Crown,
   Download,
   Eye,
-  Key,
   LayoutGrid,
   List,
   LogIn,
@@ -118,6 +117,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { cn } from "@/lib/utils";
 import {
   createDepartment,
@@ -127,7 +127,6 @@ import {
   getEmployees,
   getUsers,
   inviteUser as inviteUserApi,
-  requestUserPasswordReset,
   updateDepartment as updateDepartmentApi,
   updateUser as updateUserApi,
   updateUserRole as updateUserRoleApi,
@@ -306,8 +305,6 @@ function toUiStatus(user: WorkspaceUserEntity): UserStatus {
       return "inactive";
     case "SUSPENDED":
       return "suspended";
-    case "PENDING_VERIFICATION":
-      return "pending";
     default:
       return "inactive";
   }
@@ -541,8 +538,12 @@ const UserCard = ({
   onEdit,
   onDelete,
   onSendEmail,
-  onResetPassword,
   onStatusChange,
+  canSelect,
+  canEdit,
+  canDelete,
+  canSendEmail,
+  canManageStatus,
   isMobile = false,
   delay = 0,
 }: {
@@ -554,8 +555,12 @@ const UserCard = ({
   onEdit: () => void;
   onDelete: () => void;
   onSendEmail: () => void;
-  onResetPassword: () => void;
   onStatusChange: (status: UserStatus) => void;
+  canSelect: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canSendEmail: boolean;
+  canManageStatus: boolean;
   isMobile?: boolean;
   delay?: number;
 }) => {
@@ -575,19 +580,21 @@ const UserCard = ({
           : "border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg",
       )}
     >
-      <div
-        className={cn(
-          "absolute left-4 top-4 z-10 transition-opacity",
-          isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-        )}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <Checkbox
-          checked={isSelected}
-          onCheckedChange={() => onSelect()}
-          className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
-        />
-      </div>
+      {canSelect && (
+        <div
+          className={cn(
+            "absolute left-4 top-4 z-10 transition-opacity",
+            isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <Checkbox
+            checked={isSelected}
+            onCheckedChange={() => onSelect()}
+            className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+          />
+        </div>
+      )}
 
       <div
         className={cn(
@@ -607,42 +614,46 @@ const UserCard = ({
               <Eye size={14} className="mr-2" />
               View Profile
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onEdit} className="rounded-md">
-              <Pencil size={14} className="mr-2" />
-              Edit User
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onSendEmail} className="rounded-md">
-              <Mail size={14} className="mr-2" />
-              Send Email
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onResetPassword} className="rounded-md">
-              <Key size={14} className="mr-2" />
-              Reset Password
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="rounded-md">
-                <UserCog size={14} className="mr-2" />
-                Change Status
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="rounded-md">
-                {STATUS_OPTIONS.map((option) => (
-                  <DropdownMenuItem
-                    key={option.value}
-                    onClick={() => onStatusChange(option.value)}
-                    className="rounded-md"
-                  >
-                    <div className={cn("mr-2 h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
-                    {option.label}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
-              <Trash2 size={14} className="mr-2" />
-              Delete User
-            </DropdownMenuItem>
+            {canEdit && (
+              <DropdownMenuItem onClick={onEdit} className="rounded-md">
+                <Pencil size={14} className="mr-2" />
+                Edit User
+              </DropdownMenuItem>
+            )}
+            {canSendEmail && (
+              <DropdownMenuItem onClick={onSendEmail} className="rounded-md">
+                <Mail size={14} className="mr-2" />
+                Send Email
+              </DropdownMenuItem>
+            )}
+            {(canManageStatus || canDelete) && <DropdownMenuSeparator />}
+            {canManageStatus && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="rounded-md">
+                  <UserCog size={14} className="mr-2" />
+                  Change Status
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="rounded-md">
+                  {STATUS_OPTIONS.map((option) => (
+                    <DropdownMenuItem
+                      key={option.value}
+                      onClick={() => onStatusChange(option.value)}
+                      className="rounded-md"
+                    >
+                      <div className={cn("mr-2 h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
+                      {option.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            )}
+            {canManageStatus && canDelete && <DropdownMenuSeparator />}
+            {canDelete && (
+              <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                <Trash2 size={14} className="mr-2" />
+                Delete User
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -697,7 +708,7 @@ const UserCard = ({
           </div>
           <div className="text-center">
             <p className="font-semibold text-[#0F172A]">{metrics.projectsCount}</p>
-            <p className="text-[#475569]">Project Logs</p>
+            <p className="text-[#475569]">Deal Logs</p>
           </div>
           <div className="text-center">
             <p className="font-semibold text-[#0F172A]">{metrics.loginCount}</p>
@@ -718,8 +729,12 @@ const UserRow = ({
   onEdit,
   onDelete,
   onSendEmail,
-  onResetPassword,
   onStatusChange,
+  canSelect,
+  canEdit,
+  canDelete,
+  canSendEmail,
+  canManageStatus,
 }: {
   user: UserRecord;
   metrics: UserMetrics;
@@ -729,21 +744,27 @@ const UserRow = ({
   onEdit: () => void;
   onDelete: () => void;
   onSendEmail: () => void;
-  onResetPassword: () => void;
   onStatusChange: (status: UserStatus) => void;
+  canSelect: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canSendEmail: boolean;
+  canManageStatus: boolean;
 }) => {
   const statusColors = getStatusColor(user.status);
   const roleVisual = getRoleVisual(user.roleName);
 
   return (
     <TableRow className="group hover:bg-[#F8FAFC]">
-      <TableCell>
-        <Checkbox
-          checked={isSelected}
-          onCheckedChange={() => onSelect()}
-          className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
-        />
-      </TableCell>
+      {canSelect && (
+        <TableCell>
+          <Checkbox
+            checked={isSelected}
+            onCheckedChange={() => onSelect()}
+            className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+          />
+        </TableCell>
+      )}
       <TableCell>
         <div className="flex cursor-pointer items-center gap-3" onClick={onView}>
           <div className="relative">
@@ -805,56 +826,60 @@ const UserRow = ({
               </TooltipTrigger>
               <TooltipContent>View Profile</TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
-                  <Pencil size={16} className="text-[#475569]" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit User</TooltipContent>
-            </Tooltip>
+            {canEdit && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
+                    <Pencil size={16} className="text-[#475569]" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Edit User</TooltipContent>
+              </Tooltip>
+            )}
           </TooltipProvider>
-          <DropdownMenu>
+          {(canSendEmail || canManageStatus || canDelete) && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
                 <MoreVertical size={16} className="text-[#475569]" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 rounded-md">
-              <DropdownMenuItem onClick={onSendEmail} className="rounded-md">
-                <Mail size={14} className="mr-2" />
-                Send Email
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onResetPassword} className="rounded-md">
-                <Key size={14} className="mr-2" />
-                Reset Password
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="rounded-md">
-                  <UserCog size={14} className="mr-2" />
-                  Change Status
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="rounded-md">
-                  {STATUS_OPTIONS.map((option) => (
-                    <DropdownMenuItem
-                      key={option.value}
-                      onClick={() => onStatusChange(option.value)}
-                      className="rounded-md"
-                    >
-                      <div className={cn("mr-2 h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
-                      {option.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
-                <Trash2 size={14} className="mr-2" />
-                Delete User
-              </DropdownMenuItem>
+              {canSendEmail && (
+                <DropdownMenuItem onClick={onSendEmail} className="rounded-md">
+                  <Mail size={14} className="mr-2" />
+                  Send Email
+                </DropdownMenuItem>
+              )}
+              {canSendEmail && (canManageStatus || canDelete) && <DropdownMenuSeparator />}
+              {canManageStatus && (
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="rounded-md">
+                    <UserCog size={14} className="mr-2" />
+                    Change Status
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="rounded-md">
+                    {STATUS_OPTIONS.map((option) => (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onClick={() => onStatusChange(option.value)}
+                        className="rounded-md"
+                      >
+                        <div className={cn("mr-2 h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
+                        {option.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              {canManageStatus && canDelete && <DropdownMenuSeparator />}
+              {canDelete && (
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                  <Trash2 size={14} className="mr-2" />
+                  Delete User
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
       </TableCell>
     </TableRow>
@@ -867,6 +892,8 @@ const UserFormDialog = ({
   user,
   roles,
   departments,
+  canAssignRole,
+  canManageStatus,
   onSubmit,
 }: {
   isOpen: boolean;
@@ -874,6 +901,8 @@ const UserFormDialog = ({
   user: UserRecord | null;
   roles: ApiRole[];
   departments: DepartmentEntity[];
+  canAssignRole: boolean;
+  canManageStatus: boolean;
   onSubmit: (values: UserFormValues) => Promise<void>;
 }) => {
   const { isMobile } = useIsMobile();
@@ -1035,6 +1064,7 @@ const UserFormDialog = ({
               <Label className="text-sm font-medium text-[#475569]">Role</Label>
               <Select
                 value={formData.roleId || SELECT_NONE_VALUE}
+                disabled={!canAssignRole}
                 onValueChange={(value) =>
                   setFormData((current) => ({
                     ...current,
@@ -1099,6 +1129,7 @@ const UserFormDialog = ({
             <Label className="text-sm font-medium text-[#475569]">Status</Label>
             <Select
               value={formData.status}
+              disabled={!canManageStatus}
               onValueChange={(value) => setFormData((current) => ({ ...current, status: value as UserStatus }))}
             >
               <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
@@ -1350,6 +1381,9 @@ const UserProfileDialog = ({
   onEdit,
   onManagePermissions,
   onChangeRole,
+  canEdit,
+  canManagePermissions,
+  canChangeRole,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -1360,6 +1394,9 @@ const UserProfileDialog = ({
   onEdit: () => void;
   onManagePermissions: () => void;
   onChangeRole: () => void;
+  canEdit: boolean;
+  canManagePermissions: boolean;
+  canChangeRole: boolean;
 }) => {
   const { isMobile } = useIsMobile();
   if (!user) {
@@ -1416,10 +1453,12 @@ const UserProfileDialog = ({
                 </div>
                 <p className="text-[#94A3B8]">{user.position || "Team Member"}</p>
               </div>
-              <Button onClick={onEdit} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
-                <Pencil size={16} className="mr-2" />
-                Edit Profile
-              </Button>
+              {canEdit && (
+                <Button onClick={onEdit} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                  <Pencil size={16} className="mr-2" />
+                  Edit Profile
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1461,7 +1500,7 @@ const UserProfileDialog = ({
                 </div>
                 <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
                   <p className="text-2xl font-bold text-[#0891B2]">{metrics.projectsCount}</p>
-                  <p className="text-sm text-[#94A3B8]">Project Logs</p>
+                  <p className="text-sm text-[#94A3B8]">Deal Logs</p>
                 </div>
                 <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
                   <p className="text-2xl font-bold text-[#D97706]">{metrics.loginCount}</p>
@@ -1544,10 +1583,12 @@ const UserProfileDialog = ({
             <TabsContent value="permissions" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-[#0F172A]">Role & Permissions</h3>
-                <Button variant="outline" size="sm" className="rounded-md" onClick={onManagePermissions}>
-                  <Settings size={14} className="mr-2" />
-                  Manage Permissions
-                </Button>
+                {canManagePermissions && (
+                  <Button variant="outline" size="sm" className="rounded-md" onClick={onManagePermissions}>
+                    <Settings size={14} className="mr-2" />
+                    Manage Permissions
+                  </Button>
+                )}
               </div>
 
               <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-4">
@@ -1562,9 +1603,11 @@ const UserProfileDialog = ({
                     <p className="font-semibold text-[#0F172A]">{user.roleName}</p>
                     <p className="text-sm text-[#94A3B8]">{role?.description || "Role details are managed per tenant."}</p>
                   </div>
-                  <Button variant="outline" size="sm" className="rounded-md" onClick={onChangeRole}>
-                    Change Role
-                  </Button>
+                  {canChangeRole && (
+                    <Button variant="outline" size="sm" className="rounded-md" onClick={onChangeRole}>
+                      Change Role
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -1755,6 +1798,10 @@ const RolesSection = ({
   onEdit,
   onDuplicate,
   onDelete,
+  canCreate,
+  canEdit,
+  canDuplicate,
+  canDelete,
   isMobile = false,
 }: {
   roles: ApiRole[];
@@ -1762,6 +1809,10 @@ const RolesSection = ({
   onEdit: (role: ApiRole) => void;
   onDuplicate: (role: ApiRole) => void;
   onDelete: (role: ApiRole) => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDuplicate: boolean;
+  canDelete: boolean;
   isMobile?: boolean;
 }) => {
   const [expandedRoleIds, setExpandedRoleIds] = useState<string[]>([]);
@@ -1781,10 +1832,12 @@ const RolesSection = ({
           <h2 className="text-lg font-semibold text-[#0F172A]">Roles & Permissions</h2>
           <p className="text-sm text-[#94A3B8]">Manage real tenant roles and permission sets</p>
         </div>
-        <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90 sm:w-auto">
-          <Plus size={16} className="mr-2" />
-          Create Role
-        </Button>
+        {canCreate && (
+          <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90 sm:w-auto">
+            <Plus size={16} className="mr-2" />
+            Create Role
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1820,32 +1873,38 @@ const RolesSection = ({
                     <p className="text-sm text-[#94A3B8]">{role.description || "Tenant role without a description"}</p>
                   </div>
                 </div>
-                <DropdownMenu>
+                {(canEdit || canDuplicate || canDelete) && <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className={cn("h-8 w-8 rounded-md", isMobile && "opacity-100")}>
                       <MoreVertical size={16} />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44 rounded-md">
-                    <DropdownMenuItem onClick={() => onEdit(role)} className="rounded-md">
-                      <Pencil size={14} className="mr-2" />
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onDuplicate(role)} className="rounded-md">
-                      <Copy size={14} className="mr-2" />
-                      Duplicate
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => onDelete(role)}
-                      className="rounded-md text-red-600 focus:text-red-600"
-                      disabled={role.isSystemRole || role.isDefault || role.employeesCount > 0}
-                    >
-                      <Trash2 size={14} className="mr-2" />
-                      Delete
-                    </DropdownMenuItem>
+                    {canEdit && (
+                      <DropdownMenuItem onClick={() => onEdit(role)} className="rounded-md">
+                        <Pencil size={14} className="mr-2" />
+                        Edit
+                      </DropdownMenuItem>
+                    )}
+                    {canDuplicate && (
+                      <DropdownMenuItem onClick={() => onDuplicate(role)} className="rounded-md">
+                        <Copy size={14} className="mr-2" />
+                        Duplicate
+                      </DropdownMenuItem>
+                    )}
+                    {(canEdit || canDuplicate) && canDelete && <DropdownMenuSeparator />}
+                    {canDelete && (
+                      <DropdownMenuItem
+                        onClick={() => onDelete(role)}
+                        className="rounded-md text-red-600 focus:text-red-600"
+                        disabled={role.isSystemRole || role.isDefault || role.employeesCount > 0}
+                      >
+                        <Trash2 size={14} className="mr-2" />
+                        Delete
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
-                </DropdownMenu>
+                </DropdownMenu>}
               </div>
 
               <div className="space-y-3">
@@ -1902,6 +1961,9 @@ const DepartmentsSection = ({
   onEdit,
   onViewMembers,
   onDelete,
+  canCreate,
+  canEdit,
+  canDelete,
   isMobile = false,
 }: {
   departments: DepartmentEntity[];
@@ -1909,6 +1971,9 @@ const DepartmentsSection = ({
   onEdit: (department: DepartmentEntity) => void;
   onViewMembers: (department: DepartmentEntity) => void;
   onDelete: (department: DepartmentEntity) => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   isMobile?: boolean;
 }) => {
   return (
@@ -1918,10 +1983,12 @@ const DepartmentsSection = ({
           <h2 className="text-lg font-semibold text-[#0F172A]">Departments</h2>
           <p className="text-sm text-[#94A3B8]">Tenant department data shared with employee management</p>
         </div>
-        <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
-          <Plus size={16} className="mr-2" />
-          Add Department
-        </Button>
+        {canCreate && (
+          <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+            <Plus size={16} className="mr-2" />
+            Add Department
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -1942,7 +2009,7 @@ const DepartmentsSection = ({
               >
                 <Building2 size={24} style={{ color: department.color }} />
               </div>
-              <DropdownMenu>
+              {(canEdit || canDelete) && <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
@@ -1957,16 +2024,18 @@ const DepartmentsSection = ({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-44 rounded-md">
-                  <DropdownMenuItem
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onEdit(department);
-                    }}
-                    className="rounded-md"
-                  >
-                    <Pencil size={14} className="mr-2" />
-                    Edit
-                  </DropdownMenuItem>
+                  {canEdit && (
+                    <DropdownMenuItem
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onEdit(department);
+                      }}
+                      className="rounded-md"
+                    >
+                      <Pencil size={14} className="mr-2" />
+                      Edit
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={(event) => {
                       event.preventDefault();
@@ -1977,19 +2046,21 @@ const DepartmentsSection = ({
                     <Users size={14} className="mr-2" />
                     View Members
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onDelete(department);
-                    }}
-                    className="rounded-md text-red-600 focus:text-red-600"
-                  >
-                    <Trash2 size={14} className="mr-2" />
-                    Delete
-                  </DropdownMenuItem>
+                  {canDelete && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onDelete(department);
+                      }}
+                      className="rounded-md text-red-600 focus:text-red-600"
+                    >
+                      <Trash2 size={14} className="mr-2" />
+                      Delete
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
             </div>
 
             <h3 className="mb-1 font-semibold text-[#0F172A] transition-colors group-hover:text-[#0891B2]">
@@ -2022,6 +2093,7 @@ const ActivityLogSection = ({
   filterAction,
   onFilterChange,
   onExport,
+  canExport,
   isMobile = false,
 }: {
   logs: AuditLogItem[];
@@ -2029,6 +2101,7 @@ const ActivityLogSection = ({
   filterAction: string;
   onFilterChange: (value: string) => void;
   onExport: () => void;
+  canExport: boolean;
   isMobile?: boolean;
 }) => {
   const filteredLogs = useMemo(() => {
@@ -2062,10 +2135,12 @@ const ActivityLogSection = ({
               ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" className="rounded-md" onClick={onExport}>
-            <Download size={16} className="mr-2" />
-            Export
-          </Button>
+          {canExport && (
+            <Button variant="outline" className="rounded-md" onClick={onExport}>
+              <Download size={16} className="mr-2" />
+              Export
+            </Button>
+          )}
         </div>
       </div>
 
@@ -2203,6 +2278,25 @@ const ActivityLogSection = ({
 export default function UsersPage() {
   const { toast } = useToast();
   const { isMobile } = useIsMobile();
+  const canCreateUsers = useCanPerformAction("users", "create");
+  const canUpdateUsers = useCanPerformAction("users", "update");
+  const canDeleteUsers = useCanPerformAction("users", "delete");
+  const canManageUserStatus = useHasPermission("users.manage-status");
+  const canAssignRolePermissions = useHasPermission("roles.assign-permissions");
+  const canViewRoles = useCanPerformAction("roles", "view");
+  const canCreateRoles = useCanPerformAction("roles", "create") && canAssignRolePermissions;
+  const canUpdateRoles = useCanPerformAction("roles", "update") && canAssignRolePermissions;
+  const canDeleteRoles = useCanPerformAction("roles", "delete");
+  const canInviteUsers = canCreateUsers && canAssignRolePermissions;
+  const canChangeUserRole = canUpdateUsers && canAssignRolePermissions;
+  const canSendUserEmail = useHasPermission("emails.send");
+  const canViewEmployees = useCanPerformAction("employees", "view");
+  const canCreateDepartments = useCanPerformAction("employees", "create");
+  const canUpdateDepartments = useCanPerformAction("employees", "update");
+  const canDeleteDepartments = useCanPerformAction("employees", "delete");
+  const canViewAudit = useHasPermission("audit.view");
+  const canExportAudit = useHasPermission("audit.export");
+  const canBulkManageUsers = canManageUserStatus || canDeleteUsers;
 
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [roles, setRoles] = useState<ApiRole[]>([]);
@@ -2232,7 +2326,7 @@ export default function UsersPage() {
   const [editingDepartment, setEditingDepartment] = useState<DepartmentEntity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
 
-  const loadPageData = async () => {
+  const loadPageData = useCallback(async () => {
     setLoading(true);
 
     const [
@@ -2244,11 +2338,13 @@ export default function UsersPage() {
       activityLogsResult,
     ] = await Promise.allSettled([
       getUsers({ limit: 200, sortBy: "createdAt", sortOrder: "desc" }),
-      fetchRoles(),
-      fetchAllPermissions(),
-      getDepartments(),
-      fetchEmployees(),
-      getAuditLogs({ limit: 200, sortBy: "createdAt", sortOrder: "desc" }),
+      canViewRoles || canAssignRolePermissions ? fetchRoles() : Promise.resolve([]),
+      canAssignRolePermissions ? fetchAllPermissions() : Promise.resolve([]),
+      canViewEmployees ? getDepartments() : Promise.resolve([]),
+      canViewEmployees ? fetchEmployees() : Promise.resolve([]),
+      canViewAudit
+        ? getAuditLogs({ limit: 200, sortBy: "createdAt", sortOrder: "desc" })
+        : Promise.resolve([]),
     ]);
 
     if (usersResult.status === "fulfilled") {
@@ -2293,11 +2389,25 @@ export default function UsersPage() {
     }
 
     setLoading(false);
-  };
+  }, [
+    canAssignRolePermissions,
+    canViewAudit,
+    canViewEmployees,
+    canViewRoles,
+    toast,
+  ]);
 
   useEffect(() => {
     void loadPageData();
-  }, []);
+  }, [loadPageData]);
+
+  useEffect(() => {
+    if ((activeTab === "roles" && !canViewRoles)
+      || (activeTab === "departments" && !canViewEmployees)
+      || (activeTab === "activity" && !canViewAudit)) {
+      setActiveTab("users");
+    }
+  }, [activeTab, canViewAudit, canViewEmployees, canViewRoles]);
 
   const userMetricsById = useMemo(() => {
     const metrics = new Map<string, UserMetrics>();
@@ -2414,11 +2524,17 @@ export default function UsersPage() {
   };
 
   const handleCreateUser = () => {
+    if (!canInviteUsers) {
+      return;
+    }
     setEditingUser(null);
     setShowUserForm(true);
   };
 
   const handleEditUser = (user: UserRecord) => {
+    if (!canUpdateUsers) {
+      return;
+    }
     setEditingUser(user);
     setShowUserForm(true);
   };
@@ -2429,31 +2545,25 @@ export default function UsersPage() {
   };
 
   const openDeleteDialog = (target: DeleteTarget) => {
+    if ((target?.type === "user" && !canDeleteUsers)
+      || (target?.type === "role" && !canDeleteRoles)
+      || (target?.type === "department" && !canDeleteDepartments)) {
+      return;
+    }
     setDeleteTarget(target);
   };
 
   const handleSendEmail = (user: UserRecord) => {
+    if (!canSendUserEmail) {
+      return;
+    }
     window.location.href = `mailto:${encodeURIComponent(user.email)}`;
   };
 
-  const handleResetPassword = async (user: UserRecord) => {
-    try {
-      await requestUserPasswordReset(user.email);
-      toast({
-        title: "Reset Email Sent",
-        description: `A password reset email was sent to ${user.email}.`,
-      });
-    } catch (error) {
-      console.error("Failed to send password reset email", error);
-      toast({
-        title: "Reset Failed",
-        description: `Could not send a password reset email to ${user.email}.`,
-        variant: "destructive",
-      });
-    }
-  };
-
   const handleStatusChange = async (userId: string, status: UserStatus) => {
+    if (!canManageUserStatus) {
+      return;
+    }
     try {
       await updateUserStatusApi(userId, toApiStatus(status));
       await loadPageData();
@@ -2472,6 +2582,9 @@ export default function UsersPage() {
   };
 
   const handleSubmitUser = async (values: UserFormValues) => {
+    if ((editingUser && !canUpdateUsers) || (!editingUser && !canInviteUsers)) {
+      return;
+    }
     const { firstName, lastName } = splitFullName(values.fullName);
 
     try {
@@ -2484,11 +2597,11 @@ export default function UsersPage() {
           position: values.position || null,
         });
 
-        if (values.status !== editingUser.status) {
+        if (canManageUserStatus && values.status !== editingUser.status) {
           await updateUserStatusApi(editingUser.id, toApiStatus(values.status));
         }
 
-        if (values.roleId && values.roleId !== editingUser.roleId) {
+        if (canAssignRolePermissions && values.roleId && values.roleId !== editingUser.roleId) {
           await updateUserRoleApi(editingUser.id, values.roleId);
         }
 
@@ -2532,6 +2645,9 @@ export default function UsersPage() {
   };
 
   const handleInviteUsers = async (emails: string[], roleId: string) => {
+    if (!canInviteUsers) {
+      return;
+    }
     const results = await Promise.allSettled(
       emails.map((email) => {
         const { firstName, lastName } = splitFullName(email.split("@")[0].replace(/[._-]/g, " "));
@@ -2559,7 +2675,9 @@ export default function UsersPage() {
   };
 
   const handleBulkAction = async (action: BulkAction) => {
-    if (!selectedUsers.length) {
+    if (!selectedUsers.length
+      || (action === "delete" && !canDeleteUsers)
+      || (action !== "delete" && !canManageUserStatus)) {
       return;
     }
 
@@ -2594,6 +2712,9 @@ export default function UsersPage() {
   };
 
   const handleRoleSubmit = async (values: RoleFormValues) => {
+    if ((editingRole && !canUpdateRoles) || (!editingRole && !canCreateRoles)) {
+      return;
+    }
     try {
       if (editingRole) {
         await updateRoleApi(editingRole.id, {
@@ -2629,6 +2750,9 @@ export default function UsersPage() {
   };
 
   const handleDuplicateRole = async (role: ApiRole) => {
+    if (!canCreateRoles) {
+      return;
+    }
     try {
       await createRoleApi({
         name: `${role.name} Copy`,
@@ -2659,6 +2783,10 @@ export default function UsersPage() {
     budget: string;
     color: string;
   }) => {
+    if ((editingDepartment && !canUpdateDepartments)
+      || (!editingDepartment && !canCreateDepartments)) {
+      return;
+    }
     try {
       const payload = {
         name: values.name,
@@ -2704,7 +2832,7 @@ export default function UsersPage() {
   };
 
   const handleManagePermissions = () => {
-    if (!viewingUser?.roleId) {
+    if (!canUpdateRoles || !viewingUser?.roleId) {
       return;
     }
 
@@ -2719,6 +2847,9 @@ export default function UsersPage() {
   };
 
   const handleExportAuditLogs = async () => {
+    if (!canExportAudit) {
+      return;
+    }
     try {
       const blob = await exportAuditLogs({ limit: 5000, sortBy: "createdAt", sortOrder: "desc" });
       const url = window.URL.createObjectURL(blob);
@@ -2741,6 +2872,13 @@ export default function UsersPage() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) {
+      return;
+    }
+
+    if ((deleteTarget.type === "user" && !canDeleteUsers)
+      || (deleteTarget.type === "role" && !canDeleteRoles)
+      || (deleteTarget.type === "department" && !canDeleteDepartments)) {
+      setDeleteTarget(null);
       return;
     }
 
@@ -2803,18 +2941,22 @@ export default function UsersPage() {
               </div>
 
               <div className="crm-toolbar-actions hidden sm:flex">
-                <Button
-                  variant="outline"
-                  onClick={() => setShowInviteDialog(true)}
-                  className="crm-toolbar-button crm-toolbar-button-secondary"
-                >
-                  <MailPlus size={16} className="mr-2" />
-                  Invite Users
-                </Button>
-                <Button onClick={handleCreateUser} className="crm-toolbar-button crm-toolbar-button-primary">
-                  <UserPlus size={16} className="mr-2" />
-                  Add User
-                </Button>
+                {canInviteUsers && (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowInviteDialog(true)}
+                      className="crm-toolbar-button crm-toolbar-button-secondary"
+                    >
+                      <MailPlus size={16} className="mr-2" />
+                      Invite Users
+                    </Button>
+                    <Button onClick={handleCreateUser} className="crm-toolbar-button crm-toolbar-button-primary">
+                      <UserPlus size={16} className="mr-2" />
+                      Add User
+                    </Button>
+                  </>
+                )}
 
                 <NotificationBell
                   buttonClassName="border-0 bg-white/5 p-2.5 hover:bg-slate-200"
@@ -2840,9 +2982,9 @@ export default function UsersPage() {
             <div className="flex items-center gap-1 overflow-x-auto">
               {[
                 { id: "users", label: "All Users", icon: Users },
-                { id: "roles", label: "Roles", icon: Shield },
-                { id: "departments", label: "Departments", icon: Building2 },
-                { id: "activity", label: "Activity Log", icon: Activity },
+                ...(canViewRoles ? [{ id: "roles", label: "Roles", icon: Shield }] : []),
+                ...(canViewEmployees ? [{ id: "departments", label: "Departments", icon: Building2 }] : []),
+                ...(canViewAudit ? [{ id: "activity", label: "Activity Log", icon: Activity }] : []),
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -2866,19 +3008,21 @@ export default function UsersPage() {
           {activeTab === "users" && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <StatCard title="Total Users" value={stats.totalUsers} change={12} changeLabel="vs last month" icon={Users} color="teal" delay={0} />
-                <StatCard title="Active Users" value={stats.activeUsers} change={8} changeLabel="vs last month" icon={UserCheck} color="green" delay={0.08} />
+                <StatCard title="Total Users" value={stats.totalUsers} icon={Users} color="teal" delay={0} />
+                <StatCard title="Active Users" value={stats.activeUsers} icon={UserCheck} color="green" delay={0.08} />
                 <StatCard title="Online Now" value={stats.onlineUsers} icon={Activity} color="blue" delay={0.16} />
                 <StatCard title="Pending Invites" value={stats.pendingUsers} icon={Clock} color="gold" delay={0.24} />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
                 <div className="flex flex-wrap items-center gap-3">
-                  <Checkbox
-                    checked={allVisibleSelected}
-                    onCheckedChange={handleSelectAll}
-                    className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
-                  />
+                  {canBulkManageUsers && (
+                    <Checkbox
+                      checked={allVisibleSelected}
+                      onCheckedChange={handleSelectAll}
+                      className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+                    />
+                  )}
 
                   <div className="relative w-full sm:w-auto">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
@@ -2891,7 +3035,7 @@ export default function UsersPage() {
                   </div>
 
                   <AnimatePresence>
-                    {selectedUsers.length > 0 && (
+                    {canBulkManageUsers && selectedUsers.length > 0 && (
                       <motion.div
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -2907,23 +3051,29 @@ export default function UsersPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="start" className="w-48 rounded-md">
-                            <DropdownMenuItem onClick={() => handleBulkAction("activate")} className="rounded-md">
-                              <UserCheck size={14} className="mr-2" />
-                              Activate
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleBulkAction("deactivate")} className="rounded-md">
-                              <UserX size={14} className="mr-2" />
-                              Deactivate
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleBulkAction("suspend")} className="rounded-md">
-                              <ShieldOff size={14} className="mr-2" />
-                              Suspend
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 focus:text-red-600">
-                              <Trash2 size={14} className="mr-2" />
-                              Delete
-                            </DropdownMenuItem>
+                            {canManageUserStatus && (
+                              <>
+                                <DropdownMenuItem onClick={() => handleBulkAction("activate")} className="rounded-md">
+                                  <UserCheck size={14} className="mr-2" />
+                                  Activate
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleBulkAction("deactivate")} className="rounded-md">
+                                  <UserX size={14} className="mr-2" />
+                                  Deactivate
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleBulkAction("suspend")} className="rounded-md">
+                                  <ShieldOff size={14} className="mr-2" />
+                                  Suspend
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            {canManageUserStatus && canDeleteUsers && <DropdownMenuSeparator />}
+                            {canDeleteUsers && (
+                              <DropdownMenuItem onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 focus:text-red-600">
+                                <Trash2 size={14} className="mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                         <button onClick={() => setSelectedUsers([])} className="rounded-md p-1 hover:bg-[#0891B2]/20">
@@ -3022,8 +3172,12 @@ export default function UsersPage() {
                         onEdit={() => handleEditUser(user)}
                         onDelete={() => openDeleteDialog({ type: "user", id: user.id, name: user.fullName })}
                         onSendEmail={() => handleSendEmail(user)}
-                        onResetPassword={() => void handleResetPassword(user)}
                         onStatusChange={(status) => void handleStatusChange(user.id, status)}
+                        canSelect={canBulkManageUsers}
+                        canEdit={canUpdateUsers}
+                        canDelete={canDeleteUsers}
+                        canSendEmail={canSendUserEmail}
+                        canManageStatus={canManageUserStatus}
                         isMobile={isMobile}
                         delay={index * 0.04}
                       />
@@ -3035,13 +3189,15 @@ export default function UsersPage() {
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-[#F8FAFC]">
-                        <TableHead className="w-12">
-                          <Checkbox
-                            checked={allVisibleSelected}
-                            onCheckedChange={handleSelectAll}
-                            className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
-                          />
-                        </TableHead>
+                        {canBulkManageUsers && (
+                          <TableHead className="w-12">
+                            <Checkbox
+                              checked={allVisibleSelected}
+                              onCheckedChange={handleSelectAll}
+                              className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+                            />
+                          </TableHead>
+                        )}
                         <TableHead>User</TableHead>
                         <TableHead>Role</TableHead>
                         <TableHead>Department</TableHead>
@@ -3062,8 +3218,12 @@ export default function UsersPage() {
                           onEdit={() => handleEditUser(user)}
                           onDelete={() => openDeleteDialog({ type: "user", id: user.id, name: user.fullName })}
                           onSendEmail={() => handleSendEmail(user)}
-                          onResetPassword={() => void handleResetPassword(user)}
                           onStatusChange={(status) => void handleStatusChange(user.id, status)}
+                          canSelect={canBulkManageUsers}
+                          canEdit={canUpdateUsers}
+                          canDelete={canDeleteUsers}
+                          canSendEmail={canSendUserEmail}
+                          canManageStatus={canManageUserStatus}
                         />
                       ))}
                     </TableBody>
@@ -3084,10 +3244,12 @@ export default function UsersPage() {
                   <p className="mb-6 text-center text-[#94A3B8]">
                     {searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
                   </p>
-                  <Button onClick={handleCreateUser} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
-                    <UserPlus size={16} className="mr-2" />
-                    Add User
-                  </Button>
+                  {canInviteUsers && (
+                    <Button onClick={handleCreateUser} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                      <UserPlus size={16} className="mr-2" />
+                      Add User
+                    </Button>
+                  )}
                 </motion.div>
               )}
             </div>
@@ -3106,6 +3268,10 @@ export default function UsersPage() {
               }}
               onDuplicate={(role) => void handleDuplicateRole(role)}
               onDelete={(role) => openDeleteDialog({ type: "role", id: role.id, name: role.name })}
+              canCreate={canCreateRoles}
+              canEdit={canUpdateRoles}
+              canDuplicate={canCreateRoles}
+              canDelete={canDeleteRoles}
               isMobile={isMobile}
             />
           )}
@@ -3123,6 +3289,9 @@ export default function UsersPage() {
               }}
               onViewMembers={handleViewMembers}
               onDelete={(department) => openDeleteDialog({ type: "department", id: department.id, name: department.name })}
+              canCreate={canCreateDepartments}
+              canEdit={canUpdateDepartments}
+              canDelete={canDeleteDepartments}
               isMobile={isMobile}
             />
           )}
@@ -3134,6 +3303,7 @@ export default function UsersPage() {
               filterAction={activityFilter}
               onFilterChange={setActivityFilter}
               onExport={() => void handleExportAuditLogs()}
+              canExport={canExportAudit}
               isMobile={isMobile}
             />
           )}
@@ -3141,6 +3311,10 @@ export default function UsersPage() {
       </main>
 
       {isMobile && (
+        (activeTab === "users" && canInviteUsers)
+        || (activeTab === "roles" && canCreateRoles)
+        || (activeTab === "departments" && canCreateDepartments)
+      ) && (
         <Button
           onClick={() => {
             if (activeTab === "users") {
@@ -3166,7 +3340,7 @@ export default function UsersPage() {
       )}
 
       <UserFormDialog
-        isOpen={showUserForm}
+        isOpen={showUserForm && (editingUser ? canUpdateUsers : canInviteUsers)}
         onClose={() => {
           setShowUserForm(false);
           setEditingUser(null);
@@ -3174,11 +3348,13 @@ export default function UsersPage() {
         user={editingUser}
         roles={roles}
         departments={departments}
+        canAssignRole={editingUser ? canChangeUserRole : canInviteUsers}
+        canManageStatus={canManageUserStatus}
         onSubmit={handleSubmitUser}
       />
 
       <RoleFormDialog
-        open={showRoleForm}
+        open={showRoleForm && (editingRole ? canUpdateRoles : canCreateRoles)}
         role={editingRole}
         permissions={permissions}
         onClose={() => {
@@ -3189,7 +3365,7 @@ export default function UsersPage() {
       />
 
       <AddDepartmentDialog
-        open={showDepartmentDialog}
+        open={showDepartmentDialog && (editingDepartment ? canUpdateDepartments : canCreateDepartments)}
         onOpenChange={(open) => {
           setShowDepartmentDialog(open);
           if (!open) {
@@ -3211,6 +3387,9 @@ export default function UsersPage() {
         metrics={viewingUser ? userMetricsById.get(viewingUser.id) || { loginCount: 0, tasksCompleted: 0, projectsCount: 0 } : { loginCount: 0, tasksCompleted: 0, projectsCount: 0 }}
         role={viewingUserRole}
         userActivity={viewingUserActivity}
+        canEdit={canUpdateUsers}
+        canManagePermissions={canUpdateRoles}
+        canChangeRole={canChangeUserRole}
         onEdit={() => {
           setShowUserProfile(false);
           if (viewingUser) {
@@ -3226,12 +3405,14 @@ export default function UsersPage() {
         }}
       />
 
-      <InviteUsersDialog
-        isOpen={showInviteDialog}
-        onClose={() => setShowInviteDialog(false)}
-        roles={roles}
-        onInvite={handleInviteUsers}
-      />
+      {canInviteUsers && (
+        <InviteUsersDialog
+          isOpen={showInviteDialog}
+          onClose={() => setShowInviteDialog(false)}
+          roles={roles}
+          onInvite={handleInviteUsers}
+        />
+      )}
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent className="rounded-md">

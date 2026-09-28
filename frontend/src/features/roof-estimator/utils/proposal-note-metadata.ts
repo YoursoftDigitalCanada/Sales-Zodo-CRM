@@ -105,7 +105,7 @@ export function buildEstimateNotesWithMetadata(params: {
     return composed || undefined;
   }
 
-  let reducedMeta: ProposalNoteMetadata | null = normalizedMeta
+  const reducedMeta: ProposalNoteMetadata | null = normalizedMeta
     ? { ...normalizedMeta }
     : null;
 

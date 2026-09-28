@@ -239,7 +239,7 @@ export function GlobalFloatingCalculator() {
     return () => window.removeEventListener("zodo:calculator:send-value", onSendValue);
   }, [openCalculator]);
 
-  const businessResult = useMemo(() => {
+  const businessResult = useMemo<{ expression: string; values: Array<[string, number]> } | null>(() => {
     const toNum = (value: string) => Number(value) || 0;
     if (mode === "discount") {
       const amount = toNum(discount.price) * (toNum(discount.percent) / 100);

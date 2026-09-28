@@ -1,14 +1,4 @@
 export const PERMISSION_ALIASES: Record<string, string[]> = {
-  'task_pipeline.view': ['tasks.view'],
-  'task_pipeline.create': ['tasks.create'],
-  'task_pipeline.update': ['tasks.update'],
-  'task_pipeline.delete': ['tasks.delete'],
-
-  'meetings.view': ['calendar.view'],
-  'meetings.create': ['calendar.create'],
-  'meetings.update': ['calendar.update'],
-  'meetings.delete': ['calendar.delete'],
-
   'calls.view': ['tasks.view'],
   'calls.create': ['tasks.create'],
   'calls.update': ['tasks.update'],
@@ -33,16 +23,20 @@ export const PERMISSION_ALIASES: Record<string, string[]> = {
   'reports.export': ['analytics.export', 'bookkeeping.export'],
 
   'forecast.view': ['analytics.view', 'projects.view'],
-  'lead_scoring.view': ['leads.view', 'analytics.view'],
-  'deal_insights.view': ['projects.view', 'analytics.view'],
+
+  'forms.view': ['lead-sources.view', 'leads.view'],
+  'forms.create': ['lead-sources.create', 'leads.create'],
+  'forms.update': ['lead-sources.update', 'leads.update'],
+  'forms.delete': ['lead-sources.delete', 'leads.delete'],
+  'forms.publish': ['lead-sources.update', 'leads.update'],
+  'forms.submissions.view': ['lead-sources.view', 'leads.view'],
+  'forms.analytics.view': ['lead-sources.view', 'analytics.view'],
 
   'website_analytics.view': ['analytics.view'],
   'website_analytics.create': ['analytics.export'],
   'website_analytics.update': ['analytics.export'],
   'website_analytics.delete': ['analytics.export'],
 
-  'sales_assistant.view': ['analytics.view', 'automation.view'],
-  'email_generator.view': ['emails.view', 'automation.view'],
   'subscriptions.view': ['tenants.view', 'invoices.view'],
   'subscriptions.create': ['tenants.create', 'invoices.create'],
   'subscriptions.update': ['tenants.update', 'invoices.update'],

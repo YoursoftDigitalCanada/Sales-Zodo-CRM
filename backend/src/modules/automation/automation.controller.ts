@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { sendCreated, sendNoContent, sendSuccess } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { salesAutomationService } from './sales-automation.service';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
+import { automationIdempotencyService } from './automation-idempotency.service';
 
 export class AutomationController {
   async listRules(req: Request, res: Response, next: NextFunction) {
@@ -34,6 +36,31 @@ export class AutomationController {
 
   async listRuns(req: Request, res: Response, next: NextFunction) {
     try { sendSuccess(res, await salesAutomationService.listRuns(req.context.tenantId, req.query as any)); } catch (error) { next(error); }
+  }
+
+  async listFailedEvents(req: Request, res: Response, next: NextFunction) {
+    try { sendSuccess(res, await domainEventOutbox.listFailed(req.context.tenantId)); } catch (error) { next(error); }
+  }
+
+  async retryFailedEvent(req: Request, res: Response, next: NextFunction) {
+    try {
+      const result = await domainEventOutbox.retryFailed(req.context.tenantId, req.params.id, req.user!.userId);
+      sendSuccess(res, result, 'Automation event requeued');
+    } catch (error) { next(error); }
+  }
+
+  async listNeedsReview(req: Request, res: Response, next: NextFunction) {
+    try { sendSuccess(res, await automationIdempotencyService.listNeedsReview(req.context.tenantId)); } catch (error) { next(error); }
+  }
+
+  async resolveNeedsReview(req: Request, res: Response, next: NextFunction) {
+    try {
+      const body = sanitizeBody(req.body);
+      const result = await automationIdempotencyService.resolveNeedsReview(
+        req.context.tenantId, req.params.id, req.user!.userId, body.resolution, body.evidence,
+      );
+      sendSuccess(res, result, 'Automation review recorded');
+    } catch (error) { next(error); }
   }
 
   async retryRun(req: Request, res: Response, next: NextFunction) {

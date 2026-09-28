@@ -371,27 +371,37 @@ export class TasksRepository {
         const where = mergeWhereWithAccess(baseWhere, buildTaskAccessWhere(dataAccess));
         const tasks = await prisma.task.findMany({ where, include: taskInclude, orderBy: { createdAt: 'desc' } });
 
-        const statuses: TaskStatus[] = ['PENDING', 'TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'];
-        return statuses.map(status => ({
-            status,
-            tasks: tasks.filter(t => t.status === status),
-            count: tasks.filter(t => t.status === status).length,
-        }));
+        const statusGroups: Array<{ status: TaskStatus; members: TaskStatus[] }> = [
+            { status: 'TODO', members: ['TODO', 'PENDING'] },
+            { status: 'IN_PROGRESS', members: ['IN_PROGRESS'] },
+            { status: 'REVIEW', members: ['REVIEW', 'BLOCKED'] },
+            { status: 'DONE', members: ['DONE', 'COMPLETED', 'CANCELLED'] },
+        ];
+
+        return statusGroups.map(({ status, members }) => {
+            const groupedTasks = tasks.filter((task) => members.includes(task.status));
+            return {
+                status,
+                tasks: groupedTasks,
+                count: groupedTasks.length,
+            };
+        });
     }
 
     async getStatistics(tenantId: string, dataAccess?: DataAccessContext) {
         const accessibleWhere = buildTaskAccessWhere(dataAccess);
-        const TODO_STATUS: TaskStatus = 'TODO';
+        const TODO_STATUSES: TaskStatus[] = ['TODO', 'PENDING'];
         const IN_PROGRESS_STATUS: TaskStatus = 'IN_PROGRESS';
-        const REVIEW_STATUS: TaskStatus = 'REVIEW';
-        const DONE_STATUS: TaskStatus = 'DONE';
+        const REVIEW_STATUSES: TaskStatus[] = ['REVIEW', 'BLOCKED'];
+        const DONE_STATUSES: TaskStatus[] = ['DONE', 'COMPLETED'];
+        const TERMINAL_STATUSES: TaskStatus[] = [...DONE_STATUSES, 'CANCELLED'];
         const [total, todo, inProgress, review, done, overdue] = await Promise.all([
             prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null }, accessibleWhere) }),
-            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: TODO_STATUS }, accessibleWhere) }),
+            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: { in: TODO_STATUSES } }, accessibleWhere) }),
             prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: IN_PROGRESS_STATUS }, accessibleWhere) }),
-            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: REVIEW_STATUS }, accessibleWhere) }),
-            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: DONE_STATUS }, accessibleWhere) }),
-            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: { not: DONE_STATUS }, dueDate: { lt: new Date() } }, accessibleWhere) }),
+            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: { in: REVIEW_STATUSES } }, accessibleWhere) }),
+            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: { in: DONE_STATUSES } }, accessibleWhere) }),
+            prisma.task.count({ where: mergeWhereWithAccess({ tenantId, parentTaskId: null, status: { notIn: TERMINAL_STATUSES }, dueDate: { lt: new Date() } }, accessibleWhere) }),
         ]);
         return { total, todo, inProgress, review, done, overdue };
     }

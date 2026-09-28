@@ -13,6 +13,7 @@ import {
 } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
 import { prisma } from '../../config/database';
@@ -37,38 +38,36 @@ export class ClientsService {
         const cleanData = stripLegacyClientFields(data) as unknown as CreateClientDto;
         await this.validateAssignedOwner(tenantId, cleanData.assignedOwner);
 
-        const client = await clientsRepository.create(tenantId, cleanData);
-        const dto = toClientResponseDto(client);
-
-        // Auto-create primary contact if contactName is provided
-        if (cleanData.contactName && cleanData.contactName.trim()) {
-            try {
-                await prisma.contact.create({
+        const contactName = cleanData.contactName?.trim();
+        const client = await prisma.$transaction(async (tx) => {
+            const created = await clientsRepository.create(tenantId, cleanData, tx);
+            if (contactName) {
+                await tx.contact.create({
                     data: {
                         tenantId,
-                        companyId: client.id,
-                        contactName: cleanData.contactName.trim(),
-                        email: (client as any).primaryEmail || '',
+                        companyId: created.id,
+                        contactName,
+                        email: (created as any).primaryEmail || '',
                         jobTitle: cleanData.position || null,
                         officePhone: cleanData.directPhone || null,
                         isPrimaryContact: true,
                         type: 'CLIENT',
                     },
                 });
-            } catch (err) {
-                // Non-critical: log but don't fail client creation
-                console.error('[ClientsService] Auto-create contact failed:', err);
             }
-        }
-
-        // Domain event: client created
-        eventBus.emit('client.created', {
-            tenantId,
-            clientId: dto.id,
-            clientName: dto.clientName,
-            clientType: dto.clientType,
-            ownerUserId: createdByUserId,
+            await domainEventOutbox.enqueue(tx, 'client.created', {
+                tenantId,
+                clientId: created.id,
+                clientName: created.clientName,
+                clientType: created.clientType,
+                ownerUserId: createdByUserId,
+            }, {
+                entityType: 'Client', entityId: created.id, dedupeKey: `client.created:${created.id}`,
+            });
+            return created;
         });
+        const dto = toClientResponseDto(client);
+        if (contactName) dto.contactsCount = Math.max(dto.contactsCount, 1);
 
         // Timeline: log creation
         activityLogger.log({

@@ -35,6 +35,7 @@ jest.mock('../../src/modules/notifications/web-push.provider', () => ({
 }));
 
 import { notificationsService } from '../../src/modules/notifications/notifications.service';
+import { notificationQuerySchema } from '../../src/modules/notifications/notifications.validators';
 
 describe('NotificationsService', () => {
   beforeEach(() => {
@@ -135,5 +136,13 @@ describe('NotificationsService', () => {
 
     expect(mockNotificationsRepository.markAsRead).toHaveBeenCalledWith('notification-1', 'user-1', 'tenant-1');
     expect(mockNotificationsRepository.markManyAsRead).toHaveBeenCalledWith(['notification-1', 'notification-2'], 'user-1', 'tenant-1');
+  });
+
+  it('QA-20260928-agent5 rejects invalid or abusive notification pagination', () => {
+    expect(notificationQuerySchema.safeParse({ query: { page: 'abc' } }).success).toBe(false);
+    expect(notificationQuerySchema.safeParse({ query: { page: '-1' } }).success).toBe(false);
+    expect(notificationQuerySchema.safeParse({ query: { limit: '10000' } }).success).toBe(false);
+    expect(notificationQuerySchema.safeParse({ query: { isRead: 'maybe' } }).success).toBe(false);
+    expect(notificationQuerySchema.parse({ query: {} }).query).toEqual({ page: 1, limit: 20 });
   });
 });

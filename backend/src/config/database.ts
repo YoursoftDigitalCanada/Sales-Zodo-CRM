@@ -12,6 +12,8 @@ const prismaClientSingleton = () => {
 };
 
 declare global {
+  // `var` is required for a global namespace augmentation.
+  // eslint-disable-next-line no-var
   var prisma: undefined | ReturnType<typeof prismaClientSingleton>;
 }
 

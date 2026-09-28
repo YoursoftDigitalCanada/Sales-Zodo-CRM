@@ -1,6 +1,8 @@
 import { Prisma, ProjectStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { CreateProjectDto, ProjectQueryDto, toNumber, UpdateProjectDto } from './projects.dto';
+import { ConflictError } from '../../common/errors/HttpErrors';
+type ProjectDb = Pick<Prisma.TransactionClient, 'project'>;
 import {
   DataAccessContext,
   buildProjectAccessWhere,
@@ -117,8 +119,8 @@ const projectDetailInclude = {
 } satisfies Prisma.ProjectInclude;
 
 export class ProjectsRepository {
-  private async ensureProject(id: string, tenantId: string) {
-    const project = await prisma.project.findFirst({
+  private async ensureProject(id: string, tenantId: string, client: ProjectDb = prisma) {
+    const project = await client.project.findFirst({
       where: { id, tenantId, deletedAt: null },
       select: { id: true },
     });
@@ -127,11 +129,43 @@ export class ProjectsRepository {
     }
   }
 
-  async generateProjectNumber(tenantId: string): Promise<string> {
+  private async ensureTenantActor(id: unknown, tenantId: string, field: string) {
+    if (!id) return;
+    const actorId = String(id);
+    const [employee, user] = await Promise.all([
+      prisma.employee.findFirst({ where: { id: actorId, tenantId }, select: { id: true } }),
+      prisma.user.findFirst({ where: { id: actorId, tenantId }, select: { id: true } }),
+    ]);
+    if (!employee && !user) throw new Error(`${field.toUpperCase()}_NOT_FOUND`);
+  }
+
+  private async ensureTenantClient(id: unknown, tenantId: string, field: string) {
+    if (!id) return;
+    const client = await prisma.client.findFirst({ where: { id: String(id), tenantId }, select: { id: true } });
+    if (!client) throw new Error(`${field.toUpperCase()}_NOT_FOUND`);
+  }
+
+  private async ensureTenantFiles(ids: unknown[], tenantId: string, field: string) {
+    const fileIds = Array.from(new Set(ids.filter(Boolean).map(String)));
+    if (fileIds.length === 0) return;
+    const count = await prisma.file.count({ where: { id: { in: fileIds }, tenantId } });
+    if (count !== fileIds.length) throw new Error(`${field.toUpperCase()}_NOT_FOUND`);
+  }
+
+  private async ensureParentTask(projectId: string, parentTaskId: unknown, tenantId: string) {
+    if (!parentTaskId) return;
+    const parent = await prisma.projectTask.findFirst({
+      where: { id: String(parentTaskId), projectId, tenantId },
+      select: { id: true },
+    });
+    if (!parent) throw new Error('PARENT_TASK_NOT_FOUND');
+  }
+
+  async generateProjectNumber(tenantId: string, client: ProjectDb = prisma): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PRJ-${year}-`;
 
-    const latest = await prisma.project.findFirst({
+    const latest = await client.project.findFirst({
       where: {
         tenantId,
         projectNumber: { startsWith: prefix },
@@ -148,10 +182,10 @@ export class ProjectsRepository {
     return `${prefix}${String(next).padStart(4, '0')}`;
   }
 
-  async create(tenantId: string, data: CreateProjectDto, createdById?: string) {
-    const projectNumber = data.projectNumber || await this.generateProjectNumber(tenantId);
+  async create(tenantId: string, data: CreateProjectDto, createdById?: string, client: ProjectDb = prisma) {
+    const projectNumber = data.projectNumber || await this.generateProjectNumber(tenantId, client);
 
-    return prisma.project.create({
+    return client.project.create({
       data: {
         tenantId,
         projectNumber,
@@ -242,27 +276,72 @@ export class ProjectsRepository {
     });
   }
 
-  async createFromQuote(tenantId: string, quoteId: string, userId?: string) {
-    const quote = await prisma.quote.findFirst({
-      where: { id: quoteId, tenantId },
-      include: { client: true, lead: true, items: true },
-    });
+  async createFromQuote(
+    tenantId: string,
+    quoteId: string,
+    userId?: string,
+    onCreated?: (tx: Prisma.TransactionClient, project: Prisma.ProjectGetPayload<{ include: typeof projectDetailInclude }>) => Promise<void>,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      // Serialize conversion on the source Quote so concurrent requests cannot create two Deals.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Quote" WHERE "id" = ${quoteId} AND "tenantId" = ${tenantId} FOR UPDATE
+      `;
+      if (!locked.length) throw new Error('QUOTE_NOT_FOUND');
+      const quote = await tx.quote.findFirst({
+        where: { id: quoteId, tenantId },
+        include: { client: true, lead: true, items: true, proposals: { select: { id: true, projectId: true }, take: 2 } },
+      });
+      if (!quote) throw new Error('QUOTE_NOT_FOUND');
+      if (!['SIGNED', 'ACCEPTED'].includes(String(quote.status))) {
+        throw new Error('Only signed proposals can be converted into deals');
+      }
 
-    if (!quote) {
-      throw new Error('QUOTE_NOT_FOUND');
-    }
+      const existing = await tx.project.findMany({
+        where: { tenantId, quoteId },
+        select: { id: true, deletedAt: true },
+        take: 2,
+      });
+      if (existing.length > 1 || existing[0]?.deletedAt) {
+        throw new ConflictError('This proposal has ambiguous or archived Deal links. Review them before conversion.');
+      }
+      if (quote.proposals.length > 1) {
+        throw new ConflictError('This proposal has multiple mirror records. Review them before conversion.');
+      }
+      const mirroredDealId = quote.proposals[0]?.projectId;
+      if (existing.length === 1 && mirroredDealId && existing[0].id !== mirroredDealId) {
+        throw new ConflictError('The proposal and Quote point to different Deals. Review them before conversion.');
+      }
+      if (existing.length === 1) {
+        return tx.project.findFirstOrThrow({
+          where: { id: existing[0].id, tenantId, deletedAt: null },
+          include: projectDetailInclude,
+        });
+      }
+      if (mirroredDealId) {
+        const linkedDeal = await tx.project.findFirst({
+          where: { id: mirroredDealId, tenantId, deletedAt: null },
+          select: { id: true, quoteId: true },
+        });
+        if (!linkedDeal || (linkedDeal.quoteId && linkedDeal.quoteId !== quoteId)) {
+          throw new ConflictError('The linked Deal is missing or belongs to a different proposal. Review it before conversion.');
+        }
+        if (!linkedDeal.quoteId) {
+          await tx.project.update({
+            where: { id: linkedDeal.id, tenantId, deletedAt: null, quoteId: null },
+            data: { quoteId },
+          });
+        }
+        return tx.project.findFirstOrThrow({
+          where: { id: linkedDeal.id, tenantId, deletedAt: null },
+          include: projectDetailInclude,
+        });
+      }
 
-    if (!['SIGNED', 'ACCEPTED'].includes(String(quote.status))) {
-      throw new Error('Only signed proposals can be converted into deals');
-    }
-
-    const name = quote.client?.clientName
-      ? `${quote.client.clientName} - Sales CRM Deal`
-      : `Proposal ${quote.quoteNumber} - Sales CRM Deal`;
-
-    const project = await this.create(
-      tenantId,
-      {
+      const name = quote.client?.clientName
+        ? `${quote.client.clientName} - Sales CRM Deal`
+        : `Proposal ${quote.quoteNumber} - Sales CRM Deal`;
+      const project = await this.create(tenantId, {
         name,
         description: quote.notes || undefined,
         clientId: quote.clientId,
@@ -276,24 +355,30 @@ export class ProjectsRepository {
         contractValue: toNumber(quote.total),
         estimatedCost: 0,
         budget: toNumber(quote.total),
-      },
-      userId,
-    );
+      }, userId, tx);
 
-    if ((quote as any).signedPdfFileId) {
-      await prisma.file.updateMany({
-        where: { id: (quote as any).signedPdfFileId, tenantId },
-        data: { projectId: project.id },
-      });
-    }
-
-    return this.findById(project.id, tenantId);
+      if (quote.signedPdfFileId) {
+        await tx.file.updateMany({
+          where: { id: quote.signedPdfFileId, tenantId },
+          data: { projectId: project.id },
+        });
+      }
+      if (onCreated) await onCreated(tx, project);
+      return project;
+    });
   }
 
-  async findById(id: string, tenantId: string) {
-    return prisma.project.findFirst({
+  async findById(id: string, tenantId: string, client: ProjectDb = prisma) {
+    return client.project.findFirst({
       where: { id, tenantId, deletedAt: null },
-      include: projectDetailInclude,
+      include: {
+        ...projectDetailInclude,
+        tasks: { where: { tenantId }, orderBy: { createdAt: 'desc' }, take: 200 },
+        emails: { ...projectDetailInclude.emails, where: { tenantId } },
+        invoices: { ...projectDetailInclude.invoices, where: { tenantId } },
+        payments: { ...projectDetailInclude.payments, where: { tenantId } },
+        customerSubscriptions: { ...projectDetailInclude.customerSubscriptions, where: { tenantId } },
+      },
     });
   }
 
@@ -565,11 +650,11 @@ export class ProjectsRepository {
     };
   }
 
-  async update(id: string, tenantId: string, data: UpdateProjectDto) {
-    await this.ensureProject(id, tenantId);
+  async update(id: string, tenantId: string, data: UpdateProjectDto, client: ProjectDb = prisma, expectedUpdatedAt?: Date) {
+    await this.ensureProject(id, tenantId, client);
 
-    return prisma.project.update({
-      where: { id },
+    return client.project.update({
+      where: { id, tenantId, deletedAt: null, ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {}) },
       data: {
         ...(data.name !== undefined && { name: data.name }),
         ...(data.description !== undefined && { description: data.description }),
@@ -657,18 +742,31 @@ export class ProjectsRepository {
     });
   }
 
-  async updateStage(id: string, tenantId: string, stageId: string, changedById?: string, notes?: string) {
-    await this.ensureProject(id, tenantId);
-
+  async updateStage(
+    id: string, tenantId: string, stageId: string, changedById?: string, notes?: string,
+    onChanged?: (tx: Prisma.TransactionClient, before: any, updated: any, historyId: string) => Promise<void>,
+  ) {
     const now = new Date();
 
     return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "Project" WHERE "id" = ${id} AND "tenantId" = ${tenantId} AND "deletedAt" IS NULL FOR UPDATE
+      `;
+      if (!locked.length) throw new Error('PROJECT_NOT_FOUND');
+      const before = await tx.project.findFirst({ where: { id, tenantId, deletedAt: null }, include: { stage: true } });
+      if (!before) throw new Error('PROJECT_NOT_FOUND');
+      const nextStage = await tx.projectStage.findFirst({ where: { id: stageId, tenantId } });
+      if (!nextStage) throw new Error('PROJECT_STAGE_NOT_FOUND');
+      if (before.stageId === stageId) {
+        return tx.project.findFirstOrThrow({ where: { id, tenantId, deletedAt: null }, include: projectDetailInclude });
+      }
+
       await tx.projectStageHistory.updateMany({
         where: { tenantId, projectId: id, exitedAt: null },
         data: { exitedAt: now },
       });
 
-      await tx.projectStageHistory.create({
+      const history = await tx.projectStageHistory.create({
         data: {
           tenantId,
           projectId: id,
@@ -680,11 +778,12 @@ export class ProjectsRepository {
       });
 
       const updated = await tx.project.update({
-        where: { id },
+        where: { id, tenantId, deletedAt: null },
         data: { stageId },
         include: projectDetailInclude,
       });
 
+      if (onChanged) await onChanged(tx, before, updated, history.id);
       return updated;
     });
   }
@@ -810,6 +909,10 @@ export class ProjectsRepository {
 
   async createTask(projectId: string, tenantId: string, data: Record<string, any>, createdById?: string) {
     await this.ensureProject(projectId, tenantId);
+    await Promise.all([
+      this.ensureTenantActor(data.assignedToId, tenantId, 'assignedToId'),
+      this.ensureParentTask(projectId, data.parentTaskId, tenantId),
+    ]);
     return prisma.projectTask.create({
       data: {
         tenantId,
@@ -836,6 +939,7 @@ export class ProjectsRepository {
   async updateTask(projectId: string, taskId: string, tenantId: string, data: Record<string, any>) {
     await this.ensureProject(projectId, tenantId);
     await this.ensureProjectTask(projectId, taskId, tenantId);
+    await this.ensureTenantActor(data.assignedToId, tenantId, 'assignedToId');
 
     return prisma.projectTask.update({
       where: { id: taskId },
@@ -1153,6 +1257,10 @@ export class ProjectsRepository {
 
   async addExpense(projectId: string, tenantId: string, data: Record<string, any>, createdById?: string) {
     await this.ensureProject(projectId, tenantId);
+    await Promise.all([
+      this.ensureTenantFiles([data.receiptDocumentId], tenantId, 'receiptDocumentId'),
+      this.ensureTenantActor(data.reimbursedToId, tenantId, 'reimbursedToId'),
+    ]);
     const amount = toNumber(data.amount);
     const taxAmount = toNumber(data.taxAmount);
     const totalAmount = data.totalAmount !== undefined ? toNumber(data.totalAmount) : amount + taxAmount;
@@ -1186,6 +1294,10 @@ export class ProjectsRepository {
 
   async updateExpense(projectId: string, expenseId: string, tenantId: string, data: Record<string, any>) {
     await this.ensureProjectExpense(projectId, expenseId, tenantId);
+    await Promise.all([
+      this.ensureTenantFiles([data.receiptDocumentId], tenantId, 'receiptDocumentId'),
+      this.ensureTenantActor(data.reimbursedToId, tenantId, 'reimbursedToId'),
+    ]);
     return prisma.projectExpense.update({
       where: { id: expenseId },
       data: {
@@ -1280,6 +1392,11 @@ export class ProjectsRepository {
 
   async attachDocument(projectId: string, tenantId: string, data: Record<string, any>, userId?: string) {
     await this.ensureProject(projectId, tenantId);
+    await Promise.all([
+      this.ensureTenantFiles([data.documentId], tenantId, 'documentId'),
+      this.ensureTenantFiles([data.signatureDocumentId], tenantId, 'signatureDocumentId'),
+      this.ensureTenantActor(data.signedById, tenantId, 'signedById'),
+    ]);
     return prisma.projectDocument.create({
       data: {
         tenantId,
@@ -1374,6 +1491,7 @@ export class ProjectsRepository {
 
   async addNote(projectId: string, tenantId: string, data: Record<string, any>, userId?: string) {
     await this.ensureProject(projectId, tenantId);
+    await Promise.all((data.mentionedUserIds || []).map((id: string) => this.ensureTenantActor(id, tenantId, 'mentionedUserId')));
     return prisma.projectNote.create({
       data: {
         tenantId,
@@ -1391,6 +1509,7 @@ export class ProjectsRepository {
 
   async updateNote(projectId: string, noteId: string, tenantId: string, data: Record<string, any>) {
     await this.ensureProjectNote(projectId, noteId, tenantId);
+    await Promise.all((data.mentionedUserIds || []).map((id: string) => this.ensureTenantActor(id, tenantId, 'mentionedUserId')));
     return prisma.projectNote.update({
       where: { id: noteId },
       data: {
@@ -1420,6 +1539,11 @@ export class ProjectsRepository {
 
   async logCommunication(projectId: string, tenantId: string, data: Record<string, any>, userId?: string) {
     await this.ensureProject(projectId, tenantId);
+    await Promise.all([
+      this.ensureTenantActor(data.fromUserId, tenantId, 'fromUserId'),
+      this.ensureTenantClient(data.toClientId, tenantId, 'toClientId'),
+      this.ensureTenantFiles(data.attachmentIds || [], tenantId, 'attachmentId'),
+    ]);
     return prisma.projectCommunication.create({
       data: {
         tenantId,

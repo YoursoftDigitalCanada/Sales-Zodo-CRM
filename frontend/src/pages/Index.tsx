@@ -47,9 +47,18 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import useIsMobile from "@/hooks/useIsMobile";
-import { canAccessFeature, canAccessModule } from "@/lib/access-control";
+import { canAccessFeature, canAccessModule, canPerformAction } from "@/lib/access-control";
+import {
+  AUTH_ACCESS_UPDATED_EVENT,
+  clearAuthSession,
+  getStoredEmployee,
+  getStoredEmployeeRoleName,
+} from "@/features/auth/lib/auth-storage";
+import { isRoofingProductVariant } from "@/lib/public-product-config";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { syncLegacyThemeStorage } from "@/lib/workspace-theme";
+import type { ProjectEntity } from "@/features/projects/services/projects-service";
+import { loadAllDeals } from "./deal-list";
 
 type ThemeColor = "teal" | "gold" | "navy" | "green" | "blue" | "purple";
 type RevenuePipelineStage = "lead" | "contacted" | "estimate-sent" | "negotiation" | "won" | "lost";
@@ -116,6 +125,15 @@ interface JobItem {
   status: "on-track" | "at-risk" | "delayed" | "completed";
   statusLabel: string;
   type: string;
+}
+
+interface DealItem {
+  id: string;
+  name: string;
+  client: string;
+  value: number;
+  stage: RevenuePipelineStage;
+  closedAt?: string | null;
 }
 
 interface EstimateItem {
@@ -543,12 +561,27 @@ function toDashboardLeadStage(status: string): RevenuePipelineStage {
   return "lead";
 }
 
+function toDashboardDealStage(dealStatus: string | null | undefined, projectStatus: string | null | undefined): RevenuePipelineStage {
+  const normalized = readText(dealStatus).toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (normalized === "won" || normalized === "closed") return "won";
+  if (normalized === "lost") return "lost";
+  if (normalized === "negotiation") return "negotiation";
+  if (normalized === "proposal sent" || normalized === "proposal") return "estimate-sent";
+  if (["demo scheduled", "demo booked", "demo completed", "demo done"].includes(normalized)) return "contacted";
+  if (normalized === "qualification" || normalized === "qualified") return "lead";
+
+  const status = readText(projectStatus).toUpperCase();
+  if (status === "COMPLETED" || status === "WON") return "won";
+  if (status === "CANCELLED" || status === "LOST") return "lost";
+  return "lead";
+}
+
 function getLeadNextAction(stage: RevenuePipelineStage, temperature: LeadItem["temperature"]): string {
   if (stage === "lead") return temperature === "hot" ? "Call prospect" : "Qualify opportunity";
   if (stage === "contacted") return "Schedule demo";
   if (stage === "estimate-sent") return "Follow up on proposal";
   if (stage === "negotiation") return "Resolve objections";
-  if (stage === "won") return "Open job file";
+  if (stage === "won") return isRoofingProductVariant ? "Open job file" : "Open deal";
   return "Review lead";
 }
 
@@ -659,27 +692,52 @@ function mapProject(project: DashboardProject): JobItem {
     || [project.client?.firstName, project.client?.lastName].filter(Boolean).join(" ")
     || "Client";
   const status = mapJobStatus(project.status || "");
-  const value = Number(
-    (project as Record<string, unknown>).contractValue
-      ?? (project as Record<string, unknown>).budget
-      ?? 0,
-  );
+  const value = Number(("contractValue" in project ? project.contractValue : undefined) ?? project.budget ?? 0);
   const crewCount = (project.members || []).filter((member) => member.employee).length;
 
   return {
     id: project.id,
     name: project.name,
     client: clientName,
-    address: readText((project as Record<string, unknown>).jobSiteAddress)
-      || readText((project as Record<string, unknown>).address)
-      || readText((project as Record<string, unknown>).location)
+    address: readText("jobSiteAddress" in project ? project.jobSiteAddress : undefined)
+      || readText("address" in project ? project.address : undefined)
+      || readText("location" in project ? project.location : undefined)
       || "Address pending",
     value,
     crew: crewCount > 0 ? `${crewCount} crew member${crewCount === 1 ? "" : "s"}` : "Assign crew",
     deadline: project.endDate ? formatDateLabel(project.endDate) : "Pending",
     status,
     statusLabel: status === "on-track" ? "On Track" : status === "at-risk" ? "At Risk" : status === "delayed" ? "Delayed" : "Completed",
-    type: readText((project as Record<string, unknown>).projectType) || "Sales Deal",
+    type: readText("projectType" in project ? project.projectType : undefined) || "Sales Deal",
+  };
+}
+
+function mapDeal(project: DashboardProject | ProjectEntity): DealItem {
+  const clientName = project.client && "clientName" in project.client ? project.client.clientName : undefined;
+  const companyName = project.client && "companyName" in project.client ? project.client.companyName : undefined;
+  const firstName = project.client && "firstName" in project.client ? project.client.firstName : undefined;
+  const lastName = project.client && "lastName" in project.client ? project.client.lastName : undefined;
+  const contactName = [firstName, lastName].filter(Boolean).join(" ");
+  const value = Number(
+    ("dealValue" in project ? project.dealValue : undefined)
+      ?? ("contractValue" in project ? project.contractValue : undefined)
+      ?? ("expectedDealValue" in project ? project.expectedDealValue : undefined)
+      ?? project.budget
+      ?? ("total" in project ? project.total : undefined)
+      ?? 0,
+  );
+  const dealStatus = "dealStatus" in project ? project.dealStatus : undefined;
+  const closedDate = "closedDate" in project ? project.closedDate : undefined;
+  const actualEndDate = "actualEndDate" in project ? project.actualEndDate : undefined;
+  const updatedAt = "updatedAt" in project ? project.updatedAt : undefined;
+
+  return {
+    id: project.id,
+    name: project.name,
+    client: readText(clientName) || readText(companyName) || contactName || project.name,
+    value: Number.isFinite(value) ? value : 0,
+    stage: toDashboardDealStage(dealStatus, project.status),
+    closedAt: closedDate || actualEndDate || updatedAt,
   };
 }
 
@@ -770,17 +828,21 @@ const Index = () => {
   const companyName = branding?.companyName?.trim() || "ZODO CRM";
   const companyLogoUrl = branding?.logoUrl || null;
   const isDarkMode = resolvedTheme === "dark";
+  const [accessRevision, setAccessRevision] = useState(0);
+  const [accessReady, setAccessReady] = useState(false);
   const dashboardAccess = useMemo(() => ({
     canViewLeads: canAccessFeature(dashboardWidgetConfig.leads.featureId) && canAccessModule(dashboardWidgetConfig.leads.permissionModule),
     canViewInvoices: canAccessFeature(dashboardWidgetConfig.invoices.featureId) && canAccessModule(dashboardWidgetConfig.invoices.permissionModule),
     canViewQuotes: canAccessFeature(dashboardWidgetConfig.quotes.featureId) && canAccessModule(dashboardWidgetConfig.quotes.permissionModule),
     canViewClients: canAccessFeature(dashboardWidgetConfig.clients.featureId) && canAccessModule(dashboardWidgetConfig.clients.permissionModule),
     canViewProjects: canAccessFeature(dashboardWidgetConfig.projects.featureId) && canAccessModule(dashboardWidgetConfig.projects.permissionModule),
-    canViewRoofEstimator: canAccessFeature(dashboardWidgetConfig.roofEstimator.featureId) && canAccessModule(dashboardWidgetConfig.roofEstimator.permissionModule),
-    canViewSiteVisits: canAccessFeature(dashboardWidgetConfig.inspections.featureId) && canAccessModule(dashboardWidgetConfig.inspections.permissionModule),
+    canViewRoofEstimator: isRoofingProductVariant && canAccessFeature(dashboardWidgetConfig.roofEstimator.featureId) && canAccessModule(dashboardWidgetConfig.roofEstimator.permissionModule),
+    canViewSiteVisits: isRoofingProductVariant && canAccessFeature(dashboardWidgetConfig.inspections.featureId) && canAccessModule(dashboardWidgetConfig.inspections.permissionModule),
     canViewTasks: canAccessFeature(dashboardWidgetConfig.tasks.featureId) && canAccessModule(dashboardWidgetConfig.tasks.permissionModule),
     canViewAiAssistant: canAccessFeature(dashboardWidgetConfig.aiAssistant.featureId),
-  }), []);
+    canCreateLeads: canPerformAction("leads", "create"),
+    canCreateProjects: canPerformAction("projects", "create"),
+  }), [accessRevision]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -795,10 +857,17 @@ const Index = () => {
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [deals, setDeals] = useState<DealItem[]>([]);
   const [quotes, setQuotes] = useState<EstimateItem[]>([]);
   const [siteVisits, setSiteVisits] = useState<SiteVisitItem[]>([]);
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [pendingTasksCount, setPendingTasksCount] = useState(0);
+  const [revenueSummary, setRevenueSummary] = useState({
+    available: false,
+    collected: 0,
+    currentPeriod: 0,
+    previousPeriod: 0,
+  });
 
   const notificationRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -810,48 +879,88 @@ const Index = () => {
   }, []);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (!storedUser) return;
+    const loadStoredUser = () => {
+      const storedUser = localStorage.getItem("user");
+      if (!storedUser) {
+        setUser(null);
+        setAccessRevision((value) => value + 1);
+        setAccessReady(true);
+        return;
+      }
 
-    try {
-      setUser(JSON.parse(storedUser));
-    } catch {
-      console.error("Failed to parse user data");
-    }
+      try {
+        const parsedUser = JSON.parse(storedUser) as User;
+        setUser({
+          ...parsedUser,
+          role: getStoredEmployeeRoleName(getStoredEmployee()) || parsedUser.role || "Team Member",
+        });
+      } catch {
+        setUser(null);
+        console.error("Failed to parse user data");
+      }
+      setAccessRevision((value) => value + 1);
+      setAccessReady(true);
+    };
+
+    loadStoredUser();
+    window.addEventListener(AUTH_ACCESS_UPDATED_EVENT, loadStoredUser);
+    return () => window.removeEventListener(AUTH_ACCESS_UPDATED_EVENT, loadStoredUser);
   }, []);
 
   useEffect(() => {
+    if (!accessReady) return;
+    let cancelled = false;
     const loadDashboard = async () => {
       setIsLoading(true);
       try {
-        const data = await fetchDashboardData({
-          canViewLeads: dashboardAccess.canViewLeads,
-          canViewInvoices: dashboardAccess.canViewInvoices,
-          canViewQuotes: dashboardAccess.canViewQuotes,
-          canViewProjects: dashboardAccess.canViewProjects,
-          canViewClients: dashboardAccess.canViewClients,
-          canViewInspections: dashboardAccess.canViewSiteVisits,
-          canViewTasks: dashboardAccess.canViewTasks,
-        });
+        const [data, allDeals] = await Promise.all([
+          fetchDashboardData({
+            canViewLeads: dashboardAccess.canViewLeads,
+            canViewInvoices: dashboardAccess.canViewInvoices,
+            canViewQuotes: dashboardAccess.canViewQuotes,
+            canViewProjects: dashboardAccess.canViewProjects,
+            canViewClients: dashboardAccess.canViewClients,
+            canViewInspections: dashboardAccess.canViewSiteVisits,
+            canViewTasks: dashboardAccess.canViewTasks,
+          }),
+          !isRoofingProductVariant && dashboardAccess.canViewProjects
+            ? loadAllDeals().catch((error) => {
+                console.warn("Dashboard: failed to fetch full deal list", error);
+                return null;
+              })
+            : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
 
         setLeads(data.leads.map(mapLead));
         setInvoices(data.invoices.map(mapInvoice));
         setJobs(data.projects.map(mapProject));
+        setDeals((allDeals ?? data.projects).map(mapDeal));
         setQuotes(data.quotes.map(mapQuote));
         setSiteVisits(data.inspections.map(mapInspection));
         setClients(data.clients.map(mapClient));
         setPendingTasksCount(data.pendingTasks);
+        setRevenueSummary({
+          available: dashboardAccess.canViewInvoices && data.revenueAvailable,
+          collected: data.revenueCollected,
+          currentPeriod: data.revenueCurrentPeriod,
+          previousPeriod: data.revenuePreviousPeriod,
+        });
       } catch (error) {
+        if (cancelled) return;
         console.error("Error fetching dashboard data:", error);
         setLeads([]);
         setInvoices([]);
         setJobs([]);
+        setDeals([]);
         setQuotes([]);
         setSiteVisits([]);
         setClients([]);
         setPendingTasksCount(0);
+        setRevenueSummary({ available: false, collected: 0, currentPeriod: 0, previousPeriod: 0 });
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
@@ -869,7 +978,10 @@ const Index = () => {
 
     loadDashboard();
     loadNotifications();
+    return () => { cancelled = true; };
   }, [
+    accessReady,
+    accessRevision,
     dashboardAccess.canViewClients,
     dashboardAccess.canViewInvoices,
     dashboardAccess.canViewLeads,
@@ -935,8 +1047,7 @@ const Index = () => {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
+    clearAuthSession();
     navigate("/login");
   };
 
@@ -1013,7 +1124,7 @@ const Index = () => {
   const quickActions = useMemo<QuickActionItem[]>(() => {
     const items: QuickActionItem[] = [];
 
-    if (dashboardAccess.canViewLeads) {
+    if (dashboardAccess.canCreateLeads) {
       items.push({
         id: "add-lead",
         label: "Add Lead",
@@ -1024,7 +1135,7 @@ const Index = () => {
       });
     }
 
-    if (dashboardAccess.canViewProjects) {
+    if (dashboardAccess.canCreateProjects) {
       items.push({
         id: "create-deal",
         label: "Create Deal",
@@ -1060,9 +1171,9 @@ const Index = () => {
     return items;
   }, [
     dashboardAccess.canViewInvoices,
+    dashboardAccess.canCreateLeads,
+    dashboardAccess.canCreateProjects,
     dashboardAccess.canViewLeads,
-    dashboardAccess.canViewProjects,
-    dashboardAccess.canViewProjects,
   ]);
 
   const filteredQuickActions = useMemo(() => {
@@ -1272,11 +1383,16 @@ const Index = () => {
     dashboardAccess.canViewSiteVisits;
 
   const wonLeads = leads.filter((lead) => lead.stage === "won");
-  const totalDeals = jobs.length || leads.filter((lead) => lead.stage !== "lead").length;
-  const paidInvoiceRevenue = invoices
-    .filter((invoice) => invoice.status === "paid")
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
-  const closedWonRevenue = wonLeads.reduce((sum, lead) => sum + lead.value, 0) || paidInvoiceRevenue;
+  const openDeals = isRoofingProductVariant
+    ? openPipelineLeads
+    : deals.filter((deal) => deal.stage !== "won" && deal.stage !== "lost");
+  const wonDeals = isRoofingProductVariant
+    ? wonLeads
+    : deals.filter((deal) => deal.stage === "won");
+  const openDealsValue = openDeals.reduce((sum, deal) => sum + deal.value, 0);
+  const totalDeals = isRoofingProductVariant
+    ? jobs.length || leads.filter((lead) => lead.stage !== "lead").length
+    : deals.length;
   const conversionRate = leads.length > 0 ? Math.round((wonLeads.length / leads.length) * 100) : 0;
   const forecastWeights: Record<RevenuePipelineStage, number> = {
     lead: 0.15,
@@ -1286,23 +1402,22 @@ const Index = () => {
     won: 1,
     lost: 0,
   };
-  const salesForecast = openPipelineLeads.reduce((sum, lead) => sum + (lead.value * forecastWeights[lead.stage]), 0);
   const currentPeriodStart = new Date(currentTime.getTime() - 7 * 86400000);
   const previousPeriodStart = new Date(currentTime.getTime() - 14 * 86400000);
   const newLeadsCurrentPeriod = leads.filter((lead) => isDateInRange(lead.createdAt, currentPeriodStart, currentTime)).length;
   const newLeadsPreviousPeriod = leads.filter((lead) => isDateInRange(lead.createdAt, previousPeriodStart, currentPeriodStart)).length;
-  const wonDealsCurrentPeriod = wonLeads.filter((lead) => isDateInRange(lead.updatedAt, currentPeriodStart, currentTime)).length;
-  const wonDealsPreviousPeriod = wonLeads.filter((lead) => isDateInRange(lead.updatedAt, previousPeriodStart, currentPeriodStart)).length;
-  const revenueCurrentPeriod = invoices
-    .filter((invoice) => invoice.status === "paid" && isDateInRange(invoice.paidAt, currentPeriodStart, currentTime))
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
-  const revenuePreviousPeriod = invoices
-    .filter((invoice) => invoice.status === "paid" && isDateInRange(invoice.paidAt, previousPeriodStart, currentPeriodStart))
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
+  const wonDealsCurrentPeriod = isRoofingProductVariant
+    ? wonLeads.filter((lead) => isDateInRange(lead.updatedAt, currentPeriodStart, currentTime)).length
+    : deals.filter((deal) => deal.stage === "won" && isDateInRange(deal.closedAt, currentPeriodStart, currentTime)).length;
+  const wonDealsPreviousPeriod = isRoofingProductVariant
+    ? wonLeads.filter((lead) => isDateInRange(lead.updatedAt, previousPeriodStart, currentPeriodStart)).length
+    : deals.filter((deal) => deal.stage === "won" && isDateInRange(deal.closedAt, previousPeriodStart, currentPeriodStart)).length;
   const kpiTrends = {
     newLeads: formatTrend(newLeadsCurrentPeriod, newLeadsPreviousPeriod),
     wonDeals: formatTrend(wonDealsCurrentPeriod, wonDealsPreviousPeriod),
-    revenue: formatTrend(revenueCurrentPeriod, revenuePreviousPeriod),
+    revenue: revenueSummary.available
+      ? formatTrend(revenueSummary.currentPeriod, revenueSummary.previousPeriod)
+      : undefined,
   };
   const todaysActivities = siteVisits.filter((visit) => {
     if (!visit.scheduledAt) return false;
@@ -1310,17 +1425,26 @@ const Index = () => {
     return visit.scheduledAt.toDateString() === today.toDateString();
   });
   const pipelineHealthStages = [
-    { id: "lead", title: "New Lead", color: "bg-[#0891B2]" },
-    { id: "contacted", title: "Qualified", color: "bg-[#6637F4]" },
+    { id: "lead", title: isRoofingProductVariant ? "New Lead" : "Qualification", color: "bg-[#0891B2]" },
+    { id: "contacted", title: isRoofingProductVariant ? "Qualified" : "Demo", color: "bg-[#6637F4]" },
     { id: "estimate-sent", title: "Proposal", color: "bg-[#D97706]" },
     { id: "negotiation", title: "Negotiation", color: "bg-[#FF7B36]" },
     { id: "won", title: "Won", color: "bg-[#01C44A]" },
   ].map((stage) => {
-    const matchingLeads = leads.filter((lead) => lead.stage === stage.id);
+    const matchingItems = isRoofingProductVariant
+      ? leads.filter((lead) => lead.stage === stage.id)
+      : deals.filter((deal) => deal.stage === stage.id);
     return {
       ...stage,
-      count: matchingLeads.length,
-      value: matchingLeads.reduce((sum, lead) => sum + lead.value, 0),
+      count: matchingItems.length,
+      value: matchingItems.reduce((sum, deal) => sum + deal.value, 0),
+      cards: matchingItems.slice(0, 3).map((item) => ({
+        id: item.id,
+        name: item.name,
+        company: "company" in item ? item.company : item.client,
+        value: item.value,
+        path: isRoofingProductVariant ? `/leads/${item.id}` : `/deals?dealId=${item.id}`,
+      })),
     };
   });
   const maxPipelineStageCount = Math.max(...pipelineHealthStages.map((stage) => stage.count), 1);
@@ -1333,7 +1457,7 @@ const Index = () => {
   }, {})).sort((left, right) => right.count - left.count).slice(0, 5);
   const newLeadCount = leads.filter((lead) => lead.stage === "lead").length;
   const qualifiedLeadCount = leads.filter((lead) => ["contacted", "estimate-sent", "negotiation", "won"].includes(lead.stage)).length;
-  const recentRevenueRecords = [
+  const recentRevenueRecords = isRoofingProductVariant ? [
     ...leads.slice(0, 4).map((lead) => ({
       id: `lead-${lead.id}`,
       title: lead.name,
@@ -1350,7 +1474,14 @@ const Index = () => {
       path: `/deals`,
       type: "Deal",
     })),
-  ].slice(0, 6);
+  ].slice(0, 6) : deals.slice(0, 6).map((deal) => ({
+    id: `deal-${deal.id}`,
+    title: deal.name,
+    meta: `${deal.client} · ${deal.stage === "estimate-sent" ? "Proposal Sent" : deal.stage === "contacted" ? "Demo" : deal.stage === "lead" ? "Qualification" : deal.stage === "won" ? "Won" : deal.stage === "lost" ? "Lost" : "Negotiation"}`,
+    value: formatMoney(deal.value),
+    path: `/deals?dealId=${deal.id}`,
+    type: "Deal",
+  }));
   const salesLeaderboard = Object.values(leads.reduce<Record<string, { rep: string; leads: number; revenue: number; won: number }>>((acc, lead) => {
     const rep = lead.assignee || "Unassigned";
     acc[rep] = acc[rep] || { rep, leads: 0, revenue: 0, won: 0 };
@@ -1362,8 +1493,8 @@ const Index = () => {
 
   const kpiCards = [
     { label: "Total Leads", value: leads.length.toLocaleString(), detail: `${hotLeads.length} hot leads`, icon: Target, tone: "text-[#0891B2]", bg: "bg-[#0891B2]/10" },
-    { label: "Total Deals", value: totalDeals.toLocaleString(), detail: `${openPipelineLeads.length} open opportunities`, icon: Briefcase, tone: "text-[#6637F4]", bg: "bg-[#6637F4]/10" },
-    { label: "Revenue Closed Won", value: formatMoney(closedWonRevenue), detail: `${wonLeads.length} won lead${wonLeads.length === 1 ? "" : "s"}`, icon: DollarSign, tone: "text-[#01C44A]", bg: "bg-[#01C44A]/10" },
+    { label: "Total Deals", value: totalDeals.toLocaleString(), detail: `${openDeals.length} open opportunities`, icon: Briefcase, tone: "text-[#6637F4]", bg: "bg-[#6637F4]/10" },
+    { label: "Revenue Collected", value: revenueSummary.available ? formatMoney(revenueSummary.collected) : "Unavailable", detail: "Net of refunds", icon: DollarSign, tone: "text-[#01C44A]", bg: "bg-[#01C44A]/10" },
     { label: "Conversion Rate", value: `${conversionRate}%`, detail: "Lead to won conversion", icon: ArrowUpRight, tone: "text-[#D97706]", bg: "bg-[#D97706]/10" },
   ];
 
@@ -1384,10 +1515,7 @@ const Index = () => {
   const renderSalesDashboard = () => {
     const compactCard = "rounded-xl border border-[rgba(15,23,42,0.06)] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.04)]";
     const dateRange = `${currentTime.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${new Date(currentTime.getTime() + 6 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
-    const pipelineColumns = pipelineHealthStages.map((stage) => ({
-      ...stage,
-      leads: leads.filter((lead) => lead.stage === stage.id).slice(0, 3),
-    }));
+    const pipelineColumns = pipelineHealthStages;
     const sourceColors = ["#22A06B", "#2F80ED", "#7C3AED", "#F97316", "#CBD5E1"];
     const sourceTotal = Math.max(leadSourceBreakdown.reduce((sum, source) => sum + source.count, 0), 1);
     const upcomingActivities = todaysActivities.length > 0
@@ -1436,12 +1564,12 @@ const Index = () => {
 
         <section className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
-          { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-[#22A06B]", bg: "bg-[#E7F7EF]", trend: kpiTrends.newLeads, path: "/leads" },
-          { label: "Open Deals", value: openPipelineLeads.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-[#7C3AED]", bg: "bg-[#F1EAFF]", path: "/deals" },
-          { label: "Revenue", value: formatMoney(closedWonRevenue || salesForecast), detail: "paid vs previous 7 days", icon: DollarSign, tone: "text-[#159A62]", bg: "bg-[#E7F7EF]", trend: kpiTrends.revenue, path: "/invoice" },
-          { label: "Won Deals", value: wonLeads.length.toLocaleString(), detail: "vs previous 7 days", icon: FileText, tone: "text-[#F97316]", bg: "bg-[#FFF1E8]", trend: kpiTrends.wonDeals, path: "/deals" },
-          { label: "Tasks Due", value: pendingTasksCount.toLocaleString(), detail: "Current snapshot", icon: Clock, tone: "text-[#2F80ED]", bg: "bg-[#EAF3FF]", path: "/tasks" },
-        ].map((card, index) => (
+          { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-[#22A06B]", bg: "bg-[#E7F7EF]", trend: kpiTrends.newLeads, path: "/leads", visible: dashboardAccess.canViewLeads },
+          { label: "Open Deals", value: openDeals.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-[#7C3AED]", bg: "bg-[#F1EAFF]", path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
+          { label: "Revenue", value: revenueSummary.available ? formatMoney(revenueSummary.currentPeriod) : "Unavailable", detail: revenueSummary.available ? "Net collected in last 7 days vs prior 7 days" : "Collection data unavailable", icon: DollarSign, tone: "text-[#159A62]", bg: "bg-[#E7F7EF]", trend: kpiTrends.revenue, path: "/invoice", visible: dashboardAccess.canViewInvoices },
+          { label: "Won Deals", value: wonDeals.length.toLocaleString(), detail: "vs previous 7 days", icon: FileText, tone: "text-[#F97316]", bg: "bg-[#FFF1E8]", trend: kpiTrends.wonDeals, path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
+          { label: "Open Tasks", value: pendingTasksCount.toLocaleString(), detail: "Current snapshot", icon: Clock, tone: "text-[#2F80ED]", bg: "bg-[#EAF3FF]", path: "/tasks", visible: dashboardAccess.canViewTasks },
+        ].filter((card) => card.visible).map((card, index) => (
           <motion.button
             key={card.label}
             type="button"
@@ -1475,9 +1603,9 @@ const Index = () => {
             <div className="flex h-12 items-center justify-between border-b border-[rgba(15,23,42,0.06)] px-4">
               <div>
                 <h2 className="text-sm font-semibold text-[#0F172A]">Sales Pipeline</h2>
-                <p className="mt-0.5 text-[10px] text-[#64748B]">{openPipelineLeads.length} open deals · {formatMoney(totalPotentialRevenue)} pipeline value</p>
+                <p className="mt-0.5 text-[10px] text-[#64748B]">{openDeals.length} open deals · {formatMoney(isRoofingProductVariant ? totalPotentialRevenue : openDealsValue)} pipeline value</p>
               </div>
-              <button onClick={() => navigate("/leads/pipeline")} className="rounded-lg border border-[rgba(15,23,42,0.08)] px-3 py-1.5 text-[11px] font-semibold text-[#475569] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Open Pipeline</button>
+              <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-[rgba(15,23,42,0.08)] px-3 py-1.5 text-[11px] font-semibold text-[#475569] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Open Pipeline</button>
             </div>
             <div className="grid min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
               {pipelineColumns.map((stage) => (
@@ -1493,20 +1621,20 @@ const Index = () => {
                     <span className="rounded-full bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#334155]">{stage.count}</span>
                   </div>
                   <div className="mt-2 space-y-1.5">
-                    {stage.leads.map((lead) => (
-                      <button key={lead.id} onClick={() => navigate(`/leads/${lead.id}`)} className="w-full rounded-lg border border-[rgba(15,23,42,0.07)] bg-[#FCFCFD] px-2.5 py-2 text-left transition hover:border-[#0891B2]/30 hover:bg-[#ECFEFF]">
+                    {stage.cards.map((deal) => (
+                      <button key={deal.id} onClick={() => navigate(deal.path)} className="w-full rounded-lg border border-[rgba(15,23,42,0.07)] bg-[#FCFCFD] px-2.5 py-2 text-left transition hover:border-[#0891B2]/30 hover:bg-[#ECFEFF]">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-[11px] font-semibold text-[#334155]">{lead.name}</p>
-                            <p className="truncate text-[10px] text-[#64748B]">{lead.company || lead.source}</p>
+                            <p className="truncate text-[11px] font-semibold text-[#334155]">{deal.name}</p>
+                            <p className="truncate text-[10px] text-[#64748B]">{deal.company}</p>
                           </div>
-                          <p className="shrink-0 text-[11px] font-semibold text-[#0F172A]">{formatMoney(lead.value)}</p>
+                          <p className="shrink-0 text-[11px] font-semibold text-[#0F172A]">{formatMoney(deal.value)}</p>
                         </div>
                       </button>
                     ))}
-                    {stage.leads.length === 0 ? <button onClick={() => navigate("/leads")} className="w-full rounded-lg border border-dashed border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] px-2 py-3 text-center text-[10px] font-medium text-[#94A3B8] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Add deal</button> : null}
+                    {stage.cards.length === 0 && (isRoofingProductVariant ? dashboardAccess.canCreateLeads : dashboardAccess.canCreateProjects) ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads" : "/deals")} className="w-full rounded-lg border border-dashed border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] px-2 py-3 text-center text-[10px] font-medium text-[#94A3B8] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Add deal</button> : null}
                   </div>
-                  {stage.count > stage.leads.length ? <button onClick={() => navigate("/leads/pipeline")} className="mt-2 text-[10px] font-semibold text-[#0891B2]">+ {stage.count - stage.leads.length} more</button> : null}
+                  {stage.count > stage.cards.length ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="mt-2 text-[10px] font-semibold text-[#0891B2]">+ {stage.count - stage.cards.length} more</button> : null}
                 </div>
               ))}
             </div>
@@ -1563,7 +1691,7 @@ const Index = () => {
                   `${hotLeads.length} hot leads need attention`,
                   `${leads.filter((lead) => lead.isStalled).length} stuck deals need follow-up`,
                   `${pendingTasksCount} open follow-ups remain`,
-                  `${openPipelineLeads.slice(0, 3).length} deals should have next action checked`,
+                  `${openDeals.slice(0, 3).length} deals should have next action checked`,
                 ].map((insight) => (
                   <button key={insight} onClick={() => navigate("/ai/sales-assistant")} className="flex w-full items-center gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-left text-[11px] text-[#475569] hover:bg-[#ECFEFF]">
                     <Sparkles size={13} className="text-[#0891B2]" />
@@ -1594,17 +1722,33 @@ const Index = () => {
         </section>
 
         <section className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr] xl:grid-cols-[0.72fr_0.72fr_1fr]">
-          <div className={`${compactCard} p-4`}>
+          {dashboardAccess.canViewInvoices ? <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#0F172A]">Revenue Overview</h2>
-              <button className="rounded-lg border border-[rgba(15,23,42,0.08)] px-3 py-1.5 text-[11px] text-[#475569]">This Year</button>
+              <h2 className="text-sm font-semibold text-[#0F172A]">Net Collections</h2>
+              <span className="text-[11px] text-[#475569]">Last 14 days</span>
             </div>
-            <svg className="h-[138px] w-full" viewBox="0 0 420 150" fill="none" aria-hidden="true">
-              {[30, 60, 90, 120].map((y) => <line key={y} x1="0" y1={y} x2="420" y2={y} stroke="#E2E8F0" strokeDasharray="4 4" />)}
-              <path d="M4 126 C40 100 48 54 88 70 C126 86 127 31 174 42 C222 53 210 126 255 103 C292 84 281 27 325 34 C365 41 363 86 416 44" stroke="#159A62" strokeWidth="3" />
-              <path d="M300 93 C319 43 344 19 369 34 C388 45 392 62 416 42" stroke="#159A62" strokeWidth="2" strokeDasharray="6 6" />
-            </svg>
-          </div>
+            {revenueSummary.available ? (
+              <div className="space-y-4 pt-4">
+                {[
+                  { label: "Prior 7 days", amount: revenueSummary.previousPeriod },
+                  { label: "Last 7 days", amount: revenueSummary.currentPeriod },
+                ].map(({ label, amount }) => (
+                  <div key={label}>
+                    <div className="mb-1.5 flex items-center justify-between text-xs text-[#475569]">
+                      <span>{label}</span>
+                      <span className="font-semibold text-[#0F172A]">{formatMoney(amount)}</span>
+                    </div>
+                    <div className="h-3 overflow-hidden rounded bg-[#E2E8F0]">
+                      <div
+                        className={cn("h-full rounded", amount < 0 ? "bg-[#EF4444]" : "bg-[#159A62]")}
+                        style={{ width: `${Math.abs(amount) / Math.max(Math.abs(revenueSummary.currentPeriod), Math.abs(revenueSummary.previousPeriod), 1) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="pt-4 text-xs text-[#64748B]">Collection data is unavailable.</p>}
+          </div> : null}
 
           <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
@@ -1864,7 +2008,7 @@ const Index = () => {
                     <p className="text-sm font-semibold text-[#0F172A]">
                       {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
                     </p>
-                    <p className="text-xs text-[#94A3B8]">{user?.role || "Administrator"}</p>
+                    <p className="text-xs text-[#94A3B8]">{user?.role || "Team Member"}</p>
                   </div>
                   <motion.button
                     whileHover={{ scale: 1.05 }}
@@ -2348,7 +2492,7 @@ const Index = () => {
                           </button>
                         )) : (
                           <div className="px-4 py-6 text-sm text-[#475569]">
-                            No active jobs are on the board yet.
+                            No active deals are in the pipeline yet.
                           </div>
                         )}
                       </div>
@@ -2697,8 +2841,8 @@ const Index = () => {
                           <FolderKanban size={16} className="text-[#0891B2]" />
                         </div>
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Job Pipeline</h2>
-                          <p className="text-[11px] text-[#94A3B8]">Move leads through the sales stages that create jobs</p>
+                          <h2 className="text-sm font-semibold text-[#0F172A]">Sales Pipeline</h2>
+                          <p className="text-[11px] text-[#94A3B8]">Move leads through qualification, proposal, negotiation, and close</p>
                         </div>
                       </div>
                       <button
@@ -2774,7 +2918,7 @@ const Index = () => {
                                       onClick={() => handleLeadSuggestion(lead)}
                                     >
                                       <Sparkles />
-                                      <span>{lead.stage === "won" ? "Open job?" : "Follow up?"}</span>
+                                      <span>{lead.stage === "won" ? "Open deal?" : "Follow up?"}</span>
                                     </Button>
                                   ) : null}
                                 </div>
@@ -2870,7 +3014,7 @@ const Index = () => {
                           </div>
                         )) : (
                           <div className="md:col-span-2 rounded-md border border-dashed border-[rgba(15,23,42,0.08)] bg-[#F7F7FB] px-4 py-10 text-center text-sm text-[#475569]">
-                            No active jobs are on the board yet.
+                            No active deals are in the pipeline yet.
                           </div>
                         )}
                       </div>

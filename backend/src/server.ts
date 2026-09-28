@@ -7,6 +7,14 @@ import { imapPoller } from './common/services/imap-poller.service';
 import { emailScheduler } from './common/services/email-scheduler.service';
 import { permissionSyncService } from './common/services/permission-sync.service';
 import { invoiceReminderService } from './modules/invoices/invoice-reminder.service';
+import { automationService } from './modules/automation/automation.service';
+import { leadSourceSyncScheduler } from './modules/lead-sources/lead-source-sync.scheduler';
+import { billingService } from './modules/billing/billing.service';
+import { engagementService } from './modules/engagement/engagement.service';
+import { salesAIService } from './modules/sales-ai/sales-ai.service';
+import { lifecycleCronService } from './common/services/lifecycle-cron.service';
+import { adminAuthService } from './modules/super-admin/admin-auth.service';
+import { domainEventOutbox } from './common/events/domain-event-outbox.service';
 
 // ============================================================================
 // SERVER STARTUP
@@ -16,7 +24,19 @@ async function startServer(): Promise<void> {
   try {
     // Connect to database
     await connectDatabase();
+    await domainEventOutbox.assertReady();
+    await adminAuthService.seedSuperAdmin();
     await permissionSyncService.sync();
+
+    // Register event handlers and start database-backed workers only after the
+    // database is available. Importing the Express app must remain side-effect free.
+    automationService.initialize();
+    billingService.initializeProposalAcceptedHandler();
+    engagementService.initializeAutomation();
+    salesAIService.initializeAutomation();
+    domainEventOutbox.start();
+    lifecycleCronService.start();
+    leadSourceSyncScheduler.start();
 
     // Start HTTP server
     const server = app.listen(config.app.port, () => {
@@ -35,7 +55,11 @@ async function startServer(): Promise<void> {
       // Start IMAP poller (check for incoming emails every 2 minutes)
       imapPoller.start(2 * 60 * 1000);
       emailScheduler.start(60 * 1000);
-      invoiceReminderService.start();
+      // SalesAutomation owns invoice reminder scheduling and atomic delivery.
+      // Keep the legacy polling engine opt-in for older deployments only.
+      if (process.env.ENABLE_LEGACY_INVOICE_REMINDERS === 'true') {
+        invoiceReminderService.start();
+      }
     });
 
     // ========================================================================
@@ -49,6 +73,10 @@ async function startServer(): Promise<void> {
       imapPoller.stop();
       emailScheduler.stop();
       invoiceReminderService.stop();
+      lifecycleCronService.stop();
+      leadSourceSyncScheduler.stop();
+      automationService.stop();
+      domainEventOutbox.stop();
 
       // Stop accepting new connections
       server.close(async () => {

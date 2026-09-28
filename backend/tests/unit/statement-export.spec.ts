@@ -1,4 +1,8 @@
-import { filterStatementRows, summarizeStatementRows } from '../../src/modules/accounting-engine/api/statement-export.service';
+import {
+  escapeStatementCsvCell,
+  filterStatementRows,
+  summarizeStatementRows,
+} from '../../src/modules/accounting-engine/api/statement-export.service';
 
 const rows = [
   { status: 'CATEGORIZED', duplicateScore: 0, normalizedData: { date: '2026-01-15', description: 'Customer payment', merchant: 'Acme', amount: 1200, type: 'CREDIT' }, aiTransactionType: 'INCOME', aiCategory: 'Sales' },
@@ -13,5 +17,12 @@ describe('statement exports', () => {
 
   it('excludes skipped and duplicate rows from statement totals', () => {
     expect(summarizeStatementRows(rows)).toEqual({ rows: 2, charges: 75, credits: 1200, net: -1125, largestCharge: 75 });
+  });
+
+  it('QA-20260928-agent5 neutralizes spreadsheet formulas in statement CSV cells', () => {
+    expect(escapeStatementCsvCell('=HYPERLINK("https://example.invalid")')).toBe(
+      `"'=HYPERLINK(""https://example.invalid"")"`,
+    );
+    expect(escapeStatementCsvCell(-25)).toBe('-25');
   });
 });

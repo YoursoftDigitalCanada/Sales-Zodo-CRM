@@ -1,6 +1,7 @@
 // src/pages/HelpCenter.tsx
 
 import { useState, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { cn } from "@/lib/utils";
@@ -8,45 +9,29 @@ import { useToast } from "@/hooks/use-toast";
 import {
     Search,
     BookOpen,
-    Users,
     Sparkles,
     Plug,
     CreditCard,
     Shield,
     ChevronDown,
-    ChevronRight,
-    Play,
     MessageSquare,
     Mail,
-    Phone,
     CheckCircle2,
-    Clock,
-    AlertTriangle,
-    XCircle,
     Keyboard,
-    Megaphone,
     ThumbsUp,
     ThumbsDown,
     Send,
-    ExternalLink,
     HelpCircle,
     Zap,
-    BarChart3,
     FileText,
-    UserCog,
-    Receipt,
     Target,
-    Calendar,
-    FolderKanban,
-    Settings,
     ArrowUpRight,
     X,
     Star,
-    Gift,
-    Bug,
-    Lightbulb,
     type LucideIcon,
 } from "lucide-react";
+import { createTicket } from "@/services/supportTicketsService";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 // ============================================
 // TYPES
@@ -59,7 +44,6 @@ interface QuickStartCard {
     icon: LucideIcon;
     color: string;
     bgColor: string;
-    articles: number;
 }
 
 interface KBArticle {
@@ -75,32 +59,9 @@ interface FAQItem {
     answer: string;
 }
 
-interface VideoTutorial {
-    id: string;
-    title: string;
-    duration: string;
-    description: string;
-    icon: LucideIcon;
-    category: string;
-}
-
-interface SystemService {
-    name: string;
-    status: "operational" | "degraded" | "outage";
-    uptime: string;
-}
-
 interface ShortcutItem {
     keys: string[];
     action: string;
-}
-
-interface ChangelogEntry {
-    version: string;
-    date: string;
-    title: string;
-    type: "feature" | "improvement" | "fix";
-    description: string;
 }
 
 // ============================================
@@ -108,12 +69,12 @@ interface ChangelogEntry {
 // ============================================
 
 const quickStartCards: QuickStartCard[] = [
-    { id: "getting-started", title: "Getting Started", description: "Quick setup guide for new users", icon: Zap, color: "text-[#0891B2]", bgColor: "bg-[#0891B2]/8", articles: 12 },
-    { id: "crm-basics", title: "CRM Basics", description: "Leads, contacts, and pipeline management", icon: Target, color: "text-[#16A34A]", bgColor: "bg-[#16A34A]/8", articles: 18 },
-    { id: "ai-features", title: "AI Features", description: "Ask Zodo AI, AI insights, and smart automation", icon: Sparkles, color: "text-[#7C3AED]", bgColor: "bg-[#7C3AED]/8", articles: 8 },
-    { id: "integrations", title: "Integrations", description: "Connect with third-party tools and APIs", icon: Plug, color: "text-[#EA580C]", bgColor: "bg-[#EA580C]/8", articles: 15 },
-    { id: "billing", title: "Billing & Plans", description: "Subscription management and invoicing", icon: CreditCard, color: "text-[#D97706]", bgColor: "bg-[#D97706]/8", articles: 9 },
-    { id: "security", title: "Security & Privacy", description: "Data protection, 2FA, and compliance", icon: Shield, color: "text-[#DC2626]", bgColor: "bg-[#DC2626]/8", articles: 11 },
+    { id: "getting-started", title: "Getting Started", description: "Workspace, team, and data setup", icon: Zap, color: "text-[#0891B2]", bgColor: "bg-[#0891B2]/8" },
+    { id: "crm-basics", title: "CRM Basics", description: "Leads, contacts, organizations, and deals", icon: Target, color: "text-[#16A34A]", bgColor: "bg-[#16A34A]/8" },
+    { id: "ai-features", title: "AI Features", description: "Sales Assistant, drafting, scoring, and insights", icon: Sparkles, color: "text-[#7C3AED]", bgColor: "bg-[#7C3AED]/8" },
+    { id: "integrations", title: "Integrations", description: "Connected services and email configuration", icon: Plug, color: "text-[#EA580C]", bgColor: "bg-[#EA580C]/8" },
+    { id: "billing", title: "Billing & Finance", description: "Invoices, payments, and bookkeeping", icon: CreditCard, color: "text-[#D97706]", bgColor: "bg-[#D97706]/8" },
+    { id: "security", title: "Access & Privacy", description: "Roles, permissions, and account security", icon: Shield, color: "text-[#DC2626]", bgColor: "bg-[#DC2626]/8" },
 ];
 
 const kbCategories = ["General", "CRM", "AI", "Invoicing", "Integrations", "Security"] as const;
@@ -122,62 +83,44 @@ const kbArticles: KBArticle[] = [
     // General
     { id: "kb1", title: "How to set up your workspace", content: "Navigate to Settings → General to configure your organization name, timezone, default currency, and branding. Upload your company logo and set your preferred date format. All users in your tenant will inherit these defaults.", category: "General" },
     { id: "kb2", title: "Managing user roles and permissions", content: "Go to Settings → Roles & Permissions to create custom roles. Assign granular permissions for each module (Leads, Contacts, Invoices, etc.). Use the RBAC matrix to control view, create, edit, and delete access levels per role.", category: "General" },
-    { id: "kb3", title: "Customizing the dashboard", content: "Your dashboard intelligently adapts based on your role and activity patterns. Pin frequently used widgets, rearrange stat cards, and configure the AI Daily Summary to show metrics that matter most to your workflow.", category: "General" },
-    { id: "kb4", title: "Importing and exporting data", content: "Use the Import/Export buttons on any list page. Supported formats include CSV, XLSX, and JSON. Map imported columns to CRM fields, preview before confirming, and handle duplicates via merge rules.", category: "General" },
+    { id: "kb3", title: "Using the dashboard", content: "Use the dashboard to review current sales activity, tasks, pipeline value, and finance summaries available to your role. Open the related module when you need record-level detail.", category: "General" },
+    { id: "kb4", title: "Importing and exporting data", content: "Open Data Import for guided imports, or use the Import and Export actions shown in supported modules. Review the field mapping and validation results before confirming an import.", category: "General" },
     // CRM
-    { id: "kb5", title: "Creating and managing leads", content: "Add leads manually or via import. Track lead source, assign to team members, set priority, and move through pipeline stages. Use AI Lead Scoring to automatically rank leads by conversion probability.", category: "CRM" },
-    { id: "kb6", title: "Pipeline management and stages", content: "Configure custom pipeline stages under Settings → Pipeline. Drag-and-drop leads across stages in the Kanban view. Set automated actions when leads move between stages, such as sending emails or assigning tasks.", category: "CRM" },
-    { id: "kb7", title: "Client 360° view explained", content: "The Client 360° view consolidates all interactions, invoices, projects, notes, attachments, and timeline history for a single client. Access it by clicking any client name in the Client List.", category: "CRM" },
+    { id: "kb5", title: "Creating and managing leads", content: "Add leads manually, through published forms, or with supported imports. Track source, ownership, status, priority, notes, and follow-up work from the lead record.", category: "CRM" },
+    { id: "kb6", title: "Managing the deal pipeline", content: "Use Deals for opportunity records and Task Pipeline for workflow tasks. Move records through the stages available to your tenant and review generated follow-up tasks before completing them.", category: "CRM" },
+    { id: "kb7", title: "Following the customer history", content: "Open an organization, contact, or deal to review the related records and actions available there. Use Notes, Tasks, Documents, Proposals, Contracts, and Invoices for the corresponding customer work.", category: "CRM" },
     { id: "kb8", title: "Managing contacts and companies", content: "Contacts are individuals; Companies are organizations. Link contacts to companies, track interaction history, and set up contact groups for segmented communication campaigns.", category: "CRM" },
     // AI
-    { id: "kb9", title: "Using Ask Zodo AI", content: "Click the Sparkles icon in the header or use the floating AI button. Ask contextual questions about candidates, jobs, pipelines, or any CRM data. Responses include confidence scores and suggested actions.", category: "AI" },
-    { id: "kb10", title: "AI-powered lead scoring", content: "Our ML model analyzes lead behavior, engagement patterns, and historical conversion data to assign a score from 0-100. View scores on the Leads page and sort by highest probability of conversion.", category: "AI" },
-    { id: "kb11", title: "Smart AI suggestions and insights", content: "The AI engine continuously monitors your pipeline and surfaces actionable insights: stalled leads, revenue forecasts, follow-up reminders, and optimal contact timing recommendations.", category: "AI" },
+    { id: "kb9", title: "Using the Sales Assistant", content: "Open Sales Assistant from the AI section to ask questions using the CRM context available to your account. Review source records before acting on generated suggestions.", category: "AI" },
+    { id: "kb10", title: "Using lead scoring", content: "Open Lead Scoring, choose a lead from the selector, and request a score when the feature is enabled for your tenant. Treat generated output as guidance and verify it against the lead record.", category: "AI" },
+    { id: "kb11", title: "Generating emails and deal insights", content: "Email Generator can draft messages from a selected CRM record, while Deal Insights summarizes a selected deal. Review and edit generated content before sending or updating records.", category: "AI" },
     // Invoicing
     { id: "kb12", title: "Creating professional invoices", content: "Navigate to Finance → Invoices → Create Invoice. Fill in client details, add line items with quantities and rates, apply taxes and discounts, then send directly via email or download as PDF.", category: "Invoicing" },
-    { id: "kb13", title: "Setting up recurring invoices", content: "Enable recurring billing on any invoice. Set the frequency (weekly, monthly, quarterly, annually), start date, and optional end date. The system auto-generates and sends invoices on schedule.", category: "Invoicing" },
+    { id: "kb13", title: "Managing recurring finance activity", content: "Use Subscriptions for supported recurring billing workflows and Bookkeeping → Recurring for recurring ledger rules. Review generated records and their next run dates regularly.", category: "Invoicing" },
     { id: "kb14", title: "Tracking spending and payments", content: "Use Finance → Bookkeeping to record spending, attach receipts, reconcile accounts, and keep income, refunds, and payments synced from invoices.", category: "Invoicing" },
     // Integrations
-    { id: "kb15", title: "Connecting email services", content: "Integrate your Gmail, Outlook, or SMTP email under Settings → Email Settings. Once connected, send and receive emails directly from the CRM Letterbox. All correspondence is automatically logged in contact timelines.", category: "Integrations" },
-    { id: "kb16", title: "API and webhook configuration", content: "Access the API documentation at /api/docs. Generate API keys under Settings → Security. Configure webhooks to receive real-time notifications when CRM events occur (lead created, invoice paid, etc.).", category: "Integrations" },
-    { id: "kb17", title: "Calendar sync (Google, Outlook)", content: "Connect your Google Calendar or Outlook under Settings → Integrations. Bidirectional sync ensures all meetings and events appear in both your external calendar and the CRM Calendar module.", category: "Integrations" },
+    { id: "kb15", title: "Connecting a mailbox", content: "Configure the SMTP and IMAP values supplied by your mail provider in your mailbox settings. Test the connection before using Zodo Mail or sending customer documents.", category: "Integrations" },
+    { id: "kb16", title: "Reviewing available integrations", content: "Open Integrations to see which connected services are available for your tenant. Only configure a provider when you have valid credentials and the integration is marked as available.", category: "Integrations" },
+    { id: "kb17", title: "Using calendar and meetings", content: "Use Calendar and Meetings to schedule CRM activity. Availability of external calendar synchronization depends on the integrations enabled for your tenant.", category: "Integrations" },
     // Security
-    { id: "kb18", title: "Enabling two-factor authentication", content: "Go to Settings → Security → Two-Factor Authentication. Choose between authenticator app (TOTP) or SMS verification. All admin accounts are required to enable 2FA for compliance.", category: "Security" },
-    { id: "kb19", title: "Data encryption and compliance", content: "All data is encrypted at rest (AES-256) and in transit (TLS 1.3). We are SOC 2 Type II compliant and GDPR-ready. Data residency options are available for enterprise plans.", category: "Security" },
-    { id: "kb20", title: "Audit logs and activity tracking", content: "Every action in the CRM is logged with timestamp, user, IP address, and affected resource. Access audit logs under Settings → Security → Audit Logs. Export logs for compliance reporting.", category: "Security" },
+    { id: "kb18", title: "Managing account security", content: "Use the security controls available in Settings to manage your password and account protection. Ask an administrator if a required control is unavailable for your role or plan.", category: "Security" },
+    { id: "kb19", title: "Controlling access with roles", content: "Owners and authorized administrators can grant module and action permissions from Roles. Give each user only the access needed for their work and review assignments when responsibilities change.", category: "Security" },
+    { id: "kb20", title: "Reviewing audit activity", content: "Authorized users can open the Audit Log to review recorded activity. The details available depend on the event and the permissions assigned to the current user.", category: "Security" },
 ];
 
 const faqItems: FAQItem[] = [
-    { id: "faq1", question: "How do I reset my password?", answer: "Click 'Forgot Password' on the login page and enter your registered email. You'll receive a reset link valid for 24 hours. If you're logged in, go to Settings → Security → Change Password." },
-    { id: "faq2", question: "Can I customize the dashboard widgets?", answer: "Yes! The dashboard uses an intelligent layout that adapts to your role. You can pin/unpin widgets, rearrange cards, and configure which AI insights to display from the dashboard settings gear icon." },
+    { id: "faq1", question: "How do I reset my password?", answer: "Click 'Forgot Password' on the login page and enter your registered email. Use the reset link in the email before it expires. If the link is no longer valid, request a new one from the login page." },
+    { id: "faq2", question: "What does the dashboard show?", answer: "The dashboard summarizes the live CRM data available to your role. Open the source module for record-level detail or use its filters when you need a narrower date range." },
     { id: "faq3", question: "How do I import leads from a CSV file?", answer: "Navigate to Leads → All Leads, click the 'Import' button in the header. Upload your CSV file, map columns to CRM fields (name, email, phone, source, etc.), preview the data, and confirm the import." },
-    { id: "faq4", question: "What AI features are included in my plan?", answer: "All plans include AI Lead Scoring, AI Daily Summaries, and Ask Zodo AI. Pro plans unlock Advanced Analytics, Custom AI Reports, and AI-powered email suggestions. Enterprise adds custom model training." },
-    { id: "faq5", question: "How does the pipeline automation work?", answer: "Set up automation rules under Settings → Pipeline → Automation. Trigger actions when leads move between stages: auto-send emails, assign tasks, update fields, create calendar events, or notify team members via Slack/Teams." },
-    { id: "faq6", question: "Can I integrate with my existing email provider?", answer: "Yes, we support Gmail, Outlook 365, and any SMTP/IMAP provider. Go to Settings → Email Settings to connect. All sent and received emails are automatically logged in the relevant contact's timeline." },
-    { id: "faq7", question: "How do I generate reports?", answer: "Navigate to Analytics → Reports. Choose from pre-built templates (Sales, Revenue, Expense) or create custom reports. Export as PDF, CSV, or Excel. Schedule recurring reports to be emailed to stakeholders." },
-    { id: "faq8", question: "Is my data backed up automatically?", answer: "Yes, we perform automated backups every 6 hours with 30-day retention. Enterprise plans include continuous replication with point-in-time recovery. You can also request a manual data export at any time." },
-    { id: "faq9", question: "How do I add team members?", answer: "Go to Team → Users → Add User. Enter their email, assign a role, and select department. They'll receive an invitation email to set up their account. You can also bulk-invite via CSV upload." },
-    { id: "faq10", question: "What payment gateways do you support?", answer: "We integrate with Stripe, PayPal, and Square for online payments. Configure your preferred gateway under Settings → Billing → Payment Gateway. Clients can pay invoices directly through a secure payment link." },
-    { id: "faq11", question: "How do I track time on projects?", answer: "Use the Time Tracking module (Projects → Time Tracking). Start/stop the live timer, or add manual entries. Link time to specific projects and tasks, set billable rates, and generate timesheet reports for invoicing." },
-    { id: "faq12", question: "Can I white-label the CRM for my clients?", answer: "Enterprise plans include white-labeling: custom domain, company logo, brand colors, and custom email templates. Contact our sales team for white-label setup assistance." },
-];
-
-const videoTutorials: VideoTutorial[] = [
-    { id: "vid1", title: "Getting Started with ZODO CRM", duration: "8:30", description: "Complete onboarding walkthrough", icon: Zap, category: "Basics" },
-    { id: "vid2", title: "Mastering Pipeline Management", duration: "12:15", description: "Drag-and-drop pipeline and automation", icon: Target, category: "CRM" },
-    { id: "vid3", title: "Using the AI Assistant", duration: "6:45", description: "Ask Zodo AI and AI-powered insights", icon: Sparkles, category: "AI" },
-    { id: "vid4", title: "Professional Invoicing", duration: "10:20", description: "Create, send, and track invoices", icon: Receipt, category: "Finance" },
-    { id: "vid5", title: "Employee Management", duration: "9:10", description: "Departments, attendance, and leave", icon: UserCog, category: "Team" },
-    { id: "vid6", title: "Reports & Analytics", duration: "11:40", description: "Build custom dashboards and reports", icon: BarChart3, category: "Analytics" },
-];
-
-const systemServices: SystemService[] = [
-    { name: "Core Platform", status: "operational", uptime: "99.99%" },
-    { name: "API Services", status: "operational", uptime: "99.98%" },
-    { name: "AI Engine", status: "operational", uptime: "99.95%" },
-    { name: "Email Service", status: "operational", uptime: "99.97%" },
-    { name: "File Storage", status: "operational", uptime: "99.99%" },
-    { name: "Background Jobs", status: "operational", uptime: "99.96%" },
+    { id: "faq4", question: "Which AI features can I use?", answer: "Open the AI section to see the tools enabled for your tenant and role. Available features can vary by plan, configuration, and permission assignment." },
+    { id: "faq5", question: "How does sales automation work?", answer: "Authorized users can review rules, reminders, and run history under Automation. Rules react to supported CRM events and may create tasks, reminders, notifications, documents, or finance sync actions." },
+    { id: "faq6", question: "Can I use my existing email provider?", answer: "You can configure a mailbox using the SMTP and IMAP settings supported by your provider. Use the connection tests in mailbox settings before sending customer email." },
+    { id: "faq7", question: "How do I review reports?", answer: "Navigate to Analytics → Reports and select the available report and date filters. Use an export action only when it is shown for that report and your role permits it." },
+    { id: "faq8", question: "How can I keep a copy of my CRM data?", answer: "Use the export actions available in supported modules. For retention, recovery, or account-level data requests, create a support ticket so the team can confirm the options for your deployment." },
+    { id: "faq9", question: "How do I add team members?", answer: "Go to Team → Users and choose the add or invite action. Enter the user's details and assign an appropriate role. The user can then use the invitation email to finish account setup." },
+    { id: "faq10", question: "How do I record customer payments?", answer: "Open Payments to create and manage payment records, or record a payment from the related invoice when that action is available. Bookkeeping sync uses the saved payment status and amount." },
+    { id: "faq11", question: "How do I track time on sales work?", answer: "Open Time Tracking to start a timer or add a manual entry. Link the entry to the available deal or task when applicable, and review billable status before using the time in finance workflows." },
+    { id: "faq12", question: "How do I update company branding?", answer: "Open Settings → Company and upload the company assets supported by your workspace. Branding availability can vary by screen and document type." },
 ];
 
 const keyboardShortcuts: ShortcutItem[] = [
@@ -193,77 +136,28 @@ const keyboardShortcuts: ShortcutItem[] = [
     { keys: ["⌘", "⇧", "I"], action: "Import data" },
 ];
 
-const changelogEntries: ChangelogEntry[] = [
-    { version: "3.8.0", date: "Feb 18, 2026", title: "AI-Powered Recruiter Assistant", type: "feature", description: "Introducing Ask Zodo AI — an enterprise-grade, RBAC-aware AI assistant for contextual CRM intelligence." },
-    { version: "3.7.2", date: "Feb 12, 2026", title: "Calendar Attendees Fix", type: "fix", description: "Fixed the attendees picker to correctly fetch team members from the employees API." },
-    { version: "3.7.0", date: "Feb 10, 2026", title: "Candidate 360° View", type: "feature", description: "Full candidate profile with timeline, notes, applications, and resume management in a unified view." },
-    { version: "3.6.0", date: "Feb 5, 2026", title: "Resume Import & Parsing", type: "improvement", description: "Upload resumes and auto-parse candidate data using AI for instant profile creation." },
-    { version: "3.5.0", date: "Jan 30, 2026", title: "Website Integration", type: "feature", description: "Public API endpoints for external website integration — job listings, department pages, and application submissions." },
-];
-
-// ============================================
-// HELPER COMPONENTS
-// ============================================
-
-const StatusDot = ({ status }: { status: SystemService["status"] }) => {
-    const colors = {
-        operational: "bg-[#16A34A]",
-        degraded: "bg-[#D97706]",
-        outage: "bg-[#DC2626]",
-    };
-    return (
-        <span className="relative flex h-2.5 w-2.5">
-            <span className={cn("absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping", colors[status])} />
-            <span className={cn("relative inline-flex h-2.5 w-2.5 rounded-full", colors[status])} />
-        </span>
-    );
-};
-
-const StatusIcon = ({ status }: { status: SystemService["status"] }) => {
-    if (status === "operational") return <CheckCircle2 size={16} className="text-[#16A34A]" />;
-    if (status === "degraded") return <AlertTriangle size={16} className="text-[#D97706]" />;
-    return <XCircle size={16} className="text-[#DC2626]" />;
-};
-
-const ChangelogBadge = ({ type }: { type: ChangelogEntry["type"] }) => {
-    const config = {
-        feature: { label: "New Feature", bg: "bg-[#0891B2]/10", text: "text-[#0891B2]", icon: Gift },
-        improvement: { label: "Improvement", bg: "bg-[#16A34A]/10", text: "text-[#16A34A]", icon: Lightbulb },
-        fix: { label: "Bug Fix", bg: "bg-[#EA580C]/10", text: "text-[#EA580C]", icon: Bug },
-    };
-    const c = config[type];
-    return (
-        <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider", c.bg, c.text)}>
-            <c.icon size={10} />
-            {c.label}
-        </span>
-    );
-};
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
 
 export default function HelpCenterPage() {
-    
+    const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState("");
     const [activeKBCategory, setActiveKBCategory] = useState<typeof kbCategories[number]>("General");
     const [expandedFAQ, setExpandedFAQ] = useState<string | null>(null);
     const [expandedKB, setExpandedKB] = useState<string | null>(null);
-    const [showVideoModal, setShowVideoModal] = useState<string | null>(null);
     const [feedbackRating, setFeedbackRating] = useState<"up" | "down" | null>(null);
     const [feedbackText, setFeedbackText] = useState("");
     const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+    const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
     const { toast } = useToast();
+    const canCreateSupportTickets = useCanPerformAction("support", "create");
 
     // Refs for scrolling
     const kbRef = useRef<HTMLDivElement>(null);
     const faqRef = useRef<HTMLDivElement>(null);
-    const videosRef = useRef<HTMLDivElement>(null);
     const contactRef = useRef<HTMLDivElement>(null);
-    const statusRef = useRef<HTMLDivElement>(null);
     const shortcutsRef = useRef<HTMLDivElement>(null);
-    const changelogRef = useRef<HTMLDivElement>(null);
 
     // ============================================
     // SEARCH FILTERING
@@ -279,11 +173,7 @@ export default function HelpCenterPage() {
         const matchedFAQ = faqItems.filter(
             (f) => f.question.toLowerCase().includes(q) || f.answer.toLowerCase().includes(q)
         );
-        const matchedVideos = videoTutorials.filter(
-            (v) => v.title.toLowerCase().includes(q) || v.description.toLowerCase().includes(q) || v.category.toLowerCase().includes(q)
-        );
-
-        return { kb: matchedKB, faq: matchedFAQ, videos: matchedVideos, total: matchedKB.length + matchedFAQ.length + matchedVideos.length };
+        return { kb: matchedKB, faq: matchedFAQ, total: matchedKB.length + matchedFAQ.length };
     }, [searchQuery]);
 
     // ============================================
@@ -300,25 +190,37 @@ export default function HelpCenterPage() {
 
     const handleContactAction = (method: string) => {
         if (method === "chat") {
-            toast({ title: "Live Chat", description: "Connecting you to a support agent... Our average response time is under 2 minutes." });
-        } else if (method === "email") {
-            toast({ title: "Email Sent", description: "A support ticket has been created. You'll receive a confirmation at your registered email." });
-        } else if (method === "phone") {
-            toast({ title: "Phone Support", description: "Call us at +1 (888) 555-ZODO. Business hours: Mon–Fri, 9 AM – 6 PM EST." });
+            navigate("/chats");
+        } else {
+            navigate("/support/tickets");
         }
     };
 
-    const handleFeedbackSubmit = () => {
+    const handleFeedbackSubmit = async () => {
+        if (!canCreateSupportTickets) {
+            toast({ title: "Permission required", description: "You cannot create support tickets.", variant: "destructive" });
+            return;
+        }
         if (!feedbackRating) {
             toast({ title: "Please rate first", description: "Click thumbs up or thumbs down before submitting." });
             return;
         }
-        setFeedbackSubmitted(true);
-        toast({ title: "Thank you!", description: "Your feedback has been submitted. We appreciate your input!" });
-    };
-
-    const handleVideoPlay = (videoId: string) => {
-        setShowVideoModal(videoId);
+        setFeedbackSubmitting(true);
+        try {
+            await createTicket({
+                subject: `Help Center feedback: ${feedbackRating === "up" ? "Helpful" : "Needs improvement"}`,
+                description: feedbackText.trim() || (feedbackRating === "up" ? "The Help Center was helpful." : "The Help Center needs improvement."),
+                priority: "LOW",
+                category: "FEEDBACK",
+            });
+            setFeedbackSubmitted(true);
+            toast({ title: "Thank you!", description: "Your feedback was saved as a support ticket." });
+        } catch (error) {
+            console.error("Failed to submit Help Center feedback:", error);
+            toast({ title: "Feedback not sent", description: "Please try again or open a support ticket.", variant: "destructive" });
+        } finally {
+            setFeedbackSubmitting(false);
+        }
     };
 
     const quickStartSectionMap: Record<string, { ref: React.RefObject<HTMLDivElement | null>; category?: typeof kbCategories[number] }> = {
@@ -367,7 +269,7 @@ export default function HelpCenterPage() {
                         {/* ============================================ */}
                         {/* HERO SEARCH */}
                         {/* ============================================ */}
-                        <motion.div
+                        {canCreateSupportTickets && <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
                             className="relative bg-gradient-to-br from-[#0891B2] via-[#0891B2] to-[#0E7490] rounded-xl p-8 overflow-hidden"
@@ -380,13 +282,13 @@ export default function HelpCenterPage() {
 
                             <div className="relative">
                                 <h2 className="text-xl sm:text-2xl font-bold text-white mb-2">How can we help you?</h2>
-                                <p className="text-white/70 text-sm mb-6">Search our knowledge base, FAQs, and tutorials</p>
+                                <p className="text-white/70 text-sm mb-6">Search the knowledge base and frequently asked questions</p>
 
                                 <div className="relative max-w-2xl">
                                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-[#475569]" />
                                     <input
                                         type="text"
-                                        placeholder="Search for articles, FAQs, tutorials..."
+                                        placeholder="Search articles and FAQs..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
                                         className="w-full h-12 pl-12 pr-4 rounded-lg bg-white text-[#0F172A] text-sm placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-white/30 shadow-lg"
@@ -462,27 +364,6 @@ export default function HelpCenterPage() {
                                                         </>
                                                     )}
 
-                                                    {searchResults.videos.length > 0 && (
-                                                        <>
-                                                            <p className="px-3 py-1.5 text-[10px] font-semibold text-[#0891B2] uppercase tracking-wider mt-1">Video Tutorials</p>
-                                                            {searchResults.videos.slice(0, 2).map((video) => (
-                                                                <button
-                                                                    key={video.id}
-                                                                    onClick={() => {
-                                                                        setSearchQuery("");
-                                                                        handleVideoPlay(video.id);
-                                                                    }}
-                                                                    className="w-full px-3 py-2.5 text-left hover:bg-[#F8FAFC] rounded-md transition-colors flex items-center gap-3"
-                                                                >
-                                                                    <Play size={14} className="text-[#0891B2]" />
-                                                                    <div>
-                                                                        <p className="text-sm font-medium text-[#0F172A]">{video.title}</p>
-                                                                        <p className="text-xs text-[#94A3B8]">{video.duration}</p>
-                                                                    </div>
-                                                                </button>
-                                                            ))}
-                                                        </>
-                                                    )}
                                                 </div>
                                             )}
                                         </motion.div>
@@ -502,7 +383,7 @@ export default function HelpCenterPage() {
                                     </button>
                                 ))}
                             </div>
-                        </motion.div>
+                        </motion.div>}
 
                         {/* ============================================ */}
                         {/* QUICK START CARDS */}
@@ -537,7 +418,6 @@ export default function HelpCenterPage() {
                                                 <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#0891B2] transition-colors" />
                                             </div>
                                             <p className="text-xs text-[#475569] mt-1">{card.description}</p>
-                                            <p className="text-[10px] text-[#94A3B8] mt-2 font-medium">{card.articles} articles</p>
                                         </div>
                                     </motion.button>
                                 ))}
@@ -662,53 +542,6 @@ export default function HelpCenterPage() {
                         </div>
 
                         {/* ============================================ */}
-                        {/* VIDEO TUTORIALS */}
-                        {/* ============================================ */}
-                        <div ref={videosRef} className="scroll-mt-6">
-                            <div className="flex items-center gap-2 mb-4">
-                                <Play size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Video Tutorials</h3>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                {videoTutorials.map((video, index) => (
-                                    <motion.div
-                                        key={video.id}
-                                        initial={{ opacity: 0, y: 20 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: 0.05 * index }}
-                                        className="bg-white rounded-lg card-shadow overflow-hidden group"
-                                    >
-                                        {/* Video Thumbnail */}
-                                        <div
-                                            className="relative h-36 bg-gradient-to-br from-[#0F172A] to-[#1E293B] flex items-center justify-center cursor-pointer"
-                                            onClick={() => handleVideoPlay(video.id)}
-                                        >
-                                            <div className="absolute inset-0 bg-[#0891B2]/5" />
-                                            <video.icon size={32} className="text-[#0891B2]/40 absolute top-4 right-4" />
-                                            <motion.div
-                                                whileHover={{ scale: 1.1 }}
-                                                className="w-14 h-14 rounded-full bg-[#0891B2]/90 flex items-center justify-center cursor-pointer shadow-lg"
-                                            >
-                                                <Play size={24} className="text-white ml-1" />
-                                            </motion.div>
-                                            <span className="absolute bottom-3 right-3 px-2 py-1 rounded-md bg-black/60 text-white text-xs font-mono">
-                                                {video.duration}
-                                            </span>
-                                        </div>
-
-                                        {/* Video Info */}
-                                        <div className="p-4">
-                                            <span className="text-[10px] font-semibold text-[#0891B2] uppercase tracking-wider">{video.category}</span>
-                                            <h4 className="font-semibold text-sm text-[#0F172A] mt-1 group-hover:text-[#0891B2] transition-colors">{video.title}</h4>
-                                            <p className="text-xs text-[#475569] mt-1">{video.description}</p>
-                                        </div>
-                                    </motion.div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* ============================================ */}
                         {/* CONTACT SUPPORT */}
                         {/* ============================================ */}
                         <div ref={contactRef} className="scroll-mt-6">
@@ -718,7 +551,7 @@ export default function HelpCenterPage() {
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                {/* Live Chat */}
+                                {/* CRM Chat */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
                                     className="bg-white rounded-lg card-shadow p-6 text-center"
@@ -726,17 +559,17 @@ export default function HelpCenterPage() {
                                     <div className="w-14 h-14 rounded-xl bg-[#0891B2]/10 flex items-center justify-center mx-auto mb-4">
                                         <MessageSquare size={24} className="text-[#0891B2]" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Live Chat</h4>
-                                    <p className="text-xs text-[#475569] mb-4">Average response time: ~2 min</p>
+                                    <h4 className="font-semibold text-[#0F172A] mb-1">Chat</h4>
+                                    <p className="text-xs text-[#475569] mb-4">Open your CRM conversations</p>
                                     <button
                                         onClick={() => handleContactAction("chat")}
                                         className="w-full px-4 py-2.5 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
                                     >
-                                        Start Chat
+                                        Open Chat
                                     </button>
                                 </motion.div>
 
-                                {/* Email Support */}
+                                {/* Support Requests */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
                                     className="bg-white rounded-lg card-shadow p-6 text-center"
@@ -744,116 +577,59 @@ export default function HelpCenterPage() {
                                     <div className="w-14 h-14 rounded-xl bg-[#16A34A]/10 flex items-center justify-center mx-auto mb-4">
                                         <Mail size={24} className="text-[#16A34A]" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Email Support</h4>
-                                    <p className="text-xs text-[#475569] mb-4">We reply within 4 business hours</p>
+                                    <h4 className="font-semibold text-[#0F172A] mb-1">Support Request</h4>
+                                    <p className="text-xs text-[#475569] mb-4">Create a request with the details your team needs</p>
                                     <button
                                         onClick={() => handleContactAction("email")}
                                         className="w-full px-4 py-2.5 bg-white border border-[rgba(15,23,42,0.12)] text-[#0F172A] rounded-lg text-sm font-medium hover:bg-[#F8FAFC] transition-colors"
                                     >
-                                        Send Email
+                                        Create Request
                                     </button>
                                 </motion.div>
 
-                                {/* Phone Support */}
+                                {/* Knowledge Base */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
                                     className="bg-white rounded-lg card-shadow p-6 text-center"
                                 >
                                     <div className="w-14 h-14 rounded-xl bg-[#7C3AED]/10 flex items-center justify-center mx-auto mb-4">
-                                        <Phone size={24} className="text-[#7C3AED]" />
+                                        <FileText size={24} className="text-[#7C3AED]" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Phone Support</h4>
-                                    <p className="text-xs text-[#475569] mb-4">Mon–Fri, 9 AM – 6 PM EST</p>
+                                    <h4 className="font-semibold text-[#0F172A] mb-1">Knowledge Base</h4>
+                                    <p className="text-xs text-[#475569] mb-4">Browse product workflows and common answers</p>
                                     <button
-                                        onClick={() => handleContactAction("phone")}
+                                        onClick={() => scrollToSection(kbRef)}
                                         className="w-full px-4 py-2.5 bg-white border border-[rgba(15,23,42,0.12)] text-[#0F172A] rounded-lg text-sm font-medium hover:bg-[#F8FAFC] transition-colors"
                                     >
-                                        Call Us
+                                        Browse Articles
                                     </button>
                                 </motion.div>
                             </div>
                         </div>
 
-                        {/* ============================================ */}
-                        {/* TWO-COLUMN: SYSTEM STATUS + SHORTCUTS */}
-                        {/* ============================================ */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            {/* System Status */}
-                            <div ref={statusRef} className="scroll-mt-6">
-                                <div className="flex items-center gap-2 mb-4">
-                                    <CheckCircle2 size={18} className="text-[#16A34A]" />
-                                    <h3 className="text-lg font-semibold text-[#0F172A]">System Status</h3>
-                                    <span className="ml-auto text-[10px] font-semibold text-[#16A34A] bg-[#16A34A]/10 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                                        All Systems Operational
-                                    </span>
-                                </div>
-
-                                <div className="bg-white rounded-lg card-shadow divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {systemServices.map((service) => (
-                                        <div key={service.name} className="flex items-center justify-between px-5 py-3.5">
-                                            <div className="flex items-center gap-3">
-                                                <StatusDot status={service.status} />
-                                                <span className="text-sm font-medium text-[#0F172A]">{service.name}</span>
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-xs text-[#94A3B8] font-mono">{service.uptime}</span>
-                                                <StatusIcon status={service.status} />
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Keyboard Shortcuts */}
-                            <div ref={shortcutsRef} className="scroll-mt-6">
-                                <div className="flex items-center gap-2 mb-4">
-                                    <Keyboard size={18} className="text-[#0891B2]" />
-                                    <h3 className="text-lg font-semibold text-[#0F172A]">Keyboard Shortcuts</h3>
-                                </div>
-
-                                <div className="bg-white rounded-lg card-shadow divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {keyboardShortcuts.map((shortcut, index) => (
-                                        <div key={index} className="flex items-center justify-between px-5 py-3">
-                                            <span className="text-sm text-[#475569]">{shortcut.action}</span>
-                                            <div className="flex items-center gap-1">
-                                                {shortcut.keys.map((key, ki) => (
-                                                    <kbd
-                                                        key={ki}
-                                                        className="px-2 py-1 rounded-md bg-[#F1F5F9] text-[11px] text-[#0F172A] border border-[rgba(15,23,42,0.08)] font-mono min-w-[28px] text-center shadow-sm"
-                                                    >
-                                                        {key}
-                                                    </kbd>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* ============================================ */}
-                        {/* WHAT'S NEW / CHANGELOG */}
-                        {/* ============================================ */}
-                        <div ref={changelogRef} className="scroll-mt-6">
+                        {/* Keyboard Shortcuts */}
+                        <div ref={shortcutsRef} className="scroll-mt-6">
                             <div className="flex items-center gap-2 mb-4">
-                                <Megaphone size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">What's New</h3>
+                                <Keyboard size={18} className="text-[#0891B2]" />
+                                <h3 className="text-lg font-semibold text-[#0F172A]">Keyboard Shortcuts</h3>
                             </div>
 
-                            <div className="bg-white rounded-lg card-shadow overflow-hidden">
-                                <div className="divide-y divide-[rgba(15,23,42,0.06)]">
-                                    {changelogEntries.map((entry) => (
-                                        <div key={entry.version} className="px-5 py-4">
-                                            <div className="flex items-center gap-3 mb-2">
-                                                <span className="text-xs font-mono text-[#94A3B8] bg-[#F1F5F9] px-2 py-0.5 rounded-md">v{entry.version}</span>
-                                                <ChangelogBadge type={entry.type} />
-                                                <span className="text-xs text-[#94A3B8] ml-auto">{entry.date}</span>
-                                            </div>
-                                            <h4 className="font-semibold text-sm text-[#0F172A] mb-1">{entry.title}</h4>
-                                            <p className="text-sm text-[#475569] leading-relaxed">{entry.description}</p>
+                            <div className="bg-white rounded-lg card-shadow divide-y divide-[rgba(15,23,42,0.06)]">
+                                {keyboardShortcuts.map((shortcut, index) => (
+                                    <div key={index} className="flex items-center justify-between px-5 py-3">
+                                        <span className="text-sm text-[#475569]">{shortcut.action}</span>
+                                        <div className="flex items-center gap-1">
+                                            {shortcut.keys.map((key, ki) => (
+                                                <kbd
+                                                    key={ki}
+                                                    className="px-2 py-1 rounded-md bg-[#F1F5F9] text-[11px] text-[#0F172A] border border-[rgba(15,23,42,0.08)] font-mono min-w-[28px] text-center shadow-sm"
+                                                >
+                                                    {key}
+                                                </kbd>
+                                            ))}
                                         </div>
-                                    ))}
-                                </div>
+                                    </div>
+                                ))}
                             </div>
                         </div>
 
@@ -919,10 +695,11 @@ export default function HelpCenterPage() {
                                     <div className="flex justify-end mt-3">
                                         <button
                                             onClick={handleFeedbackSubmit}
+                                            disabled={feedbackSubmitting}
                                             className="flex items-center gap-2 px-5 py-2.5 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
                                         >
                                             <Send size={14} />
-                                            Submit Feedback
+                                            {feedbackSubmitting ? "Submitting..." : "Submit Feedback"}
                                         </button>
                                     </div>
                                 </>
@@ -935,73 +712,6 @@ export default function HelpCenterPage() {
                 </main>
             </div>
 
-            {/* ============================================ */}
-            {/* VIDEO MODAL */}
-            {/* ============================================ */}
-            <AnimatePresence>
-                {showVideoModal && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="fixed inset-0 z-50 bg-[#0F172A]/60 backdrop-blur-sm"
-                            onClick={() => setShowVideoModal(null)}
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.9 }}
-                            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl bg-white rounded-xl shadow-2xl z-50 overflow-hidden"
-                        >
-                            {(() => {
-                                const video = videoTutorials.find((v) => v.id === showVideoModal);
-                                if (!video) return null;
-                                return (
-                                    <>
-                                        <div className="flex items-center justify-between px-5 py-4 border-b border-[rgba(15,23,42,0.06)]">
-                                            <div>
-                                                <h3 className="font-semibold text-[#0F172A]">{video.title}</h3>
-                                                <p className="text-xs text-[#475569] mt-0.5">{video.description} · {video.duration}</p>
-                                            </div>
-                                            <button
-                                                onClick={() => setShowVideoModal(null)}
-                                                className="p-2 rounded-lg hover:bg-[#F8FAFC] text-[#475569] transition-colors"
-                                            >
-                                                <X size={18} />
-                                            </button>
-                                        </div>
-
-                                        {/* Placeholder video area */}
-                                        <div className="relative bg-gradient-to-br from-[#0F172A] to-[#1E293B] aspect-video flex flex-col items-center justify-center">
-                                            <div className="absolute inset-0 bg-[#0891B2]/5" />
-                                            <video.icon size={48} className="text-[#0891B2]/30 mb-4" />
-                                            <div className="w-20 h-20 rounded-full bg-[#0891B2]/90 flex items-center justify-center shadow-xl cursor-pointer hover:bg-[#0891B2] transition-colors">
-                                                <Play size={32} className="text-white ml-1" />
-                                            </div>
-                                            <p className="text-white/60 text-sm mt-4 font-medium">{video.title}</p>
-                                            <p className="text-white/40 text-xs mt-1">Video tutorial coming soon</p>
-                                        </div>
-
-                                        <div className="px-5 py-4 flex items-center justify-between bg-[#F8FAFC]">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[10px] font-semibold text-[#0891B2] uppercase tracking-wider bg-[#0891B2]/10 px-2 py-0.5 rounded-full">{video.category}</span>
-                                                <span className="text-xs text-[#94A3B8] font-mono">{video.duration}</span>
-                                            </div>
-                                            <button
-                                                onClick={() => setShowVideoModal(null)}
-                                                className="px-4 py-2 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
-                                            >
-                                                Close
-                                            </button>
-                                        </div>
-                                    </>
-                                );
-                            })()}
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
         </div>
     );
 }

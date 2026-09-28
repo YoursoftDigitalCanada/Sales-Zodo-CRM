@@ -7,17 +7,21 @@ const prisma = new PrismaClient();
 const PROPOSAL_INCLUDE = {
     lead: { select: { id: true, firstName: true, lastName: true, propertyAddress: true } },
     quote: { select: { id: true, quoteNumber: true, total: true } },
+    project: { select: { id: true, name: true } },
     createdBy: { select: { id: true, user: { select: { firstName: true, lastName: true } } } },
 } satisfies Prisma.ProposalInclude;
 
 class ProposalsRepository {
-    async create(tenantId: string, data: CreateProposalDto & { proposalNumber: string }, createdById?: string) {
-        return prisma.proposal.create({
+    async create(tenantId: string, data: CreateProposalDto & { proposalNumber: string }, createdById?: string, db: PrismaClient | Prisma.TransactionClient = prisma) {
+        return db.proposal.create({
             data: {
                 tenantId,
                 proposalNumber: data.proposalNumber,
-                leadId: data.leadId,
+                leadId: data.leadId || null,
                 quoteId: data.quoteId,
+                clientId: data.clientId || null,
+                contactId: data.contactId || null,
+                projectId: data.projectId || null,
                 roofEstimateId: data.roofEstimateId || null,
                 customMessageToClient: data.customMessageToClient || null,
                 scopeOfWork: data.scopeOfWork || null,
@@ -71,9 +75,9 @@ class ProposalsRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: Partial<UpdateProposalDto> & Record<string, any>) {
-        return prisma.proposal.update({
-            where: { id },
+    async update(id: string, tenantId: string, data: Partial<UpdateProposalDto> & Record<string, any>, db: PrismaClient | Prisma.TransactionClient = prisma) {
+        return db.proposal.update({
+            where: { id, tenantId },
             data: { ...data },
             include: PROPOSAL_INCLUDE,
         });
@@ -89,17 +93,52 @@ class ProposalsRepository {
         return prisma.proposal.count({ where: { tenantId } });
     }
 
-    async findByPublicToken(token: string) {
+    async findByPublicToken(token: string, tenantId: string, proposalId: string) {
         return prisma.proposal.findFirst({
-            where: { publicToken: token },
+            where: { id: proposalId, tenantId, publicToken: token },
             include: {
-                ...PROPOSAL_INCLUDE,
+                lead: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        companyName: true,
+                        email: true,
+                        phone: true,
+                        propertyAddress: true,
+                    },
+                },
+                client: {
+                    select: {
+                        clientName: true,
+                        companyName: true,
+                        primaryEmail: true,
+                        primaryPhone: true,
+                        streetAddress: true,
+                        city: true,
+                        province: true,
+                        postalCode: true,
+                        country: true,
+                    },
+                },
+                contact: {
+                    select: {
+                        contactName: true,
+                        email: true,
+                        officePhone: true,
+                        mobilePhone: true,
+                        company: { select: { companyName: true } },
+                    },
+                },
                 quote: {
                     select: {
                         id: true,
                         quoteNumber: true,
+                        issueDate: true,
+                        validUntil: true,
                         total: true,
                         subtotal: true,
+                        taxRate: true,
                         taxAmount: true,
                         discountAmount: true,
                         currency: true,
@@ -108,21 +147,6 @@ class ProposalsRepository {
                         notes: true,
                         terms: true,
                         items: { orderBy: { sortOrder: 'asc' } },
-                    },
-                },
-                roofEstimate: {
-                    select: {
-                        id: true,
-                        address: true,
-                        roofAreaSqft: true,
-                        pitch: true,
-                        roofType: true,
-                        stories: true,
-                        ridgeLengthFt: true,
-                        valleyLengthFt: true,
-                        eaveLengthFt: true,
-                        totalEstimate: true,
-                        pdfUrl: true,
                     },
                 },
             },

@@ -12,12 +12,21 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { logger } from '../../common/utils/logger';
 import { leadSourceSyncService } from './lead-source-sync.service';
+import { leadSourceWebhookUrl } from './lead-source-webhook-url';
+import { prisma } from '../../config/database';
+import {
+  resolveSafeLeadSourceEndpoint,
+  UnsafeLeadSourceEndpointError,
+} from './lead-source-endpoint-security';
 
 export class LeadSourcesService {
   /**
    * Create lead source
    */
   async create(tenantId: string, data: CreateLeadSourceDto): Promise<LeadSourceResponseDto> {
+    await this.validateEndpoint(data.apiEndpoint);
+    await this.validateAssignmentTargets(tenantId, data.assignedUserId, data.assignedTeamId);
+
     // Check for duplicate name
     const existing = await leadSourcesRepository.findByName(data.name, tenantId);
     if (existing) {
@@ -102,6 +111,9 @@ export class LeadSourcesService {
     if (!existing) {
       throw new NotFoundError('Lead source not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
+
+    await this.validateEndpoint(data.apiEndpoint);
+    await this.validateAssignmentTargets(tenantId, data.assignedUserId, data.assignedTeamId);
 
     // Check for duplicate name if name is being updated
     if (data.name && data.name !== existing.name) {
@@ -269,11 +281,11 @@ export class LeadSourcesService {
         eventType: 'connection_test',
         status: 'success',
         direction: 'outbound',
-        responsePayload: { webhookUrl: existing.webhookUrl },
+        responsePayload: { webhookUrl: leadSourceWebhookUrl(existing.id, existing.webhookUrl) },
       });
       return {
         success: true,
-        message: `Webhook URL is ready: ${existing.webhookUrl}`,
+        message: `Webhook URL is ready: ${leadSourceWebhookUrl(existing.id, existing.webhookUrl)}`,
       };
     }
 
@@ -298,7 +310,7 @@ export class LeadSourcesService {
 
     const updated = await leadSourcesRepository.regenerateWebhookSecret(id, tenantId);
     return {
-      webhookUrl: updated.webhookUrl || '',
+      webhookUrl: leadSourceWebhookUrl(updated.id, updated.webhookUrl),
       webhookSecret: updated.webhookSecret || '',
     };
   }
@@ -327,7 +339,6 @@ export class LeadSourcesService {
     const activeSources = allSources.filter((s: any) => s.isActive && s.status !== 'PAUSED').length;
 
     // Count ALL leads for this tenant directly (including those without a source)
-    const { prisma } = await import('../../config/database');
     const [leadAgg, wonAgg] = await Promise.all([
       prisma.lead.aggregate({
         where: { tenantId },
@@ -354,6 +365,47 @@ export class LeadSourcesService {
       totalRevenue,
       avgConversionRate: Math.round(avgConversionRate * 10) / 10,
     };
+  }
+
+  private async validateEndpoint(endpoint: string | null | undefined): Promise<void> {
+    if (!endpoint) return;
+    try {
+      await resolveSafeLeadSourceEndpoint(endpoint);
+    } catch (error) {
+      if (error instanceof UnsafeLeadSourceEndpointError) {
+        throw new BadRequestError(error.message, ErrorCodes.VALIDATION_FAILED);
+      }
+      throw error;
+    }
+  }
+
+  private async validateAssignmentTargets(
+    tenantId: string,
+    assignedUserId?: string | null,
+    assignedTeamId?: string | null,
+  ): Promise<void> {
+    if (assignedUserId) {
+      const employee = await prisma.employee.findFirst({
+        where: { id: assignedUserId, tenantId },
+        select: { id: true },
+      });
+      if (!employee) {
+        throw new BadRequestError(
+          'Assigned employee was not found in this organization.',
+          ErrorCodes.VALIDATION_FAILED,
+        );
+      }
+    }
+
+    // The current schema has a legacy assignedTeamId column but no
+    // tenant-owned Team model. Reject it rather than persisting an identifier
+    // whose tenant ownership cannot be proven.
+    if (assignedTeamId) {
+      throw new BadRequestError(
+        'Team assignment is not supported for lead sources.',
+        ErrorCodes.VALIDATION_FAILED,
+      );
+    }
   }
 }
 

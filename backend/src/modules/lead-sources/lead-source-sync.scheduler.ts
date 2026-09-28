@@ -3,6 +3,7 @@ import { leadSourceSyncService } from './lead-source-sync.service';
 
 export class LeadSourceSyncScheduler {
   private intervalRef: NodeJS.Timeout | null = null;
+  private initialRunRef: NodeJS.Timeout | null = null;
   private isRunning = false;
 
   start(): void {
@@ -27,15 +28,21 @@ export class LeadSourceSyncScheduler {
     });
 
     // Kick off one sync shortly after startup
-    setTimeout(() => {
+    this.initialRunRef = setTimeout(() => {
+      this.initialRunRef = null;
       void this.runTick();
     }, 5000);
   }
 
   stop(): void {
-    if (!this.intervalRef) return;
-    clearInterval(this.intervalRef);
-    this.intervalRef = null;
+    if (this.intervalRef) {
+      clearInterval(this.intervalRef);
+      this.intervalRef = null;
+    }
+    if (this.initialRunRef) {
+      clearTimeout(this.initialRunRef);
+      this.initialRunRef = null;
+    }
     logger.info('[LeadSourceSyncScheduler] Stopped');
   }
 

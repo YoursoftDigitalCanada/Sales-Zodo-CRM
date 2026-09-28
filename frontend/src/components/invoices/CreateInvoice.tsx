@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useForm, FormProvider, useFieldArray, Controller, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { CurrencySchema } from "@contracts/enums";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence } from "framer-motion";
 // // import { Sidebar } from "@/components/Sidebar"; // Removed // Removed: global sidebar in App.tsx
@@ -105,6 +106,7 @@ import { createClient, getClients } from "@/features/clients/services/clients-se
 import { getLeadById, type LeadEntity } from "@/features/leads";
 import { getProjectById, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { getCompanyProfile, type CompanyProfile } from "@/features/settings/services/settings-service";
+import { getServices } from "@/features/services";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 
@@ -126,7 +128,7 @@ interface Client {
 }
 
 interface Product {
-  id: number;
+  id: string | number;
   name: string;
   description?: string;
   rate: number;
@@ -205,15 +207,6 @@ const currencyOptions = [
 ];
 
 // Clients are fetched from the API in the component below
-
-// Starter line items
-const mockProducts: Product[] = [
-  { id: 1, name: "Implementation Package", description: "Initial setup, configuration, and onboarding support", rate: 1200, unit: "package", taxable: true },
-  { id: 2, name: "Professional Services", description: "Consulting, delivery, and account support", rate: 150, unit: "hour", taxable: true },
-  { id: 3, name: "Monthly Subscription", description: "Recurring platform or service subscription", rate: 500, unit: "month", taxable: true },
-  { id: 4, name: "Training Session", description: "Team enablement and product training", rate: 300, unit: "session", taxable: true },
-  { id: 5, name: "Support Retainer", description: "Priority support and success management", rate: 750, unit: "month", taxable: true },
-];
 
 // ============================================
 // ZOD SCHEMA
@@ -1087,6 +1080,7 @@ const LineItemsTable = ({
             + {product.name}
           </motion.button>
         ))}
+        {products.length === 0 ? <span className="text-xs text-[#64748B]">No active Services yet. Add an item manually or create one in Services.</span> : null}
       </div>
 
       {/* Table */}
@@ -1363,6 +1357,7 @@ const CreateInvoicePage = () => {
   const [showPreview, setShowPreview] = useState(false);
   const [activeTab, setActiveTab] = useState("details");
   const [clients, setClients] = useState<Client[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [linkedProjectName, setLinkedProjectName] = useState("");
   const [linkedInvoiceId, setLinkedInvoiceId] = useState<string | null>(requestedInvoiceId);
   const [autoSaveState, setAutoSaveState] = useState<AutoSaveState>("idle");
@@ -1868,6 +1863,35 @@ const CreateInvoicePage = () => {
     fetchClients();
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    getServices({ limit: "100" })
+      .then((services) => {
+        if (cancelled) return;
+        setProducts(
+          services
+            .filter((service) => service.isActive)
+            .map((service) => ({
+              id: service.id,
+              name: service.name,
+              description: service.description,
+              rate: Number(service.basePrice || 0),
+              unit: service.durationMinutes ? "service" : "item",
+              taxable: true,
+            })),
+        );
+      })
+      .catch((error) => {
+        console.error("Failed to load invoice services:", error);
+        if (!cancelled) setProducts([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Update due date when payment terms change
   useEffect(() => {
     const term = paymentTermsOptions.find((t) => t.value === paymentTerms);
@@ -1918,7 +1942,7 @@ const CreateInvoicePage = () => {
       invoiceNumber: data.invoiceNumber,
       invoiceDate: new Date(data.invoiceDate).toISOString(),
       dueDate: new Date(data.dueDate).toISOString(),
-      currency: data.currency,
+      currency: CurrencySchema.parse(data.currency),
       taxProvince: data.clientProvince,
       taxRate: effectiveTaxRate,
       taxRates: appliedTaxRates,
@@ -2711,7 +2735,7 @@ const CreateInvoicePage = () => {
                       setValue={setValue}
                       errors={errors}
                       taxRates={taxRates}
-                      products={mockProducts}
+                      products={products}
                     />
                   </SectionCard>
 

@@ -67,26 +67,30 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
       >
         View Profile
       </Button>
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-md"
-        onClick={() => {
-          onEdit?.(employee);
-          setIsActionsOpen(false);
-        }}
-      >
-        Edit Employee
-      </Button>
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
-        onClick={() => {
-          onDelete?.(employee);
-          setIsActionsOpen(false);
-        }}
-      >
-        Delete Employee
-      </Button>
+      {onEdit ? (
+        <Button
+          variant="ghost"
+          className="w-full justify-start rounded-md"
+          onClick={() => {
+            onEdit(employee);
+            setIsActionsOpen(false);
+          }}
+        >
+          Edit Employee
+        </Button>
+      ) : null}
+      {onDelete ? (
+        <Button
+          variant="ghost"
+          className="w-full justify-start rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+          onClick={() => {
+            onDelete(employee);
+            setIsActionsOpen(false);
+          }}
+        >
+          Delete Employee
+        </Button>
+      ) : null}
     </>
   );
 
@@ -148,16 +152,22 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
                 <DropdownMenuItem onClick={() => onView?.(employee)}>
                   View Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onEdit?.(employee)}>
-                  Edit Employee
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={() => onDelete?.(employee)}
-                  className="text-red-600"
-                >
-                  Delete
-                </DropdownMenuItem>
+                {onEdit ? (
+                  <DropdownMenuItem onClick={() => onEdit(employee)}>
+                    Edit Employee
+                  </DropdownMenuItem>
+                ) : null}
+                {onDelete ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => onDelete(employee)}
+                      className="text-red-600"
+                    >
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
           )}

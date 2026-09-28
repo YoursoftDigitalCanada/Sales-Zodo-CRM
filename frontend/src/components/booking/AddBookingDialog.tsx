@@ -82,7 +82,7 @@ export const AddBookingDialog = ({
                   <SelectItem value="DEVBHBOMI AUXILLARY">DEVBHBOMI AUXILLARY</SelectItem>
                   <SelectItem value="Ansh Construction">Ansh Construction</SelectItem>
                   <SelectItem value="Harsh Sharma">Harsh Sharma</SelectItem>
-                  <SelectItem value_disabled>...other clients</SelectItem>
+                  <SelectItem value="other-clients" disabled>...other clients</SelectItem>
                 </SelectContent>
               </Select>
             </div>

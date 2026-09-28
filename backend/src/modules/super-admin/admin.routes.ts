@@ -10,6 +10,7 @@ import { supportTicketsService } from '../support-tickets/support-tickets.servic
 import {
     addSupportTicketMessageSchema,
     assignSupportTicketSchema,
+    supportTicketAttachmentSchema,
     supportTicketIdSchema,
     supportTicketQuerySchema,
     updateSupportTicketStatusSchema,
@@ -60,6 +61,17 @@ async function getSupportTicket(req: Request, res: Response, next: NextFunction)
     try {
         const ticket = await supportTicketsService.getAdminTicketById(req.params.id);
         sendSuccess(res, ticket);
+    } catch (error) {
+        next(error);
+    }
+}
+
+async function getSupportTicketAttachment(req: Request, res: Response, next: NextFunction) {
+    try {
+        const attachment = await supportTicketsService.getAdminAttachment(req.params.id, req.params.storedName);
+        res.type(attachment.contentType);
+        res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`);
+        res.sendFile(attachment.filePath);
     } catch (error) {
         next(error);
     }
@@ -126,12 +138,12 @@ async function deleteSupportTicket(req: Request, res: Response, next: NextFuncti
 
 router.post('/auth/login', adminLoginLimiter, async (req: Request, res: Response, next: NextFunction) => {
     try {
-        const { email, password } = req.body;
+        const { email, password, twoFactorCode } = req.body;
         if (!email || !password) {
             res.status(400).json({ success: false, message: 'Email and password required' });
             return;
         }
-        const result = await adminAuthService.login(email, password, req.ip);
+        const result = await adminAuthService.login(email, password, twoFactorCode, req.ip);
         sendSuccess(res, result, 'Login successful');
     } catch (error: any) {
         res.status(401).json({ success: false, message: error.message || 'Authentication failed' });
@@ -324,6 +336,9 @@ router.get('/tickets/stream', streamSupportTickets);
 
 router.get('/support-tickets', validate(supportTicketQuerySchema), listSupportTickets);
 router.get('/tickets', validate(supportTicketQuerySchema), listSupportTickets);
+
+router.get('/support-tickets/:id/attachments/:storedName', validate(supportTicketAttachmentSchema), getSupportTicketAttachment);
+router.get('/tickets/:id/attachments/:storedName', validate(supportTicketAttachmentSchema), getSupportTicketAttachment);
 
 router.get('/support-tickets/:id', validate(supportTicketIdSchema), getSupportTicket);
 router.get('/tickets/:id', validate(supportTicketIdSchema), getSupportTicket);

@@ -58,11 +58,11 @@ export class LeadsRepository {
   async create(
     tenantId: string,
     data: CreateLeadDto,
-    createdById?: string
+    createdById?: string,
+    onCreated?: (tx: Prisma.TransactionClient, lead: any) => Promise<void>,
   ) {
     const { tagIds, ...leadData } = data;
-
-    return prisma.lead.create({
+    const create = (client: Pick<Prisma.TransactionClient, 'lead'>) => client.lead.create({
       data: {
         ...leadData,
         tenantId,
@@ -84,13 +84,21 @@ export class LeadsRepository {
       },
       include: this.defaultInclude,
     });
+
+    if (!onCreated) return create(prisma);
+
+    return prisma.$transaction(async (tx) => {
+      const lead = await create(tx);
+      await onCreated(tx, lead);
+      return lead;
+    });
   }
 
   /**
    * Find lead by ID
    */
-  async findById(id: string, tenantId: string) {
-    return prisma.lead.findFirst({
+  async findById(id: string, tenantId: string, client: Pick<Prisma.TransactionClient, 'lead'> = prisma) {
+    return client.lead.findFirst({
       where: { id, tenantId },
       include: this.defaultInclude,
     });
@@ -189,9 +197,14 @@ export class LeadsRepository {
   /**
    * Update lead
    */
-  async update(id: string, tenantId: string, data: UpdateLeadDto) {
+  async update(
+    id: string,
+    tenantId: string,
+    data: UpdateLeadDto,
+    client: Pick<Prisma.TransactionClient, 'lead' | 'leadTag'> = prisma,
+  ) {
     // Verify tenant ownership
-    const existing = await prisma.lead.findFirst({ where: { id, tenantId } });
+    const existing = await client.lead.findFirst({ where: { id, tenantId } });
     if (!existing) throw new Error('Lead not found or access denied');
 
     const { tagIds, ...leadData } = data;
@@ -200,13 +213,13 @@ export class LeadsRepository {
     // If tagIds provided, update tags
     if (tagIds !== undefined) {
       // Delete existing tags
-      await prisma.leadTag.deleteMany({
+      await client.leadTag.deleteMany({
         where: { leadId: id },
       });
 
       // Create new tags
       if (tagIds.length > 0) {
-        await prisma.leadTag.createMany({
+        await client.leadTag.createMany({
           data: tagIds.map((tagId) => ({
             leadId: id,
             tagId,
@@ -215,7 +228,7 @@ export class LeadsRepository {
       }
     }
 
-    return prisma.lead.update({
+    return client.lead.update({
       where: { id_tenantId: { id, tenantId } },
       data: {
         ...leadData,

@@ -6,26 +6,48 @@ export interface CalendarEventEntity {
     [key: string]: unknown;
 }
 
-export async function getCalendarEvents(params?: Record<string, unknown>): Promise<CalendarEventEntity[]> {
-    const response = await api.get("/calendar", { params: { limit: 200, ...params } });
+export type CalendarApiSurface = "calendar" | "meetings";
+
+function calendarApiPath(surface: CalendarApiSurface): string {
+    return surface === "meetings" ? "/meetings" : "/calendar";
+}
+
+export async function getCalendarEvents(
+    params?: Record<string, unknown>,
+    surface: CalendarApiSurface = "calendar",
+): Promise<CalendarEventEntity[]> {
+    const response = await api.get(calendarApiPath(surface), { params: { limit: 200, ...params } });
     return extractApiArray<CalendarEventEntity>(response.data);
 }
 
-export async function getCalendarEventById(id: string | number): Promise<CalendarEventEntity> {
-    const response = await api.get(`/calendar/${id}`);
+export async function getCalendarEventById(
+    id: string | number,
+    surface: CalendarApiSurface = "calendar",
+): Promise<CalendarEventEntity> {
+    const response = await api.get(`${calendarApiPath(surface)}/${id}`);
     return response.data?.data || response.data;
 }
 
-export async function createCalendarEvent(data: Record<string, unknown>): Promise<CalendarEventEntity> {
-    const response = await api.post("/calendar", data);
+export async function createCalendarEvent(
+    data: Record<string, unknown>,
+    surface: CalendarApiSurface = "calendar",
+): Promise<CalendarEventEntity> {
+    const response = await api.post(calendarApiPath(surface), data);
     return response.data?.data || response.data;
 }
 
-export async function updateCalendarEvent(id: string | number, data: Record<string, unknown>): Promise<CalendarEventEntity> {
-    const response = await api.put(`/calendar/${id}`, data);
+export async function updateCalendarEvent(
+    id: string | number,
+    data: Record<string, unknown>,
+    surface: CalendarApiSurface = "calendar",
+): Promise<CalendarEventEntity> {
+    const response = await api.put(`${calendarApiPath(surface)}/${id}`, data);
     return response.data?.data || response.data;
 }
 
-export async function deleteCalendarEvent(id: string | number): Promise<void> {
-    await api.delete(`/calendar/${id}`);
+export async function deleteCalendarEvent(
+    id: string | number,
+    surface: CalendarApiSurface = "calendar",
+): Promise<void> {
+    await api.delete(`${calendarApiPath(surface)}/${id}`);
 }

@@ -107,6 +107,7 @@ import {
   usePullToRefresh,
 } from "@/features/clients/components/responsive-helpers";
 import {
+  AlertCircle,
   Users,
   UserPlus,
   UserMinus,
@@ -771,7 +772,7 @@ const GroupCard = ({
                 </span>
               )}
               {group.isAutomatic && (
-                <Zap size={14} className="text-yellow-500" title="Auto-updated" />
+                <span title="Auto-updated"><Zap size={14} className="text-yellow-500" /></span>
               )}
             </div>
             <p className="text-sm text-[#94A3B8] line-clamp-2">{group.description}</p>
@@ -2044,8 +2045,7 @@ const ClientGroupsPage = () => {
   return (
     <div className="min-h-screen bg-[#F8FAFC]" {...handlers}>
       <PullToRefreshIndicator
-        visible={isMobile && (pullDistance > 0 || isRefreshing)}
-        distance={pullDistance}
+        pullDistance={isMobile ? pullDistance : 0}
         isRefreshing={isRefreshing}
       />
 
@@ -2351,7 +2351,7 @@ const ClientGroupsPage = () => {
           )}
 
           {loading ? (
-            <ListCardSkeleton count={isMobile ? 4 : 6} />
+            <ListCardSkeleton rows={isMobile ? 4 : 6} />
           ) : loadError ? (
             <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-[rgba(15,23,42,0.08)] bg-white px-6 py-16 text-center">
               <div className="mb-4 rounded-full bg-red-50 p-4 text-red-500">

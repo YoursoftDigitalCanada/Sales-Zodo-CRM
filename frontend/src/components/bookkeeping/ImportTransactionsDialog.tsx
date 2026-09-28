@@ -22,8 +22,8 @@ function parseMoney(value: any) {
  * - YYYY-MM-DD (ISO)
  * - Already valid Date strings
  */
-function parseDate(value: any): string {
-  if (!value) return new Date().toISOString();
+function parseDate(value: any): string | null {
+  if (!value) return null;
   const raw = String(value).trim();
 
   // Handle MM/DD/YY or MM/DD/YYYY
@@ -35,16 +35,12 @@ function parseDate(value: any): string {
     // Convert 2-digit year: 00-49 → 2000s, 50-99 → 1900s
     if (year < 100) year += year < 50 ? 2000 : 1900;
     const date = new Date(year, month - 1, day);
-    if (!isNaN(date.getTime())) return date.toISOString();
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date.toISOString();
   }
 
   // Fallback to native parser
   const date = new Date(raw);
-  return isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
-}
-
-function guessCategoryType(name: string) {
-  return name === "Sales" || name === "Services" || name === "Subscriptions" ? "INCOME" : "EXPENSE";
+  return isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function matchCategoryKeyword(desc: string) {
@@ -114,7 +110,7 @@ function extractVendorName(desc1: string): string {
 
   // General heuristic: clean up first meaningful word or phrase
   // Remove prefix patterns like "GOOGLE*", "OPENAI *"
-  let cleaned = desc1.replace(/[*#]+/g, " ").replace(/\s+/g, " ").trim();
+  const cleaned = desc1.replace(/[*#]+/g, " ").replace(/\s+/g, " ").trim();
   // Take the first recognizable segment (up to the first number-heavy token)
   const words = cleaned.split(/\s+/);
   const vendorWords: string[] = [];
@@ -191,6 +187,7 @@ export function ImportTransactionsDialog({
     const categoriesToCreate = new Map<string, any>();
     const txsToImport: any[] = [];
     const duplicates: string[] = [];
+    const invalidDateRows: number[] = [];
     let minDate = "";
     let maxDate = "";
 
@@ -217,7 +214,7 @@ export function ImportTransactionsDialog({
       const last4 = accNumber.length >= 4 ? accNumber.slice(-4) : accNumber;
       const accountName = last4 ? `${accTypeRaw} *${last4}` : accTypeRaw;
 
-      let matchedAccount = accounts.find(a => a.name.toLowerCase() === accountName.toLowerCase());
+      const matchedAccount = accounts.find(a => a.name.toLowerCase() === accountName.toLowerCase());
       let accountTempId = "";
       if (matchedAccount) {
         accountTempId = matchedAccount.id;
@@ -235,7 +232,7 @@ export function ImportTransactionsDialog({
 
       // Vendor matching — smarter extraction
       const vendorName = extractVendorName(desc1);
-      let matchedVendor = vendors.find(v => v.name.toLowerCase() === vendorName.toLowerCase());
+      const matchedVendor = vendors.find(v => v.name.toLowerCase() === vendorName.toLowerCase());
       let vendorTempId = "";
       if (vendorName !== "Unknown Vendor") {
         if (matchedVendor) {
@@ -249,19 +246,25 @@ export function ImportTransactionsDialog({
       }
 
       // Category matching
-      const catName = matchCategoryKeyword(description);
-      let matchedCategory = categories.find(c => c.name.toLowerCase() === catName.toLowerCase());
+      const guessedCategory = matchCategoryKeyword(description);
+      const catName = type === "INCOME" && guessedCategory === "Uncategorized" ? "Other Income" : guessedCategory === "Uncategorized" ? "Other Expense" : guessedCategory;
+      const matchedCategory = categories.find(c => c.name.toLowerCase() === catName.toLowerCase() && c.type === type);
       let categoryTempId = "";
       if (matchedCategory) {
         categoryTempId = matchedCategory.id;
       } else {
-        if (!categoriesToCreate.has(catName)) {
-          categoriesToCreate.set(catName, { tempId: `cat_${categoriesToCreate.size}`, name: catName, type: guessCategoryType(catName) });
+        const categoryKey = `${type}:${catName}`;
+        if (!categoriesToCreate.has(categoryKey)) {
+          categoriesToCreate.set(categoryKey, { tempId: `cat_${categoriesToCreate.size}`, name: catName, type });
         }
-        categoryTempId = categoriesToCreate.get(catName)!.tempId;
+        categoryTempId = categoriesToCreate.get(categoryKey)!.tempId;
       }
 
       const txDateIso = parseDate(date);
+      if (!txDateIso) {
+        invalidDateRows.push(index + 2);
+        return;
+      }
       const txDateShort = txDateIso.slice(0, 10);
 
       // Track date range of imported data
@@ -298,6 +301,15 @@ export function ImportTransactionsDialog({
       });
     });
 
+    if (invalidDateRows.length > 0) {
+      toast.error(`Invalid transaction date on CSV row${invalidDateRows.length > 1 ? 's' : ''} ${invalidDateRows.slice(0, 5).join(', ')}. No rows were imported.`);
+      return;
+    }
+    if (txsToImport.length === 0) {
+      toast.error("No non-zero transactions were found in this CSV.");
+      return;
+    }
+
     setPreviewData({
       accounts: Array.from(accountsToCreate.values()),
       vendors: Array.from(vendorsToCreate.values()),
@@ -330,14 +342,11 @@ export function ImportTransactionsDialog({
       setImportResult({
         ...result,
         totalRows: previewData.transactions.length,
-        newAccounts: previewData.accounts.length,
-        newVendors: previewData.vendors.length,
-        newCategories: previewData.categories.length,
         dateRange: previewData.dateRange,
       });
       setTimeout(() => {
         setStep("SUCCESS");
-        toast.success(`Imported ${result.createdCount || previewData.transactions.length} transactions successfully`);
+        toast.success(`${result.createdCount ?? 0} transactions created, ${result.skippedCount ?? 0} duplicates skipped`);
         // Tell parent to adjust date range to show imported data
         onSuccess(previewData.dateRange);
       }, 500);
@@ -465,7 +474,8 @@ export function ImportTransactionsDialog({
 
             <div className="w-full bg-[#F8FAFC] rounded-xl p-4 border border-[rgba(15,23,42,0.06)] mb-6">
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="flex justify-between"><span className="text-[#64748B]">Transactions Created</span><span className="font-semibold text-emerald-600">{importResult.createdCount || importResult.totalRows}</span></div>
+                <div className="flex justify-between"><span className="text-[#64748B]">Transactions Created</span><span className="font-semibold text-emerald-600">{importResult.createdCount ?? 0}</span></div>
+                <div className="flex justify-between"><span className="text-[#64748B]">Duplicates Skipped</span><span className="font-semibold text-amber-600">{importResult.skippedCount ?? 0}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Accounts Created</span><span className="font-semibold text-[#0891B2]">{importResult.newAccounts}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Vendors Created</span><span className="font-semibold text-[#0891B2]">{importResult.newVendors}</span></div>
                 <div className="flex justify-between"><span className="text-[#64748B]">Categories Created</span><span className="font-semibold text-[#0891B2]">{importResult.newCategories}</span></div>

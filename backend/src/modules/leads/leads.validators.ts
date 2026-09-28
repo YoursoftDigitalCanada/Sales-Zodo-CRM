@@ -9,6 +9,7 @@ import {
   BulkAssignLeadsSchema,
   BulkUpdateLeadStatusSchema,
 } from "@contracts/lead";
+import { LeadStatusSchema } from "@contracts/enums";
 
 export const createLeadSchema = z.object({
   body: CreateLeadSchema.extend({
@@ -26,6 +27,21 @@ export const leadQuerySchema = z.object({
 
 export const leadIdSchema = z.object({
   params: LeadIdParamsSchema,
+});
+
+export const leadActivitiesQuerySchema = z.object({
+  query: z.object({
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  }),
+});
+
+export const leadStatusUpdateSchema = z.object({
+  body: z.object({
+    status: LeadStatusSchema,
+    closureReason: z.string().trim().min(1).max(1000).optional(),
+    duplicateOfLeadId: z.string().uuid().optional(),
+    reactivateAt: z.string().datetime().optional(),
+  }),
 });
 
 export const convertLeadSchema = z.object({

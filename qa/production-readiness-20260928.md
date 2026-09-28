@@ -1,0 +1,391 @@
+# Sales CRM Production Readiness QA
+
+## 2026-09-29 Production Release Preflight
+
+**Deployment stopped before commit, push, migration, or restart.** The user authorized a production release, but this checkout is not a safe release artifact: it has 540 modified or untracked paths (374 tracked files with over 26,000 added lines), including 15 untracked Prisma migrations and changes to the deploy workflow. The current NO-GO gates below remain unresolved. No local change was promoted to `main`.
+
+- `origin/main` is `d950d794a40d0ee9c03f2a56d9150909f83b50db`; this worktree is based on that commit and all readiness changes remain uncommitted. Fetch succeeded with the repository owner's existing GitHub authentication, without altering global auth settings.
+- The modified `.github/workflows/deploy.yml` requires `VPS_HOST`, `VPS_USER`, and `VPS_SSH_PRIVATE_KEY`. Repository Actions secrets list only `SALES_DEPLOY_WEBHOOK_TOKEN`, `SALES_DEPLOY_WEBHOOK_URL`, and `VPS_PASSWORD`; the new SSH deploy job would fail before reaching the server. The last listed successful `Deploy to VPS` workflow run was on 2026-09-20, using the earlier password-based workflow.
+- The production API `/health` returned OK and `https://sales.zodo.ca/` returned HTTP 200 during this read-only preflight. These checks do not validate the uncommitted build, database migration, or any tenant workflow.
+- Release requires an isolated reviewed commit, working CI/deploy credentials, a production migration preflight with hard stop, and the historical ledger/provider staging gates below. Never promote the mixed worktree solely because local builds passed.
+
+## 2026-09-29 Current Integration Checkpoint
+
+**Verdict: NO-GO.** Local automated checks and the disposable browser journey are stronger, but the historical ledger, existing-tenant migrations/entitlements, live-provider staging, and a complete post-integration browser lifecycle have not been certified. No production credentials or data were used; no deployment, commit, or push was performed. The older checkpoints below are historical and their blockers/results are superseded where this section says otherwise.
+
+### Completed This Continuation
+
+- [x] Preserved the pre-existing dirty worktree. All development stayed in this repository and the disposable local PostgreSQL environment.
+- [x] Made uncertain automation effects operator-visible as tenant-admin `NEEDS_REVIEW`; failed-event requeue is blocked until evidence-backed resolution. Local tests cover retry and partial-effect safety.
+- [x] Added a dry-run and guarded apply/rollback workflow for legacy finance child-module entitlements; no existing tenant was upgraded automatically. Added Quote/Proposal mirror inventory/repair tooling for reviewed use.
+- [x] Made Lead, Quote compatibility, Deal, Contract, invoice, payment, and expense source transitions durable through tenant-scoped outbox writes where the transaction boundary permits. Derived customer-success `onboarding.started` is now enqueued with a deterministic tenant-scoped key.
+- [x] Browser-tested disposable Lead -> Contact/Organization -> Deal -> Draft Proposal -> Draft Contract -> Draft Invoice and PDF Documents links. Deal stage changes no longer fabricate sent Proposals or invoices. Duplicate Deal/Sales task producers were removed for future events; the old QA rows remain as evidence.
+- [x] Fixed contract-derived invoice contact-email snapshot and invoice send fallback. The Sales dashboard now derives Open/Won Deals and pipeline value from Deal records instead of Lead status. Reports navigation and route guards now respect the tenant's `reports` module grant; missing grants remain disabled.
+- [x] Corrected the dashboard task KPI label from `Tasks Due` to `Open Tasks`, matching the backend's pending-task count; the disposable browser showed the corrected label and live count after the local API restart.
+- [x] Browser-created a second disposable Deal with an assigned owner. The owner picker initially sent a global User ID where the API requires a tenant Employee ID; it now uses employee IDs and excludes suspended/inactive memberships. Its `deal.stageChanged` event exposed a Task creator foreign-key failure; the worker now resolves the actor to a tenant Employee ID. The failed event was requeued through Automation Repair and reached `DELIVERED`; Tasks showed one kickoff and one proposal follow-up for that Deal. Two distinct notification reminders were scheduled, and no Quote or invoice was fabricated. A 390 x 844 mobile Tasks view was also checked.
+- [x] Proposal acceptance onboarding now resolves the Deal from the tenant-scoped Proposal record, with an explicit no-link guard; missing event fields cannot select an unrelated tenant Deal. Unit tests cover a direct Deal link, a Quote link, and an unlinked Proposal. Live acceptance/signing remains a staging gate.
+- [x] Replayed 79 migrations on a fresh disposable PostgreSQL database and checked populated QA database status and zero Prisma schema diff. The exact frontend `npm run build`, including corporate-site prebuild, now passes.
+
+### Open Gates
+
+- [ ] Review a sanitized copy of each affected tenant's historical ledger and design an accountant-approved, reversible, effective-dated balanced-journal backfill. Do not rewrite posted or reconciled history silently. Assets = Liabilities + Equity and old/new report parity are not certified for production data.
+- [ ] Review finance entitlements and historical Quote/Proposal mirrors tenant by tenant. Dry-run tooling exists; no blanket module enablement or production repair has been executed. The disposable QA tenant lacked `reports` and its API correctly returned 403; its sidebar is now hidden by the same grant.
+- [ ] Complete post-integration desktop/mobile browser lifecycle through send/sign/payment/refund/bookkeeping/customer-success in a controlled staging setup. The local browser verified draft and document paths, but deliberately did not send external mail, sign a legal contract, or perform a real payment.
+- [ ] Certify SMTP/IMAP, payment gateway, storage, CAPTCHA, AI, SMS, and multi-instance workers with non-production staging credentials and provider logs. Unit tests/mocks do not prove external delivery or exactly-once email acceptance.
+
+### Latest Verification
+
+| Check | Result |
+| --- | --- |
+| Backend focused tests | Deal stage and Sales automation 115 passed; onboarding durability and Sales automation 100 passed; contract/invoice email fallback 79 passed; revised Deal creator tests 29 passed. |
+| Backend full suite/build | `npm test -- --runInBand --no-cache --silent`: 146 suites, 1,138 passed, 4 todo, 0 failed; `npm run build` passed. Jest exited cleanly. The upload-surface test emitted a Redis `ECONNRESET` log after connection close; this is not a failing assertion, but needs follow-up if it occurs outside test teardown. |
+| Frontend tests | `npm test -- --run`: 27 files, 88 passed. |
+| Frontend typecheck | `npx tsc --noEmit -p tsconfig.app.json`: passed. |
+| Frontend lint | `npm run lint`: exit 0; 54 warnings, 0 errors. |
+| Frontend exact build | `npm run build`: 11 corporate pages, 22 HTML/21 required outputs, 4,374 Vite modules; passed. |
+| Prisma | 79 migrations up to date on disposable QA DB; populated schema diff zero. No production migration was applied. |
+| Historical ledger audit | Read-only audit of the disposable QA tenant exited 0 with a balanced CAD 0.00 sheet and no unresolved rows. This tenant has no posted transactions, so the result does not certify an existing tenant's ledger or backfill. |
+| Browser repair and mobile | One failed disposable `deal.stageChanged` outbox row was requeued in Automation Repair and reached `DELIVERED`; Tasks showed the linked follow-up. The Tasks page remained usable at 390 x 844 after closing mobile navigation; viewport override was reset. |
+| Git whitespace | `git diff --check` passed. |
+
+### Deployment Preconditions
+
+1. Review the tenant-specific ledger, module entitlements, and Quote/Proposal mirror inventories; approve explicit repair manifests and test apply/rollback on a sanitized snapshot.
+2. Obtain controlled staging provider credentials; run two-worker, failover, SMTP/IMAP, payment/refund, storage, CAPTCHA, AI, and SMS certification with provider-side evidence.
+3. Set backend `PRODUCT_VARIANT=sales-crm` and frontend `VITE_PUBLIC_PRODUCT_VARIANT=sales-crm`; verify legacy roofing flags and tenant module settings cannot enable roofing workers for Sales CRM tenants. Take and verify a database backup. Apply reviewed additive migrations before backend restart; abort on any migration or schema-diff failure. Regenerate Prisma Client, then build and restart backend, workers, and schedulers from the same commit.
+4. Complete health, authorization, outbox, mail, finance, and desktop/mobile lifecycle smoke tests before deploying frontend assets. Keep the previous frontend build and a compatible database rollback path available.
+
+## Prior Integration Checkpoint (Historical)
+
+**Verdict: NO-GO for production.** The Sales CRM is substantially stronger, but passing unit tests and a clean disposable migration replay do not certify historical accounting data, existing tenant entitlements, external delivery, or the complete browser journey after the latest changes. No production data, deployment, commit, or push was touched.
+
+The detailed browser journey further below is a **historical QA snapshot from an earlier continuation**. Its 44 visited routes and seeded lifecycle remain useful evidence, but its 77-migration count, test totals, runtime URLs, and statements that events are entirely in-process or servers are running are superseded by this checkpoint.
+
+### Changes Integrated
+
+| Area | Current result |
+| --- | --- |
+| Durable events | Added a tenant-scoped transactional `DomainEventOutbox`, atomic claims, per-handler acknowledgements, lease recovery, terminal exhaustion, and tenant-admin retry/audit. Lead creation/conversion, core deal/contract/proposal transitions, invoice/payment/expense source events are enqueued with their source writes. |
+| Automation safety | Stable listener IDs, idempotency effect-start tracking, and `NEEDS_REVIEW` for an uncertain post-effect acknowledgement. A delayed proposal send no longer reenrolls an already accepted proposal in engagement. Alternate billing payment writes now enqueue their events transactionally. |
+| Sales records | Quote remains the user-facing Proposal source of truth with a transactionally maintained Proposal mirror. Contract and deal events are conditionally persisted. Contract-signed invoice creation shares one tenant-unique automation key with the UI path; unambiguous historical drafts may be adopted without creating a second invoice. |
+| Bookkeeping | New source, manual, recurring, and mapped CSV postings use Decimal arithmetic and balanced journals. Over-refunds are rejected. Unmapped imports remain pending for review; wrong-currency rows are not silently posted. Reconciled mutations remain protected. |
+| Security | Billing child-module and timeline gates require the corresponding module and permission. Public signature audit IP uses the trusted Express `req.ip` path. Default and signup/onboarding finance grants now include the child module slugs for new tenants. |
+| Frontend | Notification paging/filters, Time Tracking calendar, Calls deep links/mobile dialogs, and mapped recurring account/category selection were corrected and tested. |
+
+### Remaining Deploy Blockers
+
+1. **High: historical ledger correction is incomplete.** Older posted single-sided bookkeeping/import rows cannot simply be backfilled into balanced journals without an audited effective-date and opening-balance policy. New postings fail closed, but the historical corpus requires a tenant-by-tenant review and a reversible backfill before accountant-grade reports are certified. See `backend/src/modules/accounting-engine/ledger/bookkeeping.service.ts` around the legacy import review path and `backend/tests/unit/bookkeeping-double-entry-invariants.spec.ts`.
+2. **High: not every business transition is durable yet.** Lead status/qualification/contacted events are still emitted from the process after persistence (`backend/src/modules/leads/leads.service.ts:873`), and some Quote/deal compatibility events remain in-process (`backend/src/modules/quotes/quotes.service.ts:725`, `backend/src/modules/projects/projects.service.ts:1475`). A crash can lose these automations. Finish transactional enqueue or an equivalent durable handoff for those paths.
+3. **High: existing tenant module entitlements need an upgrade plan.** New defaults, signup plans, and onboarding now grant `invoices`, `payments`, `subscriptions`, `pricing-plans`, and `bookkeeping` with `finance` (`backend/src/modules/auth/signup-access.ts`, `backend/src/modules/tenants/tenant-onboarding.config.ts`). Existing tenants with only the old `finance` umbrella can still receive 403 on newly gated billing/timeline routes. Backfill only the intended enabled children after a tenant-settings audit; do not blindly enable disabled products.
+4. **High: external effects cannot be certified locally.** SMTP/IMAP, SMS, payment gateway, CAPTCHA, AI, storage, and real multi-instance workers have not passed a controlled staging run. An SMTP acceptance followed by a database acknowledgement failure is now held for `NEEDS_REVIEW`, but manual reconciliation and provider-level idempotency are still necessary for reliable exactly-once email behavior (`backend/src/modules/automation/automation-idempotency.service.ts:226`).
+5. **Medium: historical Quote/Proposal mirrors need reconciliation.** The live sales path is defined in `backend/src/modules/quotes/SALES_PROPOSAL_COMPAT.md` and new transitions sync transactionally, but older records require an audited backfill and duplicate-resolution policy before both models can be treated as consistent.
+6. **Medium: browser regression is incomplete after integration.** The earlier disposable browser pass covered 44 routes. The later frontend pass exercised Notifications, Time Tracking, Calls, login/dashboard, and mobile states against a disposable mock API, not every changed business flow. The complete live-provider lifecycle still needs staging QA.
+7. **Environment: exact frontend prebuild could not complete locally.** `npm run build` failed with `ENOSPC` while copying `corporate-site` assets; the disk had about 116 MiB effective free space. Frontend TypeScript, 64 tests, and direct Vite production build passed. Repeat the exact npm build on a runner with sufficient disk before release.
+
+### Current Verification
+
+| Check | Result |
+| --- | --- |
+| Backend full suite, `npm test -- --runInBand --no-cache --silent --shard=N/4` for N=1..4 | 138 suites passed; 1,036 tests passed; 4 todo; 0 failed. One shard warned about an open Jest handle after passing. |
+| Backend `npm run build` | Passed. |
+| Frontend `npm test` | 19 files, 64 tests passed. |
+| Frontend `npx tsc --noEmit -p tsconfig.app.json` | Passed. |
+| Frontend `npx vite build` | Passed, 4,370 modules transformed. This bypasses `prebuild`, so it is not a substitute for `npm run build`. |
+| Frontend `npm run build` | Blocked by local `ENOSPC` in `corporate-site/build.mjs` asset copy before Vite. |
+| Prisma `npm run prisma:generate` | Passed. |
+| Fresh disposable PostgreSQL `npx prisma migrate deploy`, `migrate status`, and `migrate diff --exit-code` | 79 migrations applied; up to date; zero schema diff. Disposable database removed afterward. No production migration applied. |
+| `git diff --check` | Passed. |
+
+### Deploy Order When Blockers Are Resolved
+
+1. Review tenant settings and historical ledger/Proposal backfill against a sanitized production snapshot; take a tested database backup and rollback point.
+2. Complete durable transitions and provider/staging certification; rerun the full browser lifecycle and the exact frontend build on a machine with free disk.
+3. Apply reviewed, additive migrations to the deployment database **before** starting the new backend. Regenerate Prisma Client and build backend/frontend assets from the same commit. Never restart on a failed migration.
+4. Restart backend, workers, and schedulers together; verify health, outbox claims/retries, entitlement access, and no duplicate mail or financial postings. Deploy frontend assets only after backend smoke tests pass.
+5. Keep previous assets available for rollback. A migrated database may not be compatible with an older backend; test downgrade or restore before relying on rollback.
+
+Bigcapital was used as an accounting-architecture reference, not copied into this repository. Its upstream [repository](https://github.com/bigcapitalhq/bigcapital) is AGPL-3.0; any direct code reuse would require a separate licensing decision. The current scope is this CRM's ledger safety, not feature parity with Bigcapital.
+
+## Earlier Browser QA Snapshot (Superseded Where Noted)
+
+Date: 2026-09-28
+Branch: `codex/full-production-readiness-20260928`
+Application: disposable local environment only
+Frontend: `http://127.0.0.1:4176`
+Backend: `http://127.0.0.1:3000`
+
+## Verdict
+
+The tested runtime is materially safer and the complete automated suite is green. The migration history is reproducible, and the Deal -> Proposal -> Contract browser flow now preserves its context. This is still **not approved for production**: automation events are only delivered in process, the bookkeeping ledger is not a fully balanced double-entry ledger, the Quote/Proposal aggregate is split, and external-provider staging checks have not been run.
+
+The previous 2,271-line migration gap is closed by two guarded reconciliation migrations. A clean replay now applies 77 migrations and yields zero schema diff. A populated QA clone accepts the same migrations. The deploy script stops if the production schema differs after migration.
+
+## Coverage Summary
+
+- Page routes inventoried: 44
+- Page routes visited in a real browser: 44
+- Active application pages reached: 43
+- Intentionally gated Sales CRM route: 1 (`/inspections`)
+- Explicitly recorded deep workflow, persistence, permission, responsive, and automation checks: at least 62
+- Backend test suites: 126 passed of 126
+- Backend tests: 893 passed, 4 todo, 0 failed
+- Frontend test files: 10 passed of 10
+- Frontend tests: 46 passed, 0 failed
+- Backend TypeScript build: passed
+- Frontend production build: passed
+- Frontend TypeScript check: passed (zero diagnostics)
+
+The original 56 deep checks exclude ordinary route navigation. Additional browser checks covered the collected-revenue dashboard KPI, Services edit/deactivate/reactivate/search, Deal-linked Proposal creation and display, and Proposal selection in a Deal-linked Contract draft.
+
+## Route Inventory
+
+Visited and recorded:
+
+- Core: Dashboard, Calendar, Tasks
+- CRM: Leads, Lead Sources, Forms, Organizations, Contacts, Deals, Notes
+- Sales work: Task Pipeline, Meetings, Calls, Time Tracking, Sequences, Email Templates
+- Finance: Proposals, Contracts, Invoices, Payments, Bookkeeping, Services, Subscriptions, Pricing Plans
+- Communication: Zodo Mail, Chats, Notifications, Documents
+- AI: Sales Assistant, Email Generator, Lead Scoring, Deal Insights
+- Team: Users, Roles, Employees
+- Analytics: Reports, Forecast, Website Analytics
+- Settings: Settings, Integrations, Automation, Data Import, Help Center
+- Legacy gate: Inspections correctly unavailable to the Sales CRM tenant
+
+`/integrations` now shows the actual SMTP, IMAP, website analytics, and lead-capture configuration workspaces. Saved settings are not proof of live provider connectivity.
+
+## Module Status
+
+| Module | Status | Browser and test result |
+| --- | --- | --- |
+| Authentication/session | Fixed | Admin, sales, restricted, and second-tenant sessions exercised. Tenant branding/query caches now reset on identity change. |
+| Dashboard | Fixed | Real role label and permission-aware create actions; stale cross-tenant cache path removed. Revenue now uses tenant-scoped net collected payments and shows unavailable when its source fails. Browser QA showed CAD 5,000 from a partial payment. |
+| Calendar/Meetings/Calls | Working | Routes, CRUD permission contracts, tenant scoping, and validation covered by focused tests. |
+| Tasks/Task Pipeline | Working | Automated task deduplication, task pipeline permissions, repository behavior, and route guards verified. |
+| Leads | Fixed | Create, reload, qualification, validation, duplicate handling, conversion idempotency, and unavailable cross-tenant state verified. |
+| Lead Sources | Fixed | Tenant-safe configuration, endpoint validation, generic field mapping, and sync isolation covered. |
+| Form Builder | Fixed | Create, configure choice field, save, publish, hosted render, invalid submit, valid submit, duplicate handling, tracking, and analytics verified. |
+| Organizations/Contacts | Working | Lead conversion created and linked one organization and contact. Tenant-scoped data access and duplicate matching covered. |
+| Deals/Pipeline | Working with limitation | Deal creation and stage behavior work without legacy invoice side effects. Creating a Proposal from a Deal now preselects it; the saved Proposal appears in the Deal's Proposal tab. The underlying Quote/Proposal split remains. |
+| Notes/Activities/Time Tracking | Working | Routes load; timeline permission and time-tracking service/permission tests pass. |
+| Sequences/Email Templates | Partial | Pages and permission surfaces load. Live third-party email delivery was not executed. |
+| Proposals | Partial | Generic proposal creation, line items, persistence, PDF/copy safeguards, public-link security, and generic delivery tests pass. Deal context now persists. The user-facing Proposal workspace still uses Quote endpoints while a separate Proposal model exists. |
+| Contracts | Working with limitation | Create, detail, responsive modal, PDF save, idempotent status behavior, and invoice creation work. Create UI now exposes Company, Contact, Deal, and Proposal selection; selecting a Proposal prefills value and terms. Canonical backend relation still stores a Quote ID. |
+| Invoices | Fixed | Contract-derived invoice, totals, PDF document, partial-payment balance, lifecycle integrity, and transaction boundaries verified. Fake recent activity removed. |
+| Payments | Fixed | Partial payment persisted; failure/refund/partial-refund/void accounting paths and tenant isolation covered by tests. |
+| Bookkeeping | Partial | Empty filter 422 and impossible import dates repaired. Payment produced one tenant-scoped income transaction. Refund and expense sign handling, opening cash flow, current earnings on balance sheet, reconciliation safety, and mixed-currency fail-closed behavior have focused tests. The ledger is still single-sided rather than a complete double-entry system. |
+| Documents/Files | Fixed | Generated contract/invoice PDFs visible and previewable. Upload cleanup, linked-entity tenant validation, share token, and attachment path protections pass. |
+| Expenses | Working in backend | Validation and accounting integrity covered. No standalone Sales CRM navigation is exposed; bookkeeping is the finance workspace. |
+| Notifications | Fixed | Pagination validation, permission behavior, tenant isolation, and route mapping tests pass. |
+| Zodo Mail | Partial | Tenant-mailer selection, attachment authorization, HTML sanitization, scheduler claims, and failure semantics pass. Live SMTP/IMAP was not exercised. |
+| Chats | Working | Route permissions and service tests pass; page loads in the browser. |
+| Automation/Reminders | Fixed | Deterministic idempotency, leases, retries, atomic claims, stuck-worker recovery, module checks, and Sales CRM legacy gates pass. |
+| Users/Roles/Employees | Fixed | Permission aliases, explicit module permissions, role display, invitation/membership behavior, and restricted UI/API states verified. |
+| Reports/Forecast/Analytics | Fixed | Real records replace synthetic values; report validation and date recognition tests pass. |
+| Website Analytics | Fixed | Site/tracking tenant scoping, public recording DTO, validation, and lead-source behavior covered. |
+| Sales AI | Working with limitation | Query permissions and scoring routes pass. Live OpenAI-provider calls were not executed. |
+| Services/Subscriptions/Pricing | Partial | Services edit, deactivate, reactivate, search, permission visibility, server pagination, and tenant-wide KPI summary were repaired and browser-checked. External subscription/payment-provider behavior was not exercised. |
+| Integrations | Partial | SMTP, IMAP, website analytics, and lead-capture settings route to existing workspaces; real provider handshakes were not certified. |
+| Data Import | Working by tests | CSV parsing, tenant isolation, queue behavior, formula-injection protection, and import-session ownership pass. |
+| Help Center | Working | Page renders and navigation is valid. |
+| Inspections/roofing workflows | Correctly gated | Sales CRM tenant cannot use the route or legacy roofing automations. Shared legacy code remains behind explicit gates. |
+
+## Lead-to-Customer Journey
+
+The following disposable records were created through the local browser and inspected in the database/API. No production data was touched.
+
+1. Created Lead `QA Lead` (`457bf4eb-cd41-44db-a222-97980a0d63c2`).
+2. Qualified the lead. The flow created and linked:
+   - Organization `47965398-e0ce-46d0-beae-addb5238b5ee`
+   - Contact `99bdd923-061b-4515-b6f5-d1e9b929888e`
+   - Deal `b76c93ce-fea9-40e9-be6d-6e3bd9cfd897`
+3. Verified lead assignment, qualification tasks, notification, and conversion idempotency.
+4. Created generic proposal `QT-00001` with line items and a total of CAD 13,560. Subsequently, a Deal-initiated disposable proposal `QT-00002` for CAD 282.50 retained its Deal link and appeared under that Deal's Proposal tab.
+5. Created contract `CT-00001`, saved its PDF to Documents, and reopened its responsive detail view.
+6. Created contract invoice `INV-00002`; subtotal CAD 13,560, HST CAD 1,762.80, total CAD 15,322.80.
+7. Recorded a CAD 5,000 partial payment. Invoice status became `PARTIALLY_PAID`; balance became CAD 10,322.80.
+8. Verified exactly one posted bookkeeping income transaction for the invoice payment.
+9. Verified generated contract and invoice PDFs in Documents and opened the contract preview.
+
+The UI now carries Deal context into Proposal creation and Contract drafting. The underlying Quote/Proposal model split still prevents us from declaring one canonical proposal aggregate.
+
+## Form Builder Journey
+
+- Created form `QA-20260928 Website Demo Request` (`41fa924f-94ed-419b-b3aa-227b9510e605`).
+- Added Full Name, Email, Phone, Company, Message, and a required Business Need dropdown.
+- Configured choices and field mapping, saved, published, and loaded the hosted public form.
+- Blank submission was blocked by browser validation.
+- Valid submission persisted tracking and unmapped data.
+- A matching phone triggered `FLAG_DUPLICATE`; submission status became `DUPLICATE` and did not create a duplicate side effect.
+- A separate public submission created a source-linked lead with exactly one follow-up task and one owner notification.
+- View and submission counters updated; conversion rate reached 100% for the test form.
+
+## Defects Fixed
+
+### Security and tenancy
+
+- Bound refresh tokens to the authenticated tenant and hardened refresh-token rotation.
+- Recursively strip untrusted `tenantId` input and strengthened entity-level tenant guards.
+- Cleared React Query and workspace-branding state when user/tenant identity changes.
+- Neutralized the unauthenticated login brand instead of exposing the previous tenant.
+- Added tenant-safe public token, form, proposal, quote, file, email attachment, analytics, and import checks.
+- Hid restricted-user create controls while preserving backend authorization as the source of truth.
+
+### Sales workflow
+
+- Made lead conversion and qualification deal creation atomic and retry-safe.
+- Prevented duplicate `lead.created` follow-up tasks by reusing the bootstrap task.
+- Removed Sales CRM calls to legacy project invoice synchronization.
+- Replaced a legacy `Roofing job` invoice fallback with generic service/deal wording.
+- Made contract lifecycle transitions and proposal delivery idempotent.
+- Corrected invoice payment, failure, refund, partial-refund, and void accounting behavior.
+- Removed fake proposal/payment/dashboard-style analytics where touched and replaced them with real records.
+- Replaced the dashboard Revenue KPI with tenant-scoped net collected payments, including partial receipts and refunds, and a distinct unavailable state on query failure.
+- Passed Deal context into Proposal creation and made Deal-linked Contract drafts expose Proposal selection with value and terms prefill.
+
+### Automation and communication
+
+- Added deterministic tenant-scoped idempotency leases with retry limits, claim tokens, and heartbeats.
+- Added atomic reminder claiming and stuck-processing recovery for multi-instance workers.
+- Mark reminders `SENT` only after the side effect succeeds; failures retain actionable errors.
+- Disabled all legacy roofing proposal/conversion/reminder listeners for Sales CRM deployments.
+- Prevented proposal status from becoming `SENT` before the tenant mailer succeeds.
+- Protected email HTML and attachment download paths.
+
+### Finance and documents
+
+- Normalized blank bookkeeping query filters that previously returned 422.
+- Enforced tenant/import-session ownership in imports and transfer matching.
+- Protected reconciled/accounting state and CSV exports.
+- Added orphan cleanup and tenant/folder checks for uploaded documents.
+- Removed fake invoice recent activity in favor of real payment/sent/created timestamps.
+- Corrected balance-sheet current earnings, journal contribution to profit and loss, cash-flow opening context, expense refund direction, and mixed-currency report handling.
+- Added a tenant-scoped Services summary and server-side list pagination; edit now clears optional fields and status actions match API permissions.
+- Aligned Deal/Lead Lead Source page-size requests with backend validation and stopped hiding lead-source schema errors as empty data.
+
+### Representative files
+
+- `frontend/src/App.tsx`
+- `frontend/src/features/settings/context/workspace-branding.tsx`
+- `frontend/src/pages/Login.tsx`
+- `frontend/src/pages/Index.tsx`
+- `frontend/src/pages/Invoice.tsx`
+- `frontend/src/pages/Contracts.tsx`
+- `backend/src/modules/leads/leads.service.ts`
+- `backend/src/modules/leads/deal-conversion.service.ts`
+- `backend/src/modules/forms/forms.service.ts`
+- `backend/src/modules/projects/projects.service.ts`
+- `backend/src/modules/projects/live-invoice-sync.service.ts`
+- `backend/src/modules/invoices/invoices.service.ts`
+- `backend/src/modules/contracts/contracts.service.ts`
+- `backend/src/modules/quotes/quotes.service.ts`
+- `backend/src/modules/automation/automation-idempotency.service.ts`
+- `backend/src/modules/automation/sales-automation.service.ts`
+- `backend/src/modules/accounting-engine/ledger/bookkeeping.service.ts`
+- `backend/src/modules/documents/documents.service.ts`
+
+## Remaining Issues
+
+### High: business events are not durable
+
+`backend/src/common/events/event-bus.ts` queues listeners with `setImmediate` in the current process. A crash between the source-record commit and listener execution loses the automation event. Idempotency prevents duplicate effects but does not recover missing effects. A transactional outbox plus leased worker/replay is required for guaranteed delivery.
+
+### High: bookkeeping is not a fully balanced double-entry ledger
+
+Financial statement corrections and source-sync idempotency are tested, but account movements are still represented by single-sided transaction balances in key paths. The system cannot enforce Assets = Liabilities + Equity for every posted source. Transfer direction on imported bank statements and opening-balance effective dates also need explicit treatment before claiming accountant-grade statements.
+
+### High: proposal implementation is split between Quote and Proposal models/endpoints
+
+Actual: the user-facing Proposals workspace still uses legacy Quote endpoints while canonical Proposal models/services also exist.
+Impact: relationship and automation behavior can diverge depending on which path created the record.
+Required fix: choose the canonical sales proposal aggregate, migrate compatible records, and keep Quote only as an explicitly separate feature if still required.
+
+### Medium: destructive and external branches were not all executed live
+
+Not executed against real providers: actual customer email/SMS, SMTP/IMAP mailbox synchronization, payment gateway collection/refund, CAPTCHA verification, OpenAI calls, and cloud storage. Automated failure/success contracts pass, but provider credentials and deliverability need a controlled staging certification.
+
+### Medium: alternative lifecycle paths need a staging browser pass
+
+Declined/expired proposal, declined/expired contract, lost deal, disqualified/no-response lead, fully paid onboarding, failed payment, full/partial refund, void, and expense receipt/reversal are covered in code/tests where present but were not all driven through live provider-backed UI in this disposable run.
+
+### Medium: integration settings are not provider certification
+
+The Integrations page links to real configuration screens, but a saved SMTP/IMAP setting, tracker, or lead source has not been validated with production-like provider credentials in this local run.
+
+### Low: legacy roofing code remains in the shared build
+
+Roofing/inspection chunks remain compiled because this repository serves more than one product variant. Sales CRM route/module/automation gates passed. Continued regression coverage is required so those chunks never become reachable for Sales CRM tenants.
+
+## Role and Tenant Isolation
+
+- Alpha Admin: full QA workspace access.
+- Alpha Sales User: representative sales workflows available.
+- Alpha Restricted Viewer: create controls hidden; direct create API denied with 403.
+- Beta Admin: separate tenant branding and cache state.
+- Beta requesting Alpha lead by direct URL/API: safe unavailable state / 404.
+- Tenant switches no longer retain the previous tenant's React Query or workspace-branding cache.
+- Public form resolves tenant only through its public identifier and cannot choose `tenantId` from the request.
+
+No credentials are stored in this report.
+
+## Automation Evidence
+
+- Duplicate lead events create one first follow-up task.
+- Duplicate proposal/contract/payment paths are guarded by deterministic keys or source uniqueness.
+- Two-worker reminder claims are covered by atomic-claim tests.
+- Failed keys can retry within configured limits; completed keys remain blocking.
+- Stuck reminder claims recover after lease timeout.
+- Sales CRM product variant overrides stale roofing environment flags.
+- Disabled modules skip their side effects and record the reason.
+- Payment sync created one bookkeeping transaction for one payment source.
+
+## Test and Build Results
+
+Commands run from this branch:
+
+```text
+backend: npm test -- --runInBand --no-cache
+Result: 126 suites passed; 893 tests passed; 4 todo; 0 failed
+
+backend: npm run build
+Result: passed
+
+frontend: npm test -- --run
+Result: 10 files passed; 46 tests passed; 0 failed
+
+frontend: npm run build
+Result: passed; corporate-site generated-output validation also passed
+
+backend: DATABASE_URL=<fresh-qa-db> npx prisma migrate deploy
+Result: 77 migrations applied successfully from an empty PostgreSQL database
+
+backend: DATABASE_URL=<populated-qa-clone> npx prisma migrate deploy
+Result: both reconciliation migrations applied successfully to existing data
+
+backend: npx prisma migrate diff --from-migrations ... --to-schema-datamodel ... --exit-code
+Result: zero diff
+
+backend: npm run prisma:verify-schema
+Result: zero diff on both fresh and populated QA databases
+
+frontend: npx tsc --noEmit -p tsconfig.app.json --pretty false
+Result: passed with zero diagnostics
+```
+
+## Review Access
+
+- Frontend: `http://127.0.0.1:4176`
+- Backend health/API base: `http://127.0.0.1:3000`
+- Review roles: Alpha Admin, Alpha Sales User, Alpha Restricted Viewer, Beta Admin
+
+The disposable local servers were running during this earlier browser pass; they are not currently running. Credentials are intentionally omitted.
+
+## Deployment Decision
+
+Do not deploy this branch to production yet. First:
+
+1. Prove the reconciliation migration against a sanitized production snapshot and backup/restore drill.
+2. Implement transactional outbox delivery for source-of-truth CRM events and verify crash/replay behavior.
+3. Define and implement balanced journal postings for every bookkeeping source and a reliable opening-balance policy.
+4. Decide and migrate the canonical Proposal versus Quote architecture.
+5. Run a credentialed staging certification for SMTP/IMAP, payment/refund, CAPTCHA, AI, SMS, and storage providers.

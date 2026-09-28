@@ -27,9 +27,10 @@ export class TenantsRepository {
         return prisma.tenant.findUnique({ where: { slug }, include: tenantInclude });
     }
 
-    async findMany(query: TenantQueryDto) {
+    async findMany(tenantId: string, query: TenantQueryDto) {
         const { page = 1, limit = 20, search, status, sortBy = 'createdAt', sortOrder = 'desc' } = query;
         const where: Prisma.TenantWhereInput = {
+            id: tenantId,
             ...(status && { status }),
             ...(search && { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { slug: { contains: search, mode: 'insensitive' as const } }] }),
         };

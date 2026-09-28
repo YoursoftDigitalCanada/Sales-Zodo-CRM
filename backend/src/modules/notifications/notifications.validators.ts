@@ -3,12 +3,9 @@ import { NotificationType } from '@prisma/client';
 
 export const notificationQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 1)),
-    limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 20)),
-    isRead: z
-      .string()
-      .optional()
-      .transform((val) => (val === 'true' ? true : val === 'false' ? false : undefined)),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    isRead: z.enum(['true', 'false']).transform((val) => val === 'true').optional(),
     type: z.nativeEnum(NotificationType).optional(),
   }),
 });

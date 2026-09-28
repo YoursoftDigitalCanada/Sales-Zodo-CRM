@@ -40,7 +40,6 @@ export interface EmailResponse {
         filename: string;
         mimeType: string;
         size: number;
-        path: string;
     }[];
     createdAt: string;
     receivedAt?: string;
@@ -109,6 +108,25 @@ export async function getEmails(params?: Record<string, unknown>): Promise<Email
 export async function getEmailById(id: string): Promise<EmailResponse> {
     const response = await api.get(`/emails/${id}`);
     return response.data?.data || response.data;
+}
+
+export async function downloadEmailAttachment(emailId: string, attachmentId: string, fallbackFileName: string): Promise<void> {
+    const response = await api.get(`/emails/${emailId}/attachments/${attachmentId}/download`, {
+        responseType: "blob",
+    });
+    const disposition = String(response.headers?.["content-disposition"] || "");
+    const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const fileName = encodedName
+        ? decodeURIComponent(encodedName)
+        : fallbackFileName || "attachment";
+    const url = window.URL.createObjectURL(response.data instanceof Blob ? response.data : new Blob([response.data]));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.URL.revokeObjectURL(url);
 }
 
 export async function sendEmail(payload: SendEmailPayload): Promise<EmailResponse> {

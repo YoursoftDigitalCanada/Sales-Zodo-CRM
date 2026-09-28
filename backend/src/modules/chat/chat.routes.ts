@@ -46,14 +46,14 @@ router.get(
 );
 router.patch(
     '/conversations/:id/settings',
-    requirePermission(PERMISSIONS.CHAT_VIEW),
+    requirePermission(PERMISSIONS.CHAT_CREATE),
     validate(conversationIdSchema),
     validate(conversationSettingsSchema),
     chatController.updateConversationSettings.bind(chatController),
 );
 router.delete(
     '/conversations/:id',
-    requirePermission(PERMISSIONS.CHAT_CREATE),
+    requirePermission(PERMISSIONS.CHAT_DELETE),
     validate(conversationIdSchema),
     chatController.deleteConversation.bind(chatController),
 );
@@ -80,7 +80,7 @@ router.patch(
 );
 router.delete(
     '/conversations/:id/messages/:messageId',
-    requirePermission(PERMISSIONS.CHAT_CREATE),
+    requirePermission(PERMISSIONS.CHAT_DELETE),
     validate(messageIdSchema),
     chatController.deleteMessage.bind(chatController),
 );

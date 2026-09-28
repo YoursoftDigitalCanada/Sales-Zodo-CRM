@@ -13,6 +13,7 @@ import {
   requirePermissionWhen,
 } from '../../common/middleware/permission.middleware';
 import { requireLegacyRoofingModule } from '../../common/middleware/legacy-roofing-module.middleware';
+import { requireExplicitRoofingModule } from '../../common/middleware/module.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import {
@@ -20,6 +21,8 @@ import {
   updateLeadSchema,
   leadQuerySchema,
   leadIdSchema,
+  leadActivitiesQuerySchema,
+  leadStatusUpdateSchema,
   convertLeadSchema,
   bulkAssignSchema,
   assignLeadSchema,
@@ -289,6 +292,7 @@ router.get(
   '/:id/activities',
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(leadIdSchema),
+  validate(leadActivitiesQuerySchema),
   requireAccessibleLead(),
   leadsController.getActivities.bind(leadsController)
 );
@@ -325,6 +329,7 @@ router.patch(
   '/:id/status',
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(leadIdSchema),
+  validate(leadStatusUpdateSchema),
   requireAccessibleLead(),
   leadsController.updateStatus.bind(leadsController)
 );
@@ -440,6 +445,7 @@ router.post(
  */
 router.get(
   '/inspections/all',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   inspectionsController.getAll.bind(inspectionsController)
 );
@@ -450,6 +456,7 @@ router.get(
  */
 router.get(
   '/:leadId/inspections',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(inspectionListForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -462,6 +469,7 @@ router.get(
  */
 router.post(
   '/:leadId/inspections',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(createInspectionForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -474,6 +482,7 @@ router.post(
  */
 router.get(
   '/:leadId/inspections/:inspectionId',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(inspectionIdForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -486,6 +495,7 @@ router.get(
  */
 router.put(
   '/:leadId/inspections/:inspectionId',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(updateInspectionForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -498,6 +508,7 @@ router.put(
  */
 router.delete(
   '/:leadId/inspections/:inspectionId',
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_DELETE),
   validate(inspectionIdForLeadSchema),
   requireAccessibleLead('leadId'),
@@ -510,7 +521,7 @@ router.delete(
 
 router.get(
   '/:leadId/insurance-claims',
-  requireLegacyRoofingModule,
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(insuranceClaimListSchema),
   requireAccessibleLead('leadId'),
@@ -519,7 +530,7 @@ router.get(
 
 router.post(
   '/:leadId/insurance-claims',
-  requireLegacyRoofingModule,
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(createInsuranceClaimSchema),
   requireAccessibleLead('leadId'),
@@ -528,7 +539,7 @@ router.post(
 
 router.get(
   '/:leadId/insurance-claims/:claimId',
-  requireLegacyRoofingModule,
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_VIEW),
   validate(insuranceClaimIdSchema),
   requireAccessibleLead('leadId'),
@@ -537,7 +548,7 @@ router.get(
 
 router.put(
   '/:leadId/insurance-claims/:claimId',
-  requireLegacyRoofingModule,
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_UPDATE),
   validate(updateInsuranceClaimSchema),
   requireAccessibleLead('leadId'),
@@ -546,7 +557,7 @@ router.put(
 
 router.delete(
   '/:leadId/insurance-claims/:claimId',
-  requireLegacyRoofingModule,
+  requireExplicitRoofingModule,
   requirePermission(PERMISSIONS.LEADS_DELETE),
   validate(insuranceClaimIdSchema),
   requireAccessibleLead('leadId'),

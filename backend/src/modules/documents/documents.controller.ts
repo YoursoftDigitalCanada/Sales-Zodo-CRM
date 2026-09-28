@@ -4,6 +4,8 @@ import { sendCreated, sendNoContent, sendSuccess } from '../../common/utils/resp
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { documentsService } from './documents.service';
 import { filesService } from '../files/files.service';
+import { BadRequestError } from '../../common/errors/HttpErrors';
+import { ErrorCodes } from '../../common/errors/errorCodes';
 
 export class DocumentsController {
   async list(req: Request, res: Response, next: NextFunction) {
@@ -16,7 +18,7 @@ export class DocumentsController {
   async upload(req: Request, res: Response, next: NextFunction) {
     try {
       const file = (req as any).file as Express.Multer.File | undefined;
-      if (!file) throw new Error('File is required');
+      if (!file) throw new BadRequestError('File is required', ErrorCodes.VALIDATION_FAILED);
       const document = await documentsService.upload(req.context.tenantId, file, sanitizeBody(req.body), req.user?.userId || null);
       sendCreated(res, document, 'Document uploaded');
     } catch (error) { next(error); }

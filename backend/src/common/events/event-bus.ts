@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { createHash } from 'crypto';
 import { logger } from '../utils/logger';
 
 // ── Event Type Definitions ──────────────────────────────────────────────
@@ -489,6 +490,8 @@ export interface ProposalSentEvent {
     salesRepId: string;
     ownerUserId?: string;
     recipientEmail?: string;
+    emailAlreadySent?: boolean;
+    smsAlreadySent?: boolean;
 }
 
 export interface ProposalViewedEvent {
@@ -836,36 +839,69 @@ export type CRMEventName = keyof CRMEventMap;
 
 // ── Typed Event Bus ─────────────────────────────────────────────────────
 
-class CRMEventBus {
+export class CRMEventBus {
     private emitter = new EventEmitter();
+    private handlerKeys = new Map<CRMEventName, Map<Function, string>>();
 
     constructor() {
         // Increase max listeners since multiple automation rules may subscribe
         this.emitter.setMaxListeners(50);
     }
 
-    /**
-     * Emit a typed CRM event. Non-blocking (fire-and-forget).
-     */
+    /** Emit a transient event. Durable business events use domainEventOutbox.enqueue. */
     emit<E extends CRMEventName>(event: E, payload: CRMEventMap[E]): void {
         logger.debug(`[EventBus] Emitting: ${event}`, { event, tenantId: (payload as any).tenantId });
-        // Use setImmediate to make event handling non-blocking
         setImmediate(() => {
-            this.emitter.emit(event, payload);
+            void this.dispatch(event, payload).catch((err) => {
+                logger.error(`[EventBus] Handler error for event "${event}"`, { err, event });
+            });
         });
+    }
+
+    /** Await all listeners so an outbox worker can retry failed delivery. */
+    async dispatch<E extends CRMEventName>(event: E, payload: CRMEventMap[E]): Promise<void> {
+        const listeners = this.emitter.listeners(event);
+        const results = await Promise.allSettled(
+            listeners.map((listener) => Promise.resolve().then(() => listener(payload))),
+        );
+        const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+        if (failures.length > 0) {
+            throw new AggregateError(failures.map((result) => result.reason), `${failures.length} listener(s) failed for ${event}`);
+        }
+    }
+
+    /** Resume a durable event after the handlers already acknowledged by the worker. */
+    async dispatchDurable<E extends CRMEventName>(
+        event: E,
+        payload: CRMEventMap[E],
+        completedKeys: Set<string>,
+        acknowledge: (handlerKey: string) => Promise<void>,
+    ): Promise<void> {
+        const listeners = this.emitter.listeners(event);
+        if (listeners.length === 0) throw new Error(`No handler registered for ${event}`);
+        const keys = this.handlerKeys.get(event);
+        for (const listener of listeners) {
+            const key = keys?.get(listener);
+            if (!key) throw new Error(`Unidentified handler registered for ${event}`);
+            if (completedKeys.has(key)) continue;
+            await listener(payload);
+            await acknowledge(key);
+            completedKeys.add(key);
+        }
     }
 
     /**
      * Subscribe to a typed CRM event.
      */
-    on<E extends CRMEventName>(event: E, handler: (payload: CRMEventMap[E]) => void | Promise<void>): void {
-        this.emitter.on(event, async (payload: CRMEventMap[E]) => {
-            try {
-                await handler(payload);
-            } catch (err) {
-                logger.error(`[EventBus] Handler error for event "${event}"`, { err, event });
-            }
-        });
+    on<E extends CRMEventName>(event: E, handler: (payload: CRMEventMap[E]) => void | Promise<void>, handlerKey?: string): void {
+        const keys = this.handlerKeys.get(event) || new Map<Function, string>();
+        const key = handlerKey || `source:${createHash('sha256').update(handler.toString()).digest('hex')}`;
+        if ([...keys.values()].includes(key)) {
+            throw new Error(`Duplicate handler identity for ${event}: ${key}`);
+        }
+        keys.set(handler, key);
+        this.handlerKeys.set(event, keys);
+        this.emitter.on(event, handler);
     }
 
     /**

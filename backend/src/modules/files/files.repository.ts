@@ -1,7 +1,11 @@
 import { Prisma } from '@prisma/client';
 import { UploadFileDto, UpdateFileDto, FileQueryDto } from './files.dto';
-import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../../config/database';
+import {
+    createFileShareToken,
+    hashFileShareToken,
+    normalizeShareExpiryHours,
+} from './file-share-token';
 const fileInclude = {
     folder: { select: { id: true, name: true } },
     tags: { include: { tag: { select: { id: true, name: true, color: true } } } },
@@ -101,10 +105,25 @@ export class FilesRepository {
     }
 
     async findByShareLink(shareLink: string) {
-        return prisma.file.findFirst({
+        const shareLinkHash = hashFileShareToken(shareLink);
+        const hashed = await prisma.file.findFirst({
+            where: { shareLink: shareLinkHash, isShared: true, deletedAt: null },
+            include: fileInclude,
+        });
+        if (hashed) return hashed;
+
+        // Preserve links created before share tokens were stored as digests.
+        const legacy = await prisma.file.findFirst({
             where: { shareLink, isShared: true, deletedAt: null },
             include: fileInclude,
         });
+        if (!legacy) return null;
+
+        await prisma.file.updateMany({
+            where: { id: legacy.id, shareLink },
+            data: { shareLink: shareLinkHash },
+        });
+        return { ...legacy, shareLink: shareLinkHash };
     }
 
     // ── UPDATE ──
@@ -159,16 +178,17 @@ export class FilesRepository {
         const existing = await prisma.file.findFirst({ where: { id, tenantId, deletedAt: null } });
         if (!existing) throw new Error('File not found or access denied');
 
-        const shareLink = uuidv4();
-        const shareExpiresAt = expiresInHours
-            ? new Date(Date.now() + expiresInHours * 60 * 60 * 1000)
-            : null;
+        const shareToken = createFileShareToken();
+        const shareLink = hashFileShareToken(shareToken);
+        const effectiveExpiryHours = normalizeShareExpiryHours(expiresInHours);
+        const shareExpiresAt = new Date(Date.now() + effectiveExpiryHours * 60 * 60 * 1000);
 
-        return prisma.file.update({
+        const updated = await prisma.file.update({
             where: { id_tenantId: { id, tenantId } },
             data: { isShared: true, shareLink, shareExpiresAt },
             include: fileInclude,
         });
+        return { ...updated, shareLink: null, shareToken };
     }
 
     async removeShareLink(id: string, tenantId: string) {

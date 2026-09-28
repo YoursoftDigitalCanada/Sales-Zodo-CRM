@@ -525,8 +525,31 @@ describe('WebsiteAnalyticsService', () => {
   });
 
   it('share token works only when enabled', async () => {
-    db.websiteRecording.findFirst.mockResolvedValueOnce({ id: 'recording-1', shareEnabled: true, shareToken: 'token-1' });
-    await expect(websiteAnalyticsService.getSharedRecording('token-1')).resolves.toMatchObject({ id: 'recording-1' });
+    db.websiteRecording.findFirst.mockResolvedValueOnce({
+      id: 'recording-1',
+      tenantId: 'tenant-private',
+      shareEnabled: true,
+      shareToken: 'token-1',
+      metadata: { internal: true },
+      visitorId: 'visitor-private',
+      status: 'COMPLETED',
+      eventCount: 12,
+      durationMs: 4500,
+      site: { id: 'site-private', name: 'QA-20260928-agent2-Site', domain: 'private.example.com' },
+      session: { browser: 'Chrome', device: 'Desktop' },
+    });
+    const shared = await websiteAnalyticsService.getSharedRecording('token-1');
+    expect(shared).toMatchObject({
+      id: 'recording-1',
+      site: { name: 'QA-20260928-agent2-Site' },
+      session: { browser: 'Chrome' },
+    });
+    expect(shared).not.toHaveProperty('tenantId');
+    expect(shared).not.toHaveProperty('shareToken');
+    expect(shared).not.toHaveProperty('metadata');
+    expect(shared).not.toHaveProperty('visitorId');
+    expect(shared.site).not.toHaveProperty('id');
+    expect(shared.site).not.toHaveProperty('domain');
     db.websiteRecording.findFirst.mockResolvedValueOnce(null);
     await expect(websiteAnalyticsService.getSharedRecording('token-2')).rejects.toMatchObject({ statusCode: 404 });
   });

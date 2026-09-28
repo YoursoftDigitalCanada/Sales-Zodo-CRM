@@ -14,9 +14,6 @@ import {
   MapPin,
   DollarSign,
   Upload,
-  Lock,
-  Eye,
-  EyeOff,
   Globe,
   Loader2
 } from 'lucide-react';
@@ -87,13 +84,6 @@ const employeeFormSchema = z.object({
   portalEmail: z.string().optional().refine(
     (val) => !val || isValidEmailAddress(val),
     { message: EMAIL_VALIDATION_MESSAGE }
-  ).refine(
-    (val) => !val || val.endsWith('@zodo.ca'),
-    { message: 'Portal email must end with @zodo.ca' }
-  ),
-  portalPassword: z.string().optional().refine(
-    (val) => !val || val.length >= 8,
-    { message: 'Password must be at least 8 characters' }
   ),
 });
 
@@ -109,7 +99,7 @@ const STEP_FIELDS: Record<EmployeeFormStep, Array<keyof EmployeeFormValues>> = {
   employment: ['position', 'departmentId', 'employmentType', 'status', 'joinDate', 'salary'],
   address: ['street', 'city', 'state', 'zipCode', 'country'],
   emergency: ['emergencyName', 'emergencyRelationship', 'emergencyPhone'],
-  portal: ['portalEmail', 'portalPassword'],
+  portal: ['portalEmail'],
 };
 
 interface AddEmployeeDialogProps {
@@ -119,6 +109,8 @@ interface AddEmployeeDialogProps {
   onSubmit: (data: EmployeeFormValues) => boolean | Promise<boolean>;
   editingEmployee?: EditableEmployee;
   onEmployeeUpdated?: (employee: EditableEmployee) => void;
+  canManageStatus?: boolean;
+  canUpdateEmployee?: boolean;
 }
 
 export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
@@ -128,9 +120,10 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
   onSubmit,
   editingEmployee,
   onEmployeeUpdated,
+  canManageStatus = true,
+  canUpdateEmployee = true,
 }) => {
   const { isMobile } = useIsMobile();
-  const [showPortalPassword, setShowPortalPassword] = useState(false);
   const [activeStep, setActiveStep] = useState<EmployeeFormStep>('basic');
   const [avatarPreview, setAvatarPreview] = useState(editingEmployee?.avatar || '');
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
@@ -162,7 +155,6 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       emergencyPhone: editingEmployee?.emergencyContact?.phone || '',
       skills: editingEmployee?.skills?.join(', ') || '',
       portalEmail: editingEmployee?.portalEmail || '',
-      portalPassword: '',
     },
   });
 
@@ -190,7 +182,6 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       emergencyPhone: editingEmployee?.emergencyContact?.phone || '',
       skills: editingEmployee?.skills?.join(', ') || '',
       portalEmail: editingEmployee?.portalEmail || '',
-      portalPassword: '',
     });
     setActiveStep('basic');
     setAvatarPreview(editingEmployee?.avatar || '');
@@ -204,6 +195,12 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
     if (!editingEmployee) {
       toast.error('Save the employee first before uploading a photo.');
+      event.target.value = '';
+      return;
+    }
+
+    if (!canUpdateEmployee) {
+      toast.error('You do not have permission to update employees.');
       event.target.value = '';
       return;
     }
@@ -270,29 +267,9 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
   const handleSubmit = async (data: EmployeeFormValues) => {
     submitIntentRef.current = false;
-    if (!editingEmployee) {
-      let hasPortalErrors = false;
-
-      if (!data.portalEmail?.trim()) {
-        form.setError('portalEmail', {
-          type: 'manual',
-          message: 'Portal email is required to create a new employee.',
-        });
-        hasPortalErrors = true;
-      }
-
-      if (!data.portalPassword?.trim()) {
-        form.setError('portalPassword', {
-          type: 'manual',
-          message: 'Portal password is required to create a new employee.',
-        });
-        hasPortalErrors = true;
-      }
-
-      if (hasPortalErrors) {
-        setActiveStep('portal');
-        return;
-      }
+    if (editingEmployee && !canUpdateEmployee) {
+      toast.error('You do not have permission to update employees.');
+      return;
     }
 
     const didSave = await onSubmit(data);
@@ -397,7 +374,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                 <TabsTrigger value="employment">Employment</TabsTrigger>
                 <TabsTrigger value="address">Address</TabsTrigger>
                 <TabsTrigger value="emergency">Emergency</TabsTrigger>
-                {!editingEmployee ? <TabsTrigger value="portal">Crew Portal</TabsTrigger> : null}
+                {!editingEmployee ? <TabsTrigger value="portal">CRM Access</TabsTrigger> : null}
               </TabsList>
 
               <TabsContent value="basic" className="space-y-4 mt-4">
@@ -419,16 +396,18 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       className="hidden"
                       onChange={handleAvatarUpload}
                     />
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      disabled={!editingEmployee || isAvatarUploading}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full"
-                    >
-                      {isAvatarUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    </Button>
+                    {canUpdateEmployee ? (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        disabled={!editingEmployee || isAvatarUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full"
+                      >
+                        {isAvatarUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
                 <p className="text-center text-xs text-[#64748B]">
@@ -597,7 +576,11 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Status</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={Boolean(editingEmployee) && !canManageStatus}
+                        >
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select status" />
@@ -802,11 +785,10 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   <div className="bg-cyan-50 border border-cyan-200 rounded-md p-4 mb-4">
                     <div className="flex items-center gap-2 mb-1">
                       <Globe className="w-4 h-4 text-cyan-700" />
-                      <p className="text-sm font-semibold text-cyan-800">Crew Portal Access</p>
+                      <p className="text-sm font-semibold text-cyan-800">CRM Access</p>
                     </div>
                     <p className="text-sm text-cyan-700">
-                      Create login credentials for the employee to access the Crew Portal at{' '}
-                      <strong>crew.zodo.ca</strong>. New employees need portal credentials at creation time.
+                      The employee will receive a secure email invitation to set their own password and access this CRM workspace.
                     </p>
                   </div>
 
@@ -815,14 +797,14 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     name="portalEmail"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Portal Email</FormLabel>
+                        <FormLabel>Invitation Email (optional)</FormLabel>
                         <FormControl>
                           <div className="relative">
                             <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
                             <Input
                               {...field}
                               className="pl-10"
-                              placeholder="firstname.lastname@zodo.ca"
+                              placeholder={form.watch('email') || 'employee@company.com'}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 form.clearErrors('portalEmail');
@@ -831,51 +813,15 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                             />
                           </div>
                         </FormControl>
-                        <p className="text-xs text-muted-foreground">Must end with @zodo.ca</p>
+                        <p className="text-xs text-muted-foreground">Leave blank to use the work email from Basic Info.</p>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name="portalPassword"
-                    render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Portal Password</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
-                              <Input
-                                {...field}
-                                type={showPortalPassword ? 'text' : 'password'}
-                                className="pl-10 pr-10"
-                                placeholder="Min 8 characters"
-                                onChange={(e) => {
-                                  form.clearErrors('portalPassword');
-                                  field.onChange(e.target.value);
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#0F172A]"
-                                onClick={() => setShowPortalPassword((current) => !current)}
-                              >
-                                {showPortalPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                              </button>
-                            </div>
-                          </FormControl>
-                          <p className="text-xs text-muted-foreground">Min 8 chars, must include uppercase, lowercase, number, and special character (!@#$%...)</p>
-                          <FormMessage />
-                        </FormItem>
-                    )}
-                  />
-
                   <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
                     <p className="text-xs text-blue-700">
-                      <strong>Tip:</strong> Use the format <code>firstname.lastname@zodo.ca</code> for consistency.
-                      The employee will use these credentials to log into the Crew Portal to view assigned jobs,
-                      track time, submit checklists, and more.
+                      The invitation link lets the employee choose a private password. Access remains limited by the role and permissions configured for this tenant.
                     </p>
                   </div>
                 </TabsContent>

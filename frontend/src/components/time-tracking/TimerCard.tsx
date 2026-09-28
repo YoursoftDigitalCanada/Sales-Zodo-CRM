@@ -221,7 +221,7 @@ export function TimerCard({
                   onClick={() => setShowProjectDropdown(true)}
                   className="text-xs text-[#94A3B8] hover:text-[#0891B2]"
                 >
-                  + Add project
+                  + Add deal
                 </button>
               )}
             </div>
@@ -396,7 +396,7 @@ export function TimerCard({
                 )}
               >
                 <Briefcase size={14} />
-                {selectedProject ? selectedProject.name : "Select Project"}
+                {selectedProject ? selectedProject.name : "Select Deal"}
                 <ChevronDown size={14} />
               </Button>
             </DropdownMenuTrigger>

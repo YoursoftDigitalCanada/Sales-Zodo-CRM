@@ -1,4 +1,30 @@
 // src/components/time-tracking/utils.ts
+import type { FilterPeriod } from "./types";
+
+export const localDateKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+export function timeEntryPeriodStart(period: FilterPeriod, now: Date) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const thisWeek = new Date(today);
+  thisWeek.setDate(today.getDate() - today.getDay());
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const lastWeek = new Date(thisWeek);
+  lastWeek.setDate(thisWeek.getDate() - 7);
+
+  if (period === "today") { const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1); return { start: today, end: tomorrow }; }
+  if (period === "yesterday") return { start: yesterday, end: today };
+  if (period === "lastWeek") return { start: lastWeek, end: thisWeek };
+  if (period === "thisMonth") return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: null };
+  return { start: thisWeek, end: null };
+}
+
+export function availableTimeEntryPeriods(now: Date): FilterPeriod[] {
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  return (["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"] as FilterPeriod[])
+    .filter((period) => timeEntryPeriodStart(period, now).start >= monthStart);
+}
 
 export const formatDuration = (seconds: number): string => {
   const hrs = Math.floor(seconds / 3600);

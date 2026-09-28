@@ -4738,10 +4738,11 @@ const Applications = () => {
         case "status":
           comparison = statusConfig[a.status].order - statusConfig[b.status].order;
           break;
-        case "priority":
+        case "priority": {
           const priorityOrder = { critical: 0, urgent: 1, high: 2, medium: 3, low: 4 };
           comparison = priorityOrder[a.priority] - priorityOrder[b.priority];
           break;
+        }
         case "rating":
           comparison = a.rating - b.rating;
           break;

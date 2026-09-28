@@ -4,6 +4,12 @@ import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/resp
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 
 export class ServicesController {
+    async getSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            sendSuccess(res, await servicesService.getSummary(req.context.tenantId));
+        } catch (e) { next(e); }
+    }
+
     async create(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const service = await servicesService.create(req.context.tenantId, sanitizeBody(req.body));

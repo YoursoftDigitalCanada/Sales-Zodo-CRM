@@ -21,6 +21,7 @@ import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppAct
 import { ActivityTimeline } from "@/components/ActivityTimeline";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
   Mail, Phone, MapPin, Tag, User, Plus, MoreHorizontal,
   Pencil, MessageSquare, FileText, CheckSquare, TrendingUp, FolderOpen,
@@ -233,6 +234,7 @@ const ClientDetailPage = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { isMobile } = useIsMobile();
+  const canUploadDocuments = useCanPerformAction("files", "create");
   const [client, setClient] = useState<ClientData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [relatedLeadId, setRelatedLeadId] = useState<string | null>(null);
@@ -253,7 +255,8 @@ const ClientDetailPage = () => {
   const [deals, setDeals] = useState<any[]>([]);
   const [loadingDeals, setLoadingDeals] = useState(false);
   const [documents, setDocuments] = useState<any[]>([]);
-  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [docsError, setDocsError] = useState(false);
   const [emails, setEmails] = useState<any[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -327,7 +330,9 @@ const ClientDetailPage = () => {
         completed: t.status === "DONE" || t.status === "COMPLETED",
         priority: mapPriority(t.priority),
       })));
-    } catch { } finally { setLoadingTasks(false); }
+    } catch (error) {
+      console.error("Failed to load customer tasks", error);
+    } finally { setLoadingTasks(false); }
   }, [deals, id]);
 
   const fetchDeals = useCallback(async () => {
@@ -339,19 +344,26 @@ const ClientDetailPage = () => {
       ]);
       setDeals(sortByNewest(dedupeById([...(clientProjects || []), ...(leadProjects || [])]), "updatedAt", "createdAt"));
     }
-    catch { } finally { setLoadingDeals(false); }
+    catch (error) {
+      console.error("Failed to load customer deals", error);
+    } finally { setLoadingDeals(false); }
   }, [id, relatedLeadId]);
 
   const fetchDocuments = useCallback(async () => {
     try {
       setLoadingDocs(true);
+      setDocsError(false);
+      setDocuments([]);
       const [clientDocs, leadDocs] = await Promise.all([
         getFiles({ clientId: id!, limit: 100 }),
         relatedLeadId ? getFiles({ leadId: relatedLeadId, limit: 100 }) : Promise.resolve([]),
       ]);
       setDocuments(sortByNewest(dedupeById([...(Array.isArray(clientDocs) ? clientDocs : []), ...(Array.isArray(leadDocs) ? leadDocs : [])]), "createdAt", "updatedAt"));
     }
-    catch { } finally { setLoadingDocs(false); }
+    catch (error) {
+      console.error("Failed to load customer documents", error);
+      setDocsError(true);
+    } finally { setLoadingDocs(false); }
   }, [id, relatedLeadId]);
 
   const fetchEmails = useCallback(async () => {
@@ -363,7 +375,9 @@ const ClientDetailPage = () => {
       ]);
       setEmails(sortByNewest(dedupeById([...(Array.isArray(clientEmails) ? clientEmails : []), ...(Array.isArray(leadEmails) ? leadEmails : [])]), "sentAt", "receivedAt", "createdAt"));
     }
-    catch { } finally { setLoadingEmails(false); }
+    catch (error) {
+      console.error("Failed to load customer emails", error);
+    } finally { setLoadingEmails(false); }
   }, [id, relatedLeadId]);
 
   const fetchInvoices = useCallback(async () => {
@@ -378,7 +392,9 @@ const ClientDetailPage = () => {
       setSubscriptions(Array.isArray(subscriptionData?.data) ? subscriptionData.data : []);
       setPayments(Array.isArray(paymentData) ? paymentData : []);
     }
-    catch { } finally { setLoadingInvoices(false); }
+    catch (error) {
+      console.error("Failed to load customer billing history", error);
+    } finally { setLoadingInvoices(false); }
   }, [id]);
 
   useEffect(() => {
@@ -642,12 +658,12 @@ const ClientDetailPage = () => {
               title="Deals"
               count={deals.length}
               actionLabel="View All →"
-              action={() => navigate('/projects')}
+              action={() => navigate('/deals')}
             />
             {loadingDeals ? (
               <div className="flex items-center justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div>
             ) : deals.length === 0 ? (
-              <EmptyState icon={<DollarSign size={20} className="text-[#9CA3AF]" />} title="No deals yet" subtitle="Create your first deal to start tracking revenue" cta="Create New Deal" onCta={() => navigate('/projects/add')} />
+              <EmptyState icon={<DollarSign size={20} className="text-[#9CA3AF]" />} title="No deals yet" subtitle="Create your first deal to start tracking revenue" cta="Create New Deal" onCta={() => navigate(`/deals?create=1&clientId=${encodeURIComponent(id || "")}`)} />
             ) : (
               <div className="space-y-2">
                 {deals.slice(0, 4).map((deal: any) => {
@@ -655,7 +671,7 @@ const ClientDetailPage = () => {
                   const statusColor = status === 'COMPLETED' ? 'bg-[#DCFCE7] text-[#166534]' : status === 'ON_HOLD' ? 'bg-[#FEF3C7] text-[#92400E]' : status === 'CANCELLED' ? 'bg-[#FEE2E2] text-[#991B1B]' : 'bg-[#DBEAFE] text-[#1E40AF]';
                   const statusLabel = status === 'IN_PROGRESS' ? 'In Progress' : status === 'ON_HOLD' ? 'On Hold' : status.charAt(0) + status.slice(1).toLowerCase();
                   return (
-                    <div key={deal.id} className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-[#F9FAFB] transition-colors cursor-pointer" onClick={() => navigate(`/projects/${deal.id}`)}>
+                    <div key={deal.id} className="flex items-center justify-between py-2 px-3 rounded-lg hover:bg-[#F9FAFB] transition-colors cursor-pointer" onClick={() => navigate(`/deals?dealId=${encodeURIComponent(deal.id)}`)}>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-[#111827] truncate">{deal.name || deal.Name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
@@ -864,12 +880,14 @@ const ClientDetailPage = () => {
             <CardHeader
               icon={<div className="w-7 h-7 rounded-lg bg-[#EDE9FE] flex items-center justify-center"><FolderOpen size={14} className="text-[#7C3AED]" /></div>}
               title="Documents"
-              count={documents.length}
+              count={docsError ? undefined : documents.length}
             />
             {loadingDocs ? (
               <div className="flex items-center justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div>
+            ) : docsError ? (
+              <div role="alert" className="py-6 text-center text-sm text-red-700">Documents could not be loaded. <button className="font-medium underline" onClick={() => void fetchDocuments()}>Retry</button></div>
             ) : documents.length === 0 ? (
-              <EmptyState icon={<FolderOpen size={20} className="text-[#9CA3AF]" />} title="No documents uploaded" subtitle="Upload certificates, contracts, and files" cta="Upload Document" onCta={() => navigate('/filemanager')} />
+              <EmptyState icon={<FolderOpen size={20} className="text-[#9CA3AF]" />} title="No documents uploaded" subtitle="Upload certificates, contracts, and files" cta={canUploadDocuments ? "Upload Document" : undefined} onCta={canUploadDocuments ? () => navigate(`/documents?linkedEntityType=Client&linkedEntityId=${encodeURIComponent(id || "")}&upload=1`) : undefined} />
             ) : (
               <div className="space-y-2">
                 {documents.slice(0, 4).map((doc: any) => {

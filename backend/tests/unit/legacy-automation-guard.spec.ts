@@ -15,6 +15,7 @@ const mockDb = {
 const tasksCreate = jest.fn();
 const foldersCreate = jest.fn();
 const notificationCreate = jest.fn();
+const calendarCreate = jest.fn();
 
 jest.mock('../../src/config/database', () => ({ prisma: mockDb }));
 jest.mock('../../src/common/events/event-bus', () => ({
@@ -39,7 +40,7 @@ jest.mock('../../src/modules/tasks/tasks.service', () => ({
   tasksService: { create: tasksCreate, updateStatus: jest.fn() },
 }));
 jest.mock('../../src/modules/calendar/calendar.service', () => ({
-  calendarService: { create: jest.fn() },
+  calendarService: { create: calendarCreate },
 }));
 jest.mock('../../src/modules/folders/folders.service', () => ({
   foldersService: { create: foldersCreate },
@@ -104,6 +105,12 @@ jest.mock('../../src/modules/quotes/quote-signature-reminder.service', () => ({
 jest.mock('../../src/modules/projects/seed-project-stages', () => ({
   seedProjectStages: jest.fn(() => Promise.resolve()),
 }));
+jest.mock('../../src/modules/automation/automation-idempotency.service', () => ({
+  automationIdempotencyService: {
+    buildKey: jest.fn((...parts: string[]) => parts.join(':')),
+    runOnce: jest.fn(async (_tenantId: string, _key: string, _meta: unknown, fn: () => Promise<unknown>) => ({ executed: true, result: await fn() })),
+  },
+}));
 jest.mock('../../src/modules/automation/sales-automation.service', () => ({
   salesAutomationService: { initialize: jest.fn() },
 }));
@@ -112,6 +119,10 @@ import { AutomationService } from '../../src/modules/automation/automation.servi
 import { isLegacyRoofingAutomationEnabled } from '../../src/modules/automation/legacy-automation.guard';
 import { stage4SendWorkflowService } from '../../src/modules/proposals/stage4-send-workflow.service';
 import { proposalReminderService } from '../../src/modules/proposals/proposal-reminder.service';
+import { stage3WorkflowService } from '../../src/modules/proposals/stage3-workflow.service';
+import { proposalAutomationService } from '../../src/modules/quotes/proposal-automation.service';
+import { quoteSignatureReminderService } from '../../src/modules/quotes/quote-signature-reminder.service';
+import { seedProjectStages } from '../../src/modules/projects/seed-project-stages';
 
 describe('legacy roofing automation guard', () => {
   let setIntervalSpy: jest.SpyInstance;
@@ -130,6 +141,7 @@ describe('legacy roofing automation guard', () => {
     delete process.env.PRODUCT_VARIANT;
     delete process.env.PUBLIC_PRODUCT_VARIANT;
     delete process.env.VITE_PUBLIC_PRODUCT_VARIANT;
+    delete process.env.ENABLE_LEGACY_ROOFING_WORKFLOWS;
     mockDb.tenant.findUnique.mockResolvedValue({ settings: { enabledModules: ['leads', 'automation', 'finance'] } });
   });
 
@@ -156,6 +168,48 @@ describe('legacy roofing automation guard', () => {
 
     expect(stage4SendWorkflowService.initialize).not.toHaveBeenCalled();
     expect(proposalReminderService.initialize).not.toHaveBeenCalled();
+    expect(stage3WorkflowService.initialize).not.toHaveBeenCalled();
+    expect(proposalAutomationService.initialize).not.toHaveBeenCalled();
+    expect(quoteSignatureReminderService.initialize).not.toHaveBeenCalled();
+    expect(seedProjectStages).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy workers disabled when Sales CRM is explicit even if a stale flag is set', () => {
+    process.env.PRODUCT_VARIANT = 'sales-crm';
+    process.env.ENABLE_LEGACY_ROOFING_WORKFLOWS = 'true';
+
+    const service = new AutomationService();
+    service.initialize();
+
+    expect(stage4SendWorkflowService.initialize).not.toHaveBeenCalled();
+    expect(proposalReminderService.initialize).not.toHaveBeenCalled();
+    expect(stage3WorkflowService.initialize).not.toHaveBeenCalled();
+  });
+
+  it('initializes legacy workers only for an explicit roofing deployment', () => {
+    process.env.PRODUCT_VARIANT = 'roofing';
+
+    const service = new AutomationService();
+    service.initialize();
+
+    expect(stage4SendWorkflowService.initialize).toHaveBeenCalledTimes(1);
+    expect(proposalReminderService.initialize).toHaveBeenCalledTimes(1);
+    expect(stage3WorkflowService.initialize).toHaveBeenCalledTimes(1);
+    expect(proposalAutomationService.initialize).toHaveBeenCalledTimes(1);
+    expect(quoteSignatureReminderService.initialize).toHaveBeenCalledTimes(1);
+    expect(seedProjectStages).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not register duplicate listeners when initialize is called repeatedly', () => {
+    const service = new AutomationService();
+
+    service.initialize();
+    service.initialize();
+
+    expect(handlers['lead.created']).toHaveLength(1);
+    expect(handlers['lead.converted']).toHaveLength(1);
+    expect(handlers['invoice.statusChanged']).toHaveLength(1);
+    expect(handlers['payment.received']).toHaveLength(1);
   });
 
   it('Sales CRM lead.created does not create inspection/property/roofing tasks or folders', async () => {
@@ -191,6 +245,25 @@ describe('legacy roofing automation guard', () => {
     });
 
     expect(mockDb.project.create).not.toHaveBeenCalled();
+    expect(notificationCreate).not.toHaveBeenCalled();
+  });
+
+  it('Sales CRM lead status changes do not execute the duplicate legacy task workflow', async () => {
+    const service = new AutomationService();
+    service.initialize();
+
+    await handlers['lead.statusChanged'][0]({
+      tenantId: 'tenant-sales',
+      leadId: 'lead-1',
+      leadName: 'Acme',
+      newStatus: 'QUALIFIED',
+      ownerId: 'employee-1',
+      ownerUserId: 'owner-user',
+    });
+
+    expect(tasksCreate).not.toHaveBeenCalled();
+    expect(calendarCreate).not.toHaveBeenCalled();
+    expect(notificationCreate).not.toHaveBeenCalled();
   });
 
   it('runs legacy roofing lead automation only for explicitly enabled tenants', async () => {

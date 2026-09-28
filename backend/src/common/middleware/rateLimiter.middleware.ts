@@ -2,20 +2,7 @@ import rateLimit, { Options } from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { config } from '../../config';
 import { TooManyRequestsError } from '../errors/HttpErrors';
-
-/**
- * Extract real client IP from request.
- * Handles reverse proxies (Nginx) by reading X-Forwarded-For header.
- */
-function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    // X-Forwarded-For can be comma-separated: "client, proxy1, proxy2"
-    const first = Array.isArray(forwarded) ? forwarded[0] : forwarded.split(',')[0];
-    return first.trim();
-  }
-  return req.ip || req.socket?.remoteAddress || 'unknown';
-}
+import { getRequestIp } from '../utils/request-ip';
 
 /**
  * Default rate limiter configuration
@@ -35,7 +22,7 @@ export const defaultRateLimiter = rateLimit({
   },
   keyGenerator: (req: Request) => {
     // Use user ID if authenticated, otherwise use real client IP
-    return req.user?.userId || getClientIp(req);
+    return req.user?.userId || getRequestIp(req);
   },
   skip: (req: Request) => {
     // Skip rate limiting for health checks
@@ -61,7 +48,7 @@ export function rateLimiter(options: Partial<Options> = {}) {
       });
     },
     keyGenerator: (req: Request) => {
-      return req.user?.userId || getClientIp(req);
+      return req.user?.userId || getRequestIp(req);
     },
     ...options,
   });

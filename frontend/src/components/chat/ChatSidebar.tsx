@@ -36,6 +36,8 @@ interface ChatSidebarProps {
   conversations: Conversation[];
   selectedConversation: Conversation | null;
   currentUser: User;
+  canCreate: boolean;
+  canDelete: boolean;
   showArchived: boolean;
   showStarredOnly: boolean;
   onSelectConversation: (conversation: Conversation) => void;
@@ -54,6 +56,8 @@ export function ChatSidebar({
   conversations,
   selectedConversation,
   currentUser,
+  canCreate,
+  canDelete,
   showArchived,
   showStarredOnly,
   onSelectConversation,
@@ -95,19 +99,21 @@ export function ChatSidebar({
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-xl font-bold text-[#0F172A]">Messages</h1>
           <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={onNewChat}
-                  className="p-2 bg-[#0891B2] text-white rounded-md hover:bg-[#0891B2]/90 transition-all "
-                >
-                  <Plus size={18} />
-                </motion.button>
-              </TooltipTrigger>
-              <TooltipContent>New Chat</TooltipContent>
-            </Tooltip>
+            {canCreate && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={onNewChat}
+                    className="p-2 bg-[#0891B2] text-white rounded-md hover:bg-[#0891B2]/90 transition-all "
+                  >
+                    <Plus size={18} />
+                  </motion.button>
+                </TooltipTrigger>
+                <TooltipContent>New Chat</TooltipContent>
+              </Tooltip>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <motion.button
@@ -119,10 +125,12 @@ export function ChatSidebar({
                 </motion.button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={onNewGroup}>
-                  <Users size={16} className="mr-2" />
-                  New Group
-                </DropdownMenuItem>
+                {canCreate && (
+                  <DropdownMenuItem onClick={onNewGroup}>
+                    <Users size={16} className="mr-2" />
+                    New Group
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={onToggleArchived}>
                   <Archive size={16} className="mr-2" />
                   {showArchived ? "Show Active Chats" : "Archived Chats"}
@@ -282,31 +290,41 @@ export function ChatSidebar({
                         </button>
 
                         {/* Context Menu Trigger */}
-                        <DropdownMenuTrigger asChild>
-                          <button className="absolute top-3 right-3 p-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded transition-all">
-                            <MoreVertical size={14} className="text-[#475569]" />
-                          </button>
-                        </DropdownMenuTrigger>
+                        {(canCreate || canDelete) && (
+                          <DropdownMenuTrigger asChild>
+                            <button className="absolute top-3 right-3 p-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded transition-all">
+                              <MoreVertical size={14} className="text-[#475569]" />
+                            </button>
+                          </DropdownMenuTrigger>
+                        )}
                       </motion.div>
 
-                      <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onClick={() => onPinConversation(conversation.id)}>
-                          <Pin size={16} className="mr-2" />
-                          {conversation.isPinned ? "Unpin" : "Pin Chat"}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onMuteConversation(conversation.id)}>
-                          <BellOff size={16} className="mr-2" />
-                          {conversation.isMuted ? "Unmute" : "Mute"}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => onDeleteConversation(conversation.id)}
-                          className="text-red-600"
-                        >
-                          <Trash2 size={16} className="mr-2" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
+                      {(canCreate || canDelete) && (
+                        <DropdownMenuContent align="end" className="w-48">
+                          {canCreate && (
+                            <>
+                              <DropdownMenuItem onClick={() => onPinConversation(conversation.id)}>
+                                <Pin size={16} className="mr-2" />
+                                {conversation.isPinned ? "Unpin" : "Pin Chat"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => onMuteConversation(conversation.id)}>
+                                <BellOff size={16} className="mr-2" />
+                                {conversation.isMuted ? "Unmute" : "Mute"}
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {canCreate && canDelete && <DropdownMenuSeparator />}
+                          {canDelete && (
+                            <DropdownMenuItem
+                              onClick={() => onDeleteConversation(conversation.id)}
+                              className="text-red-600"
+                            >
+                              <Trash2 size={16} className="mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      )}
                     </DropdownMenu>
                   </motion.div>
                 );

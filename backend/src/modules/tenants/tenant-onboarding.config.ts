@@ -1,4 +1,4 @@
-import { getFullAccessDefinition, getPlanDefinition, type SignupPlan } from '../auth/signup-access';
+import { FINANCE_MODULE_SLUGS, getFullAccessDefinition, getPlanDefinition, type SignupPlan } from '../auth/signup-access';
 
 export const ONBOARDING_TEAM_ROLES = ['admin', 'manager', 'employee'] as const;
 export type OnboardingTeamRole = (typeof ONBOARDING_TEAM_ROLES)[number];
@@ -54,7 +54,7 @@ export const ONBOARDING_MODULE_GROUPS = {
         label: 'Finance',
         description: 'Invoices, payments, quotes, and finance workflows.',
         plans: ['basic', 'standard', 'premium'],
-        moduleSlugs: ['finance'],
+        moduleSlugs: [...FINANCE_MODULE_SLUGS],
         featureIds: ['finance'],
     },
     letterbox: {

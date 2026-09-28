@@ -1,3 +1,6 @@
+import { maskIntegrationConfig } from './lead-source-config-security';
+import { leadSourceWebhookUrl } from './lead-source-webhook-url';
+
 // ============================================================================
 // REQUEST DTOs
 // ============================================================================
@@ -195,8 +198,10 @@ export function toLeadSourceResponseDto(source: any): LeadSourceResponseDto {
     color: source.color || null,
 
     integrationStatus: source.integrationStatus || 'DISCONNECTED',
-    integrationConfig: source.integrationConfig || null,
-    webhookUrl: source.webhookUrl || null,
+    integrationConfig: source.integrationConfig
+      ? maskIntegrationConfig(source.integrationConfig)
+      : null,
+    webhookUrl: source.webhookUrl ? leadSourceWebhookUrl(source.id, source.webhookUrl) : null,
     apiEndpoint: source.apiEndpoint || null,
 
     externalAccountId: source.externalAccountId || null,

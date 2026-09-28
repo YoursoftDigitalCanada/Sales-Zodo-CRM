@@ -24,6 +24,14 @@ export interface SupportTicketActivityDto {
   createdAt: Date;
 }
 
+export interface SupportTicketAttachmentDto {
+  name: string;
+  url: string;
+  type?: string;
+  size?: string;
+  storedName: string;
+}
+
 export interface SupportTicketResponseDto {
   id: string;
   ticketId: string;
@@ -42,7 +50,7 @@ export interface SupportTicketResponseDto {
   internalNotesCount: number;
   category: string;
   tags: string[];
-  attachments: unknown[];
+  attachments: SupportTicketAttachmentDto[];
   createdAt: Date;
   updatedAt: Date;
   resolvedAt: Date | null;
@@ -105,8 +113,37 @@ export type SupportTicketRecord = SupportTicket & {
   } | null;
 };
 
-function toAttachments(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
+function toAttachments(
+  value: unknown,
+  ticketId: string,
+  viewer: 'crm' | 'admin'
+): SupportTicketAttachmentDto[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const basePath = viewer === 'admin'
+    ? `/api/v1/admin/support-tickets/${encodeURIComponent(ticketId)}/attachments`
+    : `/api/v1/support-tickets/${encodeURIComponent(ticketId)}/attachments`;
+
+  return value.flatMap((candidate) => {
+    if (!candidate || typeof candidate !== 'object') {
+      return [];
+    }
+
+    const attachment = candidate as Record<string, unknown>;
+    if (typeof attachment.name !== 'string' || typeof attachment.storedName !== 'string') {
+      return [];
+    }
+
+    return [{
+      name: attachment.name,
+      storedName: attachment.storedName,
+      url: `${basePath}/${encodeURIComponent(attachment.storedName)}`,
+      ...(typeof attachment.type === 'string' ? { type: attachment.type } : {}),
+      ...(typeof attachment.size === 'string' ? { size: attachment.size } : {}),
+    }];
+  });
 }
 
 function toActivity(messages: SupportTicketMessageDto[], requesterName: string, createdAt: Date, ticketId: string): SupportTicketActivityDto[] {
@@ -176,7 +213,7 @@ export function toSupportTicketDto(
     internalNotesCount: ticket.messages.filter((message) => message.isInternal).length,
     category: ticket.category,
     tags: ticket.tags || [],
-    attachments: toAttachments(ticket.attachments),
+    attachments: toAttachments(ticket.attachments, ticket.id, options.viewer),
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
     resolvedAt: ticket.resolvedAt || null,

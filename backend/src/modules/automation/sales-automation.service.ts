@@ -1,9 +1,10 @@
 import os from 'os';
 import { prisma } from '../../config/database';
 import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { logger } from '../../common/utils/logger';
-import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { notificationsService } from '../notifications/notifications.service';
 import { bookkeepingService } from '../accounting-engine';
@@ -15,10 +16,29 @@ import { automationOrchestratorService } from './automation-orchestrator.service
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
 import { leadAutomationService } from '../leads/lead-automation.service';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
+import { config } from '../../config';
 
 const db = prisma as any;
-const REMINDER_PROCESSING_TIMEOUT_MS = Number(process.env.SALES_REMINDER_PROCESSING_TIMEOUT_MS || 15 * 60 * 1000);
+
+function positiveInteger(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+const REMINDER_PROCESSING_TIMEOUT_MS = positiveInteger(process.env.SALES_REMINDER_PROCESSING_TIMEOUT_MS, 15 * 60 * 1000);
 const DEFAULT_REMINDER_WORKER_ID = process.env.SALES_AUTOMATION_WORKER_ID || `${os.hostname()}-${process.pid}`;
+const MUTABLE_REMINDER_ACTIONS = new Set([
+  'schedule_no_response_reminder',
+  'cancel_lead_reminders',
+  'schedule_stage_reminder',
+  'cancel_deal_reminders',
+  'schedule_proposal_followup',
+  'cancel_proposal_reminders',
+  'schedule_contract_reminders',
+  'cancel_contract_reminders',
+  'schedule_invoice_reminders',
+  'cancel_invoice_reminders',
+]);
 
 const DEFAULT_RULES = [
   {
@@ -47,9 +67,9 @@ const DEFAULT_RULES = [
   },
   {
     name: 'Lead qualified conversion',
-    description: 'Prepare account, contact, deal, default task, and owner notification when a lead qualifies.',
+    description: 'Create the default deal task and notify the owner when a lead qualifies.',
     triggerType: 'lead.qualified',
-    actions: ['prepare_lead_conversion', 'create_default_deal_task', 'notify_owner'],
+    actions: ['create_default_deal_task', 'notify_owner'],
     priority: 10,
     runOncePerEntity: true,
   },
@@ -129,7 +149,7 @@ const DEFAULT_RULES = [
     name: 'Proposal accepted handoff',
     description: 'Mark linked sales work ready for billing and create onboarding follow-up.',
     triggerType: 'proposal.accepted',
-    actions: ['mark_deal_won', 'create_onboarding_task', 'save_proposal_document'],
+    actions: ['mark_deal_won', 'create_onboarding_task', 'save_proposal_document', 'cancel_proposal_reminders', 'create_contract', 'create_invoice_draft'],
     priority: 20,
     runOncePerEntity: true,
   },
@@ -137,7 +157,7 @@ const DEFAULT_RULES = [
     name: 'Proposal declined follow-up',
     description: 'Notify the owner and create a follow-up task when a proposal is declined.',
     triggerType: 'proposal.declined',
-    actions: ['create_declined_followup_task', 'notify_owner'],
+    actions: ['cancel_proposal_reminders', 'create_declined_followup_task', 'notify_owner'],
     priority: 20,
     runOncePerEntity: true,
   },
@@ -177,7 +197,7 @@ const DEFAULT_RULES = [
     name: 'Contract declined follow-up',
     description: 'Notify the owner and create follow-up when a contract is declined.',
     triggerType: 'contract.declined',
-    actions: ['notify_owner', 'create_contract_followup_task'],
+    actions: ['cancel_contract_reminders', 'notify_owner', 'create_contract_followup_task'],
     priority: 20,
     runOncePerEntity: true,
   },
@@ -228,6 +248,14 @@ const DEFAULT_RULES = [
     actions: ['cancel_invoice_reminders', 'sync_bookkeeping', 'start_customer_onboarding', 'notify_owner'],
     priority: 10,
     runOncePerEntity: true,
+  },
+  {
+    name: 'Invoice cancelled closeout',
+    description: 'Stop payment reminders when an invoice is cancelled.',
+    triggerType: 'invoice.cancelled',
+    actions: ['cancel_invoice_reminders'],
+    priority: 10,
+    runOncePerEntity: false,
   },
   {
     name: 'Payment received closeout',
@@ -365,70 +393,71 @@ function entityKey(value: unknown) {
 class SalesAutomationService {
   private initialized = false;
   private schedulerStarted = false;
+  private schedulerInterval: ReturnType<typeof setInterval> | null = null;
 
   initialize() {
     if (this.initialized) return;
     this.initialized = true;
 
-    eventBus.on('lead.created', (event) => this.executeTrigger('lead.created', 'Lead', event.leadId, event));
+    eventBus.on('lead.created', (event) => this.executeTrigger('lead.created', 'Lead', event.leadId, event, true), 'sales-automation.lead-created');
     eventBus.on('lead.updated', (event) => this.executeTrigger('lead.updated', 'Lead', event.leadId, event));
     eventBus.on('lead.contacted', (event) => this.executeTrigger('lead.contacted', 'Lead', event.leadId, event));
     eventBus.on('lead.qualified', (event) => this.executeTrigger('lead.qualified', 'Lead', event.leadId, event));
     eventBus.on('lead.stale', (event) => this.executeTrigger('lead.stale', 'Lead', event.leadId, event));
-    eventBus.on('lead.converted', (event) => this.executeTrigger('lead.converted', 'Lead', event.leadId, event));
+    eventBus.on('lead.converted', (event) => this.executeTrigger('lead.converted', 'Lead', event.leadId, event, true), 'sales-automation.lead-converted');
     eventBus.on('lead.disqualified', (event) => this.executeTrigger('lead.disqualified', 'Lead', event.leadId, event));
     eventBus.on('lead.statusChanged', (event) => this.executeTrigger('lead.status.changed', 'Lead', event.leadId, event));
-    eventBus.on('deal.created', (event) => this.executeTrigger('deal.created', 'Deal', event.dealId || event.projectId, event));
-    eventBus.on('deal.stageChanged', (event) => this.executeTrigger('deal.stageChanged', 'Deal', event.dealId || event.projectId, event));
-    eventBus.on('deal.valueChanged', (event) => this.executeTrigger('deal.valueChanged', 'Deal', event.dealId || event.projectId, event));
-    eventBus.on('deal.ownerChanged', (event) => this.executeTrigger('deal.ownerChanged', 'Deal', event.dealId || event.projectId, event));
+    eventBus.on('deal.created', (event) => this.executeTrigger('deal.created', 'Deal', event.dealId || event.projectId, event, true), 'sales-automation.deal-created');
+    eventBus.on('deal.stageChanged', (event) => this.executeTrigger('deal.stageChanged', 'Deal', event.dealId || event.projectId, event, true), 'sales-automation.deal-stage-changed');
+    eventBus.on('deal.valueChanged', (event) => this.executeTrigger('deal.valueChanged', 'Deal', event.dealId || event.projectId, event, true), 'sales-automation.deal-value-changed');
+    eventBus.on('deal.ownerChanged', (event) => this.executeTrigger('deal.ownerChanged', 'Deal', event.dealId || event.projectId, event, true), 'sales-automation.deal-owner-changed');
     eventBus.on('deal.stale', (event) => this.executeTrigger('deal.stale', 'Deal', event.dealId || event.projectId, event));
-    eventBus.on('deal.lost', (event) => this.executeTrigger('deal.lost', 'Deal', event.dealId || event.projectId, event));
+    eventBus.on('deal.lost', (event) => this.executeTrigger('deal.lost', 'Deal', event.dealId || event.projectId, event, true), 'sales-automation.deal-lost');
     eventBus.on('project.stageChanged', (event) => this.executeTrigger('deal.stageChanged', 'Deal', event.projectId, event));
-    eventBus.on('deal.won', (event) => this.executeTrigger('deal.won', 'Deal', event.dealId || event.projectId || event.leadId || '', event));
-    eventBus.on('proposal.created', (event) => this.executeTrigger('proposal.created', 'Proposal', event.proposalId, event));
-    eventBus.on('proposal.sent', (event) => this.executeTrigger('proposal.sent', 'Proposal', event.proposalId, event));
-    eventBus.on('proposal.viewed', (event) => this.executeTrigger('proposal.viewed', 'Proposal', event.proposalId, event));
+    eventBus.on('deal.won', (event) => this.executeTrigger('deal.won', 'Deal', event.dealId || event.projectId || event.leadId || '', event, true), 'sales-automation.deal-won');
+    eventBus.on('proposal.created', (event) => this.executeTrigger('proposal.created', 'Proposal', event.proposalId, event, true), 'sales-automation.proposal-created');
+    eventBus.on('proposal.sent', (event) => this.executeTrigger('proposal.sent', 'Proposal', event.proposalId, event, true), 'sales-automation.proposal-sent');
+    eventBus.on('proposal.viewed', (event) => this.executeTrigger('proposal.viewed', 'Proposal', event.proposalId, event, true), 'sales-automation.proposal-viewed');
     eventBus.on('proposal.reminderDue', (event) => this.executeTrigger('proposal.reminderDue', 'Proposal', event.proposalId, event));
-    eventBus.on('proposal.accepted', (event) => this.executeTrigger('proposal.accepted', 'Proposal', event.proposalId, event));
-    eventBus.on('proposal.declined', (event) => this.executeTrigger('proposal.declined', 'Proposal', event.proposalId, event));
+    eventBus.on('proposal.accepted', (event) => this.executeTrigger('proposal.accepted', 'Proposal', event.proposalId, event, true), 'sales-automation.proposal-accepted');
+    eventBus.on('proposal.declined', (event) => this.executeTrigger('proposal.declined', 'Proposal', event.proposalId, event, true), 'sales-automation.proposal-declined');
     eventBus.on('proposal.expired', (event) => this.executeTrigger('proposal.expired', 'Proposal', event.proposalId, event));
-    eventBus.on('contract.created', (event) => this.executeTrigger('contract.created', 'Contract', event.contractId, event));
-    eventBus.on('contract.sent', (event) => this.executeTrigger('contract.sent', 'Contract', event.contractId, event));
+    eventBus.on('contract.created', (event) => this.executeTrigger('contract.created', 'Contract', event.contractId, event, true), 'sales-automation.contract-created');
+    eventBus.on('contract.sent', (event) => this.executeTrigger('contract.sent', 'Contract', event.contractId, event, true), 'sales-automation.contract-sent');
     eventBus.on('contract.viewed', (event) => this.executeTrigger('contract.viewed', 'Contract', event.contractId, event));
     eventBus.on('contract.reminderDue', (event) => this.executeTrigger('contract.reminderDue', 'Contract', event.contractId, event));
-    eventBus.on('contract.signed', (event) => this.executeTrigger('contract.signed', 'Contract', event.contractId, event));
-    eventBus.on('contract.declined', (event) => this.executeTrigger('contract.declined', 'Contract', event.contractId, event));
+    eventBus.on('contract.signed', (event) => this.executeTrigger('contract.signed', 'Contract', event.contractId, event, true), 'sales-automation.contract-signed');
+    eventBus.on('contract.declined', (event) => this.executeTrigger('contract.declined', 'Contract', event.contractId, event, true), 'sales-automation.contract-declined');
     eventBus.on('contract.expiring', (event) => this.executeTrigger('contract.expiring', 'Contract', event.contractId, event));
-    eventBus.on('contract.expired', (event) => this.executeTrigger('contract.expired', 'Contract', event.contractId, event));
-    eventBus.on('invoice.created', (event) => this.executeTrigger('invoice.created', 'Invoice', event.invoiceId, event));
-    eventBus.on('invoice.sent', (event) => this.executeTrigger('invoice.sent', 'Invoice', event.invoiceId, event));
+    eventBus.on('contract.expired', (event) => this.executeTrigger('contract.expired', 'Contract', event.contractId, event, true), 'sales-automation.contract-expired');
+    eventBus.on('invoice.created', (event) => this.executeTrigger('invoice.created', 'Invoice', event.invoiceId, event, true), 'sales-automation.invoice-created');
+    eventBus.on('invoice.sent', (event) => this.executeTrigger('invoice.sent', 'Invoice', event.invoiceId, event, true), 'sales-automation.invoice-sent');
     eventBus.on('invoice.dueSoon', (event) => this.executeTrigger('invoice.dueSoon', 'Invoice', event.invoiceId, event));
     eventBus.on('invoice.overdue', (event) => this.executeTrigger('invoice.overdue', 'Invoice', event.invoiceId, event));
     eventBus.on('invoice.paid', (event) => this.executeTrigger('invoice.paid', 'Invoice', event.invoiceId, event));
     eventBus.on('invoice.partiallyPaid', (event) => this.executeTrigger('invoice.partiallyPaid', 'Invoice', event.invoiceId, event));
     eventBus.on('invoice.statusChanged', (event) => {
       const status = cleanStatus(event.newStatus);
-      if (status === 'PAID') this.executeTrigger('invoice.paid', 'Invoice', event.invoiceId, event);
-      else if (status === 'PARTIALLY_PAID') this.executeTrigger('invoice.partiallyPaid', 'Invoice', event.invoiceId, event);
-      else if (status === 'CANCELLED' || status === 'CANCELED') this.executeTrigger('invoice.cancelled', 'Invoice', event.invoiceId, event);
-      else this.executeTrigger('invoice.status.changed', 'Invoice', event.invoiceId, event);
-    });
-    eventBus.on('payment.received', (event) => this.executeTrigger('payment.received', 'InvoicePayment', event.paymentId || event.invoiceId, event));
-    eventBus.on('payment.failed', (event) => this.executeTrigger('payment.failed', 'InvoicePayment', event.paymentId || event.invoiceId, event));
-    eventBus.on('payment.refunded', (event) => this.executeTrigger('payment.refunded', 'InvoicePayment', event.paymentId || event.invoiceId, event));
-    eventBus.on('payment.partially_refunded', (event) => this.executeTrigger('payment.partially_refunded', 'InvoicePayment', event.paymentId || event.invoiceId, event));
-    eventBus.on('payment.partiallyRefunded', (event) => this.executeTrigger('payment.partiallyRefunded', 'InvoicePayment', event.paymentId || event.invoiceId, event));
-    eventBus.on('payment.voided', (event) => this.executeTrigger('payment.voided', 'InvoicePayment', event.paymentId || event.invoiceId, event));
+      if (status === 'PAID') return this.executeTrigger('invoice.paid', 'Invoice', event.invoiceId, event, true);
+      if (status === 'PARTIALLY_PAID') return this.executeTrigger('invoice.partiallyPaid', 'Invoice', event.invoiceId, event, true);
+      if (status === 'CANCELLED' || status === 'CANCELED') return this.executeTrigger('invoice.cancelled', 'Invoice', event.invoiceId, event, true);
+      return this.executeTrigger('invoice.status.changed', 'Invoice', event.invoiceId, event, true);
+    }, 'sales-automation.invoice-status-changed');
+    eventBus.on('payment.received', (event) => this.executeTrigger('payment.received', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-received');
+    eventBus.on('payment.failed', (event) => this.executeTrigger('payment.failed', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-failed');
+    eventBus.on('payment.refunded', (event) => this.executeTrigger('payment.refunded', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-refunded');
+    eventBus.on('payment.partially_refunded', (event) => this.executeTrigger('payment.partially_refunded', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-partially-refunded');
+    eventBus.on('payment.partiallyRefunded', (event) => this.executeTrigger('payment.partiallyRefunded', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-partially-refunded-compat');
+    eventBus.on('payment.voided', (event) => this.executeTrigger('payment.voided', 'InvoicePayment', event.paymentId || event.invoiceId, event, true), 'sales-automation.payment-voided');
     eventBus.on('customer.created', (event) => this.executeTrigger('customer.created', 'Customer', event.customerId || event.clientId || '', event));
     eventBus.on('customer.activated', (event) => this.executeTrigger('customer.activated', 'Customer', event.customerId || event.clientId || '', event));
     eventBus.on('onboarding.started', (event) => this.executeTrigger('onboarding.started', 'Customer', event.customerId || event.clientId || '', event));
     eventBus.on('onboarding.completed', (event) => this.executeTrigger('onboarding.completed', 'Customer', event.customerId || event.clientId || '', event));
     eventBus.on('customer.followupDue', (event) => this.executeTrigger('customer.followupDue', 'Customer', event.customerId || event.clientId || '', event));
-    eventBus.on('expense.created', (event) => this.executeTrigger('expense.created', 'Expense', event.expenseId, event));
-    eventBus.on('expense.updated', (event) => this.executeTrigger('expense.updated', 'Expense', event.expenseId, event));
-    eventBus.on('expense.approved', (event) => this.executeTrigger('expense.approved', 'Expense', event.expenseId, event));
-    eventBus.on('expense.deleted', (event) => this.executeTrigger('expense.deleted', 'Expense', event.expenseId, event));
+    eventBus.on('expense.created', (event) => this.executeTrigger('expense.created', 'Expense', event.expenseId, event, true), 'sales-automation.expense-created');
+    eventBus.on('expense.updated', (event) => this.executeTrigger('expense.updated', 'Expense', event.expenseId, event, true), 'sales-automation.expense-updated');
+    eventBus.on('expense.approved', (event) => this.executeTrigger('expense.approved', 'Expense', event.expenseId, event, true), 'sales-automation.expense-approved');
+    eventBus.on('expense.deleted', (event) => this.executeTrigger('expense.deleted', 'Expense', event.expenseId, event, true), 'sales-automation.expense-deleted');
 
     this.startScheduler();
   }
@@ -437,7 +466,15 @@ class SalesAutomationService {
     if (this.schedulerStarted) return;
     this.schedulerStarted = true;
     const tick = () => this.processDueReminders().catch((error) => logger.error('[SalesAutomation] Reminder scheduler failed', { error }));
-    setInterval(tick, 60 * 1000);
+    this.schedulerInterval = setInterval(tick, 60 * 1000);
+  }
+
+  stopScheduler() {
+    if (this.schedulerInterval) {
+      clearInterval(this.schedulerInterval);
+      this.schedulerInterval = null;
+    }
+    this.schedulerStarted = false;
   }
 
   async listRules(tenantId: string, query: Record<string, any> = {}) {
@@ -578,7 +615,23 @@ class SalesAutomationService {
   async cancelReminder(tenantId: string, id: string) {
     const reminder = await db.salesReminderSchedule.findFirst({ where: { id, tenantId } });
     if (!reminder) throw new NotFoundError('Reminder not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    return db.salesReminderSchedule.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() } });
+    const status = String(reminder.status || '').toUpperCase();
+    if (status === 'PROCESSING') {
+      throw new ConflictError('Reminder is already being processed and can no longer be cancelled', ErrorCodes.VALIDATION_FAILED);
+    }
+    if (!['SCHEDULED', 'PENDING'].includes(status)) {
+      throw new BadRequestError(`Only scheduled reminders can be cancelled (current status: ${status || 'UNKNOWN'})`, ErrorCodes.VALIDATION_FAILED);
+    }
+
+    const cancelledAt = new Date();
+    const cancelled = await db.salesReminderSchedule.updateMany({
+      where: { id, tenantId, status: { in: ['SCHEDULED', 'PENDING'] } },
+      data: { status: 'CANCELLED', cancelledAt },
+    });
+    if (cancelled.count !== 1) {
+      throw new ConflictError('Reminder was claimed by another worker before it could be cancelled', ErrorCodes.VALIDATION_FAILED);
+    }
+    return { ...reminder, status: 'CANCELLED', cancelledAt };
   }
 
   async seedDefaults(tenantId: string, actorUserId?: string) {
@@ -652,17 +705,59 @@ class SalesAutomationService {
     };
   }
 
-  async executeTrigger(triggerType: string, entityType: string, entityId: string, input: Record<string, any>) {
+  async executeTrigger(triggerType: string, entityType: string, entityId: string, input: Record<string, any>, propagateFailures = false) {
     const tenantId = input.tenantId;
     if (!tenantId || !entityId) return;
-    await this.seedDefaults(tenantId).catch(() => null);
+    if (!(await automationOrchestratorService.isModuleEnabled(tenantId, 'automation'))) {
+      await this.recordRun({ tenantId, triggerType, entityType, entityId, status: 'SKIPPED', input, output: { reason: 'Automation module disabled' } })
+        .catch((error) => logger.warn('[SalesAutomation] Failed to record disabled automation trigger', { tenantId, triggerType, error }));
+      return;
+    }
+    const terminalReminderEvents: Record<string, string> = {
+      'invoice.paid': 'Invoice',
+      'invoice.cancelled': 'Invoice',
+      'proposal.accepted': 'Proposal',
+      'proposal.declined': 'Proposal',
+      'proposal.expired': 'Proposal',
+      'contract.signed': 'Contract',
+      'contract.declined': 'Contract',
+    };
+    const reminderEntityType = terminalReminderEvents[triggerType];
+    if (reminderEntityType) {
+      try {
+        if (!(await this.reminderSourceIsActive(tenantId, reminderEntityType, entityId))) {
+          await this.cancelEntityReminders(tenantId, reminderEntityType, entityId);
+        }
+      } catch (error) {
+        logger.warn('[SalesAutomation] Failed to cancel terminal entity reminders', {
+          tenantId, triggerType, entityType: reminderEntityType, entityId, error,
+        });
+        if (propagateFailures) throw error;
+      }
+    }
+    await this.seedDefaults(tenantId).catch((error) => {
+      logger.warn('[SalesAutomation] Failed to ensure default rules before trigger execution', {
+        tenantId,
+        triggerType,
+        entityType,
+        entityId,
+        error: (error as Error)?.message || String(error),
+      });
+      if (propagateFailures) throw error;
+      return null;
+    });
     const rules = await db.salesAutomationRule.findMany({ where: { tenantId, triggerType, isActive: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] });
     if (!rules.length) {
       await this.recordRun({ tenantId, triggerType, entityType, entityId, status: 'SKIPPED', input, output: { reason: 'No active rules' } });
       return;
     }
+    const failures: unknown[] = [];
     for (const rule of rules) {
-      const previous = rule.runOncePerEntity ? await db.salesAutomationRun.findFirst({ where: { tenantId, ruleId: rule.id, entityType, entityId, status: 'SUCCESS' } }) : null;
+      const hasMutableReminderAction = (Array.isArray(rule.actions) ? rule.actions : [])
+        .some((action: unknown) => MUTABLE_REMINDER_ACTIONS.has(String(action)));
+      const previous = rule.runOncePerEntity && !hasMutableReminderAction
+        ? await db.salesAutomationRun.findFirst({ where: { tenantId, ruleId: rule.id, entityType, entityId, status: 'SUCCESS' } })
+        : null;
       if (previous) {
         await this.recordRun({ tenantId, ruleId: rule.id, triggerType, entityType, entityId, status: 'SKIPPED', input, output: { reason: 'Already ran for entity' } });
         continue;
@@ -678,7 +773,11 @@ class SalesAutomationService {
       } catch (error) {
         logger.error('[SalesAutomation] Rule failed', { tenantId, triggerType, entityType, entityId, ruleId: rule.id, error });
         await db.salesAutomationRun.update({ where: { id: run.id }, data: { status: 'FAILED', finishedAt: new Date(), error: (error as Error)?.message || String(error) } });
+        failures.push(error);
       }
+    }
+    if (propagateFailures && failures.length) {
+      throw new AggregateError(failures, `${failures.length} Sales CRM automation rule(s) failed for ${triggerType}`);
     }
   }
 
@@ -712,7 +811,14 @@ class SalesAutomationService {
 
   private planActions(triggerType: string, entityType: string, entityId: string, input: Record<string, any>, rules: any[]) {
     const actions = new Map<string, Record<string, any>>();
-    const add = (action: string, details: Record<string, any> = {}) => actions.set(action, { action, triggerType, entityType, entityId, ...details });
+    const configuredActions = new Set<string>();
+    for (const rule of rules) {
+      for (const configuredAction of rule.actions || []) configuredActions.add(String(configuredAction));
+    }
+    const add = (action: string, details: Record<string, any> = {}) => {
+      if (!configuredActions.has(action)) return;
+      actions.set(action, { action, triggerType, entityType, entityId, ...details });
+    };
     for (const rule of rules) {
       for (const configuredAction of rule.actions || []) {
         add(String(configuredAction), { ruleId: rule.id || null, ruleName: rule.name || null });
@@ -863,258 +969,417 @@ class SalesAutomationService {
     module: string,
     fn: () => Promise<T>,
     input: Record<string, any> = {},
+    idempotencyKey?: string,
   ) {
     return automationOrchestratorService.runSideEffect(
-      { tenantId, eventName, entityType, entityId, actionType, module, input },
+      { tenantId, eventName, entityType, entityId, actionType, module, input, idempotencyKey },
       fn,
     );
   }
 
   private async applyBuiltInActions(triggerType: string, entityType: string, entityId: string, input: Record<string, any>, actions: any[]) {
     const output: Record<string, any> = { actions: [] };
+    const selectedActions = new Set((Array.isArray(actions) ? actions : []).map((action) => String(action)));
+    const hasAction = (...names: string[]) => names.some((name) => selectedActions.has(name));
+
     if (triggerType === 'lead.created') {
-      await this.createLeadFollowUp(input);
-      await this.notifyOwner(
-        input.tenantId,
-        input.ownerUserId,
-        'New lead assigned',
-        `${input.leadName || 'A new lead'} needs follow-up.`,
-        `/leads/${entityId}`,
-        this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'),
-        triggerType,
-        entityType,
-        entityId,
-      );
-      await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
-      await this.flagDuplicateLead(input.tenantId, input.leadId || entityId, input);
-      output.actions.push('lead_followup_created', 'lead_scored', 'duplicate_checked');
+      if (hasAction('create_followup_task')) {
+        await this.createLeadFollowUp(input);
+        output.actions.push('lead_followup_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(
+          input.tenantId,
+          input.ownerUserId,
+          'New lead assigned',
+          `${input.leadName || 'A new lead'} needs follow-up.`,
+          `/leads/${entityId}`,
+          this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'),
+          triggerType,
+          entityType,
+          entityId,
+        );
+        output.actions.push('lead_owner_notified');
+      }
+      if (hasAction('score_lead')) {
+        await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('lead_scored');
+      }
+      if (hasAction('check_duplicate_lead')) {
+        await this.flagDuplicateLead(input.tenantId, input.leadId || entityId, input);
+        output.actions.push('duplicate_checked');
+      }
     }
     if (triggerType === 'lead.stale') {
-      await this.createTaskOnce(input.tenantId, {
-        eventName: triggerType,
-        entityType,
-        entityId,
-        actionType: 'stale-lead-task',
-        title: `Reconnect with stale lead: ${input.leadName || 'Lead'}`,
-        description: `This lead has had no recent activity${input.daysInactive ? ` for ${input.daysInactive} days` : ''}. Review the timeline and plan the next outreach.`,
-        priority: 'HIGH',
-        dueDate: addBusinessDays(new Date(), 1),
-        assignedToId: input.ownerId || null,
-        leadId: input.leadId || entityId,
-        referenceDoctype: 'SalesAutomation',
-        referenceDocname: `${input.leadId || entityId}:stale-lead`,
-      });
-      await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead needs follow-up', `${input.leadName || 'A lead'} has gone stale.`, `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      output.actions.push('stale_lead_task_created');
+      if (hasAction('create_stale_lead_task')) {
+        await this.createTaskOnce(input.tenantId, {
+          eventName: triggerType,
+          entityType,
+          entityId,
+          actionType: 'stale-lead-task',
+          title: `Reconnect with stale lead: ${input.leadName || 'Lead'}`,
+          description: `This lead has had no recent activity${input.daysInactive ? ` for ${input.daysInactive} days` : ''}. Review the timeline and plan the next outreach.`,
+          priority: 'HIGH',
+          dueDate: addBusinessDays(new Date(), 1),
+          assignedToId: input.ownerId || null,
+          leadId: input.leadId || entityId,
+          referenceDoctype: 'SalesAutomation',
+          referenceDocname: `${input.leadId || entityId}:stale-lead`,
+        });
+        output.actions.push('stale_lead_task_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead needs follow-up', `${input.leadName || 'A lead'} has gone stale.`, `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        output.actions.push('lead_owner_notified');
+      }
     }
     if (triggerType === 'lead.contacted') {
-      await this.createTaskOnce(input.tenantId, {
-        eventName: triggerType,
-        entityType,
-        entityId,
-        actionType: 'contacted-next-followup-task',
-        title: `Next follow-up: ${input.leadName || 'Lead'}`,
-        description: 'Lead was contacted. Confirm next step, demo timing, or qualification details.',
-        priority: 'MEDIUM',
-        dueDate: addBusinessDays(new Date(), 2),
-        assignedToId: input.ownerId || null,
-        leadId: input.leadId || entityId,
-        referenceDoctype: 'SalesAutomation',
-        referenceDocname: `${input.leadId || entityId}:contacted-next-followup`,
-      });
-      await this.scheduleReminder(input.tenantId, 'Lead', input.leadId || entityId, 'lead.no-response', addDays(new Date(), 3), 'NOTIFICATION', {
-        ...input,
-        ownerUserId: input.ownerUserId,
-      });
-      await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
-      output.actions.push('lead_contacted_followup_scheduled', 'lead_scored');
+      if (hasAction('create_contacted_followup_task')) {
+        await this.createTaskOnce(input.tenantId, {
+          eventName: triggerType,
+          entityType,
+          entityId,
+          actionType: 'contacted-next-followup-task',
+          title: `Next follow-up: ${input.leadName || 'Lead'}`,
+          description: 'Lead was contacted. Confirm next step, demo timing, or qualification details.',
+          priority: 'MEDIUM',
+          dueDate: addBusinessDays(new Date(), 2),
+          assignedToId: input.ownerId || null,
+          leadId: input.leadId || entityId,
+          referenceDoctype: 'SalesAutomation',
+          referenceDocname: `${input.leadId || entityId}:contacted-next-followup`,
+        });
+        output.actions.push('lead_contacted_followup_task_created');
+      }
+      if (hasAction('schedule_no_response_reminder')) {
+        await this.scheduleReminder(input.tenantId, 'Lead', input.leadId || entityId, 'lead.no-response', addDays(new Date(), 3), 'NOTIFICATION', {
+          ...input,
+          ownerUserId: input.ownerUserId,
+        });
+        output.actions.push('lead_no_response_reminder_scheduled');
+      }
+      if (hasAction('score_lead')) {
+        await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('lead_scored');
+      }
     }
     if (triggerType === 'lead.qualified') {
-      await this.createQualifiedLeadDealTask(input.tenantId, input.leadId || entityId, input);
-      await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead qualified', `${input.leadName || 'A lead'} is ready for a deal follow-up.`, `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
-      output.actions.push('qualified_lead_deal_task_created', 'lead_scored');
+      if (hasAction('create_default_deal_task')) {
+        await this.createQualifiedLeadDealTask(input.tenantId, input.leadId || entityId, input);
+        output.actions.push('qualified_lead_deal_task_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead qualified', `${input.leadName || 'A lead'} is ready for a deal follow-up.`, `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        output.actions.push('lead_owner_notified');
+      }
+      if (hasAction('score_lead')) {
+        await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('lead_scored');
+      }
     }
     if (triggerType === 'lead.converted') {
-      await this.createTaskOnce(input.tenantId, {
-        eventName: triggerType,
-        entityType,
-        entityId,
-        actionType: 'conversion-followup-task',
-        title: `Review converted lead handoff: ${input.leadName || 'Lead'}`,
-        description: 'Confirm the company, contact, deal, and next sales step are linked correctly.',
-        priority: 'MEDIUM',
-        dueDate: addBusinessDays(new Date(), 1),
-        assignedToId: input.ownerId || null,
-        leadId: input.leadId || entityId,
-        clientId: input.clientId || null,
-        projectId: input.dealId || null,
-        referenceDoctype: 'SalesAutomation',
-        referenceDocname: `${input.leadId || entityId}:converted-handoff`,
-      });
-      await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead converted', `${input.leadName || 'A lead'} was converted.`, input.dealId ? `/deals?dealId=${input.dealId}` : `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      output.actions.push('lead_conversion_handoff_created');
+      if (hasAction('create_conversion_followup_task')) {
+        await this.createTaskOnce(input.tenantId, {
+          eventName: triggerType,
+          entityType,
+          entityId,
+          actionType: 'conversion-followup-task',
+          title: `Review converted lead handoff: ${input.leadName || 'Lead'}`,
+          description: 'Confirm the company, contact, deal, and next sales step are linked correctly.',
+          priority: 'MEDIUM',
+          dueDate: addBusinessDays(new Date(), 1),
+          assignedToId: input.ownerId || null,
+          leadId: input.leadId || entityId,
+          clientId: input.clientId || null,
+          projectId: input.dealId || null,
+          referenceDoctype: 'SalesAutomation',
+          referenceDocname: `${input.leadId || entityId}:converted-handoff`,
+        });
+        output.actions.push('lead_conversion_handoff_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead converted', `${input.leadName || 'A lead'} was converted.`, input.dealId ? `/deals?dealId=${input.dealId}` : `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        output.actions.push('lead_owner_notified');
+      }
     }
     if (triggerType === 'lead.disqualified') {
-      if (!input.reason) throw new BadRequestError('Disqualified lead reason is required', ErrorCodes.VALIDATION_FAILED);
-      await this.cancelEntityReminders(input.tenantId, 'Lead', input.leadId || entityId);
-      await this.createTaskOnce(input.tenantId, {
-        eventName: triggerType,
-        entityType,
-        entityId,
-        actionType: 'disqualified-nurture-task',
-        title: `Nurture follow-up: ${input.leadName || 'Disqualified lead'}`,
-        description: `Lead was disqualified. Reason: ${input.reason}. Revisit later if timing or fit changes.`,
-        priority: 'LOW',
-        dueDate: addDays(new Date(), 30),
-        assignedToId: input.ownerId || null,
-        leadId: input.leadId || entityId,
-        referenceDoctype: 'SalesAutomation',
-        referenceDocname: `${input.leadId || entityId}:disqualified-nurture`,
-      });
-      output.actions.push('lead_reminders_cancelled', 'lead_nurture_task_created');
+      if (hasAction('cancel_lead_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Lead', input.leadId || entityId);
+        output.actions.push('lead_reminders_cancelled');
+      }
+      if (hasAction('create_nurture_followup')) {
+        if (!input.reason) throw new BadRequestError('Disqualified lead reason is required', ErrorCodes.VALIDATION_FAILED);
+        await this.createTaskOnce(input.tenantId, {
+          eventName: triggerType,
+          entityType,
+          entityId,
+          actionType: 'disqualified-nurture-task',
+          title: `Nurture follow-up: ${input.leadName || 'Disqualified lead'}`,
+          description: `Lead was disqualified. Reason: ${input.reason}. Revisit later if timing or fit changes.`,
+          priority: 'LOW',
+          dueDate: addDays(new Date(), 30),
+          assignedToId: input.ownerId || null,
+          leadId: input.leadId || entityId,
+          referenceDoctype: 'SalesAutomation',
+          referenceDocname: `${input.leadId || entityId}:disqualified-nurture`,
+        });
+        output.actions.push('lead_nurture_task_created');
+      }
     }
     if (triggerType === 'deal.created') {
-      await this.handleDealCreated(entityId, input, output);
+      await this.handleDealCreated(entityId, input, output, selectedActions);
     }
     if (triggerType === 'deal.stageChanged' || triggerType === 'deal.stage.changed') {
-      await this.handleDealStageChanged(entityId, input, output);
+      await this.handleDealStageChanged(entityId, input, output, selectedActions);
     }
     if (triggerType === 'deal.won') {
-      await this.startCustomerSuccessOnboarding(input.tenantId, 'deal.won', 'Deal', entityId, input);
-      await this.createDealWorkflowTask(input.tenantId, entityId, { ...input, triggerType }, 'won-next-workflow', 'Prepare contract and invoice workflow', 'Deal is won. Confirm contract, invoice draft, billing handoff, and onboarding timing.', 'HIGH', 1);
-      output.actions.push('deal_onboarding_task_created', 'deal_won_next_workflow_created');
+      if (hasAction('start_customer_onboarding')) {
+        await this.startCustomerSuccessOnboarding(input.tenantId, 'deal.won', 'Deal', entityId, input);
+        output.actions.push('customer_onboarding_started');
+      }
     }
     if (triggerType === 'deal.lost') {
-      if (!input.lostReason) throw new BadRequestError('Lost reason is required when a deal is marked Lost', ErrorCodes.VALIDATION_FAILED);
-      await this.cancelEntityReminders(input.tenantId, 'Deal', input.dealId || input.projectId || entityId);
-      await this.createDealWorkflowTask(input.tenantId, entityId, { ...input, triggerType }, 'lost-nurture-task', 'Plan nurture follow-up', `Deal was lost. Reason: ${input.lostReason}. Revisit if timing or fit changes.`, 'LOW', 30);
-      output.actions.push('deal_reminders_cancelled', 'deal_lost_nurture_task_created');
+      if (hasAction('cancel_deal_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Deal', input.dealId || input.projectId || entityId);
+        output.actions.push('deal_reminders_cancelled');
+      }
+      if (hasAction('create_lost_nurture_task')) {
+        if (!input.lostReason) throw new BadRequestError('Lost reason is required when a deal is marked Lost', ErrorCodes.VALIDATION_FAILED);
+        await this.createDealWorkflowTask(input.tenantId, entityId, { ...input, triggerType }, 'lost-nurture-task', 'Plan nurture follow-up', `Deal was lost. Reason: ${input.lostReason}. Revisit if timing or fit changes.`, 'LOW', 30);
+        output.actions.push('deal_lost_nurture_task_created');
+      }
     }
     if (triggerType === 'deal.stale') {
-      await this.createDealWorkflowTask(input.tenantId, entityId, { ...input, triggerType }, 'stale-deal-task', 'Reconnect with stalled deal', `This deal has had no recent activity${input.daysInactive ? ` for ${input.daysInactive} days` : ''}. Review the next step and follow up.`, 'HIGH', 1);
-      await this.notifyOwner(input.tenantId, input.ownerUserId, 'Deal needs follow-up', `${input.dealName || input.projectName || 'A deal'} has stalled.`, `/deals/${input.dealId || input.projectId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      if (input.escalate) {
-        await this.notifyAdmins(input.tenantId, 'Stalled deal needs attention', `${input.dealName || input.projectName || 'A deal'} needs manager review.`, `/deals/${input.dealId || input.projectId || entityId}`);
+      if (hasAction('create_stale_deal_task')) {
+        await this.createDealWorkflowTask(input.tenantId, entityId, { ...input, triggerType }, 'stale-deal-task', 'Reconnect with stalled deal', `This deal has had no recent activity${input.daysInactive ? ` for ${input.daysInactive} days` : ''}. Review the next step and follow up.`, 'HIGH', 1);
+        output.actions.push('deal_stale_task_created');
       }
-      output.actions.push('deal_stale_task_created', 'deal_stale_owner_notified');
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId, 'Deal needs follow-up', `${input.dealName || input.projectName || 'A deal'} has stalled.`, `/deals/${input.dealId || input.projectId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        if (input.escalate) {
+          await this.notifyAdmins(
+            input.tenantId,
+            'Stalled deal needs attention',
+            `${input.dealName || input.projectName || 'A deal'} needs manager review.`,
+            `/deals/${input.dealId || input.projectId || entityId}`,
+            { eventName: triggerType, entityType, entityId },
+          );
+        }
+        output.actions.push('deal_stale_owner_notified');
+      }
     }
     if (triggerType === 'proposal.sent') {
       const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
-      await this.updateProposalDealStage(input.tenantId, input.proposalId || entityId, proposalContext, 'Proposal Sent', triggerType);
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Proposal',
-        input.proposalId || entityId,
-        'save-proposal-pdf-document',
-        'documents',
-        () => proposalsService.saveProposalPdfToDocuments(input.tenantId, input.proposalId || entityId, input.salesRepId, 'sent'),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Proposal PDF document save failed', { tenantId: input.tenantId, proposalId: input.proposalId || entityId, error: (error as Error)?.message || String(error) });
-      });
-      await this.sendProposalEmail(input.tenantId, input.proposalId || entityId, { ...input, proposal: proposalContext });
-      await this.scheduleReminder(input.tenantId, 'Proposal', entityId, 'proposal.followup.1d', addDays(new Date(), 1), 'TASK', input);
-      await this.scheduleReminder(input.tenantId, 'Proposal', entityId, 'proposal.followup.2d', addDays(new Date(), 2), 'NOTIFICATION', input);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal sent', `${proposalContext?.proposalNumber || 'Proposal'} was sent.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      output.actions.push('proposal_deal_stage_updated', 'proposal_pdf_saved', 'proposal_email_sent', 'proposal_followups_scheduled');
+      if (hasAction('update_deal_stage')) {
+        await this.updateProposalDealStage(input.tenantId, input.proposalId || entityId, proposalContext, 'Proposal Sent', triggerType);
+        output.actions.push('proposal_deal_stage_updated');
+      }
+      if (hasAction('save_proposal_document')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Proposal',
+          input.proposalId || entityId,
+          'save-proposal-pdf-document',
+          'documents',
+          () => proposalsService.saveProposalPdfToDocuments(input.tenantId, input.proposalId || entityId, input.salesRepId, 'sent'),
+          input,
+        );
+        output.actions.push('proposal_pdf_saved');
+      }
+      if (hasAction('send_proposal_email')) {
+        if (!input.emailAlreadySent) {
+          const emailOutcome = await this.sendProposalEmail(input.tenantId, input.proposalId || entityId, { ...input, proposal: proposalContext });
+          output.actions.push(
+            emailOutcome.executed || emailOutcome.skippedReason === 'duplicate'
+              ? 'proposal_email_sent'
+              : 'proposal_email_skipped',
+          );
+        } else {
+          output.actions.push('proposal_email_already_sent');
+        }
+      }
+      if (hasAction('schedule_proposal_followup')) {
+        await this.scheduleReminder(input.tenantId, 'Proposal', entityId, 'proposal.followup.1d', addDays(new Date(), 1), 'TASK', input);
+        await this.scheduleReminder(input.tenantId, 'Proposal', entityId, 'proposal.followup.2d', addDays(new Date(), 2), 'NOTIFICATION', input);
+        output.actions.push('proposal_followups_scheduled');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal sent', `${proposalContext?.proposalNumber || 'Proposal'} was sent.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        output.actions.push('proposal_owner_notified');
+      }
     }
     if (triggerType === 'proposal.viewed') {
-      const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal viewed', `${proposalContext?.proposalNumber || 'Proposal'} was viewed.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, `owner-notification:${input.viewCount || 1}`), triggerType, entityType, entityId);
-      output.actions.push('proposal_view_owner_notified');
+      if (hasAction('notify_owner')) {
+        const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
+        await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal viewed', `${proposalContext?.proposalNumber || 'Proposal'} was viewed.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, `owner-notification:${input.viewCount || 1}`), triggerType, entityType, entityId);
+        output.actions.push('proposal_view_owner_notified');
+      }
     }
     if (triggerType === 'proposal.accepted') {
       const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
-      await this.updateProposalDealStage(input.tenantId, input.proposalId || entityId, proposalContext, 'Won', triggerType);
-      await this.cancelEntityReminders(input.tenantId, 'Proposal', input.proposalId || entityId);
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Proposal',
-        input.proposalId || entityId,
-        'save-accepted-proposal-pdf-document',
-        'documents',
-        () => proposalsService.saveProposalPdfToDocuments(input.tenantId, input.proposalId || entityId, input.salesRepId, 'accepted'),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Accepted proposal PDF document save failed', { tenantId: input.tenantId, proposalId: input.proposalId || entityId, error: (error as Error)?.message || String(error) });
-      });
-      await this.createContractFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
-      await this.createDraftInvoiceFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
-      await this.handleProposalAccepted(input);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal accepted', `${proposalContext?.proposalNumber || 'Proposal'} was accepted.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'SUCCESS');
-      await this.createProposalFollowupTask(input.tenantId, input.proposalId || entityId, proposalContext, 'accepted-next-step-task', 'Confirm accepted proposal next step', 'Proposal accepted. Confirm contract, invoice, kickoff date, and customer handoff.', 'HIGH', 1, triggerType);
-      output.actions.push('proposal_deal_won', 'proposal_reminders_cancelled', 'accepted_proposal_pdf_saved', 'proposal_acceptance_handoff');
+      if (hasAction('mark_deal_won')) {
+        await this.updateProposalDealStage(input.tenantId, input.proposalId || entityId, proposalContext, 'Won', triggerType);
+        output.actions.push('proposal_deal_won');
+      }
+      if (hasAction('cancel_proposal_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Proposal', input.proposalId || entityId);
+        output.actions.push('proposal_reminders_cancelled');
+      }
+      if (hasAction('save_proposal_document')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Proposal',
+          input.proposalId || entityId,
+          'save-accepted-proposal-pdf-document',
+          'documents',
+          () => proposalsService.saveProposalPdfToDocuments(input.tenantId, input.proposalId || entityId, input.salesRepId, 'accepted'),
+          input,
+        );
+        output.actions.push('accepted_proposal_pdf_saved');
+      }
+      if (hasAction('create_contract')) {
+        await this.createContractFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
+        output.actions.push('proposal_contract_created');
+      }
+      if (hasAction('create_invoice_draft')) {
+        await this.createDraftInvoiceFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
+        output.actions.push('proposal_invoice_draft_created');
+      }
+      if (hasAction('create_onboarding_task')) {
+        await this.handleProposalAccepted(input, proposalContext);
+        output.actions.push('proposal_acceptance_handoff');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal accepted', `${proposalContext?.proposalNumber || 'Proposal'} was accepted.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'SUCCESS');
+        output.actions.push('proposal_owner_notified');
+      }
     }
     if (triggerType === 'proposal.declined') {
       const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal declined', `${proposalContext?.proposalNumber || 'Proposal'} was declined${input.reason ? `: ${input.reason}` : '.'}`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
-      await this.createProposalFollowupTask(input.tenantId, input.proposalId || entityId, proposalContext, 'declined-followup-task', 'Follow up on declined proposal', 'Proposal was declined. Review feedback, objections, and whether this should move to negotiation or lost.', 'HIGH', 1, triggerType);
-      output.actions.push('proposal_declined_followup_created');
+      if (hasAction('cancel_proposal_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Proposal', input.proposalId || entityId);
+        output.actions.push('proposal_reminders_cancelled');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal declined', `${proposalContext?.proposalNumber || 'Proposal'} was declined${input.reason ? `: ${input.reason}` : '.'}`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
+        output.actions.push('proposal_owner_notified');
+      }
+      if (hasAction('create_declined_followup_task')) {
+        await this.createProposalFollowupTask(input.tenantId, input.proposalId || entityId, proposalContext, 'declined-followup-task', 'Follow up on declined proposal', 'Proposal was declined. Review feedback, objections, and whether this should move to negotiation or lost.', 'HIGH', 1, triggerType);
+        output.actions.push('proposal_declined_followup_created');
+      }
     }
     if (triggerType === 'proposal.expired') {
       const proposalContext = await this.loadProposalContext(input.tenantId, input.proposalId || entityId);
-      await this.cancelEntityReminders(input.tenantId, 'Proposal', input.proposalId || entityId);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal expired', `${proposalContext?.proposalNumber || 'Proposal'} expired without acceptance.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
-      await this.createProposalFollowupTask(input.tenantId, input.proposalId || entityId, proposalContext, 'expired-followup-task', 'Follow up on expired proposal', 'Proposal expired. Confirm whether to revise, resend, or close the deal.', 'HIGH', 1, triggerType);
-      output.actions.push('proposal_expired_reminders_cancelled', 'proposal_expired_followup_created');
+      if (hasAction('cancel_proposal_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Proposal', input.proposalId || entityId);
+        output.actions.push('proposal_expired_reminders_cancelled');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || proposalContext?.lead?.assignedTo?.userId, 'Proposal expired', `${proposalContext?.proposalNumber || 'Proposal'} expired without acceptance.`, `/proposals/${input.proposalId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
+        output.actions.push('proposal_owner_notified');
+      }
+      if (hasAction('create_expired_followup_task')) {
+        await this.createProposalFollowupTask(input.tenantId, input.proposalId || entityId, proposalContext, 'expired-followup-task', 'Follow up on expired proposal', 'Proposal expired. Confirm whether to revise, resend, or close the deal.', 'HIGH', 1, triggerType);
+        output.actions.push('proposal_expired_followup_created');
+      }
     }
     if (triggerType === 'contract.sent') {
       const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Contract',
-        input.contractId || entityId,
-        'save-sent-contract-pdf-document',
-        'documents',
-        () => contractsService.saveContractPdfToDocuments(input.tenantId, input.contractId || entityId, input.ownerUserId, 'sent'),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Contract PDF document save failed', { tenantId: input.tenantId, contractId: input.contractId || entityId, variant: 'sent', error: (error as Error)?.message || String(error) });
-      });
-      if (!input.emailAlreadySent) {
-        await this.sendContractEmail(input.tenantId, input.contractId || entityId, { ...input, contract: contractContext });
+      if (hasAction('save_contract_document')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Contract',
+          input.contractId || entityId,
+          'save-sent-contract-pdf-document',
+          'documents',
+          () => contractsService.saveContractPdfToDocuments(input.tenantId, input.contractId || entityId, input.ownerUserId, 'sent'),
+          input,
+        );
+        output.actions.push('sent_contract_pdf_saved');
       }
-      await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.1d', addDays(new Date(), 1), 'EMAIL', { ...input, recipientEmail: input.recipientEmail || contractContext?.client?.primaryEmail || contractContext?.client?.email });
-      await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.3d', addDays(new Date(), 3), 'NOTIFICATION', input);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract sent', `${contractContext?.contractNumber || 'Contract'} was sent.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
-      output.actions.push('sent_contract_pdf_saved', 'contract_email_sent', 'contract_signing_reminders_scheduled');
+      if (hasAction('send_contract_email') && !input.emailAlreadySent) {
+        const emailOutcome = await this.sendContractEmail(input.tenantId, input.contractId || entityId, { ...input, contract: contractContext });
+        output.actions.push(
+          emailOutcome.executed || emailOutcome.skippedReason === 'duplicate'
+            ? 'contract_email_sent'
+            : 'contract_email_skipped',
+        );
+      }
+      if (hasAction('schedule_contract_reminders')) {
+        await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.1d', addDays(new Date(), 1), 'EMAIL', { ...input, recipientEmail: input.recipientEmail || contractContext?.client?.primaryEmail || contractContext?.client?.email });
+        await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.3d', addDays(new Date(), 3), 'NOTIFICATION', input);
+        output.actions.push('contract_signing_reminders_scheduled');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract sent', `${contractContext?.contractNumber || 'Contract'} was sent.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
+        output.actions.push('contract_owner_notified');
+      }
     }
     if (triggerType === 'contract.viewed') {
-      const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract viewed', `${contractContext?.contractNumber || 'Contract'} was viewed.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, `owner-notification:${input.viewCount || 1}`), triggerType, entityType, entityId);
-      output.actions.push('contract_view_owner_notified');
+      if (hasAction('notify_owner')) {
+        const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
+        await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract viewed', `${contractContext?.contractNumber || 'Contract'} was viewed.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, `owner-notification:${input.viewCount || 1}`), triggerType, entityType, entityId);
+        output.actions.push('contract_view_owner_notified');
+      }
     }
     if (triggerType === 'contract.signed') {
       const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Contract',
-        input.contractId || entityId,
-        'save-signed-contract-pdf-document',
-        'documents',
-        () => contractsService.saveContractPdfToDocuments(input.tenantId, input.contractId || entityId, input.ownerUserId, 'signed'),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Contract PDF document save failed', { tenantId: input.tenantId, contractId: input.contractId || entityId, variant: 'signed', error: (error as Error)?.message || String(error) });
-      });
-      await this.cancelEntityReminders(input.tenantId, 'Contract', input.contractId || entityId);
-      await this.updateContractDealStage(input.tenantId, input.contractId || entityId, contractContext, 'Won', triggerType);
-      await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
-      await this.updateContractCustomerLifecycle(input.tenantId, input.contractId || entityId, contractContext);
-      await this.startCustomerSuccessOnboarding(input.tenantId, 'contract.signed', 'Contract', input.contractId || entityId, { ...input, contract: contractContext });
-      await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract signed', `${contractContext?.contractNumber || 'Contract'} was signed.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'SUCCESS');
-      output.actions.push('signed_contract_pdf_saved', 'contract_reminders_cancelled', 'contract_deal_won', 'contract_customer_lifecycle_updated');
+      if (hasAction('save_contract_document')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Contract',
+          input.contractId || entityId,
+          'save-signed-contract-pdf-document',
+          'documents',
+          () => contractsService.saveContractPdfToDocuments(input.tenantId, input.contractId || entityId, input.ownerUserId, 'signed'),
+          input,
+        );
+        output.actions.push('signed_contract_pdf_saved');
+      }
+      if (hasAction('cancel_contract_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Contract', input.contractId || entityId);
+        output.actions.push('contract_reminders_cancelled');
+      }
+      if (hasAction('update_deal_stage')) {
+        await this.updateContractDealStage(input.tenantId, input.contractId || entityId, contractContext, 'Won', triggerType);
+        output.actions.push('contract_deal_won');
+      }
+      if (hasAction('create_invoice_draft')) {
+        await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
+        output.actions.push('contract_invoice_draft_created');
+      }
+      if (hasAction('update_customer_lifecycle')) {
+        await this.updateContractCustomerLifecycle(input.tenantId, input.contractId || entityId, contractContext);
+        output.actions.push('contract_customer_lifecycle_updated');
+      }
+      if (hasAction('start_customer_onboarding')) {
+        await this.startCustomerSuccessOnboarding(input.tenantId, 'contract.signed', 'Contract', input.contractId || entityId, { ...input, contract: contractContext });
+        output.actions.push('customer_onboarding_started');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract signed', `${contractContext?.contractNumber || 'Contract'} was signed.`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'SUCCESS');
+        output.actions.push('contract_owner_notified');
+      }
     }
     if (triggerType === 'contract.declined') {
       const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
-      await this.createContractFollowupTask(input.tenantId, input.contractId || entityId, contractContext, 'declined-followup-task', 'Follow up on declined contract', 'Contract was declined. Review feedback, objections, and whether the deal should return to negotiation.', 'HIGH', 1, triggerType);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract declined', `${contractContext?.contractNumber || 'Contract'} was declined${input.reason ? `: ${input.reason}` : '.'}`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
-      output.actions.push('contract_declined_followup_created');
+      if (hasAction('cancel_contract_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Contract', input.contractId || entityId);
+        output.actions.push('contract_reminders_cancelled');
+      }
+      if (hasAction('create_contract_followup_task')) {
+        await this.createContractFollowupTask(input.tenantId, input.contractId || entityId, contractContext, 'declined-followup-task', 'Follow up on declined contract', 'Contract was declined. Review feedback, objections, and whether the deal should return to negotiation.', 'HIGH', 1, triggerType);
+        output.actions.push('contract_declined_followup_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, 'Contract declined', `${contractContext?.contractNumber || 'Contract'} was declined${input.reason ? `: ${input.reason}` : '.'}`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
+        output.actions.push('contract_owner_notified');
+      }
     }
     if (triggerType === 'contract.expiring' || triggerType === 'contract.expired') {
       const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
@@ -1123,40 +1388,53 @@ class SalesAutomationService {
       const description = triggerType === 'contract.expired'
         ? 'Contract has expired. Review renewal, replacement agreement, or account follow-up.'
         : 'Contract is approaching expiry. Prepare renewal or extension discussion.';
-      await this.createContractFollowupTask(input.tenantId, input.contractId || entityId, contractContext, actionType, title, description, 'HIGH', 1, triggerType);
-      await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, triggerType === 'contract.expired' ? 'Contract expired' : 'Contract expiring soon', `${contractContext?.contractNumber || 'Contract'} ${triggerType === 'contract.expired' ? 'has expired.' : 'is expiring soon.'}`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
-      output.actions.push('contract_expiry_followup_created');
+      const createTaskAction = triggerType === 'contract.expired' ? 'create_contract_expired_task' : 'create_contract_renewal_task';
+      if (hasAction(createTaskAction)) {
+        await this.createContractFollowupTask(input.tenantId, input.contractId || entityId, contractContext, actionType, title, description, 'HIGH', 1, triggerType);
+        output.actions.push('contract_expiry_followup_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId || contractContext?.createdBy?.userId, triggerType === 'contract.expired' ? 'Contract expired' : 'Contract expiring soon', `${contractContext?.contractNumber || 'Contract'} ${triggerType === 'contract.expired' ? 'has expired.' : 'is expiring soon.'}`, `/contracts/${input.contractId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId, 'WARNING');
+        output.actions.push('contract_owner_notified');
+      }
     }
     if (triggerType === 'invoice.created') {
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Invoice',
-        input.invoiceId || entityId,
-        'save-draft-invoice-pdf-document',
-        'documents',
-        () => invoicesService.saveInvoicePdfToDocuments(input.tenantId, input.invoiceId || entityId, input.actorUserId || input.ownerUserId),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Draft invoice PDF document save failed', { tenantId: input.tenantId, invoiceId: input.invoiceId || entityId, error: (error as Error)?.message || String(error) });
-      });
-      output.actions.push('draft_invoice_pdf_saved');
+      if (hasAction('save_invoice_pdf')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Invoice',
+          input.invoiceId || entityId,
+          'save-draft-invoice-pdf-document',
+          'documents',
+          () => invoicesService.saveInvoicePdfToDocuments(input.tenantId, input.invoiceId || entityId, input.actorUserId || input.ownerUserId),
+          input,
+        );
+        output.actions.push('draft_invoice_pdf_saved');
+      }
     }
     if (triggerType === 'invoice.sent') {
-      await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'Invoice',
-        input.invoiceId || entityId,
-        'save-invoice-pdf-document',
-        'documents',
-        () => invoicesService.saveInvoicePdfToDocuments(input.tenantId, input.invoiceId || entityId, input.actorUserId || input.ownerUserId),
-        input,
-      ).catch((error) => {
-        logger.warn('[SalesAutomation] Invoice PDF document save failed', { tenantId: input.tenantId, invoiceId: input.invoiceId || entityId, error: (error as Error)?.message || String(error) });
-      });
-      await this.scheduleInvoiceReminders(input.tenantId, input.invoiceId || entityId, triggerType);
-      output.actions.push('invoice_pdf_saved', 'invoice_reminders_scheduled');
+      if (hasAction('save_invoice_pdf')) {
+        await this.runSideEffect(
+          input.tenantId,
+          triggerType,
+          'Invoice',
+          input.invoiceId || entityId,
+          'save-invoice-pdf-document',
+          'documents',
+          () => invoicesService.saveInvoicePdfToDocuments(input.tenantId, input.invoiceId || entityId, input.actorUserId || input.ownerUserId),
+          input,
+        );
+        output.actions.push('invoice_pdf_saved');
+      }
+      if (hasAction('schedule_invoice_reminders')) {
+        await this.scheduleInvoiceReminders(input.tenantId, input.invoiceId || entityId, triggerType);
+        output.actions.push('invoice_reminders_scheduled');
+      }
+    }
+    if (triggerType === 'invoice.cancelled' && hasAction('cancel_invoice_reminders')) {
+      await this.cancelEntityReminders(input.tenantId, 'Invoice', input.invoiceId || entityId);
+      output.actions.push('invoice_reminders_cancelled');
     }
     if (triggerType === 'invoice.partiallyPaid' || triggerType === 'invoice.paid' || triggerType === 'payment.received') {
       const invoiceId = input.invoiceId || entityId;
@@ -1167,47 +1445,66 @@ class SalesAutomationService {
       const payment = input.paymentId
         ? await db.invoicePayment.findFirst({ where: { tenantId: input.tenantId, id: input.paymentId, invoiceId } })
         : await db.invoicePayment.findFirst({ where: { tenantId: input.tenantId, invoiceId }, orderBy: { paymentDate: 'desc' } });
-      if (payment) await this.runSideEffect(
-        input.tenantId,
-        triggerType,
-        'InvoicePayment',
-        payment.id,
-        'bookkeeping-sync',
-        'bookkeeping',
-        () => bookkeepingService.syncInvoicePayment(input.tenantId, payment.id),
-        input,
-      );
-      if (fullyPaid) {
-        await this.cancelEntityReminders(input.tenantId, 'Invoice', invoiceId);
-        await this.startCustomerSuccessOnboarding(input.tenantId, 'invoice.paid', 'Invoice', invoiceId, { ...input, invoice });
-      } else {
-        await this.scheduleInvoiceReminders(input.tenantId, invoiceId, triggerType);
-      }
-      await this.notifyOwner(
-        input.tenantId,
-        input.ownerUserId || input.paidByUserId,
-        fullyPaid ? 'Invoice paid' : 'Partial payment received',
-        fullyPaid
-          ? `Invoice ${input.invoiceNumber || invoiceId} is fully paid.`
-          : `Partial payment recorded for invoice ${input.invoiceNumber || invoiceId}. Remaining reminders are still active.`,
-        `/invoice/${invoiceId}`,
-        this.idempotencyKey(input.tenantId, triggerType, 'Invoice', invoiceId, 'payment-notification'),
-        triggerType,
-        'Invoice',
-        invoiceId,
-      );
-      output.actions.push(fullyPaid ? 'invoice_reminders_cancelled' : 'invoice_reminders_rescheduled', 'bookkeeping_synced');
-    }
-    if (triggerType === 'customer.followupDue') {
-      await this.createCustomerFollowupTask(input.tenantId, input.customerId || input.clientId || entityId, input);
-      await this.notifyOwner(input.tenantId, input.ownerUserId, 'Customer follow-up due', `${input.customerName || 'A customer'} is due for post-sale follow-up.`, `/organizations/${input.customerId || input.clientId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, 'Customer', input.customerId || input.clientId || entityId, 'owner-notification'), triggerType, 'Customer', input.customerId || input.clientId || entityId);
-      output.actions.push('customer_followup_task_created');
-    }
-    if (['payment.failed', 'payment.refunded', 'payment.partially_refunded', 'payment.partiallyRefunded', 'payment.voided'].includes(triggerType)) {
-      if (input.paymentId) {
+      if (payment && hasAction('sync_bookkeeping')) {
         await this.runSideEffect(
           input.tenantId,
+          'payment.received',
+          'InvoicePayment',
+          payment.id,
+          'bookkeeping-sync',
+          'bookkeeping',
+          () => bookkeepingService.syncInvoicePayment(input.tenantId, payment.id),
+          input,
+        );
+        output.actions.push('bookkeeping_synced');
+      }
+      if (fullyPaid && hasAction('cancel_invoice_reminders')) {
+        await this.cancelEntityReminders(input.tenantId, 'Invoice', invoiceId);
+        output.actions.push('invoice_reminders_cancelled');
+      }
+      if (fullyPaid && hasAction('start_customer_onboarding')) {
+        await this.startCustomerSuccessOnboarding(input.tenantId, 'invoice.paid', 'Invoice', invoiceId, { ...input, invoice });
+        output.actions.push('customer_onboarding_started');
+      }
+      if (!fullyPaid && hasAction('schedule_invoice_reminders')) {
+        await this.scheduleInvoiceReminders(input.tenantId, invoiceId, triggerType);
+        output.actions.push('invoice_reminders_rescheduled');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(
+          input.tenantId,
+          input.ownerUserId || input.paidByUserId,
+          fullyPaid ? 'Invoice paid' : 'Partial payment received',
+          fullyPaid
+            ? `Invoice ${input.invoiceNumber || invoiceId} is fully paid.`
+            : `Partial payment recorded for invoice ${input.invoiceNumber || invoiceId}. Remaining reminders are still active.`,
+          `/invoice/${invoiceId}`,
+          this.idempotencyKey(input.tenantId, triggerType, 'Invoice', invoiceId, 'payment-notification'),
           triggerType,
+          'Invoice',
+          invoiceId,
+        );
+        output.actions.push('invoice_owner_notified');
+      }
+    }
+    if (triggerType === 'customer.followupDue') {
+      if (hasAction('create_customer_followup_task')) {
+        await this.createCustomerFollowupTask(input.tenantId, input.customerId || input.clientId || entityId, input);
+        output.actions.push('customer_followup_task_created');
+      }
+      if (hasAction('notify_owner')) {
+        await this.notifyOwner(input.tenantId, input.ownerUserId, 'Customer follow-up due', `${input.customerName || 'A customer'} is due for post-sale follow-up.`, `/organizations/${input.customerId || input.clientId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, 'Customer', input.customerId || input.clientId || entityId, 'owner-notification'), triggerType, 'Customer', input.customerId || input.clientId || entityId);
+        output.actions.push('customer_owner_notified');
+      }
+    }
+    if (['payment.failed', 'payment.refunded', 'payment.partially_refunded', 'payment.partiallyRefunded', 'payment.voided'].includes(triggerType)) {
+      if (input.paymentId && hasAction('sync_bookkeeping_reversal')) {
+        const bookkeepingEventName = triggerType === 'payment.partially_refunded'
+          ? 'payment.partiallyRefunded'
+          : triggerType;
+        await this.runSideEffect(
+          input.tenantId,
+          bookkeepingEventName,
           'InvoicePayment',
           input.paymentId,
           `bookkeeping-reversal:${input.refundAmount || ''}`,
@@ -1219,16 +1516,20 @@ class SalesAutomationService {
           },
           input,
         );
+        output.actions.push('bookkeeping_reversal_synced');
       }
-      await this.notifyAdmins(
-        input.tenantId,
-        'Payment needs accounting review',
-        `Payment ${input.paymentId || entityId} was ${triggerType.replace('payment.', '').replace(/([A-Z])/g, ' $1').toLowerCase()}. Bookkeeping has been queued for correction.`,
-        input.invoiceId ? `/invoice/${input.invoiceId}` : '/bookkeeping',
-      );
-      output.actions.push('bookkeeping_reversal_synced');
+      if (hasAction('notify_accounting')) {
+        await this.notifyAdmins(
+          input.tenantId,
+          'Payment needs accounting review',
+          `Payment ${input.paymentId || entityId} was ${triggerType.replace('payment.', '').replace(/([A-Z])/g, ' $1').toLowerCase()}. Bookkeeping has been queued for correction.`,
+          input.invoiceId ? `/invoice/${input.invoiceId}` : '/bookkeeping',
+          { eventName: triggerType, entityType: 'InvoicePayment', entityId: input.paymentId || entityId },
+        );
+        output.actions.push('accounting_notified');
+      }
     }
-    if (['expense.created', 'expense.updated', 'expense.approved'].includes(triggerType)) {
+    if (['expense.created', 'expense.updated', 'expense.approved'].includes(triggerType) && hasAction('sync_bookkeeping_expense')) {
       await this.runSideEffect(
         input.tenantId,
         triggerType,
@@ -1241,7 +1542,7 @@ class SalesAutomationService {
       );
       output.actions.push('expense_bookkeeping_synced');
     }
-    if (triggerType === 'expense.deleted') {
+    if (triggerType === 'expense.deleted' && hasAction('void_bookkeeping_expense')) {
       await this.runSideEffect(
         input.tenantId,
         triggerType,
@@ -1254,9 +1555,39 @@ class SalesAutomationService {
       );
       output.actions.push('expense_bookkeeping_voided');
     }
-    if (triggerType === 'bookkeeping.sync.failed') {
-      await this.notifyAdmins(input.tenantId, 'Bookkeeping sync failed', input.message || 'A bookkeeping sync needs review.', '/bookkeeping');
+    if (triggerType === 'bookkeeping.sync.failed' && hasAction('notify_admin')) {
+      await this.notifyAdmins(
+        input.tenantId,
+        'Bookkeeping sync failed',
+        input.message || 'A bookkeeping sync needs review.',
+        '/bookkeeping',
+        { eventName: triggerType, entityType, entityId },
+      );
       output.actions.push('admin_notified');
+    }
+    if (hasAction('create_activity_log')) {
+      await this.runSideEffect(
+        input.tenantId,
+        triggerType,
+        entityType,
+        entityId,
+        'activity-log',
+        'automation',
+        async () => {
+          activityLogger.log({
+            tenantId: input.tenantId,
+            entityType,
+            entityId,
+            action: 'CREATE',
+            module: 'automation',
+            description: `Sales automation activity recorded for ${triggerType}`,
+            metadata: { triggerType },
+          });
+          return { id: entityId, status: 'logged' };
+        },
+        input,
+      );
+      output.actions.push('activity_logged');
     }
     return output;
   }
@@ -1272,16 +1603,12 @@ class SalesAutomationService {
       () => this.createLeadFollowUpTask(input),
       input,
     );
-    if (!run.executed) return db.task.findFirst({
-      where: { tenantId: input.tenantId, leadId: input.leadId, referenceDoctype: 'SalesAutomation', referenceDocname: `${input.leadId}:first-followup` },
-    });
+    if (!run.executed) return this.findExistingInitialLeadFollowUp(input.tenantId, input.leadId);
     return run.result;
   }
 
   private async createLeadFollowUpTask(input: Record<string, any>) {
-    const existing = await db.task.findFirst({
-      where: { tenantId: input.tenantId, leadId: input.leadId, referenceDoctype: 'SalesAutomation', referenceDocname: `${input.leadId}:first-followup` },
-    });
+    const existing = await this.findExistingInitialLeadFollowUp(input.tenantId, input.leadId);
     if (existing) return existing;
     return db.task.create({
       data: {
@@ -1295,6 +1622,26 @@ class SalesAutomationService {
         leadId: input.leadId,
         referenceDoctype: 'SalesAutomation',
         referenceDocname: `${input.leadId}:first-followup`,
+      },
+    });
+  }
+
+  private async findExistingInitialLeadFollowUp(tenantId: string, leadId: string) {
+    return db.task.findFirst({
+      where: {
+        tenantId,
+        leadId,
+        OR: [
+          {
+            referenceDoctype: 'SalesAutomation',
+            referenceDocname: `${leadId}:first-followup`,
+          },
+          {
+            referenceDoctype: 'Lead',
+            referenceDocname: leadId,
+            title: { startsWith: 'Follow up new lead' },
+          },
+        ],
       },
     });
   }
@@ -1363,39 +1710,53 @@ class SalesAutomationService {
   private async startCustomerSuccessOnboarding(tenantId: string, triggerType: string, entityType: string, entityId: string, input: Record<string, any>) {
     const context = await this.resolveCustomerSuccessContext(tenantId, entityType, entityId, input);
     if (!context?.clientId) return null;
-    const tenant = await db.tenant.findUnique({ where: { id: tenantId } }).catch(() => null);
+    if (!(await automationOrchestratorService.isModuleEnabled(tenantId, 'tasks'))) return null;
+    const tenant = await db.tenant.findUnique({ where: { id: tenantId } }).catch((error: unknown) => {
+      logger.warn('[SalesAutomation] Customer-success settings lookup failed; using defaults', {
+        tenantId,
+        error: (error as Error)?.message || String(error),
+      });
+      return null;
+    });
     const followUpDays = Math.max(Number((tenant?.settings as any)?.customerSuccess?.followUpDays || 14), 1);
-    return this.runSideEffect(
+    await clientLifecycleService.progressTo(context.clientId, tenantId, 'ONBOARDING');
+    if (context.contactId && db.contact?.updateMany) {
+      await db.contact.updateMany({
+        where: { tenantId, id: context.contactId },
+        data: { relationshipStatus: 'Customer' },
+      }).catch((error: Error) => logger.warn('[SalesAutomation] Contact customer status update failed', { tenantId, contactId: context.contactId, error: error.message }));
+    }
+
+    const task = await this.createTaskOnce(tenantId, {
+      eventName: 'onboarding.started',
+      entityType: 'Customer',
+      entityId: context.clientId,
+      actionType: 'onboarding-task',
+      title: `Start customer onboarding for ${context.customerName || 'new customer'}`,
+      description: 'Post-sale handoff started. Confirm kickoff, implementation owner, customer-success owner, billing, documents, and first success milestone.',
+      priority: 'HIGH',
+      dueDate: addBusinessDays(new Date(), 1),
+      assignedToId: context.ownerId || null,
+      clientId: context.clientId,
+      projectId: context.dealId || null,
+      referenceDoctype: 'CustomerSuccess',
+      referenceDocname: `${context.clientId}:onboarding-started`,
+    });
+    if (!task) throw new ConflictError('Customer onboarding task is not yet available', ErrorCodes.VALIDATION_FAILED);
+
+    const reminderWhere = {
       tenantId,
-      'onboarding.started',
-      'Customer',
-      context.clientId,
-      'onboarding-started',
-      'tasks',
-      async () => {
-        await clientLifecycleService.progressTo(context.clientId, tenantId, 'ONBOARDING');
-        if (context.contactId && db.contact?.updateMany) {
-          await db.contact.updateMany({
-            where: { tenantId, id: context.contactId },
-            data: { relationshipStatus: 'Customer' },
-          }).catch((error: Error) => logger.warn('[SalesAutomation] Contact customer status update failed', { tenantId, contactId: context.contactId, error: error.message }));
-        }
-        const task = await db.task.create({
-          data: {
-            tenantId,
-            title: `Start customer onboarding for ${context.customerName || 'new customer'}`,
-            description: 'Post-sale handoff started. Confirm kickoff, implementation owner, customer-success owner, billing, documents, and first success milestone.',
-            status: 'TODO',
-            priority: 'HIGH',
-            dueDate: addBusinessDays(new Date(), 1),
-            assignedToId: context.ownerId || null,
-            clientId: context.clientId,
-            projectId: context.dealId || null,
-            referenceDoctype: 'CustomerSuccess',
-            referenceDocname: `${context.clientId}:onboarding-started`,
-          },
-        });
-        await this.scheduleReminder(tenantId, 'Customer', context.clientId, 'customer.success.followup', addDays(new Date(), followUpDays), 'TASK', {
+      entityType: 'Customer',
+      entityId: context.clientId,
+      reminderType: 'customer.success.followup',
+      channel: 'TASK',
+    };
+    // An existing schedule may already be sent or cancelled; replay must not reactivate it.
+    const existingReminder = await db.salesReminderSchedule.findFirst({ where: reminderWhere });
+    if (!existingReminder?.status) {
+      const reminderRun = await this.runSideEffect(
+        tenantId, 'onboarding.started', 'Customer', context.clientId, 'onboarding-followup-reminder', 'tasks',
+        () => this.scheduleReminder(tenantId, 'Customer', context.clientId, 'customer.success.followup', addDays(new Date(), followUpDays), 'TASK', {
           customerId: context.clientId,
           clientId: context.clientId,
           customerName: context.customerName,
@@ -1403,20 +1764,51 @@ class SalesAutomationService {
           ownerUserId: context.ownerUserId || null,
           dealId: context.dealId || null,
           trigger: triggerType,
-        });
-        await this.notifyOwner(
+        }),
+        { customerId: context.clientId, followUpDays },
+      );
+      const reminder = reminderRun.executed
+        ? reminderRun.result
+        : await db.salesReminderSchedule.findFirst({ where: reminderWhere });
+      if (!reminder?.status) throw new ConflictError('Customer onboarding reminder is not yet available', ErrorCodes.VALIDATION_FAILED);
+    }
+
+    const notificationKey = this.idempotencyKey(tenantId, 'onboarding.started', 'Customer', context.clientId, 'owner-notification');
+    const actionUrl = `/organizations/${context.clientId}`;
+    const existingNotification = context.ownerUserId && db.notification?.findFirst
+      ? await db.notification.findFirst({
+        where: {
           tenantId,
-          context.ownerUserId,
-          'Customer onboarding started',
-          `${context.customerName || 'A customer'} is ready for post-sale onboarding.`,
-          `/organizations/${context.clientId}`,
-          this.idempotencyKey(tenantId, 'onboarding.started', 'Customer', context.clientId, 'owner-notification'),
-          'onboarding.started',
-          'Customer',
-          context.clientId,
-          'SUCCESS',
-        );
-        activityLogger.log({
+          userId: context.ownerUserId,
+          title: 'Customer onboarding started',
+          actionUrl,
+          metadata: { path: ['automation'], equals: true },
+        },
+      })
+      : null;
+    if (!existingNotification) {
+      const notificationRun = await this.notifyOwner(
+        tenantId,
+        context.ownerUserId,
+        'Customer onboarding started',
+        `${context.customerName || 'A customer'} is ready for post-sale onboarding.`,
+        actionUrl,
+        notificationKey,
+        'onboarding.started',
+        'Customer',
+        context.clientId,
+        'SUCCESS',
+        { onboardingKey: notificationKey },
+      );
+      if (notificationRun && !notificationRun.executed && !['duplicate', 'module_disabled'].includes(notificationRun.skippedReason || '')) {
+        throw new ConflictError('Customer onboarding notification is not yet available', ErrorCodes.VALIDATION_FAILED);
+      }
+    }
+
+    const auditRun = await this.runSideEffect(
+      tenantId, 'onboarding.started', 'Customer', context.clientId, 'onboarding-audit', 'automation',
+      async () => {
+        await activityLogger.log({
           tenantId,
           entityType: 'Customer',
           entityId: context.clientId,
@@ -1426,7 +1818,19 @@ class SalesAutomationService {
           userId: context.ownerUserId || undefined,
           metadata: { trigger: triggerType, sourceEntityType: entityType, sourceEntityId: entityId, dealId: context.dealId || null, taskId: task.id },
         });
-        eventBus.emit('onboarding.started', {
+        return { id: task.id, status: 'logged' };
+      },
+      { customerId: context.clientId, taskId: task.id },
+    );
+    if (!auditRun.executed && auditRun.skippedReason !== 'duplicate') {
+      throw new ConflictError('Customer onboarding audit is not yet available', ErrorCodes.VALIDATION_FAILED);
+    }
+
+    // Retain the former aggregate key so a completed legacy run cannot emit this event twice.
+    const eventRun = await this.runSideEffect(
+      tenantId, 'onboarding.started', 'Customer', context.clientId, 'onboarding-started', 'tasks',
+      async () => {
+        await domainEventOutbox.enqueue(prisma, 'onboarding.started', {
           tenantId,
           customerId: context.clientId,
           clientId: context.clientId,
@@ -1439,11 +1843,19 @@ class SalesAutomationService {
           ownerUserId: context.ownerUserId || undefined,
           customerName: context.customerName || undefined,
           trigger: triggerType,
+        }, {
+          entityType: 'Customer',
+          entityId: context.clientId,
+          dedupeKey: `onboarding.started:${context.clientId}`,
         });
-        return { taskId: task.id, customerId: context.clientId, followUpDays };
+        return { id: context.clientId, status: 'queued' };
       },
       { ...input, customerId: context.clientId, followUpDays },
     );
+    if (!eventRun.executed && eventRun.skippedReason !== 'duplicate') {
+      throw new ConflictError('Customer onboarding event is not yet available', ErrorCodes.VALIDATION_FAILED);
+    }
+    return { taskId: task.id, customerId: context.clientId, followUpDays };
   }
 
   private async resolveCustomerSuccessContext(tenantId: string, entityType: string, entityId: string, input: Record<string, any>) {
@@ -1572,10 +1984,7 @@ class SalesAutomationService {
         return { id: leadId, status: 'scored' };
       },
       { leadId },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Lead scoring failed', { tenantId, leadId, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
   private async flagDuplicateLead(tenantId: string, leadId: string, input: Record<string, any>) {
@@ -1597,19 +2006,21 @@ class SalesAutomationService {
         });
         if (!duplicate) return { id: leadId, status: 'unique' };
         await db.lead.update({
-          where: { id: leadId },
+          where: { id: leadId, tenantId },
           data: { status: 'DUPLICATE', duplicateOfLeadId: duplicate.id, closureReason: 'Potential duplicate email or phone detected by automation', closedAt: new Date() },
         });
         return { id: leadId, status: 'duplicate', duplicateOfLeadId: duplicate.id };
       },
       { leadId, email: input.email || null, phone: input.phone || null },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Duplicate lead check failed', { tenantId, leadId, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
-  private async handleDealCreated(entityId: string, input: Record<string, any>, output: Record<string, any>) {
+  private async handleDealCreated(
+    entityId: string,
+    input: Record<string, any>,
+    output: Record<string, any>,
+    selectedActions: Set<string>,
+  ) {
     const dealId = input.dealId || input.projectId || entityId;
     const deal = await db.project.findFirst({ where: { id: dealId, tenantId: input.tenantId } });
     if (!deal) throw new NotFoundError('Deal not found for automation', ErrorCodes.RESOURCE_NOT_FOUND);
@@ -1618,7 +2029,7 @@ class SalesAutomationService {
     if (!deal.dealStatus) updates.dealStatus = 'Qualification';
     if (deal.probability === null || deal.probability === undefined) updates.probability = 25;
     if (!deal.expectedClosureDate) updates.expectedClosureDate = addDays(new Date(), 30);
-    if (Object.keys(updates).length) {
+    if (selectedActions.has('set_deal_defaults') && Object.keys(updates).length) {
       await this.runSideEffect(
         input.tenantId,
         'deal.created',
@@ -1626,22 +2037,24 @@ class SalesAutomationService {
         dealId,
         'set-defaults',
         'deals',
-        () => db.project.update({ where: { id: dealId }, data: updates }),
+        () => db.project.update({ where: { id: dealId, tenantId: input.tenantId }, data: updates }),
         { dealId, updates },
       );
       output.actions.push('deal_defaults_set');
     }
 
-    await this.createDealWorkflowTask(input.tenantId, dealId, { ...input, ...deal, triggerType: 'deal.created' }, 'first-deal-task', 'Plan first deal step', 'New deal created. Confirm buying process, stakeholders, value, expected close date, and next sales step.', 'HIGH', 1);
-    await this.ensureDealDocumentFolder(input.tenantId, dealId, { ...input, ...deal });
-    await this.notifyOwner(input.tenantId, input.ownerUserId, 'New deal created', `${input.dealName || deal.name || 'A deal'} needs a next step.`, `/deals/${dealId}`, this.idempotencyKey(input.tenantId, 'deal.created', 'Deal', dealId, 'owner-notification'), 'deal.created', 'Deal', dealId);
-
-    const value = Number(input.value ?? deal.expectedDealValue ?? deal.dealValue ?? deal.contractValue ?? 0);
-    if (value >= 10000) {
-      await this.notifyAdmins(input.tenantId, 'High-value deal created', `${input.dealName || deal.name || 'A deal'} is valued at ${value}.`, `/deals/${dealId}`);
-      output.actions.push('high_value_manager_notified');
+    if (selectedActions.has('create_first_deal_task')) {
+      await this.createDealWorkflowTask(input.tenantId, dealId, { ...input, ...deal, triggerType: 'deal.created' }, 'first-deal-task', 'Plan first deal step', 'New deal created. Confirm buying process, stakeholders, value, expected close date, and next sales step.', 'HIGH', 1);
+      output.actions.push('first_deal_task_created');
     }
-    output.actions.push('first_deal_task_created', 'deal_document_folder_ready');
+    if (selectedActions.has('create_deal_document_folder')) {
+      await this.ensureDealDocumentFolder(input.tenantId, dealId, { ...input, ...deal });
+      output.actions.push('deal_document_folder_ready');
+    }
+    if (selectedActions.has('notify_owner')) {
+      await this.notifyOwner(input.tenantId, input.ownerUserId, 'New deal created', `${input.dealName || deal.name || 'A deal'} needs a next step.`, `/deals/${dealId}`, this.idempotencyKey(input.tenantId, 'deal.created', 'Deal', dealId, 'owner-notification'), 'deal.created', 'Deal', dealId);
+      output.actions.push('deal_owner_notified');
+    }
   }
 
   private async createDealWorkflowTask(
@@ -1695,117 +2108,151 @@ class SalesAutomationService {
     return run.result;
   }
 
-  private async handleDealStageChanged(entityId: string, input: Record<string, any>, output: Record<string, any>) {
+  private async handleDealStageChanged(
+    entityId: string,
+    input: Record<string, any>,
+    output: Record<string, any>,
+    selectedActions: Set<string>,
+  ) {
     const stage = cleanStatus(input.newStageName || input.newStageSlug || input.stageName);
     const dealId = input.dealId || input.projectId || entityId;
     const stageKey = stage.toLowerCase().replace(/_/g, '-');
     const stageInput = { ...input, triggerType: 'deal.stageChanged' };
-    if (stage.includes('DISCOVERY') || stage.includes('QUALIFICATION') || stage.includes('QUALIFIED')) {
+    const createFollowupTask = selectedActions.has('create_stage_followup_task');
+    const scheduleStageReminder = selectedActions.has('schedule_stage_reminder');
+    if (createFollowupTask && (stage.includes('DISCOVERY') || stage.includes('QUALIFICATION') || stage.includes('QUALIFIED'))) {
       await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:requirements-demo-task`, 'Confirm requirements and demo plan', 'Deal moved into discovery/qualification. Confirm requirements, decision makers, use case, and demo plan.', 'HIGH', 1);
       output.actions.push('deal_discovery_task_created');
     }
     if (stage.includes('DEMO')) {
-      await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:demo-followup-task`, 'Follow up after demo', 'Deal is in demo stage. Confirm attendee feedback, blockers, decision timeline, and next step.', 'HIGH', 1);
-      await this.scheduleReminder(input.tenantId, 'Deal', dealId, `deal.${stageKey}.followup`, addBusinessDays(new Date(), 1), 'TASK', input);
-      output.actions.push('deal_demo_followup_created');
+      // The Deal stage workflow owns the Demo Scheduled follow-up task.
+      if (createFollowupTask && stage !== 'DEMO_SCHEDULED') {
+        await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:demo-followup-task`, 'Follow up after demo', 'Deal is in demo stage. Confirm attendee feedback, blockers, decision timeline, and next step.', 'HIGH', 1);
+        output.actions.push('deal_demo_followup_created');
+      }
+      if (scheduleStageReminder) {
+        await this.scheduleReminder(input.tenantId, 'Deal', dealId, `deal.${stageKey}.followup`, addBusinessDays(new Date(), 1), stage === 'DEMO_SCHEDULED' ? 'NOTIFICATION' : 'TASK', input);
+        output.actions.push('deal_demo_reminder_scheduled');
+      }
     }
     if (stage.includes('PROPOSAL')) {
-      await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:proposal-task`, 'Prepare and send proposal', 'Deal moved to proposal stage. Confirm pricing, terms, approval path, and send the proposal.', 'HIGH', 1);
-      await this.scheduleReminder(input.tenantId, 'Deal', dealId, 'deal.proposal.followup.1d', addDays(new Date(), 1), 'TASK', input);
-      await this.scheduleReminder(input.tenantId, 'Deal', dealId, 'deal.proposal.followup.3d', addDays(new Date(), 3), 'NOTIFICATION', input);
-      output.actions.push('deal_proposal_task_created', 'deal_proposal_followups_scheduled');
-    }
-    if (stage.includes('NEGOTIATION')) {
-      await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:negotiation-followup-task`, 'Follow up on negotiation', 'Deal moved to negotiation. Confirm final blockers, discount approvals, stakeholder alignment, and close plan.', 'HIGH', 1);
-      if (Number(input.discountAmount || input.discountPercent || 0) > 0 || input.discountApprovalRequired) {
-        await this.notifyAdmins(input.tenantId, 'Discount approval may be needed', `${input.dealName || input.projectName || 'A deal'} is in negotiation and may need manager approval.`, `/deals/${dealId}`);
+      // A sent Deal stage already has one follow-up task from the Deal workflow.
+      if (createFollowupTask && stage !== 'PROPOSAL_SENT') {
+        await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:proposal-task`, 'Prepare and send proposal', 'Deal moved to proposal stage. Confirm pricing, terms, approval path, and send the proposal.', 'HIGH', 1);
+        output.actions.push('deal_proposal_task_created');
       }
+      if (scheduleStageReminder) {
+        await this.scheduleReminder(input.tenantId, 'Deal', dealId, 'deal.proposal.followup.1d', addDays(new Date(), 1), 'NOTIFICATION', input);
+        await this.scheduleReminder(input.tenantId, 'Deal', dealId, 'deal.proposal.followup.3d', addDays(new Date(), 3), 'NOTIFICATION', input);
+        output.actions.push('deal_proposal_followups_scheduled');
+      }
+    }
+    if (createFollowupTask && stage.includes('NEGOTIATION')) {
+      await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:negotiation-followup-task`, 'Follow up on negotiation', 'Deal moved to negotiation. Confirm final blockers, discount approvals, stakeholder alignment, and close plan.', 'HIGH', 1);
       output.actions.push('deal_negotiation_followup_created');
     }
-    if (stage === 'WON' || stage.includes('CLOSED_WON')) {
-      await this.createOnboardingTask(input.tenantId, dealId, input);
+    if (createFollowupTask && (stage === 'WON' || stage.includes('CLOSED_WON'))) {
       await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:contract-invoice-workflow`, 'Start contract and invoice workflow', 'Deal is won. Prepare contract, invoice draft, billing handoff, and customer onboarding.', 'HIGH', 1);
-      output.actions.push('deal_onboarding_task_created', 'deal_contract_invoice_task_created');
+      output.actions.push('deal_contract_invoice_task_created');
     }
     if (stage === 'LOST' || stage.includes('CLOSED_LOST')) {
-      if (!input.lostReason) throw new BadRequestError('Lost reason is required when a deal is marked Lost', ErrorCodes.VALIDATION_FAILED);
-      await this.cancelEntityReminders(input.tenantId, 'Deal', dealId);
-      await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:lost-nurture-task`, 'Plan nurture follow-up', `Deal moved to Lost. Reason: ${input.lostReason}. Review and schedule a future touch if appropriate.`, 'LOW', 30);
-      output.actions.push('deal_reminders_cancelled', 'deal_lost_nurture_task_created');
+      if (scheduleStageReminder) {
+        await this.cancelEntityReminders(input.tenantId, 'Deal', dealId);
+        output.actions.push('deal_reminders_cancelled');
+      }
+      if (createFollowupTask) {
+        if (!input.lostReason) throw new BadRequestError('Lost reason is required when a deal is marked Lost', ErrorCodes.VALIDATION_FAILED);
+        await this.createDealWorkflowTask(input.tenantId, dealId, stageInput, `${stageKey}:lost-nurture-task`, 'Plan nurture follow-up', `Deal moved to Lost. Reason: ${input.lostReason}. Review and schedule a future touch if appropriate.`, 'LOW', 30);
+        output.actions.push('deal_lost_nurture_task_created');
+      }
     }
   }
 
   async scheduleInvoiceReminders(tenantId: string, invoiceId: string, reason = 'invoice.sent') {
-    const run = await this.runSideEffect(
-      tenantId,
-      reason,
-      'Invoice',
+    const invoice = await prisma.invoice.findFirst({
+      where: { id: invoiceId, tenantId },
+      include: { client: { select: { clientName: true, primaryEmail: true, email: true, assignedOwner: { select: { userId: true } } } } },
+    } as any);
+    if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+    await this.cancelEntityReminders(tenantId, 'Invoice', invoiceId);
+    if (!this.invoiceCanReceiveReminders(invoice)) return [];
+    const dueDate = new Date((invoice as any).dueDate || Date.now());
+    const payload = {
       invoiceId,
-      `reminder-set:${reason}`,
-      'automation',
-      async () => {
-        const invoice = await prisma.invoice.findFirst({
-          where: { id: invoiceId, tenantId },
-          include: { client: { select: { clientName: true, primaryEmail: true, email: true, assignedOwner: { select: { userId: true } } } } },
-        } as any);
-        if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        await this.cancelEntityReminders(tenantId, 'Invoice', invoiceId);
-        const dueDate = new Date((invoice as any).dueDate || Date.now());
-        const payload = {
-          invoiceId,
-          invoiceNumber: (invoice as any).invoiceNumber,
-          amountDue: Number((invoice as any).amountDue || (invoice as any).total || 0),
-          dueDate: dueDate.toISOString(),
-          ownerUserId: (invoice as any).client?.assignedOwner?.userId || null,
-          recipientEmail: (invoice as any).client?.primaryEmail || (invoice as any).client?.email || null,
-          recipientName: (invoice as any).client?.clientName || null,
-        };
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.soon', addDays(dueDate, -3), 'NOTIFICATION', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.soon', addDays(dueDate, -3), 'EMAIL', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.today', dueDate, 'NOTIFICATION', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.today', dueDate, 'EMAIL', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.3d', addDays(dueDate, 3), 'TASK', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.3d', addDays(dueDate, 3), 'EMAIL', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.7d', addDays(dueDate, 7), 'NOTIFICATION', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.7d', addDays(dueDate, 7), 'EMAIL', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.14d', addDays(dueDate, 14), 'NOTIFICATION', payload);
-        await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.14d', addDays(dueDate, 14), 'EMAIL', payload);
-      },
-      { invoiceId },
-    );
-    if (!run.executed) {
-      return db.salesReminderSchedule.findMany({ where: { tenantId, entityType: 'Invoice', entityId: invoiceId } });
-    }
-    return run.result;
+      invoiceNumber: (invoice as any).invoiceNumber,
+      amountDue: Number((invoice as any).amountDue || (invoice as any).total || 0),
+      dueDate: dueDate.toISOString(),
+      ownerUserId: (invoice as any).client?.assignedOwner?.userId || null,
+      recipientEmail: (invoice as any).client?.primaryEmail || (invoice as any).client?.email || null,
+      recipientName: (invoice as any).client?.clientName || null,
+      scheduleReason: reason,
+    };
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.soon', addDays(dueDate, -3), 'NOTIFICATION', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.soon', addDays(dueDate, -3), 'EMAIL', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.today', dueDate, 'NOTIFICATION', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.today', dueDate, 'EMAIL', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.3d', addDays(dueDate, 3), 'TASK', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.3d', addDays(dueDate, 3), 'EMAIL', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.7d', addDays(dueDate, 7), 'NOTIFICATION', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.7d', addDays(dueDate, 7), 'EMAIL', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.14d', addDays(dueDate, 14), 'NOTIFICATION', payload);
+    await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.overdue.14d', addDays(dueDate, 14), 'EMAIL', payload);
+    return db.salesReminderSchedule.findMany({ where: { tenantId, entityType: 'Invoice', entityId: invoiceId } });
   }
 
   async scheduleReminder(tenantId: string, entityType: string, entityId: string, reminderType: string, scheduledFor: Date, channel = 'NOTIFICATION', payload: Record<string, any> = {}) {
-    const run = await this.runSideEffect(
-      tenantId,
-      `${entityType.toLowerCase()}.reminder`,
-      entityType,
-      entityId,
-      `${reminderType}:${channel}`,
-      'automation',
-      () => db.salesReminderSchedule.upsert({
-        where: { tenantId_entityType_entityId_reminderType_channel: { tenantId, entityType, entityId, reminderType, channel } },
-        create: { tenantId, entityType, entityId, reminderType, scheduledFor, channel, payload, status: 'SCHEDULED' },
-        update: { scheduledFor, payload, status: 'SCHEDULED', sentAt: null, cancelledAt: null },
-      }),
-      { reminderType, scheduledFor: scheduledFor.toISOString(), channel, payload },
-    );
-    if (!run.executed) {
-      return db.salesReminderSchedule.findFirst({ where: { tenantId, entityType, entityId, reminderType, channel } });
+    if (!(await this.reminderSourceIsActive(tenantId, entityType, entityId, payload))) return null;
+    const reminder = await db.salesReminderSchedule.upsert({
+      where: { tenantId_entityType_entityId_reminderType_channel: { tenantId, entityType, entityId, reminderType, channel } },
+      create: { tenantId, entityType, entityId, reminderType, scheduledFor, channel, payload, status: 'SCHEDULED' },
+      update: {
+        scheduledFor,
+        payload,
+        status: 'SCHEDULED',
+        sentAt: null,
+        cancelledAt: null,
+        claimedAt: null,
+        claimedBy: null,
+        processingStartedAt: null,
+        lastError: null,
+      },
+    });
+    // A terminal transition may have committed between the first read and the upsert.
+    if (!(await this.reminderSourceIsActive(tenantId, entityType, entityId, payload))) {
+      await this.cancelEntityReminders(tenantId, entityType, entityId);
     }
-    return run.result;
+    return reminder;
   }
 
   async cancelEntityReminders(tenantId: string, entityType: string, entityId: string) {
-    const run = await this.runSideEffect(tenantId, `${entityType.toLowerCase()}.reminder.cancel`, entityType, entityId, 'cancel-reminders', 'automation', () => db.salesReminderSchedule.updateMany({
-      where: { tenantId, entityType, entityId, status: 'SCHEDULED' },
-      data: { status: 'CANCELLED', cancelledAt: new Date() },
-    }));
-    return run.result;
+    return db.salesReminderSchedule.updateMany({
+      where: { tenantId, entityType, entityId, status: { in: ['SCHEDULED', 'PENDING', 'PROCESSING'] } },
+      data: { status: 'CANCELLED', cancelledAt: new Date(), claimedAt: null, claimedBy: null, processingStartedAt: null },
+    });
+  }
+
+  private invoiceCanReceiveReminders(invoice: any) {
+    return ['SENT', 'VIEWED', 'PARTIALLY_PAID', 'OVERDUE'].includes(cleanStatus(invoice.status))
+      && Number(invoice.amountDue) > 0;
+  }
+
+  private async reminderSourceIsActive(tenantId: string, entityType: string, entityId: string, payload: Record<string, any> = {}) {
+    if (entityType === 'Invoice') {
+      const invoice = await db.invoice.findFirst({ where: { id: entityId, tenantId }, select: { status: true, amountDue: true, dueDate: true } });
+      if (!invoice || !this.invoiceCanReceiveReminders(invoice)) return false;
+      if (payload.dueDate && invoice.dueDate && new Date(payload.dueDate).getTime() !== new Date(invoice.dueDate).getTime()) return false;
+      return true;
+    }
+    if (entityType === 'Proposal') {
+      const proposal = await db.proposal.findFirst({ where: { id: entityId, tenantId }, select: { status: true } });
+      return !!proposal && ['SENT', 'VIEWED'].includes(cleanStatus(proposal.status));
+    }
+    if (entityType === 'Contract') {
+      const contract = await db.contract.findFirst({ where: { id: entityId, tenantId }, select: { status: true, signedAt: true } });
+      return !!contract && !contract.signedAt && cleanStatus(contract.status) === 'SENT';
+    }
+    return true;
   }
 
   async processDueReminders(
@@ -1813,16 +2260,43 @@ class SalesAutomationService {
     options: { workerId?: string; stuckAfterMs?: number } = {},
   ) {
     const workerId = options.workerId || DEFAULT_REMINDER_WORKER_ID;
-    const reminders = await this.claimDueReminders(limit, workerId, options.stuckAfterMs);
+    const leaseMs = positiveInteger(
+      options.stuckAfterMs === undefined ? undefined : String(options.stuckAfterMs),
+      REMINDER_PROCESSING_TIMEOUT_MS,
+    );
+    const reminders = await this.claimDueReminders(limit, workerId, leaseMs);
 
     for (const reminder of reminders) {
-      await this.sendReminder(reminder).catch(async (error) => {
+      await this.processClaimedReminder(reminder, workerId, leaseMs).catch(async (error) => {
         const message = (error as Error)?.message || String(error);
         logger.warn('[SalesAutomation] Reminder failed', { reminderId: reminder.id, tenantId: reminder.tenantId, workerId, error: message });
-        await this.markReminderFailed(reminder.id, workerId, message);
+        await this.markReminderFailed(reminder, message);
       });
     }
     return { processed: reminders.length };
+  }
+
+  private async processClaimedReminder(reminder: any, workerId: string, leaseMs: number) {
+    const heartbeatIntervalMs = Math.max(1000, Math.floor(leaseMs / 3));
+    const heartbeat = setInterval(() => {
+      const now = new Date();
+      void db.salesReminderSchedule.updateMany({
+        where: this.reminderClaimWhere(reminder, workerId),
+        data: { claimedAt: now, processingStartedAt: now },
+      }).catch((error: any) => logger.warn('[SalesAutomation] Reminder claim heartbeat failed', {
+        reminderId: reminder.id,
+        tenantId: reminder.tenantId,
+        workerId,
+        error,
+      }));
+    }, heartbeatIntervalMs);
+    heartbeat.unref?.();
+
+    try {
+      await this.sendReminder(reminder);
+    } finally {
+      clearInterval(heartbeat);
+    }
   }
 
   private async claimDueReminders(limit: number, workerId: string, stuckAfterMs = REMINDER_PROCESSING_TIMEOUT_MS) {
@@ -1847,7 +2321,9 @@ class SalesAutomationService {
       const result = await db.salesReminderSchedule.updateMany({
         where: {
           id: candidate.id,
-          scheduledFor: { lte: now },
+          tenantId: candidate.tenantId,
+          scheduledFor: candidate.scheduledFor,
+          ...(candidate.attemptCount === undefined ? {} : { attemptCount: candidate.attemptCount }),
           OR: [
             { status: { in: ['SCHEDULED', 'PENDING'] } },
             { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
@@ -1879,6 +2355,7 @@ class SalesAutomationService {
     const payload = reminder.payload || {};
     const channels = this.reminderChannels(reminder.channel);
     for (const channel of channels) {
+      if (!(await this.ensureClaimedReminderIsCurrent(reminder))) return;
       if (channel === 'TASK') {
         await this.sendTaskReminder(reminder);
       } else if (channel === 'NOTIFICATION') {
@@ -1891,11 +2368,13 @@ class SalesAutomationService {
     }
     const sentAt = new Date();
     const sentUpdate = await db.salesReminderSchedule.updateMany({
-      where: { id: reminder.id, status: 'PROCESSING', claimedBy: reminder.claimedBy },
+      where: this.reminderClaimWhere(reminder),
       data: {
         status: 'SENT',
         sentAt,
         lastError: null,
+        claimedAt: null,
+        claimedBy: null,
         processingStartedAt: null,
       },
     });
@@ -1913,26 +2392,55 @@ class SalesAutomationService {
     });
   }
 
-  private async markReminderFailed(reminderId: string, workerId: string, error: string) {
+  private async markReminderFailed(reminder: any, error: string) {
     await db.salesReminderSchedule.updateMany({
-      where: { id: reminderId, status: 'PROCESSING', claimedBy: workerId },
+      where: this.reminderClaimWhere(reminder),
       data: {
         status: 'FAILED',
         lastError: error,
+        claimedAt: null,
+        claimedBy: null,
         processingStartedAt: null,
       },
     });
   }
 
+  private reminderClaimWhere(reminder: any, workerId = reminder.claimedBy) {
+    return {
+      id: reminder.id,
+      tenantId: reminder.tenantId,
+      status: 'PROCESSING',
+      claimedBy: workerId,
+      ...(reminder.scheduledFor === undefined ? {} : { scheduledFor: reminder.scheduledFor }),
+      ...(reminder.attemptCount === undefined ? {} : { attemptCount: reminder.attemptCount }),
+    };
+  }
+
+  private async ensureClaimedReminderIsCurrent(reminder: any) {
+    if (!(await this.reminderSourceIsActive(reminder.tenantId, reminder.entityType, reminder.entityId, reminder.payload || {}))) {
+      await db.salesReminderSchedule.updateMany({
+        where: this.reminderClaimWhere(reminder),
+        data: { status: 'CANCELLED', cancelledAt: new Date(), claimedAt: null, claimedBy: null, processingStartedAt: null },
+      });
+      return false;
+    }
+    const current = await db.salesReminderSchedule.updateMany({
+      where: this.reminderClaimWhere(reminder),
+      data: { claimedAt: new Date() },
+    });
+    return current.count === 1;
+  }
+
   private async sendTaskReminder(reminder: any) {
-      const existingTask = await db.task.findFirst({ where: { tenantId: reminder.tenantId, referenceDoctype: 'SalesReminderSchedule', referenceDocname: reminder.id } });
+      const occurrenceKey = this.reminderOccurrenceKey(reminder);
+      const existingTask = await db.task.findFirst({ where: { tenantId: reminder.tenantId, referenceDoctype: 'SalesReminderSchedule', referenceDocname: occurrenceKey } });
       if (!existingTask) {
-        await this.runSideEffect(
+        const outcome = await this.runSideEffect(
           reminder.tenantId,
           'reminder.sent',
           'SalesReminderSchedule',
           reminder.id,
-          'task',
+          `task:${occurrenceKey}`,
           'tasks',
           () => db.task.create({
             data: {
@@ -1943,29 +2451,31 @@ class SalesAutomationService {
               priority: reminder.reminderType.includes('overdue') || reminder.reminderType.includes('escalation') ? 'HIGH' : 'MEDIUM',
               dueDate: new Date(),
               referenceDoctype: 'SalesReminderSchedule',
-              referenceDocname: reminder.id,
+              referenceDocname: occurrenceKey,
             },
           }),
-          { reminderId: reminder.id, reminderType: reminder.reminderType },
+          { reminderId: reminder.id, reminderType: reminder.reminderType, occurrenceKey },
         );
+        this.assertReminderSideEffectDelivered(outcome, 'TASK');
       }
   }
 
   private async sendNotificationReminder(reminder: any, payload: Record<string, any>) {
     if (!payload.ownerUserId) throw new Error('Notification reminder is missing ownerUserId');
-    await this.notifyOwner(
+    const outcome = await this.notifyOwner(
       reminder.tenantId,
       payload.ownerUserId,
       this.reminderTitle(reminder),
       this.reminderMessage(reminder),
       this.entityUrl(reminder),
-      `${reminder.tenantId}:SalesReminderSchedule:${reminder.id}:notification`,
+      `${reminder.tenantId}:SalesReminderSchedule:${this.reminderOccurrenceKey(reminder)}:notification`,
       'reminder.sent',
       'SalesReminderSchedule',
-      reminder.id,
+      this.reminderOccurrenceKey(reminder),
       reminder.reminderType.includes('overdue') || reminder.reminderType.includes('failed') ? 'WARNING' : 'INFO',
       { reminderId: reminder.id, entityType: reminder.entityType, entityId: reminder.entityId },
     );
+    this.assertReminderSideEffectDelivered(outcome, 'NOTIFICATION');
   }
 
   private async sendEmailReminder(reminder: any, payload: Record<string, any>) {
@@ -1980,22 +2490,26 @@ class SalesAutomationService {
       'reminder.sent',
       'SalesReminderSchedule',
       reminder.id,
-      `email:${reminder.reminderType}:${recipient}`,
+      `email:${reminder.reminderType}:${recipient}:${this.reminderOccurrenceKey(reminder)}`,
       'emails',
-      () => tenantMailerService.sendTenantEmail({
-        tenantId: reminder.tenantId,
-        preferredUserId: payload.ownerUserId || payload.senderUserId || payload.createdByUserId || undefined,
-        to: recipient,
-        subject,
-        html,
-        text,
-        relatedEntityType: reminder.entityType,
-        relatedEntityId: reminder.entityId,
-      }),
+      async () => {
+        const delivery = await tenantMailerService.sendTenantEmail({
+          tenantId: reminder.tenantId,
+          preferredUserId: payload.ownerUserId || payload.senderUserId || payload.createdByUserId || undefined,
+          to: recipient,
+          subject,
+          html,
+          text,
+          relatedEntityType: reminder.entityType,
+          relatedEntityId: reminder.entityId,
+        });
+        if (!delivery.sent) throw new Error(delivery.error || 'Email reminder delivery failed');
+        return delivery;
+      },
       { reminderId: reminder.id, reminderType: reminder.reminderType, recipient },
     );
+    this.assertReminderSideEffectDelivered(deliveryRun, 'EMAIL');
     const delivery = deliveryRun.result || { sent: true, senderEmail: null };
-    if (!delivery.sent) throw new Error(delivery.error || 'Email reminder delivery failed');
     activityLogger.log({
       tenantId: reminder.tenantId,
       entityType: reminder.entityType,
@@ -2005,6 +2519,14 @@ class SalesAutomationService {
       description: `Email reminder delivered to ${recipient}`,
       metadata: { reminderId: reminder.id, channel: 'EMAIL', recipient, senderEmail: delivery.senderEmail },
     });
+  }
+
+  private assertReminderSideEffectDelivered(
+    outcome: { executed: boolean; skippedReason?: string } | undefined,
+    channel: string,
+  ) {
+    if (outcome?.executed || outcome?.skippedReason === 'duplicate') return;
+    throw new Error(`${channel} reminder delivery was skipped: ${outcome?.skippedReason || 'unknown_reason'}`);
   }
 
   private async loadContractContext(tenantId: string, contractId: string) {
@@ -2022,7 +2544,9 @@ class SalesAutomationService {
   private async sendContractEmail(tenantId: string, contractId: string, input: Record<string, any>) {
     const contract = input.contract || await this.loadContractContext(tenantId, contractId);
     const recipient = input.recipientEmail || contract?.client?.primaryEmail || contract?.client?.email;
-    if (!recipient) return null;
+    if (!recipient) {
+      throw new BadRequestError('Contract email recipient is required', ErrorCodes.VALIDATION_FAILED);
+    }
     const contractNumber = contract?.contractNumber || input.contractNumber || contractId;
     const link = `/contracts/${contractId}`;
     const subject = `Contract ${contractNumber} ready for review`;
@@ -2035,16 +2559,20 @@ class SalesAutomationService {
       contractId,
       `email:${recipient}`,
       'emails',
-      () => tenantMailerService.sendTenantEmail({
-        tenantId,
-        preferredUserId: input.ownerUserId || contract?.createdBy?.userId || undefined,
-        to: recipient,
-        subject,
-        html,
-        text,
-        relatedEntityType: 'Contract',
-        relatedEntityId: contractId,
-      }),
+      async () => {
+        const delivery = await tenantMailerService.sendTenantEmail({
+          tenantId,
+          preferredUserId: input.ownerUserId || contract?.createdBy?.userId || undefined,
+          to: recipient,
+          subject,
+          html,
+          text,
+          relatedEntityType: 'Contract',
+          relatedEntityId: contractId,
+        });
+        if (!delivery.sent) throw new Error(delivery.error || 'Contract email delivery failed');
+        return delivery;
+      },
       { contractId, recipient },
     );
   }
@@ -2060,7 +2588,7 @@ class SalesAutomationService {
       `deal-stage:${stage}`,
       'deals',
       () => db.project.update({
-        where: { id: dealId },
+        where: { id: dealId, tenantId },
         data: {
           dealStatus: stage,
           probability: stage === 'Won' ? 100 : undefined,
@@ -2070,10 +2598,7 @@ class SalesAutomationService {
         },
       }),
       { contractId, dealId, stage },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Contract deal stage update failed', { tenantId, contractId, dealId, stage, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
   private contractAutomationSettings(tenant: any) {
@@ -2088,10 +2613,6 @@ class SalesAutomationService {
     const settings = this.contractAutomationSettings(tenant);
     const clientId = contract?.clientId || contract?.client?.id || input.clientId;
     if (!settings.createDraftInvoiceOnSigned || !clientId) return null;
-    const quoteItems = Array.isArray(contract?.quote?.items) && contract.quote.items.length
-      ? contract.quote.items
-      : [{ description: contract?.title || `Contract ${contract?.contractNumber || contractId}`, quantity: 1, unitPrice: Number(contract?.value || input.value || 0) }];
-    const total = Number(contract?.quote?.total || contract?.value || input.value || 0);
     return this.runSideEffect(
       tenantId,
       'contract.signed',
@@ -2099,41 +2620,9 @@ class SalesAutomationService {
       contractId,
       'create-draft-invoice',
       'finance',
-      () => db.invoice.create({
-        data: {
-          tenantId,
-          invoiceNumber: `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
-          clientId,
-          quoteId: contract?.quoteId || null,
-          projectId: contract?.projectId || contract?.project?.id || null,
-          issueDate: new Date(),
-          dueDate: addDays(new Date(), 14),
-          currency: contract?.currency || contract?.quote?.currency || 'CAD',
-          status: 'DRAFT',
-          subtotal: Number(contract?.quote?.subtotal || total),
-          taxAmount: Number(contract?.quote?.taxAmount || 0),
-          discountAmount: Number(contract?.quote?.discountAmount || 0),
-          total,
-          amountPaid: 0,
-          amountDue: total,
-          notes: `Draft invoice created from signed contract ${contract?.contractNumber || contractId}.`,
-          items: {
-            create: quoteItems.map((item: any, index: number) => ({
-              tenantId,
-              description: item.description || `Contract item ${index + 1}`,
-              quantity: Number(item.quantity || 1),
-              unitPrice: Number(item.unitPrice || item.rate || item.total || total),
-              amount: Number(item.amount || item.total || ((Number(item.quantity || 1)) * Number(item.unitPrice || item.rate || total))),
-              sortOrder: index,
-            })),
-          },
-        },
-      }),
+      () => contractsService.createInvoiceFromContract(contractId, tenantId, { dueInDays: 14 }),
       { contractId, clientId },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Draft invoice creation from contract failed', { tenantId, contractId, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
   private async updateContractCustomerLifecycle(tenantId: string, contractId: string, contract: any) {
@@ -2206,7 +2695,7 @@ class SalesAutomationService {
       `deal-stage:${stage}`,
       'deals',
       () => db.project.update({
-        where: { id: dealId },
+        where: { id: dealId, tenantId },
         data: {
           dealStatus: stage,
           probability: stage === 'Won' ? 100 : stage === 'Proposal Sent' ? 50 : undefined,
@@ -2216,21 +2705,20 @@ class SalesAutomationService {
         },
       }),
       { proposalId, dealId, stage },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Proposal deal stage update failed', { tenantId, proposalId, dealId, stage, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
   private async findProposalDealId(tenantId: string, proposal: any) {
     if (!proposal) return null;
+    const links = [
+      ...(proposal.quoteId ? [{ quoteId: proposal.quoteId }] : []),
+      ...(proposal.leadId ? [{ leadId: proposal.leadId }] : []),
+    ];
+    if (links.length === 0) return null;
     const deal = await db.project.findFirst({
       where: {
         tenantId,
-        OR: [
-          ...(proposal.quoteId ? [{ quoteId: proposal.quoteId }] : []),
-          ...(proposal.leadId ? [{ leadId: proposal.leadId }] : []),
-        ],
+        OR: links,
       },
       orderBy: { updatedAt: 'desc' },
       select: { id: true },
@@ -2243,12 +2731,18 @@ class SalesAutomationService {
     const deliveryMethod = String(input.deliveryMethod || proposal?.deliveryMethod || '').toLowerCase();
     const shouldEmail = !deliveryMethod || deliveryMethod.includes('email');
     const recipient = input.recipientEmail || input.leadEmail || proposal?.lead?.email || proposal?.contact?.email || proposal?.client?.primaryEmail || proposal?.client?.email;
-    if (!shouldEmail || !recipient) return null;
+    if (!shouldEmail) return { executed: false, skippedReason: 'delivery_method_disabled' };
+    if (!recipient) {
+      throw new BadRequestError('Proposal email recipient is required', ErrorCodes.VALIDATION_FAILED);
+    }
     const proposalNumber = proposal?.proposalNumber || input.quoteNumber || proposalId;
-    const proposalLink = input.proposalLink || `/proposal-view/${proposalId}${input.publicToken ? `?token=${input.publicToken}` : ''}`;
+    const defaultProposalPath = input.publicToken
+      ? `/proposal/sign/${encodeURIComponent(String(input.publicToken))}`
+      : `/proposals?quoteId=${encodeURIComponent(String(proposal?.quoteId || proposalId))}`;
+    const proposalLink = this.absoluteFrontendUrl(input.proposalLink || defaultProposalPath);
     const subject = `Proposal ${proposalNumber} from your sales team`;
     const text = `Your proposal ${proposalNumber} is ready: ${proposalLink}`;
-    const html = `<p>Your proposal <strong>${proposalNumber}</strong> is ready.</p><p><a href="${proposalLink}">View proposal</a></p>`;
+    const html = `<p>Your proposal <strong>${this.escapeHtml(proposalNumber)}</strong> is ready.</p><p><a href="${this.escapeHtml(proposalLink)}">View proposal</a></p>`;
     return this.runSideEffect(
       tenantId,
       'proposal.sent',
@@ -2256,16 +2750,20 @@ class SalesAutomationService {
       proposalId,
       `email:${recipient}`,
       'emails',
-      () => tenantMailerService.sendTenantEmail({
-        tenantId,
-        preferredUserId: input.ownerUserId || input.senderUserId || undefined,
-        to: recipient,
-        subject,
-        html,
-        text,
-        relatedEntityType: 'Proposal',
-        relatedEntityId: proposalId,
-      }),
+      async () => {
+        const delivery = await tenantMailerService.sendTenantEmail({
+          tenantId,
+          preferredUserId: input.ownerUserId || input.senderUserId || undefined,
+          to: recipient,
+          subject,
+          html,
+          text,
+          relatedEntityType: 'Proposal',
+          relatedEntityId: proposalId,
+        });
+        if (!delivery.sent) throw new Error(delivery.error || 'Proposal email delivery failed');
+        return delivery;
+      },
       { proposalId, recipient },
     );
   }
@@ -2338,10 +2836,7 @@ class SalesAutomationService {
         },
       }),
       { proposalId, clientId },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Contract creation from proposal failed', { tenantId, proposalId, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
   private async createDraftInvoiceFromProposal(tenantId: string, proposalId: string, proposal: any, input: Record<string, any>) {
@@ -2390,16 +2885,14 @@ class SalesAutomationService {
         },
       }),
       { proposalId, clientId },
-    ).catch((error) => {
-      logger.warn('[SalesAutomation] Draft invoice creation from proposal failed', { tenantId, proposalId, error: (error as Error)?.message || String(error) });
-      return null;
-    });
+    );
   }
 
-  private async handleProposalAccepted(input: Record<string, any>) {
-    const deal = await db.project.findFirst({ where: { tenantId: input.tenantId, OR: [{ quoteId: input.quoteId }, { leadId: input.leadId }] }, orderBy: { updatedAt: 'desc' } });
+  private async handleProposalAccepted(input: Record<string, any>, proposal: any) {
+    const dealId = proposal?.projectId || proposal?.project?.id || await this.findProposalDealId(input.tenantId, proposal);
+    if (!dealId) return;
+    const deal = await db.project.findFirst({ where: { id: dealId, tenantId: input.tenantId } });
     if (deal) {
-      await db.project.update({ where: { id: deal.id }, data: { dealStatus: 'Won', probability: 100, closedDate: new Date() } }).catch(() => null);
       const existingTask = await db.task.findFirst({ where: { tenantId: input.tenantId, projectId: deal.id, referenceDoctype: 'SalesAutomation', referenceDocname: `${deal.id}:onboarding` } });
       if (!existingTask) {
         await this.runSideEffect(
@@ -2463,10 +2956,17 @@ class SalesAutomationService {
       'notifications',
       createNotification,
       { idempotencyKey, title, actionUrl, ...metadata },
+      idempotencyKey,
     );
   }
 
-  private async notifyAdmins(tenantId: string, title: string, message: string, actionUrl?: string) {
+  private async notifyAdmins(
+    tenantId: string,
+    title: string,
+    message: string,
+    actionUrl?: string,
+    context: { eventName?: string; entityType?: string; entityId?: string } = {},
+  ) {
     const admins = await prisma.employee.findMany({
       where: {
         tenantId,
@@ -2483,10 +2983,16 @@ class SalesAutomationService {
         title,
         message,
         actionUrl,
-        `${tenantId}:bookkeeping.sync.failed:Admin:${admin.userId}:notification`,
-        'bookkeeping.sync.failed',
-        'Admin',
-        admin.userId,
+        this.idempotencyKey(
+          tenantId,
+          context.eventName || 'admin.notification',
+          context.entityType || 'AdminNotification',
+          context.entityId || title,
+          `notification:${admin.userId}`,
+        ),
+        context.eventName || 'admin.notification',
+        context.entityType || 'AdminNotification',
+        context.entityId || title,
       );
     }
   }
@@ -2513,7 +3019,10 @@ class SalesAutomationService {
 
   private entityUrl(reminder: any) {
     if (reminder.entityType === 'Invoice') return `/invoice/${reminder.entityId}`;
-    if (reminder.entityType === 'Proposal') return `/proposals/${reminder.entityId}`;
+    if (reminder.entityType === 'Proposal') {
+      const payload = reminder.payload || {};
+      return `/proposals?quoteId=${encodeURIComponent(String(payload.quoteId || reminder.entityId))}`;
+    }
     if (reminder.entityType === 'Contract') return `/contracts/${reminder.entityId}`;
     return undefined;
   }
@@ -2523,6 +3032,14 @@ class SalesAutomationService {
       .split(/[,+]/)
       .map((part) => part.trim().toUpperCase())
       .filter(Boolean);
+  }
+
+  private reminderOccurrenceKey(reminder: any) {
+    const scheduledFor = new Date(reminder.scheduledFor).getTime();
+    const occurrence = Number.isFinite(scheduledFor)
+      ? new Date(scheduledFor).toISOString()
+      : String(reminder.scheduledFor || 'unscheduled');
+    return `${reminder.id}:${occurrence}`;
   }
 
   private resolveReminderRecipient(payload: Record<string, any>) {
@@ -2540,19 +3057,39 @@ class SalesAutomationService {
 
   private emailReminderHtml(reminder: any, payload: Record<string, any>, link?: string) {
     const recipientName = payload.recipientName || payload.clientName || payload.contactName || 'there';
-    const absoluteLink = link ? `${process.env.FRONTEND_URL || process.env.APP_BASE_URL || ''}${link}` : '';
+    const absoluteLink = link ? this.absoluteFrontendUrl(link) : '';
     return [
-      `<p>Hi ${recipientName},</p>`,
-      `<p>${this.reminderMessage(reminder)}</p>`,
-      absoluteLink ? `<p><a href="${absoluteLink}">Open ${reminder.entityType.toLowerCase()}</a></p>` : '',
+      `<p>Hi ${this.escapeHtml(recipientName)},</p>`,
+      `<p>${this.escapeHtml(this.reminderMessage(reminder))}</p>`,
+      absoluteLink ? `<p><a href="${this.escapeHtml(absoluteLink)}">Open ${this.escapeHtml(reminder.entityType.toLowerCase())}</a></p>` : '',
       '<p>Thank you.</p>',
     ].filter(Boolean).join('');
   }
 
   private emailReminderText(reminder: any, payload: Record<string, any>, link?: string) {
     const recipientName = payload.recipientName || payload.clientName || payload.contactName || 'there';
-    const absoluteLink = link ? `${process.env.FRONTEND_URL || process.env.APP_BASE_URL || ''}${link}` : '';
+    const absoluteLink = link ? this.absoluteFrontendUrl(link) : '';
     return [`Hi ${recipientName},`, '', this.reminderMessage(reminder), absoluteLink ? `Open: ${absoluteLink}` : '', '', 'Thank you.'].filter(Boolean).join('\n');
+  }
+
+  private absoluteFrontendUrl(link: string) {
+    const base = new URL(config.frontend.url);
+    const resolved = new URL(String(link || '/'), base);
+    if (!['http:', 'https:'].includes(resolved.protocol)) return base.toString();
+    if (resolved.origin !== base.origin) {
+      return new URL(`${resolved.pathname}${resolved.search}${resolved.hash}`, base).toString();
+    }
+    return resolved.toString();
+  }
+
+  private escapeHtml(value: unknown) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character] || character);
   }
 }
 

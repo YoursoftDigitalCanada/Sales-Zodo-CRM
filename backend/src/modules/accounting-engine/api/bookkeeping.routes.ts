@@ -36,16 +36,16 @@ const router = Router();
 router.use(authenticate);
 router.use(loadEmployee);
 
-const canCreateBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_CREATE, PERMISSIONS.EXPENSES_CREATE]);
-const canUpdateBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_UPDATE, PERMISSIONS.EXPENSES_UPDATE]);
-const canDeleteBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_DELETE, PERMISSIONS.EXPENSES_DELETE]);
-const canReconcileBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_RECONCILE, PERMISSIONS.BOOKKEEPING_UPDATE, PERMISSIONS.EXPENSES_APPROVE]);
+const canCreateBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_CREATE);
+const canUpdateBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_UPDATE);
+const canDeleteBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_DELETE);
+const canReconcileBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_RECONCILE, PERMISSIONS.BOOKKEEPING_UPDATE]);
 const canViewBookkeepingReports = requireAnyPermission([PERMISSIONS.BOOKKEEPING_REPORTS, PERMISSIONS.BOOKKEEPING_VIEW]);
 const canExportBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_EXPORT, PERMISSIONS.BOOKKEEPING_REPORTS, PERMISSIONS.BOOKKEEPING_VIEW]);
 
 router.post('/setup', canCreateBookkeeping, bookkeepingController.setup);
 router.post('/sync', canCreateBookkeeping, bookkeepingController.sync);
-router.get('/dashboard', requirePermission(PERMISSIONS.BOOKKEEPING_VIEW), bookkeepingController.dashboard);
+router.get('/dashboard', requirePermission(PERMISSIONS.BOOKKEEPING_VIEW), validate(reportQuerySchema), bookkeepingController.dashboard);
 router.post('/chat', requirePermission(PERMISSIONS.BOOKKEEPING_VIEW), bookkeepingController.askAiAccountant);
 
 router.get('/accounts', requirePermission(PERMISSIONS.BOOKKEEPING_VIEW), validate(listQuerySchema), bookkeepingController.listAccounts);

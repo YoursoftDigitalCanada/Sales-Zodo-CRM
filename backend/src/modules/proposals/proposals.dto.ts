@@ -1,16 +1,12 @@
 import { Proposal } from '@prisma/client';
 import type { ProposalStatus } from '@contracts/enums';
-import type {
-    CreateProposalDto,
-    UpdateProposalDto,
-    ProposalQueryDto,
-} from '@contracts/proposal';
+import type { ProposalQueryDto } from '@contracts/proposal';
+import type { z } from 'zod';
+import type { createProposalSchema, updateProposalSchema } from './proposals.validators';
 
-export type {
-    CreateProposalDto,
-    UpdateProposalDto,
-    ProposalQueryDto,
-} from '@contracts/proposal';
+export type CreateProposalDto = z.input<typeof createProposalSchema>;
+export type UpdateProposalDto = z.input<typeof updateProposalSchema>;
+export type { ProposalQueryDto } from '@contracts/proposal';
 
 // ============================================================================
 // PROPOSALS DTOs — Stage 3: Business → Documents → Proposals
@@ -24,6 +20,10 @@ export interface ProposalResponseDto {
     leadName: string;
     propertyAddress: string | null;
     quoteId: string;
+    clientId: string | null;
+    contactId: string | null;
+    projectId: string | null;
+    projectName: string | null;
     quoteNumber: string;
     quoteTotal: number;
     roofEstimateId: string | null;
@@ -44,6 +44,7 @@ export interface ProposalResponseDto {
 type ProposalWithRelations = Proposal & {
     lead?: { id: string; firstName: string; lastName: string; propertyAddress?: string | null } | null;
     quote?: { id: string; quoteNumber: string; total: any } | null;
+    project?: { id: string; name: string } | null;
     createdBy?: { id: string; user: { firstName: string; lastName: string } } | null;
 };
 
@@ -58,6 +59,10 @@ export function toProposalResponseDto(p: ProposalWithRelations): ProposalRespons
             : 'Direct deal proposal',
         propertyAddress: p.lead?.propertyAddress || null,
         quoteId: p.quoteId,
+        clientId: p.clientId,
+        contactId: p.contactId,
+        projectId: p.projectId,
+        projectName: p.project?.name || null,
         quoteNumber: p.quote?.quoteNumber || '',
         quoteTotal: p.quote ? Number(p.quote.total) : 0,
         roofEstimateId: p.roofEstimateId,

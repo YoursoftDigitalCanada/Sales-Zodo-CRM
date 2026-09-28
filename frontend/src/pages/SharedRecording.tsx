@@ -27,14 +27,17 @@ export default function SharedRecordingPage() {
 
   useEffect(() => {
     if (!playerRef.current || events.length < 2) return;
-    playerRef.current.innerHTML = "";
+    const target = playerRef.current;
+    target.replaceChildren();
     const player = new rrwebPlayer({
-      target: playerRef.current,
-      props: { events, width: Math.min(1000, playerRef.current.clientWidth || 1000), height: 560, showController: true },
+      target,
+      props: { events, width: Math.min(1000, target.clientWidth || 1000), height: 560, showController: true },
     } as any);
     return () => {
-      playerRef.current && (playerRef.current.innerHTML = "");
-      void player;
+      if ("$destroy" in player && typeof player.$destroy === "function") {
+        player.$destroy();
+      }
+      target.replaceChildren();
     };
   }, [events]);
 

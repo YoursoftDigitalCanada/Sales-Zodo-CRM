@@ -304,7 +304,7 @@ export class LiveInvoiceSyncService {
 
     return [
       {
-        description: `Roofing job: ${project.name}`,
+        description: `Services for ${project.name}`,
         quantity: 1,
         unitPrice: clampMoney(fallbackAmount),
         amount: clampMoney(fallbackAmount),
@@ -324,8 +324,8 @@ export class LiveInvoiceSyncService {
     const address = getProjectAddress(project);
     const sourceNote = readText(project.description) || readText(project.quote?.notes);
     const parts = [
-      `Auto-built from job ${readText(project.projectNumber) || project.name}.`,
-      address ? `Site: ${address}.` : '',
+      `Generated from deal ${readText(project.projectNumber) || project.name}.`,
+      address ? `Location: ${address}.` : '',
       sourceNote,
     ].filter(Boolean);
     return parts.length > 0 ? parts.join(' ') : null;

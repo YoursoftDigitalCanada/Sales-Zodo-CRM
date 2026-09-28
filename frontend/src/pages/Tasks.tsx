@@ -209,6 +209,12 @@ interface Project {
   taskCount: number;
 }
 
+interface TaskReferenceContext {
+  type: "Contact";
+  id: string;
+  label: string;
+}
+
 interface TaskCategory {
   id: string;
   name: string;
@@ -386,14 +392,14 @@ const mapApiTaskToTask = (task: any): Task => ({
   updatedAt: task.updatedAt ? new Date(task.updatedAt) : undefined,
 });
 
-const buildTaskPayload = (data: Partial<Task>) => ({
+const buildTaskPayload = (data: Partial<Task>, canAssign = true) => ({
   title: data.title,
   description: data.description || "",
   status: mapTaskStatusToApiStatus(data.status || "todo"),
   priority: String(data.priority || "medium").toUpperCase(),
   dueDate: data.dueDate ? data.dueDate.toISOString() : null,
   startDate: data.startDate ? data.startDate.toISOString() : null,
-  assignedToId: data.assignees?.[0]?.id || null,
+  ...(canAssign ? { assignedToId: data.assignees?.[0]?.id || null } : {}),
   projectId: data.projectId || null,
   referenceDoctype: data.referenceDoctype || null,
   referenceDocname: data.referenceDocname || null,
@@ -1291,12 +1297,16 @@ const TaskFormDialog = ({
   task,
   onSubmit,
   projects = [],
+  initialReference,
+  canAssign = false,
 }: {
   isOpen: boolean;
   onClose: () => void;
   task: Task | null;
   onSubmit: (data: Partial<Task>) => boolean | Promise<boolean>;
   projects?: Project[];
+  initialReference?: TaskReferenceContext | null;
+  canAssign?: boolean;
 }) => {
   const [formData, setFormData] = useState({
     title: "",
@@ -1321,7 +1331,10 @@ const TaskFormDialog = ({
 
   // Fetch team members from API
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !canAssign) {
+      setAvailableUsers([]);
+      return;
+    }
     let cancelled = false;
     const fetchUsers = async () => {
       setLoadingUsers(true);
@@ -1347,7 +1360,7 @@ const TaskFormDialog = ({
     };
     fetchUsers();
     return () => { cancelled = true; };
-  }, [isOpen]);
+  }, [canAssign, isOpen]);
 
   useEffect(() => {
     if (task) {
@@ -1375,8 +1388,8 @@ const TaskFormDialog = ({
         priority: "medium",
         category: DEFAULT_TASK_CATEGORY,
         project: "none",
-        referenceDoctype: "",
-        referenceDocname: "",
+        referenceDoctype: initialReference?.type || "",
+        referenceDocname: initialReference?.id || "",
         dueDate: undefined,
         estimatedTime: "",
         tags: "",
@@ -1385,7 +1398,7 @@ const TaskFormDialog = ({
       setSelectedAssignees([]);
       setSubtasks([]);
     }
-  }, [task, isOpen]);
+  }, [initialReference, task, isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1671,32 +1684,35 @@ const TaskFormDialog = ({
                         </AvatarFallback>
                       </Avatar>
                       <span className="text-sm text-[#0F172A]">{assignee.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleAssignee(assignee)}
-                        className="text-[#475569] hover:text-red-500"
-                      >
-                        <X size={14} />
-                      </button>
+                      {canAssign ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleAssignee(assignee)}
+                          className="text-[#475569] hover:text-red-500"
+                        >
+                          <X size={14} />
+                        </button>
+                      ) : null}
                     </div>
                   ))}
                 </div>
               )}
 
-              {/* Search input */}
-              <div className="relative mb-2">
-                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                <input
-                  type="text"
-                  value={assigneeSearch}
-                  onChange={(e) => setAssigneeSearch(e.target.value)}
-                  placeholder="Search team members..."
-                  className="w-full h-8 pl-8 pr-3 rounded-md bg-[#F7F7FB] border border-[rgba(15,23,42,0.06)] text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#6637F4]/30 transition-colors"
-                />
-              </div>
+              {canAssign ? <>
+                {/* Search input */}
+                <div className="relative mb-2">
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+                  <input
+                    type="text"
+                    value={assigneeSearch}
+                    onChange={(e) => setAssigneeSearch(e.target.value)}
+                    placeholder="Search team members..."
+                    className="w-full h-8 pl-8 pr-3 rounded-md bg-[#F7F7FB] border border-[rgba(15,23,42,0.06)] text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#6637F4]/30 transition-colors"
+                  />
+                </div>
 
-              {/* Available Members List */}
-              <div className="max-h-[160px] overflow-y-auto space-y-0.5">
+                {/* Available Members List */}
+                <div className="max-h-[160px] overflow-y-auto space-y-0.5">
                 {loadingUsers ? (
                   <div className="flex items-center justify-center py-4">
                     <RefreshCw size={14} className="animate-spin text-[#94A3B8] mr-2" />
@@ -1746,7 +1762,10 @@ const TaskFormDialog = ({
                     );
                   });
                 })()}
-              </div>
+                </div>
+              </> : (
+                <p className="text-xs text-[#64748B]">You can keep the existing assignee, but changing assignment requires task assignment permission.</p>
+              )}
             </div>
           </div>
 
@@ -2408,6 +2427,12 @@ const TasksPage = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const linkedContactId = searchParams.get("contactId")?.trim() || "";
+  const canCreateTasks = useCanPerformAction("tasks", "create");
+  const canUpdateTasks = useCanPerformAction("tasks", "update");
+  const canDeleteTasks = useCanPerformAction("tasks", "delete");
+  const canAssignTasks = useCanPerformAction("tasks", "assign");
+  const canViewDeals = useCanPerformAction("projects", "view");
 
   // State
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -2416,9 +2441,13 @@ const TasksPage = () => {
   // Fetch deals from API for sidebar
   const [apiProjects, setApiProjects] = useState<Project[]>([]);
   useEffect(() => {
+    if (!canViewDeals) {
+      setApiProjects([]);
+      return;
+    }
     const fetchProjects = async () => {
       try {
-        const res = await api.get("/projects");
+        const res = await api.get("/projects/pipeline/deals", { params: { limit: 100 } });
         const raw = extractApiArray<any>(res.data);
         setApiProjects(raw.map((p: any, i: number) => ({
           id: p.id,
@@ -2429,7 +2458,7 @@ const TasksPage = () => {
       } catch { setApiProjects([]); }
     };
     fetchProjects();
-  }, []);
+  }, [canViewDeals]);
   const projects = apiProjects;
   const [viewMode, setViewMode] = useState<"list" | "grid" | "kanban">("list");
   const [activeTab, setActiveTab] = useState("all");
@@ -2448,6 +2477,7 @@ const TasksPage = () => {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   const [currentTask, setCurrentTask] = useState<Task | null>(null);
+  const [contactContext, setContactContext] = useState<TaskReferenceContext | null>(null);
 
   const loadTasks = useCallback(async (showLoader = false) => {
     if (showLoader) {
@@ -2468,8 +2498,60 @@ const TasksPage = () => {
   }, [toast]);
 
   useEffect(() => {
-    void loadTasks(true);
-  }, [loadTasks]);
+    if (!linkedContactId) void loadTasks(true);
+  }, [linkedContactId, loadTasks]);
+
+  useEffect(() => {
+    if (!linkedContactId) {
+      setContactContext(null);
+      return;
+    }
+
+    if (!isUuid(linkedContactId)) {
+      toast({ title: "Contact unavailable", description: "The linked contact ID is invalid.", variant: "destructive" });
+      const next = new URLSearchParams(searchParams);
+      next.delete("contactId");
+      setSearchParams(next, { replace: true });
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoading(true);
+    Promise.all([
+      api.get(`/contacts/${encodeURIComponent(linkedContactId)}`),
+      fetchTasksApi({ contactId: linkedContactId, limit: 100 }),
+    ])
+      .then(([contactResponse, contactTasks]) => {
+        if (cancelled) return;
+        const contact = contactResponse.data?.data || contactResponse.data;
+        const label = contact.contactName
+          || [contact.firstName, contact.lastName].filter(Boolean).join(" ")
+          || contact.email
+          || "Contact";
+        setContactContext({ type: "Contact", id: linkedContactId, label });
+        setTasks((Array.isArray(contactTasks) ? contactTasks : []).map(mapApiTaskToTask));
+        setActiveTab("all");
+        setSelectedProject("");
+        setQuickFilter("");
+      })
+      .catch((error: any) => {
+        if (cancelled) return;
+        setContactContext(null);
+        toast({
+          title: "Contact unavailable",
+          description: error?.response?.data?.message || "The linked contact was not found or is not available to your account.",
+          variant: "destructive",
+        });
+        const next = new URLSearchParams(searchParams);
+        next.delete("contactId");
+        setSearchParams(next, { replace: true });
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [linkedContactId, searchParams, setSearchParams, toast]);
 
   const linkedTaskId = searchParams.get("taskId");
   useEffect(() => {
@@ -2593,10 +2675,11 @@ const TasksPage = () => {
           else if (!b.dueDate) comparison = -1;
           else comparison = a.dueDate.getTime() - b.dueDate.getTime();
           break;
-        case "priority":
+        case "priority": {
           const priorityOrder = { high: 0, medium: 1, low: 2 };
           comparison = priorityOrder[a.priority] - priorityOrder[b.priority];
           break;
+        }
         case "created":
           comparison = a.createdAt.getTime() - b.createdAt.getTime();
           break;
@@ -2620,6 +2703,7 @@ const TasksPage = () => {
 
   // Kanban drag-and-drop status change
   const handleKanbanStatusChange = async (taskId: string, newStatusId: string) => {
+    if (!canUpdateTasks) return;
     const task = tasks.find((t) => t.id === taskId);
     if (!task || task.status === newStatusId) return;
 
@@ -2641,8 +2725,9 @@ const TasksPage = () => {
 
   // Handlers
   const handleAddTask = async (data: Partial<Task>) => {
+    if (!canCreateTasks) return false;
     try {
-      const responseData = await createTaskApi(buildTaskPayload(data));
+      const responseData = await createTaskApi(buildTaskPayload(data, canAssignTasks));
       const newTask = mapApiTaskToTask(responseData as any);
 
       prependTaskIntoState(newTask);
@@ -2663,13 +2748,13 @@ const TasksPage = () => {
   };
 
   const handleEditTask = async (data: Partial<Task>) => {
-    if (!currentTask) return false;
+    if (!currentTask || !canUpdateTasks) return false;
 
     try {
       const responseData = await updateTaskApi(currentTask.id, buildTaskPayload({
         ...currentTask,
         ...data,
-      }));
+      }, canAssignTasks));
       const updatedTask = mapApiTaskToTask(responseData as any);
       syncTaskIntoState(updatedTask);
       toast({
@@ -2689,7 +2774,7 @@ const TasksPage = () => {
   };
 
   const handleDeleteTask = async () => {
-    if (!currentTask) return;
+    if (!currentTask || !canDeleteTasks) return;
 
     try {
       await deleteTaskApi(currentTask.id);
@@ -2714,6 +2799,7 @@ const TasksPage = () => {
   };
 
   const handleToggleComplete = async (task: Task) => {
+    if (!canUpdateTasks) return;
     const nextStatus: Task["status"] = task.status === "completed" ? "todo" : "completed";
     try {
       const responseData = await updateTaskStatus(task.id, mapTaskStatusToApiStatus(nextStatus));
@@ -2733,6 +2819,7 @@ const TasksPage = () => {
   };
 
   const handleToggleStar = async (task: Task) => {
+    if (!canUpdateTasks) return;
     try {
       const responseData = await updateTaskApi(task.id, { isStarred: !task.isStarred });
       syncTaskIntoState(mapApiTaskToTask(responseData as any));
@@ -2747,7 +2834,7 @@ const TasksPage = () => {
   };
 
   const handleToggleSubtask = async (subtaskId: string) => {
-    if (!currentTask) return;
+    if (!currentTask || !canUpdateTasks) return;
 
     const nextSubtasks = (currentTask.subtasks || []).map((subtask) =>
       subtask.id === subtaskId ? { ...subtask, completed: !subtask.completed } : subtask,
@@ -2767,6 +2854,7 @@ const TasksPage = () => {
   };
 
   const handleArchiveTask = async (task: Task) => {
+    if (!canUpdateTasks) return;
     try {
       const responseData = await updateTaskStatus(task.id, "CANCELLED");
       syncTaskIntoState(mapApiTaskToTask(responseData as any));
@@ -2789,13 +2877,15 @@ const TasksPage = () => {
   };
 
   const handleDuplicateTask = async (task: Task) => {
+    if (!canCreateTasks) return;
     await handleAddTask({
       ...task,
       title: `${task.title} (Copy)`,
       status: task.status === "completed" || task.status === "cancelled" ? "todo" : task.status,
       completedDate: undefined,
       isStarred: false,
-      subtasks: (task.subtasks || []).map((subtask) => ({
+      subtasks: (task.subtasks || []).map((subtask, index) => ({
+        id: `draft-copy-${index}`,
         title: subtask.title,
         completed: subtask.completed,
       })),
@@ -2909,23 +2999,34 @@ const TasksPage = () => {
                   </Button>
                 </div>
 
-                <Button
-                  onClick={() => {
-                    setCurrentTask(null);
-                    setIsFormOpen(true);
-                  }}
-                  className="crm-toolbar-button crm-toolbar-button-primary gap-1 sm:gap-2"
-                  size="sm"
-                >
-                  <Plus size={18} />
-                  <span className="hidden sm:inline">Add Task</span>
-                </Button>
+                {canCreateTasks ? (
+                  <Button
+                    onClick={() => {
+                      setCurrentTask(null);
+                      setIsFormOpen(true);
+                    }}
+                    className="crm-toolbar-button crm-toolbar-button-primary gap-1 sm:gap-2"
+                    size="sm"
+                  >
+                    <Plus size={18} />
+                    <span className="hidden sm:inline">Add Task</span>
+                  </Button>
+                ) : null}
               </div>
             </div>
           </div>
         </header>
 
         <div className="p-4 sm:p-6 lg:p-8">
+          {contactContext ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-[#ECFEFF] px-4 py-3 text-sm text-[#155E75]">
+              <span>Showing tasks linked to <strong>{contactContext.label}</strong>.</span>
+              <div className="flex gap-2">
+                {canCreateTasks ? <Button variant="outline" size="sm" onClick={() => { setCurrentTask(null); setIsFormOpen(true); }}>Add contact task</Button> : null}
+                <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("contactId"); setSearchParams(next, { replace: true }); }}>Clear filter</Button>
+              </div>
+            </div>
+          ) : null}
           {/* Stats Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4 lg:gap-6 mb-6 lg:mb-8">
             <StatCard
@@ -2959,7 +3060,6 @@ const TasksPage = () => {
             <StatCard
               title="Completed"
               value={completedCount}
-              trend={{ value: 12, label: "this week" }}
               icon={CheckCircle2}
               color="#10B981"
               delay={0.4}
@@ -3124,6 +3224,9 @@ const TasksPage = () => {
                                 setCurrentTask(task);
                                 setIsDeleteAlertOpen(true);
                               }}
+                              canCreate={canCreateTasks}
+                              canUpdate={canUpdateTasks}
+                              canDelete={canDeleteTasks}
                             />
                           ))}
                         </div>
@@ -3170,6 +3273,8 @@ const TasksPage = () => {
                                 setCurrentTask(task);
                                 setIsDeleteAlertOpen(true);
                               }}
+                              canUpdate={canUpdateTasks}
+                              canDelete={canDeleteTasks}
                               delay={index * 0.05}
                             />
                           ))}
@@ -3207,6 +3312,8 @@ const TasksPage = () => {
                               setIsDeleteAlertOpen(true);
                             }}
                             onStatusChange={handleKanbanStatusChange}
+                            canUpdate={canUpdateTasks}
+                            canDelete={canDeleteTasks}
                           />
                         ))}
                       </div>
@@ -3221,7 +3328,7 @@ const TasksPage = () => {
 
       {/* Dialogs */}
       <TaskFormDialog
-        isOpen={isFormOpen}
+        isOpen={isFormOpen && (currentTask ? canUpdateTasks : canCreateTasks)}
         onClose={() => {
           setIsFormOpen(false);
           setCurrentTask(null);
@@ -3229,6 +3336,8 @@ const TasksPage = () => {
         task={currentTask}
         onSubmit={currentTask ? handleEditTask : handleAddTask}
         projects={projects}
+        initialReference={contactContext}
+        canAssign={canAssignTasks}
       />
 
       <TaskDetailsDialog
@@ -3262,9 +3371,11 @@ const TasksPage = () => {
           }
         }}
         onToggleSubtask={handleToggleSubtask}
+        canUpdate={canUpdateTasks}
+        canDelete={canDeleteTasks}
       />
 
-      <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
+      <AlertDialog open={isDeleteAlertOpen && canDeleteTasks} onOpenChange={setIsDeleteAlertOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Task</AlertDialogTitle>

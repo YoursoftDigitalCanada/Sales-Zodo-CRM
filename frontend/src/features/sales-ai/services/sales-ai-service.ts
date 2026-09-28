@@ -32,6 +32,6 @@ export async function getFollowUpSuggestions(payload: Record<string, unknown>) {
 }
 
 export async function getAIContacts(): Promise<Array<Record<string, unknown>>> {
-  const response = await api.get("/contacts", { params: { limit: 200 } });
+  const response = await api.get("/contacts", { params: { limit: 100 } });
   return extractApiArray<Record<string, unknown>>(response.data);
 }

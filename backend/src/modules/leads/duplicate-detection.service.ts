@@ -179,7 +179,7 @@ export class DuplicateDetectionService {
       'email', 'phone', 'location', 'companyName', 'jobTitle', 'website',
       'city', 'state', 'zipCode', 'urgencyLevel',
       'preferredContactMethod', 'bestTimeToContact', 'issueDescription',
-      'secondaryPhone', 'spouseCoOwnerName', 'isDecisionMaker',
+      'secondaryPhone', 'spouseCoOwnerName', 'isHomeowner', 'isDecisionMaker',
       'budgetRange', 'workTimeline', 'financingNeeded',
       'topPriority', 'isHOA', 'hoaRestrictions', 'notes',
     ] as const;

@@ -101,6 +101,33 @@ import {
 } from "@/features/website-analytics";
 import { prepareReplayEvents } from "@/features/website-analytics/utils/replay-events";
 import { toast } from "@/hooks/use-toast";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+
+type WebsiteAnalyticsWriteAction = "create" | "update" | "delete";
+
+function withWebsiteAnalyticsPermission<TResult>(
+  allowed: boolean,
+  action: WebsiteAnalyticsWriteAction,
+  operation: () => Promise<TResult>,
+): () => Promise<TResult>;
+function withWebsiteAnalyticsPermission<TArg, TResult>(
+  allowed: boolean,
+  action: WebsiteAnalyticsWriteAction,
+  operation: (arg: TArg) => Promise<TResult>,
+): (arg: TArg) => Promise<TResult>;
+function withWebsiteAnalyticsPermission<TArgs extends unknown[], TResult>(
+  allowed: boolean,
+  action: WebsiteAnalyticsWriteAction,
+  operation: (...args: TArgs) => Promise<TResult>,
+): (...args: TArgs) => Promise<TResult> {
+  return (...args: TArgs) => {
+    if (!allowed) {
+      throw new Error(`Missing website_analytics.${action} permission`);
+    }
+
+    return operation(...args);
+  };
+}
 
 function formatNumber(value: number | undefined) {
   return new Intl.NumberFormat().format(value || 0);
@@ -141,7 +168,7 @@ const StatCard = ({
   value: string | number;
   subtitle: string;
   icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "red" | "blue";
+  color: "teal" | "gold" | "navy" | "purple" | "green" | "red" | "blue" | "orange" | "rose";
   trend?: { value: number; positive: boolean };
   delay?: number;
 }) => {
@@ -153,9 +180,11 @@ const StatCard = ({
     green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
     red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
     blue: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-blue-500" },
+    orange: { bg: "bg-orange-500", light: "bg-orange-500/10", text: "text-orange-600" },
+    rose: { bg: "bg-rose-500", light: "bg-rose-500/10", text: "text-rose-600" },
   };
 
-  const selectedColor = colorClasses[color];
+  const selectedColor = colorClasses[color] || colorClasses.teal;
 
   return (
     <motion.div
@@ -201,6 +230,9 @@ const StatCard = ({
 
 export default function WebsiteAnalyticsPage() {
   const queryClient = useQueryClient();
+  const canCreateWebsiteAnalytics = useCanPerformAction("website_analytics", "create");
+  const canUpdateWebsiteAnalytics = useCanPerformAction("website_analytics", "update");
+  const canDeleteWebsiteAnalytics = useCanPerformAction("website_analytics", "delete");
   const [selectedSiteId, setSelectedSiteId] = useState<string>("");
   const [form, setForm] = useState({ name: "", domain: "" });
   const [snippet, setSnippet] = useState("");
@@ -460,8 +492,8 @@ export default function WebsiteAnalyticsPage() {
   const storageUsageQuery = useQuery({ queryKey: ["website-analytics", "storage", activeSiteId], queryFn: () => getWebsiteAnalyticsStorageUsage({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) });
   const ingestionHealthQuery = useQuery({ queryKey: ["website-analytics", "ingestion", activeSiteId], queryFn: () => getWebsiteAnalyticsIngestionHealth({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) });
 
-  const createMutation = useMutation({
-    mutationFn: createWebsiteAnalyticsSite,
+  const createMutation = useMutation<WebsiteAnalyticsSite, Error, Parameters<typeof createWebsiteAnalyticsSite>[0]>({
+    mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", createWebsiteAnalyticsSite),
     onSuccess: async (site) => {
       setForm({ name: "", domain: "" });
       setSelectedSiteId(site.id);
@@ -475,43 +507,59 @@ export default function WebsiteAnalyticsPage() {
     onSuccess: (data) => setSnippet(data.snippet),
   });
   const updateSiteMutation = useMutation({
-    mutationFn: ({ id, privacySettings }: { id: string; privacySettings: Record<string, unknown> }) => updateWebsiteAnalyticsSite(id, { privacySettings } as any),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, privacySettings }: { id: string; privacySettings: Record<string, unknown> }) => updateWebsiteAnalyticsSite(id, { privacySettings }),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: "Privacy settings saved" });
     },
   });
-  const siteStatusMutation = useMutation({
-    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => updateWebsiteAnalyticsSite(id, { isActive }),
+  const siteStatusMutation = useMutation<WebsiteAnalyticsSite, Error, { id: string; isActive: boolean }>({
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, isActive }: { id: string; isActive: boolean }) => updateWebsiteAnalyticsSite(id, { isActive }),
+    ),
     onSuccess: async (_site, variables) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: variables.isActive ? "Website reactivated" : "Website disabled" });
     },
   });
   const disableSiteMutation = useMutation({
-    mutationFn: deleteWebsiteAnalyticsSite,
+    mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsSite),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: "Website disabled", description: "Public tracking calls for this site will now be rejected." });
     },
   });
   const favoriteMutation = useMutation({
-    mutationFn: ({ id, isFavorite }: { id: string; isFavorite: boolean }) => setWebsiteRecordingFavorite(id, isFavorite),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, isFavorite }: { id: string; isFavorite: boolean }) => setWebsiteRecordingFavorite(id, isFavorite),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recordings"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recording", selectedRecordingId] });
     },
   });
   const labelsMutation = useMutation({
-    mutationFn: ({ id, labels }: { id: string; labels: string[] }) => setWebsiteRecordingLabels(id, labels),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, labels }: { id: string; labels: string[] }) => setWebsiteRecordingLabels(id, labels),
+    ),
     onSuccess: async () => {
       setLabelDraft("");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recordings"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recording", selectedRecordingId] });
     },
   });
-  const shareMutation = useMutation({
-    mutationFn: shareWebsiteRecording,
+  const shareMutation = useMutation<Awaited<ReturnType<typeof shareWebsiteRecording>>, Error, string>({
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", shareWebsiteRecording),
     onSuccess: async (result) => {
       const url = `${window.location.origin}/shared-recording/${result.shareToken}`;
       await navigator.clipboard.writeText(url);
@@ -519,21 +567,21 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recording", selectedRecordingId] });
     },
   });
-  const heatmapMutation = useMutation({
-    mutationFn: createWebsiteHeatmapSnapshot,
+  const heatmapMutation = useMutation<Awaited<ReturnType<typeof createWebsiteHeatmapSnapshot>>, Error, Parameters<typeof createWebsiteHeatmapSnapshot>[0]>({
+    mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", createWebsiteHeatmapSnapshot),
     onSuccess: async (snapshot) => {
       setSelectedHeatmapId(snapshot.id);
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "heatmaps"] });
       toast({ title: "Heatmap generated", description: "Snapshot is ready to inspect." });
     },
   });
-  const segmentMutation = useMutation({
-    mutationFn: () => createWebsiteAnalyticsSegment({
-      name: segmentName,
-      siteId: activeSiteId,
-      filters: analyticsFilters,
-      isShared: true,
-    }),
+  const segmentMutation = useMutation<WebsiteAnalyticsSegment, Error, void>({
+    mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", () => createWebsiteAnalyticsSegment({
+        name: segmentName,
+        siteId: activeSiteId,
+        filters: analyticsFilters,
+        isShared: true,
+      })),
     onSuccess: async (segment) => {
       setSegmentName("");
       setFilters((current) => ({ ...current, segmentId: segment.id }));
@@ -542,29 +590,41 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const deleteSegmentMutation = useMutation({
-    mutationFn: deleteWebsiteAnalyticsSegment,
+    mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsSegment),
     onSuccess: async () => {
       setFilters((current) => ({ ...current, segmentId: "" }));
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "segments"] });
     },
   });
   const defaultSegmentMutation = useMutation({
-    mutationFn: ({ id, isDefault }: { id: string; isDefault: boolean }) => updateWebsiteAnalyticsSegment(id, { isDefault } as any),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, isDefault }: { id: string; isDefault: boolean }) => updateWebsiteAnalyticsSegment(id, { isDefault }),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "segments"] });
       toast({ title: "Default segment updated" });
     },
   });
   const tagMutation = useMutation({
-    mutationFn: ({ sessionId, name }: { sessionId: string; name: string }) => createWebsiteSessionTag(sessionId, { name }),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ sessionId, name }: { sessionId: string; name: string }) => createWebsiteSessionTag(sessionId, { name }),
+    ),
     onSuccess: async () => {
       setTagDraft("");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "session", selectedSessionId] });
     },
   });
-  const createFunnelMutation = useMutation({
-    mutationFn: () => createWebsiteFunnel({ siteId: activeSiteId, name: funnelForm.name, description: funnelForm.description, steps: funnelForm.steps, segmentId: filters.segmentId || undefined }),
+  const createFunnelMutation = useMutation<WebsiteFunnel, Error, void>({
+    mutationFn: withWebsiteAnalyticsPermission(
+      canCreateWebsiteAnalytics,
+      "create",
+      () => createWebsiteFunnel({ siteId: activeSiteId, name: funnelForm.name, description: funnelForm.description, steps: funnelForm.steps, segmentId: filters.segmentId || undefined }),
+    ),
     onSuccess: async (funnel) => {
       setSelectedFunnelId(funnel.id);
       setFunnelForm((current) => ({ ...current, name: "", description: "" }));
@@ -572,16 +632,24 @@ export default function WebsiteAnalyticsPage() {
       toast({ title: "Funnel saved" });
     },
   });
-  const runFunnelMutation = useMutation({
-    mutationFn: (id: string) => runWebsiteFunnel(id, { dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59`, segmentId: filters.segmentId || undefined, filters: analyticsFilters }),
+  const runFunnelMutation = useMutation<WebsiteFunnelRun, Error, string>({
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      (id: string) => runWebsiteFunnel(id, { dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59`, segmentId: filters.segmentId || undefined, filters: analyticsFilters }),
+    ),
     onSuccess: async (run) => {
       setSelectedRunId(run.id);
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "funnels"] });
       toast({ title: "Funnel analyzed", description: `${run.totalConversions} conversions from ${run.totalEntrants} entrants.` });
     },
   });
-  const journeyAnalyzeMutation = useMutation({
-    mutationFn: () => analyzeWebsiteJourneys({ ...analyticsFilters, siteId: activeSiteId, dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59` }),
+  const journeyAnalyzeMutation = useMutation<Awaited<ReturnType<typeof analyzeWebsiteJourneys>>, Error, void>({
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      () => analyzeWebsiteJourneys({ ...analyticsFilters, siteId: activeSiteId, dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59` }),
+    ),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "journey"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "journey-paths"] });
@@ -590,22 +658,30 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const deleteTagMutation = useMutation({
-    mutationFn: ({ sessionId, tagId }: { sessionId: string; tagId: string }) => deleteWebsiteSessionTag(sessionId, tagId),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ sessionId, tagId }: { sessionId: string; tagId: string }) => deleteWebsiteSessionTag(sessionId, tagId),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sessions"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "session", selectedSessionId] });
     },
   });
   const issueStatusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "OPEN" | "IGNORED" | "RESOLVED" }) => updateWebsiteBehaviorIssueStatus(id, status),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, status }: { id: string; status: "OPEN" | "IGNORED" | "RESOLVED" }) => updateWebsiteBehaviorIssueStatus(id, status),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "behavior-issues"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "behavior-issue", selectedIssueId] });
       toast({ title: "Issue status updated" });
     },
   });
-  const analyzeSessionMutation = useMutation({
-    mutationFn: analyzeWebsiteBehaviorSession,
+  const analyzeSessionMutation = useMutation<Awaited<ReturnType<typeof analyzeWebsiteBehaviorSession>>, Error, string>({
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", analyzeWebsiteBehaviorSession),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "behavior"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "behavior-issues"] });
@@ -614,39 +690,47 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const generateAiInsightMutation = useMutation({
-    mutationFn: (type: string) => generateWebsiteAiInsight({
-      type,
-      siteId: activeSiteId,
-      filters: analyticsFilters,
-      dateFrom: filters.dateFrom ? `${filters.dateFrom}T00:00:00` : undefined,
-      dateTo: filters.dateTo ? `${filters.dateTo}T23:59:59` : undefined,
-    }),
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", (type: string) => generateWebsiteAiInsight({
+        type,
+        siteId: activeSiteId,
+        filters: analyticsFilters,
+        dateFrom: filters.dateFrom ? `${filters.dateFrom}T00:00:00` : undefined,
+        dateTo: filters.dateTo ? `${filters.dateTo}T23:59:59` : undefined,
+      })),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
       toast({ title: "AI insight generated" });
     },
   });
   const updateAiInsightMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: "GENERATED" | "DISMISSED" | "ARCHIVED" }) => updateWebsiteAiInsightStatus(id, status),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      ({ id, status }: { id: string; status: "GENERATED" | "DISMISSED" | "ARCHIVED" }) => updateWebsiteAiInsightStatus(id, status),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
     },
   });
-  const createAiConversationMutation = useMutation({
-    mutationFn: () => createWebsiteAiConversation({ siteId: activeSiteId, filters: analyticsFilters, title: "Website analytics chat" }),
+  const createAiConversationMutation = useMutation<WebsiteAiConversation, Error, void>({
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      () => createWebsiteAiConversation({ siteId: activeSiteId, filters: analyticsFilters, title: "Website analytics chat" }),
+    ),
     onSuccess: async (conversation) => {
       setSelectedAiConversationId(conversation.id);
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-conversations"] });
     },
   });
   const sendAiMessageMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", async () => {
       const content = aiPrompt.trim();
       if (!content) throw new Error("Message is required");
       const conversation = selectedAiConversation || await createWebsiteAiConversation({ siteId: activeSiteId, filters: analyticsFilters, title: content.slice(0, 80) });
       setSelectedAiConversationId(conversation.id);
       return createWebsiteAiMessage(conversation.id, { content });
-    },
+    }),
     onSuccess: async () => {
       setAiPrompt("");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-conversations"] });
@@ -654,27 +738,27 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const sessionAiSummaryMutation = useMutation({
-    mutationFn: summarizeWebsiteAiSession,
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", summarizeWebsiteAiSession),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
       toast({ title: "Session AI summary generated" });
     },
   });
   const recordingAiSummaryMutation = useMutation({
-    mutationFn: summarizeWebsiteAiRecording,
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", summarizeWebsiteAiRecording),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
       toast({ title: "Recording AI summary generated" });
     },
   });
-  const createIntegrationMutation = useMutation({
-    mutationFn: () => createWebsiteAnalyticsIntegration({
-      siteId: activeSiteId,
-      provider: integrationForm.provider,
-      name: integrationForm.name || integrationForm.provider.replace(/_/g, " "),
-      config: { webhookUrl: integrationForm.webhookUrl, events: integrationForm.events.split(",").map((item) => item.trim()).filter(Boolean) },
-      secretConfig: integrationForm.signingSecret ? { signingSecret: integrationForm.signingSecret } : {},
-    }),
+  const createIntegrationMutation = useMutation<WebsiteAnalyticsIntegration, Error, void>({
+    mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", () => createWebsiteAnalyticsIntegration({
+        siteId: activeSiteId,
+        provider: integrationForm.provider,
+        name: integrationForm.name || integrationForm.provider.replace(/_/g, " "),
+        config: { webhookUrl: integrationForm.webhookUrl, events: integrationForm.events.split(",").map((item) => item.trim()).filter(Boolean) },
+        secretConfig: integrationForm.signingSecret ? { signingSecret: integrationForm.signingSecret } : {},
+      })),
     onSuccess: async (integration) => {
       setSelectedIntegrationId(integration.id);
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integrations"] });
@@ -682,25 +766,25 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const deleteIntegrationMutation = useMutation({
-    mutationFn: deleteWebsiteAnalyticsIntegration,
+    mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsIntegration),
     onSuccess: async () => {
       setSelectedIntegrationId("");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integrations"] });
     },
   });
   const testIntegrationMutation = useMutation({
-    mutationFn: testWebsiteAnalyticsIntegration,
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", testWebsiteAnalyticsIntegration),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integration-deliveries"] });
       toast({ title: "Integration test queued" });
     },
   });
-  const visitorExportMutation = useMutation({
-    mutationFn: exportWebsiteAnalyticsVisitor,
+  const visitorExportMutation = useMutation<Awaited<ReturnType<typeof exportWebsiteAnalyticsVisitor>>, Error, Parameters<typeof exportWebsiteAnalyticsVisitor>[0]>({
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", exportWebsiteAnalyticsVisitor),
     onSuccess: (data) => setPrivacyExport(data),
   });
   const visitorDeleteMutation = useMutation({
-    mutationFn: deleteWebsiteAnalyticsVisitor,
+    mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", deleteWebsiteAnalyticsVisitor),
     onSuccess: async () => {
       setPrivacyExport(null);
       await queryClient.invalidateQueries({ queryKey: ["website-analytics"] });
@@ -708,7 +792,11 @@ export default function WebsiteAnalyticsPage() {
     },
   });
   const retentionCleanupMutation = useMutation({
-    mutationFn: () => runWebsiteAnalyticsRetentionCleanup({ siteId: activeSiteId }),
+    mutationFn: withWebsiteAnalyticsPermission(
+      canUpdateWebsiteAnalytics,
+      "update",
+      () => runWebsiteAnalyticsRetentionCleanup({ siteId: activeSiteId }),
+    ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics"] });
       toast({ title: "Retention cleanup completed" });
@@ -784,20 +872,23 @@ export default function WebsiteAnalyticsPage() {
 
   useEffect(() => {
     if (!playerRef.current || replayEvents.length < 2) return;
-    playerRef.current.innerHTML = "";
+    const target = playerRef.current;
+    target.replaceChildren();
     const player = new rrwebPlayer({
-      target: playerRef.current,
+      target,
       props: {
         events: replayEvents,
-        width: Math.min(900, playerRef.current.clientWidth || 900),
+        width: Math.min(900, target.clientWidth || 900),
         height: 520,
         showController: true,
         speedOption: [0.5, 1, 1.5, 2, 4],
       },
     } as any);
     return () => {
-      playerRef.current && (playerRef.current.innerHTML = "");
-      void player;
+      if ("$destroy" in player && typeof player.$destroy === "function") {
+        player.$destroy();
+      }
+      target.replaceChildren();
     };
   }, [replayEvents]);
 
@@ -832,12 +923,12 @@ export default function WebsiteAnalyticsPage() {
 
   const privacy = (selectedSite?.privacySettings || {}) as Record<string, any>;
   const updatePrivacy = (patch: Record<string, unknown>) => {
-    if (!selectedSite) return;
+    if (!canUpdateWebsiteAnalytics || !selectedSite) return;
     updateSiteMutation.mutate({ id: selectedSite.id, privacySettings: { ...privacy, ...patch } });
   };
 
   const generateHeatmap = () => {
-    if (!activeSiteId) return;
+    if (!canCreateWebsiteAnalytics || !activeSiteId) return;
     heatmapMutation.mutate({
       siteId: activeSiteId,
       path: heatmapForm.path || "/",
@@ -924,10 +1015,12 @@ export default function WebsiteAnalyticsPage() {
               <h2 className="text-base font-semibold text-[#0F172A]">Filters & Segments</h2>
               <p className="text-sm text-[#475569] mt-1">Apply one filter set across sessions, recordings, heatmaps, and behavior issues.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Input className="w-56 h-10 rounded-xl border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 bg-[#F8FAFC]" value={segmentName} onChange={(event) => setSegmentName(event.target.value)} placeholder="Segment name" />
-              <Button disabled={!segmentName.trim() || segmentMutation.isPending} onClick={() => segmentMutation.mutate()} className="h-10 px-5 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Save Segment</Button>
-            </div>
+            {canCreateWebsiteAnalytics ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Input className="w-56 h-10 rounded-xl border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 bg-[#F8FAFC]" value={segmentName} onChange={(event) => setSegmentName(event.target.value)} placeholder="Segment name" />
+                <Button disabled={!segmentName.trim() || segmentMutation.isPending} onClick={() => segmentMutation.mutate()} className="h-10 px-5 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Save Segment</Button>
+              </div>
+            ) : null}
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="space-y-1.5">
@@ -969,8 +1062,8 @@ export default function WebsiteAnalyticsPage() {
             <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Behavior</Label><Input list="wa-behaviors" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.behaviorTypes} onChange={(event) => setFilters((current) => ({ ...current, behaviorTypes: event.target.value }))} placeholder="RAGE_CLICK" /></div>
           </div>
           <div className="mt-6 flex flex-wrap gap-3 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-            {filters.segmentId ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
-            {filters.segmentId ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => deleteSegmentMutation.mutate(filters.segmentId)}>Delete Segment</Button> : null}
+            {filters.segmentId && canUpdateWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={defaultSegmentMutation.isPending} onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
+            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={() => deleteSegmentMutation.mutate(filters.segmentId)}>Delete Segment</Button> : null}
             <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" onClick={() => setFilters((current) => ({ ...current, segmentId: "", country: "", browser: "", os: "", device: "", path: "", referrer: "", externalUserId: "", tags: "", labels: "", hasJsError: "all", hasRecording: "all", isFavorite: "all", behaviorTypes: "" }))}>Clear Filters</Button>
           </div>
           <datalist id="wa-countries">{(filterOptions?.countries || []).map((item) => <option key={item} value={item} />)}</datalist>
@@ -1003,8 +1096,8 @@ export default function WebsiteAnalyticsPage() {
           </div>
 
           <TabsContent value="websites" className="mt-0 space-y-6">
-            <section className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
+            <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "lg:grid-cols-[360px_minmax(0,1fr)]" : "lg:grid-cols-1")}>
+              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                 <div className="mb-6 flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0891B2]/10 text-[#0891B2]">
                     <Plus size={20} />
@@ -1019,7 +1112,7 @@ export default function WebsiteAnalyticsPage() {
                   <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Domain</Label><Input className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={form.domain} onChange={(event) => setForm((current) => ({ ...current, domain: event.target.value }))} placeholder="example.com" /></div>
                   <Button disabled={createMutation.isPending} onClick={() => createMutation.mutate(form)} className="w-full h-11 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all mt-2">Create Tracking Site</Button>
                 </div>
-              </div>
+              </div> : null}
 
               <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                 <h2 className="text-base font-semibold text-[#0F172A]">Connected Websites</h2>
@@ -1041,11 +1134,11 @@ export default function WebsiteAnalyticsPage() {
                       <div className="mt-5 flex flex-wrap gap-2 pt-4 border-t border-[rgba(15,23,42,0.06)]">
                         <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" onClick={() => { setSelectedSiteId(site.id); setSnippet(""); }}>Dashboard</Button>
                         <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" disabled={snippetMutation.isPending} onClick={() => { setSelectedSiteId(site.id); snippetMutation.mutate(site.id); }}>Script</Button>
-                        {site.isActive ? (
+                        {site.isActive && canDeleteWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => disableSiteMutation.mutate(site.id)}>Disable</Button>
-                        ) : (
+                        ) : !site.isActive && canUpdateWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white text-green-600 hover:text-green-700 hover:bg-green-50" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   ))}
@@ -1090,32 +1183,32 @@ export default function WebsiteAnalyticsPage() {
                   ].map(([key, label]) => (
                     <label key={key} className="flex cursor-pointer items-center justify-between rounded-xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3 text-sm font-medium text-[#475569] transition-all hover:border-[#CBD5E1]">
                       <span>{label}</span>
-                      <input type="checkbox" className="h-4 w-4 rounded border-[#CBD5E1] text-[#0891B2] focus:ring-[#0891B2]" checked={privacy[key] !== false} onChange={(event) => updatePrivacy({ [key]: event.target.checked })} />
+                      <input type="checkbox" className="h-4 w-4 rounded border-[#CBD5E1] text-[#0891B2] focus:ring-[#0891B2]" checked={privacy[key] !== false} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ [key]: event.target.checked })} />
                     </label>
                   ))}
                   <div className="space-y-2">
                     <Label>Retention Days</Label>
-                    <Input type="number" value={privacy.dataRetentionDays || privacy.retentionDays || 30} onChange={(event) => updatePrivacy({ dataRetentionDays: Number(event.target.value || 30), retentionDays: Number(event.target.value || 30) })} />
+                    <Input type="number" value={privacy.dataRetentionDays || privacy.retentionDays || 30} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ dataRetentionDays: Number(event.target.value || 30), retentionDays: Number(event.target.value || 30) })} />
                   </div>
                   <div className="space-y-2">
                     <Label>Recording Retention Days</Label>
-                    <Input type="number" value={privacy.recordingRetentionDays || 30} onChange={(event) => updatePrivacy({ recordingRetentionDays: Number(event.target.value || 30) })} />
+                    <Input type="number" value={privacy.recordingRetentionDays || 30} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ recordingRetentionDays: Number(event.target.value || 30) })} />
                   </div>
                   <div className="space-y-2">
                     <Label>Mask Selectors</Label>
-                    <Input value={(privacy.maskSelectors || []).join(", ")} onChange={(event) => updatePrivacy({ maskSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".private, [data-secret]" />
+                    <Input value={(privacy.maskSelectors || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ maskSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".private, [data-secret]" />
                   </div>
                   <div className="space-y-2">
                     <Label>Block Selectors</Label>
-                    <Input value={(privacy.blockSelectors || []).join(", ")} onChange={(event) => updatePrivacy({ blockSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".billing-card, iframe" />
+                    <Input value={(privacy.blockSelectors || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ blockSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".billing-card, iframe" />
                   </div>
                   <div className="space-y-2">
                     <Label>Allowed Domains</Label>
-                    <Input value={(privacy.allowedDomains || []).join(", ")} onChange={(event) => updatePrivacy({ allowedDomains: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="example.com, app.example.com" />
+                    <Input value={(privacy.allowedDomains || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ allowedDomains: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="example.com, app.example.com" />
                   </div>
                   <div className="space-y-2">
                     <Label>Blocked Countries</Label>
-                    <Input value={(privacy.blockedCountries || []).join(", ")} onChange={(event) => updatePrivacy({ blockedCountries: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="EU, Germany" />
+                    <Input value={(privacy.blockedCountries || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ blockedCountries: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="EU, Germany" />
                   </div>
                 </div>
               </div>
@@ -1125,8 +1218,8 @@ export default function WebsiteAnalyticsPage() {
               <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]">
                 <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" />
                 <Input value={privacyTool.externalUserId} onChange={(event) => setPrivacyTool((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="External user ID" />
-                <Button variant="outline" onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
-                <Button variant="outline" onClick={() => visitorDeleteMutation.mutate(privacyTool)}>Delete</Button>
+                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || visitorExportMutation.isPending} onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
+                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || visitorDeleteMutation.isPending} onClick={() => visitorDeleteMutation.mutate(privacyTool)}>Delete</Button>
               </div>
               {privacyExport ? <pre className="mt-4 max-h-80 overflow-auto rounded-md bg-[#F8FAFC] p-3 text-xs text-[#475569]">{JSON.stringify(privacyExport, null, 2)}</pre> : null}
             </section>
@@ -1182,7 +1275,7 @@ export default function WebsiteAnalyticsPage() {
                   <tbody className="divide-y divide-[rgba(15,23,42,0.06)] bg-white">
                     {recordings.map((recording: WebsiteRecording) => (
                       <tr key={recording.id} className="hover:bg-[#F8FAFC] transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap"><button onClick={() => favoriteMutation.mutate({ id: recording.id, isFavorite: !recording.isFavorite })} className="hover:scale-110 transition-transform"><Star size={18} className={recording.isFavorite ? "fill-amber-400 text-amber-500" : "text-[#CBD5E1]"} /></button></td>
+                        <td className="px-6 py-4 whitespace-nowrap"><button disabled={!canUpdateWebsiteAnalytics || favoriteMutation.isPending} onClick={() => favoriteMutation.mutate({ id: recording.id, isFavorite: !recording.isFavorite })} className="hover:scale-110 transition-transform disabled:cursor-not-allowed disabled:opacity-60"><Star size={18} className={recording.isFavorite ? "fill-amber-400 text-amber-500" : "text-[#CBD5E1]"} /></button></td>
                         <td className="px-6 py-4 whitespace-nowrap text-[#0F172A] font-medium">{formatDate(recording.startedAt)}</td>
                         <td className="max-w-[260px] truncate px-6 py-4 text-[#475569]">{recording.session?.entryUrl || "-"}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-[#475569]">{formatDuration(recording.durationMs)}</td>
@@ -1336,7 +1429,7 @@ export default function WebsiteAnalyticsPage() {
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <Button disabled={!activeSiteId || heatmapMutation.isPending} onClick={generateHeatmap} className="w-full h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Generate</Button>
+                  <Button disabled={!canCreateWebsiteAnalytics || !activeSiteId || heatmapMutation.isPending} onClick={generateHeatmap} className="w-full h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Generate</Button>
                 </div>
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -1537,8 +1630,8 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="funnels" className="mt-0 space-y-6">
-            <section className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
+            <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "xl:grid-cols-[360px_minmax(0,1fr)]" : "xl:grid-cols-1")}>
+              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                 <h2 className="text-base font-semibold text-[#0F172A]">Create Funnel</h2>
                 <div className="mt-5 space-y-4">
                   <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Name</Label><Input className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={funnelForm.name} onChange={(event) => setFunnelForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pricing to lead" /></div>
@@ -1577,7 +1670,7 @@ export default function WebsiteAnalyticsPage() {
                     <Button disabled={!activeSiteId || !funnelForm.name.trim() || createFunnelMutation.isPending} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white flex-1" onClick={() => createFunnelMutation.mutate()}>Save Funnel</Button>
                   </div>
                 </div>
-              </div>
+              </div> : null}
 
               <div className="space-y-6">
                 <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
@@ -1589,7 +1682,7 @@ export default function WebsiteAnalyticsPage() {
                         {funnels.map((funnel: WebsiteFunnel) => <option key={funnel.id} value={funnel.id}>{funnel.name}</option>)}
                       </select>
                     </div>
-                    <Button disabled={!selectedFunnel?.id || runFunnelMutation.isPending} onClick={() => selectedFunnel?.id && runFunnelMutation.mutate(selectedFunnel.id)} className="h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white w-full lg:w-auto">Run Funnel</Button>
+                    <Button disabled={!canUpdateWebsiteAnalytics || !selectedFunnel?.id || runFunnelMutation.isPending} onClick={() => selectedFunnel?.id && runFunnelMutation.mutate(selectedFunnel.id)} className="h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white w-full lg:w-auto">Run Funnel</Button>
                   </div>
                   {selectedRun ? (
                     <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -1646,7 +1739,7 @@ export default function WebsiteAnalyticsPage() {
                     <h2 className="text-base font-semibold text-[#0F172A]">Top Journey Paths</h2>
                     <p className="text-sm text-[#475569] mt-0.5">Common page and custom-event paths.</p>
                   </div>
-                  <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] h-10 px-4" disabled={!activeSiteId || journeyAnalyzeMutation.isPending} onClick={() => journeyAnalyzeMutation.mutate()}>Analyze</Button>
+                  <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] h-10 px-4" disabled={!canUpdateWebsiteAnalytics || !activeSiteId || journeyAnalyzeMutation.isPending} onClick={() => journeyAnalyzeMutation.mutate()}>Analyze</Button>
                 </div>
                 <div className="divide-y divide-[rgba(15,23,42,0.06)] flex-1 overflow-y-auto">
                   {journeyAggregates.map((path: WebsitePathAggregate) => (
@@ -1692,9 +1785,9 @@ export default function WebsiteAnalyticsPage() {
                       <p className="mt-1 text-sm text-[#475569]">Evidence-based summaries from sessions, behavior issues, heatmaps, funnels, and journeys.</p>
                     </div>
                     <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("TREND_SUMMARY")}>Trend Summary</Button>
-                      <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("RECOMMENDATION")}>Recommendations</Button>
-                      <Button disabled={!activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("BEHAVIOR_INSIGHT")} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">Generate Insight</Button>
+                      <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!canUpdateWebsiteAnalytics || !activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("TREND_SUMMARY")}>Trend Summary</Button>
+                      <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!canUpdateWebsiteAnalytics || !activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("RECOMMENDATION")}>Recommendations</Button>
+                      <Button disabled={!canUpdateWebsiteAnalytics || !activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("BEHAVIOR_INSIGHT")} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">Generate Insight</Button>
                     </div>
                   </div>
                   <div className="mt-6 grid gap-4 md:grid-cols-3">
@@ -1738,10 +1831,10 @@ export default function WebsiteAnalyticsPage() {
                           </div>
                           <h3 className="mt-4 text-base font-semibold text-[#0F172A]">{insight.title}</h3>
                         </div>
-                        <div className="flex gap-2">
+                        {canUpdateWebsiteAnalytics ? <div className="flex gap-2">
                           <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" disabled={updateAiInsightMutation.isPending} onClick={() => updateAiInsightMutation.mutate({ id: insight.id, status: "DISMISSED" })}>Dismiss</Button>
                           <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" disabled={updateAiInsightMutation.isPending} onClick={() => updateAiInsightMutation.mutate({ id: insight.id, status: "ARCHIVED" })}>Archive</Button>
-                        </div>
+                        </div> : null}
                       </div>
                       <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#475569] flex-1">{insight.summary}</p>
                       {(insight.recommendations || []).length ? (
@@ -1768,7 +1861,7 @@ export default function WebsiteAnalyticsPage() {
                     <h2 className="flex items-center gap-2 text-base font-semibold text-[#0F172A]"><MessageSquare size={18} className="text-[#0891B2]" />AI Chat</h2>
                     <p className="mt-1 text-xs text-[#475569]">Ask questions using the selected site, date range, and segment context.</p>
                   </div>
-                  <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" disabled={!activeSiteId || createAiConversationMutation.isPending} onClick={() => createAiConversationMutation.mutate()}>New</Button>
+                  <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" disabled={!canUpdateWebsiteAnalytics || !activeSiteId || createAiConversationMutation.isPending} onClick={() => createAiConversationMutation.mutate()}>New</Button>
                 </div>
                 <div className="mt-5 space-y-1.5">
                   <Label className="text-xs font-medium text-[#475569]">Conversation</Label>
@@ -1788,16 +1881,16 @@ export default function WebsiteAnalyticsPage() {
                   {aiMessages.length === 0 ? <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-white p-6 text-sm text-[#475569] text-center">Try: “Why are users dropping off?” or “Which recordings should I watch first?”</div> : null}
                 </div>
                 <div className="mt-5 space-y-3">
-                      <Textarea value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} placeholder="Ask about drop-offs, rage clicks, recordings, funnels, or pages..." className="min-h-[100px] rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A] resize-none" />
-                  <Button disabled={!activeSiteId || !aiPrompt.trim() || sendAiMessageMutation.isPending} onClick={() => sendAiMessageMutation.mutate()} className="w-full h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">Ask AI</Button>
+                      <Textarea value={aiPrompt} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setAiPrompt(event.target.value)} placeholder="Ask about drop-offs, rage clicks, recordings, funnels, or pages..." className="min-h-[100px] rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A] resize-none" />
+                  <Button disabled={!canUpdateWebsiteAnalytics || !activeSiteId || !aiPrompt.trim() || sendAiMessageMutation.isPending} onClick={() => sendAiMessageMutation.mutate()} className="w-full h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">Ask AI</Button>
                 </div>
               </aside>
             </section>
           </TabsContent>
 
           <TabsContent value="integrations" className="mt-0 space-y-6">
-            <section className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
+            <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "xl:grid-cols-[380px_minmax(0,1fr)]" : "xl:grid-cols-1")}>
+              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                 <h2 className="text-base font-semibold text-[#0F172A]">Create Integration</h2>
                 <div className="mt-5 space-y-4">
                   <select className="h-10 w-full rounded-xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 text-sm focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={integrationForm.provider} onChange={(event) => setIntegrationForm((current) => ({ ...current, provider: event.target.value }))}>
@@ -1813,7 +1906,7 @@ export default function WebsiteAnalyticsPage() {
                   ) : <p className="rounded-xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 text-sm text-[#475569] leading-6">OAuth is not enabled yet. Save this provider to keep setup instructions and mapping fields for rollout.</p>}
                   <Button disabled={!activeSiteId || createIntegrationMutation.isPending} onClick={() => createIntegrationMutation.mutate()} className="w-full h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">Save Integration</Button>
                 </div>
-              </div>
+              </div> : null}
               <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white shadow-sm overflow-hidden flex flex-col">
                 <div className="border-b border-[rgba(15,23,42,0.06)] p-6 bg-[#F8FAFC]"><h2 className="text-base font-semibold text-[#0F172A]">Integrations</h2></div>
                 <div className="divide-y divide-[rgba(15,23,42,0.06)] flex-1 overflow-y-auto">
@@ -1824,8 +1917,8 @@ export default function WebsiteAnalyticsPage() {
                         <p className="text-xs text-[#475569] mt-1">{formatBehaviorType(integration.provider)} · <span className={integration.status === "ACTIVE" ? "text-emerald-600" : ""}>{integration.status}</span> · {integration.lastError || "No errors"}</p>
                       </button>
                       <div className="flex gap-2">
-                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" onClick={() => testIntegrationMutation.mutate(integration.id)}>Test</Button>
-                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] text-red-600 hover:bg-red-50" onClick={() => deleteIntegrationMutation.mutate(integration.id)}>Delete</Button>
+                        {canUpdateWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)]" disabled={testIntegrationMutation.isPending} onClick={() => testIntegrationMutation.mutate(integration.id)}>Test</Button> : null}
+                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={() => deleteIntegrationMutation.mutate(integration.id)}>Delete</Button> : null}
                       </div>
                     </div>
                   ))}
@@ -1900,7 +1993,7 @@ export default function WebsiteAnalyticsPage() {
               <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm flex flex-col">
                 <h2 className="text-base font-semibold text-[#0F172A]">Retention Preview</h2>
                 <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-[#F8FAFC] p-4 text-xs text-[#475569] border border-[rgba(15,23,42,0.06)] scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data || [], null, 2)}</pre>
-                <Button className="mt-5 h-10 w-full rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white" disabled={retentionCleanupMutation.isPending} onClick={() => retentionCleanupMutation.mutate()}>Run Cleanup</Button>
+                <Button className="mt-5 h-10 w-full rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={() => retentionCleanupMutation.mutate()}>Run Cleanup</Button>
               </div>
             </section>
           </TabsContent>
@@ -1931,17 +2024,17 @@ export default function WebsiteAnalyticsPage() {
                   {(sessionDetail.tags || []).map((tag) => (
                     <Badge key={tag.id} variant="secondary" className="bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)] gap-2 pr-1">
                       {tag.name}
-                      <button className="rounded-full hover:bg-[rgba(15,23,42,0.06)] p-0.5" onClick={() => deleteTagMutation.mutate({ sessionId: sessionDetail.id, tagId: tag.id })}><X size={12} /></button>
+                      {canUpdateWebsiteAnalytics ? <button disabled={deleteTagMutation.isPending} className="rounded-full hover:bg-[rgba(15,23,42,0.06)] p-0.5 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => deleteTagMutation.mutate({ sessionId: sessionDetail.id, tagId: tag.id })}><X size={12} /></button> : null}
                     </Badge>
                   ))}
                 </div>
                 <div className="mt-4 flex gap-3">
-                  <Input className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} placeholder="Add tag" />
-                  <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!tagDraft.trim()} onClick={() => tagMutation.mutate({ sessionId: sessionDetail.id, name: tagDraft })}>Add</Button>
+                  <Input className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={tagDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setTagDraft(event.target.value)} placeholder="Add tag" />
+                  <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!canUpdateWebsiteAnalytics || !tagDraft.trim() || tagMutation.isPending} onClick={() => tagMutation.mutate({ sessionId: sessionDetail.id, name: tagDraft })}>Add</Button>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] flex-1" disabled={analyzeSessionMutation.isPending} onClick={() => analyzeSessionMutation.mutate(sessionDetail.id)}>Analyze Behavior</Button>
-                  <Button disabled={sessionAiSummaryMutation.isPending} onClick={() => sessionAiSummaryMutation.mutate(sessionDetail.id)} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white flex-1 gap-2"><Sparkles size={16} />Generate AI Summary</Button>
+                  <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] flex-1" disabled={!canUpdateWebsiteAnalytics || analyzeSessionMutation.isPending} onClick={() => analyzeSessionMutation.mutate(sessionDetail.id)}>Analyze Behavior</Button>
+                  <Button disabled={!canUpdateWebsiteAnalytics || sessionAiSummaryMutation.isPending} onClick={() => sessionAiSummaryMutation.mutate(sessionDetail.id)} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white flex-1 gap-2"><Sparkles size={16} />Generate AI Summary</Button>
                 </div>
               </div>
               <div className="space-y-4 relative">
@@ -1990,9 +2083,9 @@ export default function WebsiteAnalyticsPage() {
                 <aside className="space-y-6">
                   <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                     <div className="flex flex-col gap-3">
-                      <Button variant={recordingDetail.isFavorite ? "default" : "outline"} onClick={() => favoriteMutation.mutate({ id: recordingDetail.id, isFavorite: !recordingDetail.isFavorite })} className={`h-10 rounded-xl gap-2 ${recordingDetail.isFavorite ? "bg-amber-100 text-amber-700 hover:bg-amber-200 border-amber-200" : "border-[rgba(15,23,42,0.06)]"}`}><Star size={16} className={recordingDetail.isFavorite ? "fill-current" : ""} />{recordingDetail.isFavorite ? "Favorited" : "Favorite"}</Button>
-                      <Button variant="outline" onClick={() => shareMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] gap-2"><Share2 size={16} />Share</Button>
-                      <Button disabled={recordingAiSummaryMutation.isPending} onClick={() => recordingAiSummaryMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white gap-2"><Sparkles size={16} />AI Summary</Button>
+                      <Button variant={recordingDetail.isFavorite ? "default" : "outline"} disabled={!canUpdateWebsiteAnalytics || favoriteMutation.isPending} onClick={() => favoriteMutation.mutate({ id: recordingDetail.id, isFavorite: !recordingDetail.isFavorite })} className={`h-10 rounded-xl gap-2 ${recordingDetail.isFavorite ? "bg-amber-100 text-amber-700 hover:bg-amber-200 border-amber-200" : "border-[rgba(15,23,42,0.06)]"}`}><Star size={16} className={recordingDetail.isFavorite ? "fill-current" : ""} />{recordingDetail.isFavorite ? "Favorited" : "Favorite"}</Button>
+                      <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || shareMutation.isPending} onClick={() => shareMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] gap-2"><Share2 size={16} />Share</Button>
+                      <Button disabled={!canUpdateWebsiteAnalytics || recordingAiSummaryMutation.isPending} onClick={() => recordingAiSummaryMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white gap-2"><Sparkles size={16} />AI Summary</Button>
                     </div>
                     <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)] space-y-3 text-sm text-[#475569]">
                       <p className="flex justify-between"><span className="font-medium text-[#0F172A]">Site:</span> <span>{recordingDetail.site?.name}</span></p>
@@ -2009,8 +2102,8 @@ export default function WebsiteAnalyticsPage() {
                     <h3 className="flex items-center gap-2 text-base font-semibold text-[#0F172A]"><Tags size={18} className="text-[#0891B2]" />Labels</h3>
                     <div className="mt-4 flex flex-wrap gap-2">{(recordingDetail.labels || []).map((label) => <Badge key={label} variant="secondary" className="bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)]">{label}</Badge>)}</div>
                     <div className="mt-5 flex gap-3">
-                      <Input className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={labelDraft} onChange={(event) => setLabelDraft(event.target.value)} placeholder="hot, bug, pricing" />
-                      <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)]" onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: labelDraft.split(",").map((item) => item.trim()).filter(Boolean) })}>Save</Button>
+                      <Input className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={labelDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setLabelDraft(event.target.value)} placeholder="hot, bug, pricing" />
+                      <Button variant="outline" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)]" disabled={!canUpdateWebsiteAnalytics || labelsMutation.isPending} onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: labelDraft.split(",").map((item) => item.trim()).filter(Boolean) })}>Save</Button>
                     </div>
                   </div>
                 </aside>
@@ -2043,7 +2136,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
                 <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)] flex flex-wrap gap-3">
                   {(["OPEN", "IGNORED", "RESOLVED"] as const).map((status) => (
-                    <Button key={status} variant={selectedIssue.status === status ? "default" : "outline"} className={`h-10 rounded-xl flex-1 ${selectedIssue.status === status ? "bg-[#0891B2] hover:bg-[#0E7490] text-white" : "border-[rgba(15,23,42,0.06)]"}`} disabled={issueStatusMutation.isPending} onClick={() => issueStatusMutation.mutate({ id: selectedIssue.id, status })}>{status}</Button>
+                    <Button key={status} variant={selectedIssue.status === status ? "default" : "outline"} className={`h-10 rounded-xl flex-1 ${selectedIssue.status === status ? "bg-[#0891B2] hover:bg-[#0E7490] text-white" : "border-[rgba(15,23,42,0.06)]"}`} disabled={!canUpdateWebsiteAnalytics || issueStatusMutation.isPending} onClick={() => issueStatusMutation.mutate({ id: selectedIssue.id, status })}>{status}</Button>
                   ))}
                 </div>
               </div>

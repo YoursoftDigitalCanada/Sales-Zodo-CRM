@@ -16,6 +16,7 @@ import {
   getSalesReps, exportReportCsv,
   type SalesSummary, type SalesRepPerformance, type RevenueDataPoint, type SalesRep,
 } from "@/features/reports/services/reports-service";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 
 // ─── Date preset helpers ────────────────────────────────────────────────────────
 
@@ -60,6 +61,7 @@ const BAR_COLORS = ["#0891B2", "#0E7490", "#14B8A6", "#06B6D4", "#22D3EE", "#67E
 
 export default function ReportsPage() {
   const location = useLocation();
+  const canExport = useHasPermission("reports.export");
   const isRevenueReport = location.pathname.includes("/reports/revenue");
   const isCustomReport = location.pathname.includes("/reports/custom");
 
@@ -125,6 +127,7 @@ export default function ReportsPage() {
   };
 
   const handleExport = async () => {
+    if (!canExport) return;
     setExporting(true);
     try {
       await exportReportCsv(filters, isRevenueReport ? "revenue" : "sales");
@@ -154,12 +157,12 @@ export default function ReportsPage() {
         isRevenueReport
           ? [
               { label: "Total Revenue", value: formatCurrency(totalRevenueFromSeries), icon: DollarSign, color: "text-[#16A34A]", bg: "bg-[#16A34A]/10", change: `${revOverTime.length} period${revOverTime.length === 1 ? "" : "s"}` },
-              { label: "Closed Jobs", value: formatNumber(totalCompletedFromSeries), icon: Target, color: "text-[#0891B2]", bg: "bg-[#0891B2]/10", change: `${repPerf.filter((rep) => rep.revenue > 0).length} active reps` },
-              { label: "Avg Deal Size", value: formatCurrency(totalCompletedFromSeries > 0 ? totalRevenueFromSeries / totalCompletedFromSeries : 0), icon: BarChart3, color: "text-[#D97706]", bg: "bg-[#D97706]/10", change: `${summary.openProjects} open jobs` },
+              { label: "Won Deals", value: formatNumber(totalCompletedFromSeries), icon: Target, color: "text-[#0891B2]", bg: "bg-[#0891B2]/10", change: `${repPerf.filter((rep) => rep.revenue > 0).length} active reps` },
+              { label: "Avg Deal Size", value: formatCurrency(totalCompletedFromSeries > 0 ? totalRevenueFromSeries / totalCompletedFromSeries : 0), icon: BarChart3, color: "text-[#D97706]", bg: "bg-[#D97706]/10", change: `${summary.openProjects} open deals` },
               { label: "Top Revenue Rep", value: topRevenueRep ? formatCurrency(topRevenueRep.revenue) : "$0", icon: Users, color: "text-[#7C3AED]", bg: "bg-[#7C3AED]/10", change: topRevenueRep?.name || "No revenue yet" },
             ]
           : [
-              { label: "Total Projects", value: formatNumber(summary.totalProjects), icon: BarChart3, color: "text-[#0891B2]", bg: "bg-[#0891B2]/10", change: `${summary.openProjects} open` },
+              { label: "Total Deals", value: formatNumber(summary.totalProjects), icon: BarChart3, color: "text-[#0891B2]", bg: "bg-[#0891B2]/10", change: `${summary.openProjects} open` },
               { label: "Revenue Generated", value: formatCurrency(summary.totalRevenue), icon: DollarSign, color: "text-[#16A34A]", bg: "bg-[#16A34A]/10", change: `${summary.completedProjects} won` },
               { label: "Win Rate", value: `${summary.winRate}%`, icon: Target, color: "text-[#D97706]", bg: "bg-[#D97706]/10", change: `${summary.cancelledProjects} lost` },
               { label: "Avg Deal Cycle", value: `${summary.avgDealCycle} days`, icon: Clock, color: "text-[#7C3AED]", bg: "bg-[#7C3AED]/10", change: `$${formatNumber(summary.avgDealSize)} avg size` },
@@ -181,7 +184,7 @@ export default function ReportsPage() {
             <div>
               <h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">{isRevenueReport ? "Revenue Report" : isCustomReport ? "Custom Sales Report" : "Sales Performance"}</h1>
               <p className="text-sm text-[#64748B]">
-                {isRevenueReport ? "Revenue trends across completed jobs and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
+                {isRevenueReport ? "Revenue trends across won deals and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
               </p>
             </div>
           </div>
@@ -189,10 +192,12 @@ export default function ReportsPage() {
             <button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-3 py-2 text-sm font-medium text-[#0F172A] shadow-sm transition hover:shadow-md disabled:opacity-50">
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
             </button>
-            <button onClick={handleExport} disabled={exporting} className="inline-flex items-center gap-2 rounded-md bg-[#0891B2] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0E7490] disabled:opacity-50">
-              {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-              Export CSV
-            </button>
+            {canExport && (
+              <button onClick={handleExport} disabled={exporting} className="inline-flex items-center gap-2 rounded-md bg-[#0891B2] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#0E7490] disabled:opacity-50">
+                {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                Export CSV
+              </button>
+            )}
           </div>
         </div>
 
@@ -291,7 +296,7 @@ export default function ReportsPage() {
                   <div>
                     <h3 className="text-sm font-semibold text-[#0F172A]">Revenue Over Time</h3>
                     <p className="mt-0.5 text-xs text-[#94A3B8]">
-                      {isRevenueReport ? "Recognized revenue from completed jobs by period" : "Completed project revenue by period"}
+                      {isRevenueReport ? "Recognized revenue from won deals by period" : "Won deal revenue by period"}
                     </p>
                   </div>
                   <div className="flex gap-1 rounded-md border border-[rgba(15,23,42,0.06)] p-0.5">

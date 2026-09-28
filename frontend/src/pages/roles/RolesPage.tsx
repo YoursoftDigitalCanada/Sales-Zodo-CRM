@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useToast } from "@/hooks/use-toast";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
+import { isPermissionModuleVisible } from "./permission-module-visibility";
 import {
     Shield, Plus, Search, CheckCircle2, XCircle, Clock,
     Copy, Trash2, Lock, Users,
@@ -97,6 +98,10 @@ const MODULE_LABELS: Record<string, string> = {
     automation: "Automation",
     support: "Help Center & Support",
     audit: "Audit Logs",
+    groups: "Organization Groups",
+    "time-tracking": "Time Tracking",
+    services: "Services",
+    tenants: "Workspace Administration",
     "roof-estimator": "Roof Estimator",
 };
 
@@ -207,6 +212,7 @@ function rowHasAction(row: PermissionMatrixRow, action: string, editedPerms: Rec
 
 function getVisibleRows(moduleGroups: Record<string, ApiPermission[]>): PermissionMatrixRow[] {
     return Object.keys(moduleGroups)
+        .filter((moduleName) => isPermissionModuleVisible(moduleName))
         .sort((left, right) => {
             const leftIndex = MODULE_ORDER.indexOf(left);
             const rightIndex = MODULE_ORDER.indexOf(right);

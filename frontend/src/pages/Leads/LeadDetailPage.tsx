@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { getLeadById, updateLead, updateLeadStatus, convertLead } from "@/features/leads";
+import type { LeadEntity } from "@/features/leads/services/leads-service";
 import { formatLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
 import { getFiles, getDownloadUrl } from "@/features/files/services/files-service";
 import { getProjects } from "@/features/projects/services/projects-service";
@@ -45,7 +46,7 @@ import {
     Tag, Calendar, Clock, DollarSign, TrendingUp, Thermometer, User, Users,
     FileText, MessageSquare, CheckSquare, Activity, MoreHorizontal,
     UserPlus, ArrowRightLeft, Star, Pencil, Send, ExternalLink, Flame, Search, Plus, Trash2, Eye,
-    Snowflake, Zap, X, CheckCircle2, Home, Wrench, Shield, HardHat,
+    Snowflake, Zap, X, CheckCircle2, Shield,
     ClipboardList, Banknote, AlertTriangle, FolderOpen, Download, Sparkles
 } from "lucide-react";
 
@@ -64,6 +65,9 @@ interface LeadData {
     industry?: string | null;
     companySize?: string | null;
     useCase?: string | null;
+    productInterest?: string | null;
+    currentSolution?: string | null;
+    numberOfUsers?: number | null;
     status: string;
     temperature: string;
     potentialValue: number | string | null;
@@ -80,13 +84,13 @@ interface LeadData {
     leadSource: { id: string; name: string } | null;
     assignedTo: {
         id: string;
-        user: { id: string; firstName: string; lastName: string; email: string; avatar: string | null };
+        user: { firstName: string; lastName: string; email: string; avatar?: string | null };
     } | null;
     createdBy: {
         id: string;
-        user: { id: string; firstName: string; lastName: string };
+        user: { firstName: string; lastName: string };
     } | null;
-    tags: Array<{ tag: { id: string; name: string; color?: string } }>;
+    tags: Array<{ id: string; name: string; color?: string }>;
     activities?: Array<{
         id: string;
         type: string;
@@ -133,6 +137,131 @@ interface NoteEntry {
     content: string;
     date: string;
     author: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringOrNull(value: unknown): string | null {
+    return typeof value === "string" ? value : null;
+}
+
+function numberOrNull(value: unknown): number | null {
+    if (typeof value !== "number" && typeof value !== "string") return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+function leadResponseToData(entity: LeadEntity): LeadData {
+    const id = typeof entity.id === "string" || typeof entity.id === "number" ? String(entity.id) : "";
+    const firstName = stringOrNull(entity.firstName);
+    const lastName = stringOrNull(entity.lastName);
+    const status = stringOrNull(entity.status);
+    const createdAt = stringOrNull(entity.createdAt);
+    if (!id || !firstName || !lastName || !status || !createdAt || Number.isNaN(Date.parse(createdAt))) {
+        throw new Error("Lead response is missing required fields");
+    }
+
+    const source = isRecord(entity.leadSource) ? entity.leadSource : null;
+    const assignee = isRecord(entity.assignedTo) ? entity.assignedTo : null;
+    const assigneeUser = assignee && isRecord(assignee.user) ? assignee.user : null;
+    const creator = isRecord(entity.createdBy) ? entity.createdBy : null;
+    const creatorUser = creator && isRecord(creator.user) ? creator.user : null;
+    const client = isRecord(entity.convertedToClient) ? entity.convertedToClient : null;
+    const contact = isRecord(entity.convertedToContact) ? entity.convertedToContact : null;
+    const deal = isRecord(entity.convertedToDeal) ? entity.convertedToDeal : null;
+
+    return {
+        id,
+        firstName,
+        lastName,
+        email: stringOrNull(entity.email),
+        phone: stringOrNull(entity.phone),
+        location: stringOrNull(entity.location),
+        companyName: stringOrNull(entity.companyName),
+        jobTitle: stringOrNull(entity.jobTitle),
+        website: stringOrNull(entity.website),
+        industry: stringOrNull(entity.industry),
+        companySize: stringOrNull(entity.companySize),
+        useCase: stringOrNull(entity.useCase),
+        productInterest: stringOrNull(entity.productInterest),
+        currentSolution: stringOrNull(entity.currentSolution),
+        numberOfUsers: numberOrNull(entity.numberOfUsers),
+        status,
+        temperature: stringOrNull(entity.temperature) || "WARM",
+        potentialValue: typeof entity.potentialValue === "number" || typeof entity.potentialValue === "string" ? entity.potentialValue : null,
+        notes: stringOrNull(entity.notes),
+        convertedAt: stringOrNull(entity.convertedAt),
+        convertedToClientId: stringOrNull(entity.convertedToClientId),
+        convertedToContactId: stringOrNull(entity.convertedToContactId),
+        convertedToDealId: stringOrNull(entity.convertedToDealId),
+        convertedToClient: client && typeof client.id === "string" && typeof client.clientName === "string"
+            ? { id: client.id, clientName: client.clientName, primaryEmail: stringOrNull(client.primaryEmail) }
+            : null,
+        convertedToContact: contact && typeof contact.id === "string" && typeof contact.contactName === "string"
+            ? { id: contact.id, contactName: contact.contactName, email: stringOrNull(contact.email) }
+            : null,
+        convertedToDeal: deal && typeof deal.id === "string" && typeof deal.name === "string"
+            ? { id: deal.id, name: deal.name, dealStatus: stringOrNull(deal.dealStatus), dealValue: numberOrNull(deal.dealValue) }
+            : null,
+        createdAt,
+        updatedAt: stringOrNull(entity.updatedAt) || createdAt,
+        leadSource: source && typeof source.id === "string" && typeof source.name === "string"
+            ? { id: source.id, name: source.name }
+            : null,
+        assignedTo: assignee && assigneeUser && typeof assignee.id === "string"
+            ? {
+                id: assignee.id,
+                user: {
+                    firstName: stringOrNull(assigneeUser.firstName) || "",
+                    lastName: stringOrNull(assigneeUser.lastName) || "",
+                    email: stringOrNull(assigneeUser.email) || "",
+                    avatar: stringOrNull(assigneeUser.avatar),
+                },
+            }
+            : null,
+        createdBy: creator && creatorUser && typeof creator.id === "string"
+            ? {
+                id: creator.id,
+                user: { firstName: stringOrNull(creatorUser.firstName) || "", lastName: stringOrNull(creatorUser.lastName) || "" },
+            }
+            : null,
+        tags: Array.isArray(entity.tags)
+            ? entity.tags.flatMap((item) => {
+                if (!isRecord(item) || typeof item.id !== "string" || typeof item.name !== "string") return [];
+                return [{ id: item.id, name: item.name, color: stringOrNull(item.color) || undefined }];
+            })
+            : [],
+        city: stringOrNull(entity.city),
+        state: stringOrNull(entity.state),
+        zipCode: stringOrNull(entity.zipCode),
+        urgencyLevel: stringOrNull(entity.urgencyLevel),
+        preferredContactMethod: stringOrNull(entity.preferredContactMethod),
+        bestTimeToContact: stringOrNull(entity.bestTimeToContact),
+        issueDescription: stringOrNull(entity.issueDescription),
+        confirmedName: typeof entity.confirmedName === "boolean" ? entity.confirmedName : null,
+        confirmedPhone: typeof entity.confirmedPhone === "boolean" ? entity.confirmedPhone : null,
+        confirmedEmail: typeof entity.confirmedEmail === "boolean" ? entity.confirmedEmail : null,
+        confirmedAddress: typeof entity.confirmedAddress === "boolean" ? entity.confirmedAddress : null,
+        secondaryPhone: stringOrNull(entity.secondaryPhone),
+        spouseCoOwnerName: stringOrNull(entity.spouseCoOwnerName),
+        isDecisionMaker: stringOrNull(entity.isDecisionMaker),
+        budgetRange: stringOrNull(entity.budgetRange),
+        workTimeline: stringOrNull(entity.workTimeline),
+        financingNeeded: stringOrNull(entity.financingNeeded),
+        gettingOtherQuotes: stringOrNull(entity.gettingOtherQuotes),
+        numberOfOtherQuotes: numberOrNull(entity.numberOfOtherQuotes),
+        topPriority: stringOrNull(entity.topPriority),
+        isHOA: stringOrNull(entity.isHOA),
+        hoaRestrictions: stringOrNull(entity.hoaRestrictions),
+        leadScore: numberOrNull(entity.leadScore),
+        leadScoreScale: numberOrNull(entity.leadScoreScale),
+        disqualifiedReason: stringOrNull(entity.disqualifiedReason),
+        nextStep: stringOrNull(entity.nextStep),
+        followUpDateTime: stringOrNull(entity.followUpDateTime),
+        qualificationCallNotes: stringOrNull(entity.qualificationCallNotes),
+    };
 }
 
 const STRUCTURED_NOTE_REGEX = /^\[(.+?) \| (.+?)\]\n([\s\S]+)$/;
@@ -465,6 +594,7 @@ const LeadDetailPage = () => {
     const { isMobile } = useIsMobile();
     const [lead, setLead] = useState<LeadData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState("overview");
     const [showConvertDialog, setShowConvertDialog] = useState(false);
     const infoSectionRef = useRef<HTMLDivElement | null>(null);
@@ -531,11 +661,22 @@ const LeadDetailPage = () => {
     const fetchLead = useCallback(async () => {
         try {
             setIsLoading(true);
-            const data = await getLeadById(id!);
-            applyLeadState(data as LeadData);
-        } catch (err) {
-            toast({ title: "Error", description: "Failed to load lead details.", variant: "destructive" });
-            console.error("Failed to fetch lead:", err);
+            setLoadError(null);
+            setLead(null);
+            if (!id) {
+                setLoadError("This lead is unavailable. Return to Leads and choose another record.");
+                return;
+            }
+            const data = await getLeadById(id);
+            applyLeadState(leadResponseToData(data));
+        } catch (err: any) {
+            const status = Number(err?.response?.status || 0);
+            const message = status === 403 || status === 404
+                ? "This lead is unavailable. It may have been removed or you may not have access."
+                : "Lead details could not be loaded. Please try again.";
+            setLoadError(message);
+            toast({ title: "Lead unavailable", description: message, variant: "destructive" });
+            if (status !== 403 && status !== 404) console.error("Failed to fetch lead:", err);
         } finally {
             setIsLoading(false);
         }
@@ -544,7 +685,7 @@ const LeadDetailPage = () => {
     useEffect(() => { fetchLead(); }, [fetchLead]);
 
     const fetchDocuments = useCallback(async () => {
-        if (!id) return;
+        if (!id || lead?.id !== id) return;
         try {
             setLoadingDocs(true);
             const data = await getFiles({ leadId: id, limit: 100 });
@@ -554,12 +695,12 @@ const LeadDetailPage = () => {
         } finally {
             setLoadingDocs(false);
         }
-    }, [id]);
+    }, [id, lead?.id]);
 
     useEffect(() => { fetchDocuments(); }, [fetchDocuments]);
 
     const fetchProjects = useCallback(async () => {
-        if (!id) return;
+        if (!id || lead?.id !== id) return;
         try {
             setLoadingProjects(true);
             const data = await getProjects({ leadId: id, limit: 100 });
@@ -569,7 +710,7 @@ const LeadDetailPage = () => {
         } finally {
             setLoadingProjects(false);
         }
-    }, [id]);
+    }, [id, lead?.id]);
 
     useEffect(() => { fetchProjects(); }, [fetchProjects]);
 
@@ -606,7 +747,7 @@ const LeadDetailPage = () => {
     useEffect(() => { fetchTasks(); }, [fetchTasks]);
 
     const fetchQuotes = useCallback(async () => {
-        if (!id) return;
+        if (!id || lead?.id !== id) return;
         try {
             setLoadingQuotes(true);
             const data = await getQuotes({ leadId: id, limit: 100 });
@@ -616,12 +757,12 @@ const LeadDetailPage = () => {
         } finally {
             setLoadingQuotes(false);
         }
-    }, [id]);
+    }, [id, lead?.id]);
 
     useEffect(() => { fetchQuotes(); }, [fetchQuotes]);
 
     const fetchEmails = useCallback(async () => {
-        if (!id) return;
+        if (!id || lead?.id !== id) return;
         try {
             setLoadingEmails(true);
             const data = await getEmails({ leadId: id, limit: 50 });
@@ -631,7 +772,7 @@ const LeadDetailPage = () => {
         } finally {
             setLoadingEmails(false);
         }
-    }, [id]);
+    }, [id, lead?.id]);
 
     useEffect(() => { fetchEmails(); }, [fetchEmails]);
 
@@ -661,7 +802,7 @@ const LeadDetailPage = () => {
             const updatedLead = await updateLead(id, {
                 notes: serializeLeadNotes(nextNotes),
             });
-            applyLeadState(updatedLead as LeadData);
+            applyLeadState(leadResponseToData(updatedLead));
             setNewNote("");
             toast({ title: "Note saved" });
         } catch (err) {
@@ -684,8 +825,8 @@ const LeadDetailPage = () => {
     const handleQualifyLead = async () => {
         if (!id || !lead) return;
         try {
-            const updatedLead = await updateLeadStatus(id, "QUALIFIED" as any);
-            applyLeadState(updatedLead as LeadData);
+            const updatedLead = await updateLeadStatus(id, "QUALIFIED");
+            applyLeadState(leadResponseToData(updatedLead));
             await fetchProjects();
             toast({ title: "Lead qualified", description: "A qualification deal and schedule-demo task will be prepared automatically." });
         } catch (error: any) {
@@ -699,11 +840,13 @@ const LeadDetailPage = () => {
 
     const handleManualStageChange = async (nextStatus: string) => {
         if (!id || !lead || nextStatus === lead.status || isUpdatingStage) return;
+        const selectedStage = MANUAL_STAGE_OPTIONS.find((option) => option.value === nextStatus);
+        if (!selectedStage) return;
 
         try {
             setIsUpdatingStage(true);
-            const updatedLead = await updateLeadStatus(id, nextStatus as any);
-            applyLeadState(updatedLead as LeadData);
+            const updatedLead = await updateLeadStatus(id, selectedStage.value);
+            applyLeadState(leadResponseToData(updatedLead));
             await fetchProjects();
             const nextLabel = STATUS_CONFIG[nextStatus]?.label || nextStatus;
             toast({
@@ -731,7 +874,29 @@ const LeadDetailPage = () => {
         );
     }
 
-    if (!lead) return null;
+    if (loadError || !lead) {
+        return (
+            <div className="min-h-screen bg-[#F9FAFB] px-4 py-8 sm:px-6 lg:px-8">
+                <div className="mx-auto max-w-3xl">
+                    <Button variant="ghost" className="mb-6 gap-2" onClick={handleBackNavigation}>
+                        <ArrowLeft size={16} /> Back to {backLabel}
+                    </Button>
+                    <div className="rounded-md border border-[#E5E7EB] bg-white px-6 py-12 text-center shadow-sm">
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF2F2] text-[#DC2626]">
+                            <AlertTriangle size={24} aria-hidden="true" />
+                        </div>
+                        <h1 className="text-xl font-semibold text-[#111827]">Lead unavailable</h1>
+                        <p className="mx-auto mt-2 max-w-lg text-sm text-[#64748B]">
+                            {loadError || "This lead could not be found."}
+                        </p>
+                        <Button className="mt-6" onClick={() => navigate("/leads")}>
+                            View leads
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     const fullName = `${lead.firstName} ${lead.lastName}`;
     const statusCfg = STATUS_CONFIG[lead.status] || STATUS_CONFIG.NEW;
@@ -938,7 +1103,7 @@ const LeadDetailPage = () => {
                                 { l: "Company", v: lead.companyName }, { l: "Job Title", v: lead.jobTitle },
                                 { l: "Location", v: lead.location }, { l: "Website", v: lead.website, href: lead.website || undefined },
                                 { l: "Preferred Contact", v: lead.preferredContactMethod }, { l: "Best Time", v: lead.bestTimeToContact },
-                                { l: "Spouse/Co-Owner", v: lead.spouseCoOwnerName }, { l: "Assigned To", v: ownerName },
+                                { l: "Champion / Influencer", v: lead.spouseCoOwnerName }, { l: "Assigned To", v: ownerName },
                                 { l: "Created By", v: creatorName },
                             ].filter(r => r.v).map((r, i) => (
                                 <div key={i} className="py-1"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium">{r.l}</p>
@@ -1161,7 +1326,7 @@ const LeadDetailPage = () => {
                     {lead.tags && lead.tags.length > 0 && (
                         <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] lg:col-span-2" style={{ animation: 'fadeSlideUp 0.4s ease 840ms both' }}>
                             <div className="flex items-center gap-2 mb-3"><div className="w-7 h-7 rounded-lg bg-[#CCFBF1] flex items-center justify-center"><Tag size={14} className="text-[#0D9488]" /></div><h3 className="text-sm font-semibold text-[#111827]">Tags</h3></div>
-                            <div className="flex flex-wrap gap-2">{lead.tags.map((t, i) => <span key={i} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-[#14B8A6]/10 text-[#0D9488]"><Tag size={10} className="mr-1" />{t.tag.name}</span>)}</div>
+                            <div className="flex flex-wrap gap-2">{lead.tags.map((tag) => <span key={tag.id} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-[#14B8A6]/10 text-[#0D9488]"><Tag size={10} className="mr-1" />{tag.name}</span>)}</div>
                         </div>
                     )}
                 </div>

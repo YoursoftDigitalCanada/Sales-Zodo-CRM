@@ -109,7 +109,8 @@ function toDocument(file: any) {
     tags: (file.tags || []).map((item: any) => item.tag).filter(Boolean),
     isStarred: file.isStarred,
     isShared: file.isShared,
-    shareLink: file.shareLink,
+    // The persisted value is a digest; a raw token is returned only from share().
+    shareLink: null,
     shareExpiresAt: file.shareExpiresAt,
     uploadedById: file.uploadedById || null,
     createdAt: file.createdAt,
@@ -222,7 +223,12 @@ export class DocumentsService {
       quoteId: cleanString(body.quoteId, 80) || undefined,
       uploadedById: uploadedById || null,
     });
-    await this.upsertMetadata(saved.id, tenantId, body);
+    try {
+      await this.upsertMetadata(saved.id, tenantId, body);
+    } catch (error) {
+      await filesService.permanentDelete(saved.id, tenantId).catch(() => undefined);
+      throw error;
+    }
     return this.get(saved.id, tenantId);
   }
 
@@ -263,7 +269,17 @@ export class DocumentsService {
     const fileUpdate: any = {};
     const name = cleanString(body.name, 255);
     if (name) fileUpdate.name = name;
-    if (body.folderId !== undefined) fileUpdate.folderId = cleanString(body.folderId, 80);
+    if (body.folderId !== undefined) {
+      const folderId = cleanString(body.folderId, 80);
+      if (folderId) {
+        const folder = await db.folder.findFirst({
+          where: { id: folderId, tenantId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!folder) throw new BadRequestError('Folder does not belong to this tenant', ErrorCodes.VALIDATION_FAILED);
+      }
+      fileUpdate.folderId = folderId;
+    }
     if (body.isStarred !== undefined) fileUpdate.isStarred = cleanBool(body.isStarred);
     if (Object.keys(fileUpdate).length) await db.file.update({ where: { id_tenantId: { id, tenantId } }, data: fileUpdate });
     await this.upsertMetadata(id, tenantId, body);
@@ -276,8 +292,16 @@ export class DocumentsService {
 
   async share(id: string, tenantId: string, body: Record<string, unknown>) {
     await this.get(id, tenantId);
-    await filesService.createShareLink(id, tenantId, Number(body.expiresInHours || 0) || undefined);
-    return this.get(id, tenantId);
+    const sharedFile = await filesService.createShareLink(
+      id,
+      tenantId,
+      Number(body.expiresInHours || 0) || undefined,
+    );
+    return {
+      ...await this.get(id, tenantId),
+      shareLink: sharedFile.shareLink,
+      shareExpiresAt: sharedFile.shareExpiresAt,
+    };
   }
 
   async revokeShare(id: string, tenantId: string) {

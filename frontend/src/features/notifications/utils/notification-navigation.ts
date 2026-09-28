@@ -23,6 +23,17 @@ function withQuery(pathname: string, key: string, value: string): string {
   return `${pathname}?${key}=${encodeURIComponent(value)}`;
 }
 
+function normalizeProposalQuery(search: string): string {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const proposalId = params.get("proposalId");
+  if (proposalId && !params.has("quoteId")) {
+    params.set("quoteId", proposalId);
+  }
+  params.delete("proposalId");
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
 export function resolveNotificationTarget(source?: NotificationNavigationSource | null): string | undefined {
   const rawTarget = readString(source?.actionUrl) || readString(source?.link);
   const metadata = source?.metadata || {};
@@ -55,7 +66,7 @@ export function resolveNotificationTarget(source?: NotificationNavigationSource 
     if (metadataClientId) return `/client-list/${metadataClientId}`;
     if (metadataOrganizationId) return withQuery("/organizations", "organizationId", metadataOrganizationId);
     if (metadataContactId) return withQuery("/contacts", "contactId", metadataContactId);
-    if (metadataProposalId) return withQuery("/proposals", "proposalId", metadataProposalId);
+    if (metadataProposalId) return withQuery("/proposals", "quoteId", metadataProposalId);
     if (metadataQuoteId) return withQuery("/proposals", "quoteId", metadataQuoteId);
     if (metadataContractId) return withQuery("/contracts", "contractId", metadataContractId);
     if (metadataDocumentId) return `/documents?documentId=${encodeURIComponent(metadataDocumentId)}`;
@@ -93,11 +104,11 @@ export function resolveNotificationTarget(source?: NotificationNavigationSource 
     const dealId = pathname.split("/")[2];
     return withQuery("/deals", "dealId", dealId);
   }
-  if (pathname === "/quotes") return `/proposals${search}`;
-  if (pathname === "/proposals") return `/proposals${search}`;
+  if (pathname === "/quotes") return `/proposals${normalizeProposalQuery(search)}`;
+  if (pathname === "/proposals") return `/proposals${normalizeProposalQuery(search)}`;
   if (/^\/proposals\/[^/]+$/.test(pathname)) {
     const proposalId = pathname.split("/")[2];
-    return withQuery("/proposals", "proposalId", proposalId);
+    return withQuery("/proposals", "quoteId", proposalId);
   }
   if (pathname === "/contracts") return `/contracts${search}`;
   if (/^\/contracts\/[^/]+$/.test(pathname)) {

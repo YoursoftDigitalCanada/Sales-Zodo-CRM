@@ -15,6 +15,10 @@ export interface QuoteItemDto {
 
 export interface CreateQuoteDto {
     quoteNumber?: string;           // auto-generated if not provided
+    dealId?: string | null;
+    contactId?: string | null;
+    title?: string;
+    description?: string | null;
     clientId?: string | null;
     leadId?: string | null;
     issueDate?: Date | string;
@@ -62,6 +66,7 @@ export interface QuoteQueryDto {
     status?: QuoteStatus;
     clientId?: string;
     leadId?: string;
+    dealId?: string;
     sortBy?: 'quoteNumber' | 'issueDate' | 'validUntil' | 'total' | 'createdAt' | 'updatedAt';
     sortOrder?: 'asc' | 'desc';
 }
@@ -69,6 +74,11 @@ export interface QuoteQueryDto {
 export interface QuoteResponseDto {
     id: string;
     quoteNumber: string;
+    proposalId: string | null;
+    contact: { id: string; contactName: string; email: string } | null;
+    title: string;
+    description: string | null;
+    linkedProjectName: string | null;
     status: QuoteStatus;
     client: { id: string; clientName: string } | null;
     lead: { id: string; firstName: string; lastName: string; companyName: string | null } | null;
@@ -114,12 +124,21 @@ type QuoteWithRelations = Quote & {
     lead?: { id: string; firstName: string; lastName: string; companyName: string | null } | null;
     items?: { id: string; description: string; quantity: Decimal; unitPrice: Decimal; total: Decimal; sortOrder: number }[];
     projects?: { id: string }[];
+    proposals?: { id: string; projectId: string | null; scopeOfWork: string | null; customMessageToClient: string | null; termsAndConditions: string | null; publicToken: string | null; project?: { name: string } | null; contact?: { id: string; tenantId: string; contactName: string; email: string } | null }[];
 };
 
 export function toQuoteResponseDto(q: QuoteWithRelations): QuoteResponseDto {
+    const proposal = q.proposals?.[0];
     return {
         id: q.id,
         quoteNumber: q.quoteNumber,
+        proposalId: proposal?.id || null,
+        contact: proposal?.contact?.tenantId === q.tenantId
+            ? { id: proposal.contact.id, contactName: proposal.contact.contactName, email: proposal.contact.email }
+            : null,
+        title: proposal?.scopeOfWork || q.quoteNumber,
+        description: proposal?.customMessageToClient || null,
+        linkedProjectName: proposal?.project?.name || null,
         status: q.status,
         client: q.client ? { id: q.client.id, clientName: q.client.clientName } : null,
         lead: q.lead
@@ -140,7 +159,7 @@ export function toQuoteResponseDto(q: QuoteWithRelations): QuoteResponseDto {
         discountAmount: Number(q.discountAmount),
         total: Number(q.total),
         notes: q.notes,
-        terms: q.terms,
+        terms: proposal?.termsAndConditions ?? q.terms,
         sourceEventId: q.sourceEventId,
         roofEstimateId: q.roofEstimateId || null,
         items: (q.items || []).map((i) => ({
@@ -154,7 +173,7 @@ export function toQuoteResponseDto(q: QuoteWithRelations): QuoteResponseDto {
         updatedAt: q.updatedAt,
         sentAt: q.sentAt,
         acceptedAt: q.acceptedAt,
-        publicToken: q.publicToken || null,
+        publicToken: q.publicToken || proposal?.publicToken || null,
         isContract: (q as any).isContract ?? false,
         contractVersion: (q as any).contractVersion ?? 0,
         viewCount: (q as any).viewCount ?? 0,
@@ -165,7 +184,7 @@ export function toQuoteResponseDto(q: QuoteWithRelations): QuoteResponseDto {
         signatureType: (q as any).signatureType ?? null,
         signedPdfFileId: (q as any).signedPdfFileId ?? null,
         rejectedAt: (q as any).rejectedAt ?? null,
-        linkedProjectId: (q as any).projects?.[0]?.id ?? null,
+        linkedProjectId: proposal?.projectId || q.projects?.[0]?.id || null,
         auditTrail: ((q as any).auditTrail as Record<string, unknown> | null) ?? null,
         paymentScheduleType: (q as any).paymentScheduleType || null,
         warrantySelected: (q as any).warrantySelected || null,

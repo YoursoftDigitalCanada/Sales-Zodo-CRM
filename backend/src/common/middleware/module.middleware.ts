@@ -20,6 +20,7 @@ import { ROUTE_MODULE_MAP, CORE_MODULES } from '../constants/modules.guard';
 import { logger } from '../utils/logger';
 import {
     isLegacyRoofingDeploymentEnabled,
+    LEGACY_ROOFING_AUTOMATION_MODULE,
     LEGACY_ROOFING_PRODUCT_MODULES,
 } from '../../modules/automation/legacy-automation.guard';
 
@@ -46,6 +47,75 @@ function extractRoutePrefix(req: Request): string | null {
     return match ? match[1] : null;
 }
 
+function getEnabledModules(req: Request): string[] | null {
+    const settings = req.tenant?.settings as TenantModuleSettings | null | undefined;
+    if (
+        !settings
+        || !Array.isArray(settings.enabledModules)
+        || !settings.enabledModules.every((moduleSlug) => typeof moduleSlug === 'string')
+    ) {
+        return null;
+    }
+
+    return settings.enabledModules as string[];
+}
+
+function moduleDisabled(message: string): ForbiddenError {
+    return new ForbiddenError(message, ErrorCodes.MODULE_DISABLED);
+}
+
+function hasTrustedTenantContext(req: Request): boolean {
+    return Boolean(
+        req.context?.tenantId
+        && req.tenant?.id
+        && req.context.tenantId === req.tenant.id,
+    );
+}
+
+/**
+ * Roofing sub-resources require both a roofing deployment and the tenant's
+ * explicit roofing module grant. Legacy boolean flags do not satisfy it.
+ */
+export function requireExplicitRoofingModule(
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+): void {
+    try {
+        const enabledModules = getEnabledModules(req);
+        if (
+            !hasTrustedTenantContext(req)
+            || !isLegacyRoofingDeploymentEnabled()
+            || !enabledModules?.includes(LEGACY_ROOFING_AUTOMATION_MODULE)
+        ) {
+            throw moduleDisabled('This roofing workflow module is not enabled for this organization.');
+        }
+
+        next();
+    } catch (error) {
+        next(error);
+    }
+}
+
+/** Require every named tenant module for routes that expose multiple resources. */
+export function requireTenantModules(...requiredModules: string[]) {
+    return (req: Request, _res: Response, next: NextFunction): void => {
+        try {
+            const enabledModules = getEnabledModules(req);
+            if (!hasTrustedTenantContext(req) || !enabledModules) {
+                throw moduleDisabled('Tenant module context is unavailable.');
+            }
+            const missing = requiredModules.find((moduleSlug) => !enabledModules.includes(moduleSlug));
+            if (missing) {
+                throw moduleDisabled(`The "${missing}" module is not enabled for your organization.`);
+            }
+            next();
+        } catch (error) {
+            next(error);
+        }
+    };
+}
+
 /**
  * Module Guard Middleware
  *
@@ -60,11 +130,30 @@ export function moduleGuard(
 ): void {
     try {
         const routePrefix = extractRoutePrefix(req);
+        const tenant = req.tenant;
 
-        // If we can't determine the route prefix, let it through
-        // (could be a root-level endpoint or health check)
+        if (
+            !tenant
+            || !req.context?.tenantId
+            || req.context.tenantId !== tenant.id
+        ) {
+            logger.warn('moduleGuard: trusted tenant context not available', {
+                path: req.originalUrl,
+                userId: req.user?.userId,
+                contextTenantId: req.context?.tenantId,
+                loadedTenantId: req.tenant?.id,
+            });
+            throw moduleDisabled('Tenant module context is unavailable.');
+        }
+
+        // moduleGuard only runs in the protected tenant router. If a path
+        // cannot be classified, it must not bypass module enforcement.
         if (!routePrefix) {
-            return next();
+            logger.warn('moduleGuard: route prefix could not be resolved', {
+                path: req.originalUrl,
+                tenantId: req.context.tenantId,
+            });
+            throw moduleDisabled('Module access could not be verified.');
         }
 
         // Core modules are always enabled — skip the check
@@ -75,10 +164,15 @@ export function moduleGuard(
         // Find the module slug for this route
         const moduleSlugs = ROUTE_MODULE_MAP[routePrefix];
 
-        // If the route isn't mapped to any module, let it through
-        // (defensive — shouldn't happen in production)
+        // Every protected prefix must be deliberately classified as core or
+        // optional so new mounts cannot silently bypass module checks.
         if (!moduleSlugs || moduleSlugs.length === 0) {
-            return next();
+            logger.warn('moduleGuard: protected route has no module mapping', {
+                routePrefix,
+                path: req.originalUrl,
+                tenantId: req.context.tenantId,
+            });
+            throw moduleDisabled('Module access could not be verified.');
         }
 
         if (
@@ -97,42 +191,23 @@ export function moduleGuard(
             ));
         }
 
-        // Tenant must be loaded by tenantContext middleware
-        if (!req.tenant) {
-            logger.warn('moduleGuard: req.tenant not available', {
+        const enabledModules = getEnabledModules(req);
+        if (!enabledModules) {
+            logger.warn('moduleGuard: tenant module configuration is missing or invalid', {
+                routePrefix,
                 path: req.originalUrl,
-                userId: req.user?.userId,
+                tenantId: req.context.tenantId,
             });
-            return next();
-        }
-
-        // Parse enabled modules from tenant settings
-        const settings = (req.tenant.settings || {}) as TenantModuleSettings;
-        const enabledModules = settings.enabledModules;
-        const isPlanAwareTenant =
-            typeof settings.plan === 'string' || Array.isArray(settings.uiFeatures);
-
-        // If enabledModules is not defined, assume all modules are enabled
-        // (backward compatibility for tenants created before this feature)
-        if (!enabledModules || !Array.isArray(enabledModules)) {
-            return next();
+            throw moduleDisabled('Module access could not be verified for this organization.');
         }
 
         // Check if the module is enabled
         const isEnabled = moduleSlugs.some((moduleSlug) => enabledModules.includes(moduleSlug));
 
-        // Backward compatibility for tenants created before plan-aware gating.
-        if (!isEnabled && !isPlanAwareTenant) {
-            const legacyImplicitModules = new Set(['team', 'ai-assistant']);
-            if (moduleSlugs.some((moduleSlug) => legacyImplicitModules.has(moduleSlug))) {
-                return next();
-            }
-        }
-
         if (!isEnabled) {
             logger.info('Module access blocked — not enabled for tenant', {
-                tenantId: req.tenant.id,
-                tenantSlug: req.tenant.slug,
+                tenantId: tenant.id,
+                tenantSlug: tenant.slug,
                 module: moduleSlugs[0],
                 acceptedModules: moduleSlugs,
                 routePrefix,

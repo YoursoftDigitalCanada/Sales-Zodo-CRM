@@ -11,6 +11,11 @@ const quoteRelations = {
         orderBy: { createdAt: 'desc' as const },
         take: 1,
     },
+    proposals: {
+        select: { id: true, projectId: true, scopeOfWork: true, customMessageToClient: true, termsAndConditions: true, publicToken: true, project: { select: { name: true } }, contact: { select: { id: true, tenantId: true, contactName: true, email: true } } },
+        orderBy: { createdAt: 'asc' as const },
+        take: 1,
+    },
 };
 
 function calculateTotals(items: { quantity: number; unitPrice: number; total: number }[], taxRate?: number | null, discountAmount = 0) {
@@ -20,19 +25,19 @@ function calculateTotals(items: { quantity: number; unitPrice: number; total: nu
     return { subtotal, taxAmount, total };
 }
 
-async function generateQuoteNumber(tenantId: string): Promise<string> {
-    const count = await prisma.quote.count({ where: { tenantId } });
+async function generateQuoteNumber(tenantId: string, db: typeof prisma | Prisma.TransactionClient): Promise<string> {
+    const count = await db.quote.count({ where: { tenantId } });
     const num = (count + 1).toString().padStart(5, '0');
     return `QT-${num}`;
 }
 
 export class QuotesRepository {
-    async create(tenantId: string, data: CreateQuoteDto, createdById?: string): Promise<any> {
-        const quoteNumber = data.quoteNumber || await generateQuoteNumber(tenantId);
+    async create(tenantId: string, data: CreateQuoteDto, createdById?: string, db: typeof prisma | Prisma.TransactionClient = prisma): Promise<any> {
+        const quoteNumber = data.quoteNumber || await generateQuoteNumber(tenantId, db);
         const { subtotal, taxAmount, total } = calculateTotals(data.items, data.taxRate, data.discountAmount);
         const select = await buildQuoteSelect(quoteRelations);
 
-        return prisma.quote.create({
+        return db.quote.create({
             data: {
                 tenantId,
                 quoteNumber,
@@ -76,18 +81,22 @@ export class QuotesRepository {
     }
 
     async findMany(tenantId: string, query: QuoteQueryDto): Promise<{ data: any[]; total: number }> {
-        const { page = 1, limit = 20, search, status, clientId, leadId, sortBy = 'issueDate', sortOrder = 'desc' } = query;
+        const { page = 1, limit = 20, search, status, clientId, leadId, dealId, sortBy = 'issueDate', sortOrder = 'desc' } = query;
         const select = await buildQuoteSelect(quoteRelations);
         const where: Prisma.QuoteWhereInput = {
             tenantId,
             ...(status && { status }),
             ...(clientId && { clientId }),
             ...(leadId && { leadId }),
+            ...(dealId && { OR: [
+                { proposals: { some: { tenantId, projectId: dealId } } },
+                { projects: { some: { tenantId, id: dealId } } },
+            ] }),
             ...(search && {
-                OR: [
+                AND: [{ OR: [
                     { quoteNumber: { contains: search, mode: 'insensitive' as const } },
                     { notes: { contains: search, mode: 'insensitive' as const } },
-                ],
+                ] }],
             }),
         };
         const [data, total] = await Promise.all([
@@ -97,8 +106,8 @@ export class QuotesRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateQuoteDto): Promise<any> {
-        const existing = await prisma.quote.findFirst({
+    async update(id: string, tenantId: string, data: UpdateQuoteDto, db: typeof prisma | Prisma.TransactionClient = prisma): Promise<any> {
+        const existing = await db.quote.findFirst({
             where: { id, tenantId },
             select: { id: true },
         });
@@ -106,7 +115,7 @@ export class QuotesRepository {
 
         let totals = {};
         if (data.items) {
-            await prisma.quoteItem.deleteMany({ where: { quoteId: id, tenantId } });
+            await db.quoteItem.deleteMany({ where: { quoteId: id, tenantId } });
             totals = calculateTotals(data.items, data.taxRate, data.discountAmount);
         }
 
@@ -162,7 +171,7 @@ export class QuotesRepository {
         const select = await buildQuoteSelect(quoteRelations);
         const safeUpdatePayload = await stripUnsupportedQuoteSignatureFields(updatePayload);
 
-        return prisma.quote.update({
+        return db.quote.update({
             where: { id_tenantId: { id, tenantId } },
             data: safeUpdatePayload as any,
             select: select as any,

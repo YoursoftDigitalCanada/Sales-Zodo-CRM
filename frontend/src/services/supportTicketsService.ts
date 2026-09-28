@@ -92,6 +92,23 @@ export async function getTicketById(id: string): Promise<SupportTicket> {
   return response.data?.data || response.data;
 }
 
+export async function openTicketAttachment(ticketId: string, storedName: string, filename: string): Promise<void> {
+  const response = await api.get(
+    `/support-tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(storedName)}`,
+    { responseType: 'blob' }
+  );
+  const objectUrl = URL.createObjectURL(response.data);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
 export async function updateTicketStatus(id: string, status: SupportTicketStatus): Promise<SupportTicket> {
   const response = await api.patch(`/support-tickets/${id}/status`, { status });
   return response.data?.data || response.data;

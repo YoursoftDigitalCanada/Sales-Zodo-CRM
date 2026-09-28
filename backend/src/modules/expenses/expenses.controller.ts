@@ -2,11 +2,21 @@ import { Request, Response, NextFunction } from 'express';
 import { expensesService } from './expenses.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { UnauthorizedError } from '../../common/errors/HttpErrors';
+import { ErrorCodes } from '../../common/errors/errorCodes';
 
 export class ExpensesController {
+    private employeeId(req: Request): string {
+        const employeeId = req.context.employeeId || req.employee?.id || req.user?.employeeId;
+        if (!employeeId) {
+            throw new UnauthorizedError('Employee context not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
+        }
+        return employeeId;
+    }
+
     async create(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const expense = await expensesService.create(req.context.tenantId, sanitizeBody(req.body), req.user!.employeeId);
+            const expense = await expensesService.create(req.context.tenantId, sanitizeBody(req.body), this.employeeId(req));
             sendCreated(res, expense, 'Expense created');
         } catch (e) { next(e); }
     }
@@ -34,7 +44,7 @@ export class ExpensesController {
 
     async approve(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const expense = await expensesService.approve(req.params.id, req.context.tenantId, req.user!.employeeId!);
+            const expense = await expensesService.approve(req.params.id, req.context.tenantId, this.employeeId(req));
             sendSuccess(res, expense, 'Expense approved');
         } catch (e) { next(e); }
     }

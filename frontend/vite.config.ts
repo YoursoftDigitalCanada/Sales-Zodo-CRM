@@ -1,12 +1,11 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react-swc";
+import react from "@vitejs/plugin-react";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 import { zodoPublicSite } from "../corporate-site/vite-public-site.mjs";
 
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = "1";
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
@@ -27,18 +26,32 @@ export default defineConfig(({ mode }) => ({
     ],
   },
 
-  plugins: [zodoPublicSite(), react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [zodoPublicSite(), react()],
 
   build: {
-    chunkSizeWarningLimit: 5500,
+    chunkSizeWarningLimit: 1000,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          minSize: 20_000,
+          maxSize: 900_000,
+          groups: [
+            {
+              name: "vendor",
+              test: /node_modules/,
+            },
+          ],
+        },
+      },
+    },
   },
 
   resolve: {
     alias: [
-      { find: "zod", replacement: path.resolve(__dirname, "./node_modules/zod") },
-      { find: /^@contracts\/(.+)$/, replacement: path.resolve(__dirname, "../packages/contracts/$1.ts") },
-      { find: "@contracts", replacement: path.resolve(__dirname, "../packages/contracts/index.ts") },
-      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      { find: "zod", replacement: path.resolve(import.meta.dirname, "./node_modules/zod") },
+      { find: /^@contracts\/(.+)$/, replacement: path.resolve(import.meta.dirname, "../packages/contracts/$1.ts") },
+      { find: "@contracts", replacement: path.resolve(import.meta.dirname, "../packages/contracts/index.ts") },
+      { find: "@", replacement: path.resolve(import.meta.dirname, "./src") },
     ],
   },
 }));

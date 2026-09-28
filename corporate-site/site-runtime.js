@@ -2,11 +2,10 @@
   "use strict";
 
   const CRM_ORIGIN = "https://sales.zodo.ca";
-  const API_ORIGIN = "https://api.zodo.ca";
+  const API_ORIGIN = "https://salesapi.zodo.ca";
   const disabledIndustries = new Set(["real estate crm", "clinic crm", "automotive crm", "interior design crm", "education crm"]);
   const industryRoutes = new Map([
     ["sales crm", "https://sales.zodo.ca"],
-    ["roofing crm", "https://roofing.zodo.ca"],
     ["recruiter crm", "https://talentconnectors.ca"],
   ]);
   const mobileIndustries = [
@@ -16,13 +15,6 @@
       description: "Manage leads, deals and close more business.",
       href: "https://sales.zodo.ca",
       icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
-    },
-    {
-      id: "roofing",
-      label: "Roofing CRM",
-      description: "Run leads, estimates, jobs and crews in one place.",
-      href: "https://roofing.zodo.ca",
-      icon: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>',
     },
     {
       id: "realestate",
@@ -453,7 +445,7 @@
         company: String(data.company || ""),
         role: String(data.role || ""),
         teamSize: String(data.teamSize || ""),
-        interest: String(data.interest || "roofing"),
+        interest: String(data.interest || "sales"),
         source: String(data.source || ""),
         notes: String(data.notes || ""),
         timezone: timezoneSelect?.value || detectedTimezone,

@@ -3,6 +3,20 @@ import { CreateServiceDto, UpdateServiceDto, ServiceQueryDto } from './services.
 import { prisma } from '../../config/database';
 
 export class ServicesRepository {
+    async getSummary(tenantId: string) {
+        const [total, active, average] = await Promise.all([
+            prisma.service.count({ where: { tenantId } }),
+            prisma.service.count({ where: { tenantId, isActive: true } }),
+            prisma.service.aggregate({ where: { tenantId }, _avg: { basePrice: true } }),
+        ]);
+        return {
+            total,
+            active,
+            inactive: total - active,
+            avgPrice: Number(average._avg.basePrice ?? 0),
+        };
+    }
+
     async create(tenantId: string, data: CreateServiceDto) {
         return prisma.service.create({
             data: {

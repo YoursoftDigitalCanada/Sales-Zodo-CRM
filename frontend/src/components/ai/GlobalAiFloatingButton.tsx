@@ -30,6 +30,7 @@ export function GlobalAiFloatingButton() {
     const [isOpen, setIsOpen] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
     const [showPulse, setShowPulse] = useState(true);
+    const [hasOpenDialog, setHasOpenDialog] = useState(false);
     const location = useLocation();
     const { isMobile } = useIsMobile();
     const isRoofEstimatorRoute = location.pathname.startsWith("/roof-estimator");
@@ -65,13 +66,21 @@ export function GlobalAiFloatingButton() {
         };
     }, []);
 
+    useEffect(() => {
+        const syncDialogState = () => setHasOpenDialog(Boolean(document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')));
+        const observer = new MutationObserver(syncDialogState);
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state", "role"] });
+        syncDialogState();
+        return () => observer.disconnect();
+    }, []);
+
     if (isHiddenRoute) return null;
 
     return (
         <>
             {/* Floating Action Button */}
             <AnimatePresence>
-                {!isOpen && (
+                {!isOpen && !hasOpenDialog && (
                     <motion.div
                         initial={{ scale: 0, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}

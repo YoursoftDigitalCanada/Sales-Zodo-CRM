@@ -14,6 +14,15 @@ output/
 !.env.example
 !frontend/.env.production
 
+# Private keys and credential bundles
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa
+id_ed25519
+
 # Logs
 *.log
 npm-debug.log*

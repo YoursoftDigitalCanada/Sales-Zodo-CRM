@@ -41,21 +41,14 @@ git merge --ff-only --no-overwrite-ignore "$TARGET_COMMIT"
 echo "Deploying Sales CRM commit $TARGET_COMMIT"
 
 echo "Installing backend dependencies..."
-for ENV_FILE in "$APP_DIR/.env" "$APP_DIR/backend/.env"; do
-  touch "$ENV_FILE"
-  grep -v -E '^(DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64|DEMO_LEAD_OWNER_EMAIL)=' "$ENV_FILE" > "$ENV_FILE.tmp" || true
-  mv "$ENV_FILE.tmp" "$ENV_FILE"
-  {
-    echo "DEMO_LEAD_SIGNING_PUBLIC_KEY_BASE64=LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQU5ZZG44cWtzWlVjS0pjY1RtdkNmclNjbjdWWmRmeE5PZHpsRGJsTXhWb009Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
-    echo "DEMO_LEAD_OWNER_EMAIL=admin@zodo.ca"
-  } >> "$ENV_FILE"
-done
 cd "$APP_DIR/backend"
 npm ci --include=dev
 
 echo "Generating Prisma client and applying migrations..."
 npm run prisma:generate
 npm run prisma:migrate:prod
+echo "Verifying the deployed database matches Prisma schema..."
+npm run prisma:verify-schema
 
 echo "Building backend..."
 npm run build
@@ -65,7 +58,7 @@ cd "$APP_DIR/frontend"
 npm ci
 
 echo "Building frontend..."
-npm run build
+VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca npm run build
 
 echo "Restarting API..."
 pm2 restart "$PM2_APP"

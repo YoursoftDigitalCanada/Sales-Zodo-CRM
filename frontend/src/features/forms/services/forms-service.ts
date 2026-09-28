@@ -72,6 +72,20 @@ export interface FormBuilderForm {
   updatedAt: string;
 }
 
+export type PublicForm = Pick<
+  FormBuilderForm,
+  "publicId" | "name" | "description" | "thankYouMessage" | "redirectUrl" | "fields" | "settings"
+>;
+
+export interface PublicFormSubmissionResult {
+  success: boolean;
+  status: string;
+  leadId?: string | null;
+  submissionId: string;
+  thankYouMessage?: string | null;
+  redirectUrl?: string | null;
+}
+
 export interface FormSubmission {
   id: string;
   formId: string;
@@ -127,6 +141,26 @@ export async function getFormSubmissions(id: string, params?: Record<string, unk
   return response.data;
 }
 
+export async function getFormSubmission(id: string, submissionId: string): Promise<FormSubmission> {
+  return unwrap(await api.get(`/forms/${id}/submissions/${submissionId}`));
+}
+
+export async function deleteFormSubmission(id: string, submissionId: string): Promise<void> {
+  await api.delete(`/forms/${id}/submissions/${submissionId}`);
+}
+
+export async function downloadFormSubmissions(id: string, filename = "form-submissions.csv"): Promise<void> {
+  const response = await api.get(`/forms/${id}/submissions/export`, { responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export async function getFormAnalytics(id: string) {
   return unwrap(await api.get(`/forms/${id}/analytics`));
 }
@@ -135,16 +169,12 @@ export async function getFormsSummary() {
   return unwrap(await api.get("/forms/analytics/summary"));
 }
 
-export function getFormExportUrl(id: string) {
-  return `${api.defaults.baseURL}/forms/${id}/submissions/export`;
+export async function getPublicForm(publicId: string): Promise<PublicForm> {
+  return unwrap<PublicForm>(await api.get(`/public/forms/${publicId}`));
 }
 
-export async function getPublicForm(publicId: string) {
-  return unwrap(await api.get(`/public/forms/${publicId}`));
-}
-
-export async function submitPublicForm(publicId: string, payload: Record<string, unknown>) {
-  return unwrap(await api.post(`/public/forms/${publicId}/submit`, payload));
+export async function submitPublicForm(publicId: string, payload: Record<string, unknown>): Promise<PublicFormSubmissionResult> {
+  return unwrap<PublicFormSubmissionResult>(await api.post(`/public/forms/${publicId}/submit`, payload));
 }
 
 export async function recordPublicFormView(publicId: string) {

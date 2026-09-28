@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { clearAuthSession } from "@/features/auth/lib/auth-storage";
 import {
   Settings,
   Settings2,
@@ -206,7 +207,13 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
         <DropdownMenuSeparator />
 
         {/* Logout */}
-        <DropdownMenuItem className="rounded-md p-3 cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50">
+        <DropdownMenuItem
+          className="rounded-md p-3 cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
+          onClick={() => {
+            clearAuthSession();
+            navigate("/login", { replace: true });
+          }}
+        >
           <LogOut size={16} className="mr-3" />
           <span className="text-sm font-medium">Log out</span>
         </DropdownMenuItem>

@@ -14,6 +14,10 @@ const quoteItemSchema = z.object({
 
 export const createQuoteSchema = z.object({
     quoteNumber: z.string().optional(),
+    dealId: z.string().uuid().nullable().optional(),
+    contactId: z.string().uuid().nullable().optional(),
+    title: z.string().trim().min(1).max(500).optional(),
+    description: z.string().max(5000).nullable().optional(),
     clientId: z.string().uuid().nullable().optional(),
     leadId: z.string().uuid().nullable().optional(),
     issueDate: z.string().optional(),
@@ -36,6 +40,10 @@ export const createQuoteSchema = z.object({
 
 export const updateQuoteSchema = z.object({
     quoteNumber: z.string().optional(),
+    dealId: z.string().uuid().nullable().optional(),
+    contactId: z.string().uuid().nullable().optional(),
+    title: z.string().trim().min(1).max(500).optional(),
+    description: z.string().max(5000).nullable().optional(),
     clientId: z.string().uuid().nullable().optional(),
     leadId: z.string().uuid().nullable().optional(),
     issueDate: z.string().optional(),
@@ -61,6 +69,7 @@ export const quoteQuerySchema = z.object({
     search: z.string().optional(),
     status: z.enum(['DRAFT', 'SENT', 'VIEWED', 'ACCEPTED', 'SIGNED', 'REJECTED', 'EXPIRED']).optional(),
     clientId: z.string().uuid().optional(),
+    dealId: z.string().uuid().optional(),
     leadId: z.string().uuid().optional(),
     sortBy: z.enum(['quoteNumber', 'issueDate', 'validUntil', 'total', 'createdAt', 'updatedAt']).optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),

@@ -1,8 +1,7 @@
 import { importQueue } from '../queues/queue-factory';
 import { logger } from '../../../common/utils/logger';
 import { eventStoreService } from '../event-store/event-store.service';
-import { prisma } from '../../../config/database';
-import { randomUUID } from 'crypto';
+import { importSessionService } from './import-session.service';
 
 export class AccountingCommandDispatcher {
   
@@ -11,40 +10,35 @@ export class AccountingCommandDispatcher {
    * Creates the session in the DB, uploads the file records, and queues the Import Worker.
    */
   async startImportSession(tenantId: string, files: any[], userId?: string): Promise<string> {
-    const sessionId = randomUUID();
-    
-    // 1. Transactionally create session and files
-    await prisma.$transaction(async (tx: any) => {
-      await tx.importSession.create({
-        data: {
-          id: sessionId,
-          tenantId,
-          status: 'PROCESSING',
-          source: 'FILE_UPLOAD',
-          totalFiles: files.length,
-          uploadedBy: userId,
-        }
-      });
+    if (!tenantId) throw new Error('Tenant context is required');
+    if (!Array.isArray(files) || files.length === 0) throw new Error('At least one CSV file is required');
 
-      // Assuming files are already written to S3/Disk, we register them
-      for (const file of files) {
-        await tx.uploadedFile.create({
-          data: {
-            tenantId,
-            sessionId,
-            fileName: file.filename,
-            originalName: file.originalname,
-            checksum: file.hash || randomUUID(), // Require real hash in production
-            status: 'PENDING',
-          }
-        });
+    const session = await importSessionService.createSession(tenantId, undefined, userId);
+
+    for (const file of files) {
+      const fileName = String(file.originalname || file.filename || file.name || '').trim();
+      const fileContent = typeof file.content === 'string'
+        ? file.content
+        : Buffer.isBuffer(file.buffer)
+          ? file.buffer.toString('utf8')
+          : '';
+      if (!fileName || !fileContent) {
+        throw new Error('Every import file must include a filename and CSV content');
       }
-    });
+      await importSessionService.uploadAndCreateRawTransactions(
+        session.id,
+        tenantId,
+        fileContent,
+        fileName,
+        file.accountId,
+        userId,
+      );
+    }
 
     // 2. Append Event
     await eventStoreService.appendEvent({
       tenantId,
-      aggregateId: sessionId,
+      aggregateId: session.id,
       aggregateType: 'IMPORT_SESSION',
       eventType: 'ImportSessionStarted',
       payload: { filesCount: files.length, source: 'FILE_UPLOAD', userId },
@@ -53,13 +47,13 @@ export class AccountingCommandDispatcher {
     // 3. Dispatch to Queue
     await importQueue.add('process-session', {
       tenantId,
-      sessionId,
+      sessionId: session.id,
       version: 1,
-      idempotencyKey: `start-import-${sessionId}`
-    });
+      idempotencyKey: `start-import-${session.id}`
+    }, { jobId: `import-${session.id}` });
 
-    logger.info(`Started Import Session ${sessionId} for tenant ${tenantId}`);
-    return sessionId;
+    logger.info(`Started Import Session ${session.id} for tenant ${tenantId}`);
+    return session.id;
   }
 
   /**

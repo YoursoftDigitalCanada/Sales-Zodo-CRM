@@ -1,6 +1,5 @@
 import { CreateLeadSchema, type CreateLeadDto } from "@contracts/lead";
 export { LeadStatus, LeadTemperature } from "@contracts/enums";
-export type { LeadStatus, LeadTemperature } from "@contracts/enums";
 
 export type CreateLeadPayload = CreateLeadDto;
 export type UpdateLeadPayload = Partial<CreateLeadDto>;
@@ -19,4 +18,3 @@ export function normalizeLeadPayload(formData: Record<string, unknown>): Partial
     Object.entries(parsed.data).filter(([, value]) => value !== undefined),
   ) as Partial<CreateLeadDto>;
 }
-

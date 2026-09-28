@@ -1,5 +1,6 @@
 import { prisma } from '../../config/database';
 import { Prisma } from '@prisma/client';
+import { hashRefreshToken } from './refresh-token-security';
 
 export class AuthRepository {
   async findUserByEmail(email: string) {
@@ -79,30 +80,30 @@ export class AuthRepository {
     ipAddress?: string;
   }) {
     return prisma.refreshToken.create({
-      data,
+      data: {
+        ...data,
+        token: hashRefreshToken(data.token),
+      },
     });
   }
 
   async findRefreshToken(token: string) {
-    return prisma.refreshToken.findUnique({
-      where: { token },
-      include: {
-        user: {
-          include: {
-            employees: {
-              where: { isActive: true },
-              include: {
-                tenant: {
-                  include: {
-                    subscription: true,
-                  },
+    const include = {
+      user: {
+        include: {
+          employees: {
+            where: { isActive: true },
+            include: {
+              tenant: {
+                include: {
+                  subscription: true,
                 },
-                role: {
-                  include: {
-                    permissions: {
-                      include: {
-                        permission: true,
-                      },
+              },
+              role: {
+                include: {
+                  permissions: {
+                    include: {
+                      permission: true,
                     },
                   },
                 },
@@ -111,15 +112,42 @@ export class AuthRepository {
           },
         },
       },
+    } satisfies Prisma.RefreshTokenInclude;
+
+    const tokenHash = hashRefreshToken(token);
+    const hashed = await prisma.refreshToken.findUnique({
+      where: { token: tokenHash },
+      include,
     });
+    if (hashed) return hashed;
+
+    // Compatibility path for sessions issued before token hashing was enabled.
+    const legacy = await prisma.refreshToken.findUnique({
+      where: { token },
+      include,
+    });
+    if (!legacy) return null;
+
+    await prisma.refreshToken.updateMany({
+      where: { id: legacy.id, token },
+      data: { token: tokenHash },
+    });
+
+    return {
+      ...legacy,
+      token: tokenHash,
+    };
   }
 
   async revokeRefreshToken(token: string, replacedBy?: string) {
+    const stored = await this.findRefreshToken(token);
+    if (!stored) return null;
+
     return prisma.refreshToken.update({
-      where: { token },
+      where: { id: stored.id },
       data: {
         revokedAt: new Date(),
-        replacedBy,
+        replacedBy: replacedBy ? hashRefreshToken(replacedBy) : undefined,
       },
     });
   }

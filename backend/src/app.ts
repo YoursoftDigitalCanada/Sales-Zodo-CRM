@@ -23,13 +23,6 @@ import { registerRoutes } from './routes';
 // Swagger
 import { setupSwagger } from './config/swagger';
 
-// Automation engine
-import { automationService } from './modules/automation/automation.service';
-import { leadSourceSyncScheduler } from './modules/lead-sources/lead-source-sync.scheduler';
-import { billingService } from './modules/billing/billing.service';
-import { engagementService } from './modules/engagement/engagement.service';
-import { salesAIService } from './modules/sales-ai/sales-ai.service';
-
 /**
  * Create and configure Express application
  */
@@ -40,7 +33,7 @@ export function createApp(): Application {
   // TRUST PROXY (required for correct client IP behind Nginx/reverse proxy)
   // Without this, req.ip returns the proxy's IP → rate limiting blocks ALL users
   // =========================================================================
-  app.set('trust proxy', 1);
+  app.set('trust proxy', process.env.TRUSTED_PROXY_CIDRS?.trim() || 'loopback');
 
   // =========================================================================
   // SECURITY MIDDLEWARE
@@ -69,15 +62,35 @@ export function createApp(): Application {
   // Compression
   app.use(compression());
 
-  // Static uploads are embedded by the CRM frontend on a different subdomain.
-  app.use(
-    '/uploads',
-    express.static(path.resolve(config.upload.uploadPath), {
-      setHeaders: (res) => {
-        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-      },
-    })
-  );
+  // Tenant branding is intentionally public because it is embedded in emails,
+  // public documents, and the CRM shell. All other uploaded files are served by
+  // authenticated or tokenized file endpoints.
+  app.get('/uploads/:tenantId/settings/:fileName', (req: Request, res: Response) => {
+    const { tenantId, fileName } = req.params;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId);
+    const isSafeFileName = fileName === path.basename(fileName) && /^[a-zA-Z0-9._-]+$/.test(fileName);
+
+    if (!isUuid || !isSafeFileName) {
+      res.status(404).end();
+      return;
+    }
+
+    const uploadRoot = path.resolve(config.upload.uploadPath);
+    const brandingRoot = path.resolve(uploadRoot, tenantId, 'settings');
+    const assetPath = path.resolve(brandingRoot, fileName);
+    const relativePath = path.relative(brandingRoot, assetPath);
+
+    if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+      res.status(404).end();
+      return;
+    }
+
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(assetPath, (error) => {
+      if (error && !res.headersSent) res.status(404).end();
+    });
+  });
 
   // =========================================================================
   // REQUEST TRACKING MIDDLEWARE
@@ -147,28 +160,6 @@ export function createApp(): Application {
   if (!config.app.isProduction) {
     setupSwagger(app);
   }
-
-  // =========================================================================
-  // AUTOMATION ENGINE (must initialize before routes)
-  // =========================================================================
-
-  automationService.initialize();
-  billingService.initializeProposalAcceptedHandler();
-  engagementService.initializeAutomation();
-  salesAIService.initializeAutomation();
-
-  // =========================================================================
-  // LIFECYCLE CRON (daily AT_RISK evaluation per tenant)
-  // =========================================================================
-
-  const { lifecycleCronService } = require('./common/services/lifecycle-cron.service');
-  lifecycleCronService.start();
-
-  // =========================================================================
-  // LEAD SOURCE API SYNC SCHEDULER (poll connected lead source APIs)
-  // =========================================================================
-
-  leadSourceSyncScheduler.start();
 
   // =========================================================================
   // API ROUTES

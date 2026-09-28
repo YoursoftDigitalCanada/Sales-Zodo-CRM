@@ -6,12 +6,27 @@ import {
   BadRequestError,
   ConflictError,
   NotFoundError,
+  ServiceUnavailableError,
 } from '../../common/errors/HttpErrors';
+import { AppError } from '../../common/errors/AppError';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { DataAccessContext } from '../../common/access/data-access';
 import { liveInvoiceSyncService } from './live-invoice-sync.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
-import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
+import type { CRMEventMap, CRMEventName, DealStageChangedEvent, DealWonEvent } from '../../common/events/event-bus';
+import { automationIdempotencyService } from '../automation/automation-idempotency.service';
+import { isLegacyRoofingAutomationEnabled } from '../automation/legacy-automation.guard';
+import { logger } from '../../common/utils/logger';
+import { randomUUID } from 'crypto';
+import { hasPermissionWithAliases } from '../../common/constants/permission-aliases';
+import { PERMISSIONS } from '../../common/constants/permissions';
+
+export interface DealReadAccess {
+  permissions: string[];
+  enabledModules: string[];
+  isSystemAdmin: boolean;
+}
 
 const NOT_FOUND_MESSAGES = new Set([
   'PROJECT_NOT_FOUND',
@@ -40,8 +55,96 @@ const DEAL_STAGE_PROBABILITY: Record<string, number> = {
   Lost: 0,
 };
 
+const SALES_DEAL_HIDDEN_KEYS = new Set([
+  'projectType',
+  'propertyType',
+  'roofType',
+  'roofSquares',
+  'roofPitch',
+  'roofLayers',
+  'stories',
+  'shingleManufacturer',
+  'shingleProduct',
+  'shingleColor',
+  'jobSiteAddress',
+  'jobSiteAddress2',
+  'jobSiteCity',
+  'jobSiteState',
+  'jobSiteZip',
+  'jobSiteCountry',
+  'latitude',
+  'longitude',
+  'isInsuranceJob',
+  'insuranceCompany',
+  'claimNumber',
+  'policyNumber',
+  'deductible',
+  'dateOfLoss',
+  'permitRequired',
+  'permitNumber',
+  'permitStatus',
+  'permitPulledDate',
+  'permitApprovedDate',
+  'warrantyType',
+  'warrantyYears',
+  'stage',
+  'projectStageHistory',
+  'projectMaterials',
+  'projectLaborEntries',
+  'projectExpenses',
+  'crewAssignments',
+  'projectInspections',
+  'changeOrders',
+  'weatherDelays',
+  'projectPhotos',
+]);
+
+function toSalesDealResponse<T>(value: T): T {
+  if (typeof value === 'bigint') return value.toString() as T;
+  if (Array.isArray(value)) {
+    return value.map((item) => toSalesDealResponse(item)) as T;
+  }
+  if (!value || typeof value !== 'object' || value instanceof Date) return value;
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !SALES_DEAL_HIDDEN_KEYS.has(key))
+      .map(([key, nestedValue]) => [key, toSalesDealResponse(nestedValue)]),
+  ) as T;
+}
+
+function limitDealRelations<T>(deal: T, access: DealReadAccess): T {
+  const result = deal as Record<string, unknown>;
+  const canView = (permission: string, modules: string[]) =>
+    modules.some((module) => access.enabledModules.includes(module))
+    && (access.isSystemAdmin || hasPermissionWithAliases(access.permissions, permission));
+  const relations: Array<[string, string, string[]]> = [
+    ['client', PERMISSIONS.CLIENTS_VIEW, ['clients']],
+    ['contacts', PERMISSIONS.CONTACTS_VIEW, ['clients']],
+    ['lead', PERMISSIONS.LEADS_VIEW, ['leads']],
+    ['quote', PERMISSIONS.QUOTES_VIEW, ['finance', 'quotes', 'proposals']],
+    ['tasks', PERMISSIONS.TASKS_VIEW, ['tasks']],
+    ['emails', PERMISSIONS.EMAILS_VIEW, ['letterbox', 'communication']],
+    ['invoices', PERMISSIONS.INVOICES_VIEW, ['finance', 'invoices']],
+    ['payments', PERMISSIONS.PAYMENTS_VIEW, ['finance', 'invoices', 'payments']],
+    ['customerSubscriptions', PERMISSIONS.SUBSCRIPTIONS_VIEW, ['finance', 'subscriptions']],
+  ];
+  for (const [key, permission, modules] of relations) {
+    if (!canView(permission, modules)) delete result[key];
+  }
+  if (result._count && typeof result._count === 'object') {
+    const counts = result._count as Record<string, unknown>;
+    if (!canView(PERMISSIONS.INVOICES_VIEW, ['finance', 'invoices'])) delete counts.invoices;
+    if (!canView(PERMISSIONS.PAYMENTS_VIEW, ['finance', 'invoices', 'payments'])) delete counts.payments;
+  }
+  return deal;
+}
+
 function mapProjectError(error: unknown): never {
-  if (error instanceof NotFoundError || error instanceof BadRequestError || error instanceof ConflictError) {
+  if (error instanceof AppError) {
     throw error;
   }
 
@@ -77,7 +180,7 @@ export class ProjectsService {
   private async syncProjectRevenueState(
     projectId: string,
     tenantId: string,
-    options?: { allowCompletedSync?: boolean },
+    options?: { allowCompletedSync?: boolean; syncLegacyInvoiceDraft?: boolean },
   ) {
     const current = await projectsRepository.findById(projectId, tenantId);
     const isCompleted = (current as any)?.status === 'COMPLETED' || Boolean((current as any)?.isCompleted);
@@ -86,6 +189,20 @@ export class ProjectsService {
     }
 
     await projectsRepository.recalculateFinancials(projectId, tenantId);
+    if (options?.syncLegacyInvoiceDraft !== false) {
+      await this.syncLegacyProjectInvoiceDraft(tenantId, projectId, options);
+    }
+  }
+
+  private async syncLegacyProjectInvoiceDraft(
+    tenantId: string,
+    projectId: string,
+    options?: { allowCompletedSync?: boolean },
+  ) {
+    if (!(await isLegacyRoofingAutomationEnabled(tenantId))) {
+      return;
+    }
+
     await liveInvoiceSyncService.syncProjectInvoiceDraft(tenantId, projectId, options);
   }
 
@@ -97,7 +214,7 @@ export class ProjectsService {
     return project;
   }
 
-  private async validateDealReferences(tenantId: string, data: Record<string, any>, current?: Record<string, any>) {
+  private async validateDealReferences(tenantId: string, data: Record<string, any>, current?: Record<string, any>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
     const clientId = data.clientId !== undefined ? data.clientId : current?.clientId;
     const contactId = data.contactId !== undefined ? data.contactId : current?.contactId;
     const leadId = data.leadId !== undefined ? data.leadId : current?.leadId;
@@ -106,14 +223,14 @@ export class ProjectsService {
     const quoteId = data.quoteId !== undefined ? data.quoteId : current?.quoteId;
 
     if (clientId) {
-      const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { id: true } });
+      const client = await clientDb.client.findFirst({ where: { id: clientId, tenantId }, select: { id: true } });
       if (!client) {
         throw new BadRequestError('Linked account does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
     }
 
     if (contactId) {
-      const contact = await prisma.contact.findFirst({ where: { id: contactId, tenantId }, select: { id: true, companyId: true } });
+      const contact = await clientDb.contact.findFirst({ where: { id: contactId, tenantId }, select: { id: true, companyId: true } });
       if (!contact) {
         throw new BadRequestError('Linked contact does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
@@ -123,28 +240,28 @@ export class ProjectsService {
     }
 
     if (leadId) {
-      const lead = await prisma.lead.findFirst({ where: { id: leadId, tenantId }, select: { id: true } });
+      const lead = await clientDb.lead.findFirst({ where: { id: leadId, tenantId }, select: { id: true } });
       if (!lead) {
         throw new BadRequestError('Linked lead does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
     }
 
     if (ownerId) {
-      const owner = await prisma.employee.findFirst({ where: { id: ownerId, tenantId, isActive: true }, select: { id: true } });
+      const owner = await clientDb.employee.findFirst({ where: { id: ownerId, tenantId, isActive: true }, select: { id: true } });
       if (!owner) {
         throw new BadRequestError('Linked owner does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
     }
 
     if (sourceId) {
-      const source = await prisma.leadSource.findFirst({ where: { id: sourceId, tenantId }, select: { id: true } });
+      const source = await clientDb.leadSource.findFirst({ where: { id: sourceId, tenantId }, select: { id: true } });
       if (!source) {
         throw new BadRequestError('Linked source does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
     }
 
     if (quoteId) {
-      const quote = await prisma.quote.findFirst({ where: { id: quoteId, tenantId }, select: { id: true } });
+      const quote = await clientDb.quote.findFirst({ where: { id: quoteId, tenantId }, select: { id: true } });
       if (!quote) {
         throw new BadRequestError('Linked proposal does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
@@ -171,32 +288,47 @@ export class ProjectsService {
     });
 
     return this.guarded(async () => {
-      await this.validateDealReferences(tenantId, dto);
-      await this.attachDealContactFromPayload(tenantId, dto);
-      this.validateDealInput(dto);
-      const deal = await projectsRepository.create(tenantId, dto, createdById);
+      const deal = await prisma.$transaction(async (tx) => {
+        await this.validateDealReferences(tenantId, dto, undefined, tx);
+        await this.attachDealContactFromPayload(tenantId, dto, undefined, tx);
+        this.validateDealInput(dto);
+        const created = await projectsRepository.create(tenantId, dto, createdById, tx);
+        await this.enqueueDealCreated(tx, tenantId, created);
+        return created;
+      });
       await this.ensureDealContactLink(tenantId, deal.id, (deal as any).contactId, createdById);
-      await this.syncProjectRevenueState(deal.id, tenantId);
+      await this.syncProjectRevenueState(deal.id, tenantId, { syncLegacyInvoiceDraft: false });
       const detail = await this.getProjectDetailOrThrow(deal.id, tenantId);
-      this.emitDealCreated(tenantId, detail as any);
-      return detail;
+      return toSalesDealResponse(detail);
     });
   }
 
-  async createFromQuote(tenantId: string, quoteId: string, userId?: string) {
+  private async createFromQuoteRecord(
+    tenantId: string,
+    quoteId: string,
+    userId?: string,
+    syncLegacyInvoiceDraft = true,
+  ) {
     return this.guarded(async () => {
-      const project = await projectsRepository.createFromQuote(tenantId, quoteId, userId);
+      const project = await projectsRepository.createFromQuote(tenantId, quoteId, userId, async (tx, created) => {
+        await this.enqueueDealCreated(tx, tenantId, created);
+        await this.enqueueDealWon(tx, tenantId, created, `proposal-conversion:${quoteId}`);
+      });
       const projectId = (project as any)?.id;
       if (!projectId) {
         throw new NotFoundError('Deal not found', ErrorCodes.RESOURCE_NOT_FOUND);
       }
-      await this.syncProjectRevenueState(projectId, tenantId);
-      const detail = await this.getProjectDetailOrThrow(projectId, tenantId);
-      if (this.canonicalDealStage((detail as any).dealStatus) === 'Won') {
-        await this.ensureDealWonAutomation(tenantId, detail as any, userId);
-      }
+      await this.syncProjectRevenueState(projectId, tenantId, { syncLegacyInvoiceDraft });
       return this.getProjectDetailOrThrow(projectId, tenantId);
     });
+  }
+
+  async createFromQuote(tenantId: string, quoteId: string, userId?: string) {
+    return this.createFromQuoteRecord(tenantId, quoteId, userId, true);
+  }
+
+  async createDealFromQuote(tenantId: string, quoteId: string, userId?: string) {
+    return toSalesDealResponse(await this.createFromQuoteRecord(tenantId, quoteId, userId, false));
   }
 
   async getById(id: string, tenantId: string) {
@@ -204,10 +336,16 @@ export class ProjectsService {
       const current = await this.getProjectDetailOrThrow(id, tenantId);
       const isCompleted = (current as any)?.status === 'COMPLETED' || Boolean((current as any)?.isCompleted);
       if (!isCompleted) {
-        await liveInvoiceSyncService.syncProjectInvoiceDraft(tenantId, id);
+        await this.syncLegacyProjectInvoiceDraft(tenantId, id);
       }
       return this.getProjectDetailOrThrow(id, tenantId);
     });
+  }
+
+  async getDealById(id: string, tenantId: string, access: DealReadAccess) {
+    return this.guarded(async () => limitDealRelations(
+      toSalesDealResponse(await this.getProjectDetailOrThrow(id, tenantId)), access,
+    ));
   }
 
   async getMany(tenantId: string, query: ProjectQueryDto, dataAccess?: DataAccessContext) {
@@ -231,6 +369,11 @@ export class ProjectsService {
     });
   }
 
+  async getDeals(tenantId: string, query: ProjectQueryDto, dataAccess?: DataAccessContext) {
+    const result = await this.getMany(tenantId, query, dataAccess);
+    return { ...result, data: toSalesDealResponse(result.data) };
+  }
+
   async getDealsByStage(tenantId: string, query: ProjectQueryDto, dataAccess?: DataAccessContext) {
     return this.guarded(async () => {
       const { data } = await this.getMany(tenantId, { ...query, limit: query.limit ?? 500 }, dataAccess);
@@ -245,7 +388,7 @@ export class ProjectsService {
         };
       });
 
-      return {
+      return toSalesDealResponse({
         stages: columns,
         totals: {
           count: data.length,
@@ -254,7 +397,7 @@ export class ProjectsService {
           lost: data.filter((deal: any) => this.canonicalDealStage(deal.dealStatus) === 'Lost').length,
           value: data.reduce((sum: number, deal: any) => sum + this.getDealValue(deal), 0),
         },
-      };
+      });
     });
   }
 
@@ -274,59 +417,70 @@ export class ProjectsService {
     return this.guarded(() => projectsRepository.getSummaryStats(tenantId, dataAccess));
   }
 
-  async update(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
+  async update(
+    id: string,
+    tenantId: string,
+    data: Record<string, any>,
+    actorUserId?: string,
+    options?: { syncLegacyInvoiceDraft?: boolean },
+  ) {
     const dto = normalizeProjectDto(data);
     return this.guarded(async () => {
-      const current = await this.getProjectDetailOrThrow(id, tenantId);
       if (dto.dealStatus) {
         dto.dealStatus = this.canonicalDealStage(dto.dealStatus);
       }
-      await this.validateDealReferences(tenantId, dto, current as any);
-      await this.attachDealContactFromPayload(tenantId, dto, current as any);
-      this.validateDealInput(dto, current as any);
+      const mutationId = randomUUID();
+      const { project } = await prisma.$transaction(async (tx) => {
+        const before = await projectsRepository.findById(id, tenantId, tx);
+        if (!before) throw new NotFoundError('Deal not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        await this.validateDealReferences(tenantId, dto, before as any, tx);
+        await this.attachDealContactFromPayload(tenantId, dto, before as any, tx);
+        this.validateDealInput(dto, before as any);
 
-      const project = await projectsRepository.update(id, tenantId, dto);
+        let updated;
+        try {
+          updated = await projectsRepository.update(id, tenantId, dto, tx, before.updatedAt);
+        } catch (error) {
+          if ((error as { code?: string })?.code === 'P2025') {
+            throw new ConflictError('Deal changed while you were editing it. Refresh and try again.', ErrorCodes.INVALID_INPUT);
+          }
+          throw error;
+        }
+        const fromStage = this.canonicalDealStage((before as any).dealStatus);
+        const toStage = this.canonicalDealStage((updated as any).dealStatus);
+        if (fromStage !== toStage) {
+          await this.enqueueDealStageChanged(tx, tenantId, updated, before, mutationId, actorUserId);
+          if (toStage === 'Won') await this.enqueueDealWon(tx, tenantId, updated, mutationId);
+          if (toStage === 'Lost') await this.enqueueDealLost(tx, tenantId, updated, mutationId);
+        }
+
+        const previousValue = this.getDealValue(before as any);
+        const nextValue = this.getDealValue(updated as any);
+        if (previousValue !== nextValue) {
+          await this.enqueueDealValueChanged(tx, tenantId, updated, previousValue, nextValue, mutationId);
+        }
+        const previousOwner = this.getDealOwner(before as any);
+        const nextOwner = this.getDealOwner(updated as any);
+        if (previousOwner !== nextOwner) {
+          await this.enqueueDealOwnerChanged(tx, tenantId, updated, previousOwner, nextOwner, mutationId);
+        }
+        return { project: updated };
+      });
       await this.ensureDealContactLink(tenantId, project.id, (project as any).contactId, actorUserId);
-      const updatedDetail = await this.getProjectDetailOrThrow(project.id, tenantId);
-      const previousStage = this.canonicalDealStage((current as any).dealStatus);
-      const nextStage = this.canonicalDealStage((updatedDetail as any).dealStatus);
-      if (dto.dealStatus) {
-        await this.runDealStageAutomation(tenantId, project.id, dto.dealStatus, current as any, actorUserId);
-      }
-      await this.syncProjectRevenueState(project.id, tenantId);
-      if (previousStage !== nextStage) {
-        this.emitDealStageChanged(tenantId, updatedDetail as any, current as any, actorUserId);
-        if (nextStage === 'Won') {
-          this.emitDealWon(tenantId, updatedDetail as any);
-        }
-        if (nextStage === 'Lost') {
-          this.emitDealLost(tenantId, updatedDetail as any);
-        }
-      }
-
-      const previousValue = this.getDealValue(current as any);
-      const nextValue = this.getDealValue(updatedDetail as any);
-      if (previousValue !== nextValue) {
-        this.emitDealValueChanged(tenantId, updatedDetail as any, previousValue, nextValue);
-      }
-
-      const previousOwner = this.getDealOwner(current as any);
-      const nextOwner = this.getDealOwner(updatedDetail as any);
-      if (previousOwner !== nextOwner) {
-        this.emitDealOwnerChanged(tenantId, updatedDetail as any, previousOwner, nextOwner);
-      }
-
-      return updatedDetail;
+      await this.syncProjectRevenueState(project.id, tenantId, options);
+      return this.getProjectDetailOrThrow(project.id, tenantId);
     });
   }
 
   async updateDeal(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    return this.update(id, tenantId, data, actorUserId);
+    return toSalesDealResponse(await this.update(id, tenantId, data, actorUserId, {
+      syncLegacyInvoiceDraft: false,
+    }));
   }
 
   async moveDealStage(id: string, tenantId: string, stage: string, data: Record<string, any> = {}, actorUserId?: string) {
     const targetStage = this.canonicalDealStage(stage);
-    return this.update(id, tenantId, {
+    return this.updateDeal(id, tenantId, {
       ...data,
       dealStatus: targetStage,
       probability: data.probability ?? DEAL_STAGE_PROBABILITY[targetStage],
@@ -349,38 +503,74 @@ export class ProjectsService {
     return this.moveDealStage(id, tenantId, 'Lost', data, actorUserId);
   }
 
+  async processDealStageChange(event: DealStageChangedEvent): Promise<void> {
+    if (!event.tenantId || !event.dealId || event.projectId !== event.dealId) {
+      throw new BadRequestError('A tenant-scoped Deal stage event is required');
+    }
+    if (await isLegacyRoofingAutomationEnabled(event.tenantId)) return;
+    await this.runDealStageAutomation(
+      event.tenantId, event.dealId, event.newStageName,
+      { lostReason: event.lostReason }, event.changedById,
+    );
+  }
+
+  async processDealWon(event: DealWonEvent): Promise<void> {
+    const dealId = event.dealId || event.projectId;
+    if (!dealId) return;
+    if (!event.tenantId || (event.dealId && event.projectId && event.dealId !== event.projectId)) {
+      throw new BadRequestError('A tenant-scoped Deal won event is required');
+    }
+    if (await isLegacyRoofingAutomationEnabled(event.tenantId)) return;
+    await this.runDealStageAutomation(event.tenantId, dealId, 'Won');
+  }
+
   private async runDealStageAutomation(
     tenantId: string,
     projectId: string,
     dealStatus: string,
-    previousProject: any,
+    previousProject?: any,
     actorUserId?: string,
   ): Promise<void> {
-    const project = await this.getProjectDetailOrThrow(projectId, tenantId);
-    const normalizedStatus = this.normalizeDealStage(dealStatus);
+    const project = await projectsRepository.findById(projectId, tenantId);
+    const targetStage = this.canonicalDealStage(dealStatus);
+    if (!project || this.canonicalDealStage((project as any).dealStatus) !== targetStage) return;
+    const normalizedStatus = this.normalizeDealStage(targetStage);
+    const key = automationIdempotencyService.buildKey(
+      tenantId,
+      'deal.stageChanged',
+      'Deal',
+      projectId,
+      `stage-workflow:${normalizedStatus}`,
+    );
 
-    if (normalizedStatus === 'demo scheduled') {
-      await this.ensureDemoAutomation(tenantId, project as any, actorUserId);
-      return;
-    }
-
-    if (normalizedStatus === 'proposal sent') {
-      await this.ensureProposalAutomation(tenantId, project as any, actorUserId);
-      return;
-    }
-
-    if (normalizedStatus === 'demo completed') {
-      await this.ensureDemoCompletedAutomation(tenantId, project as any, actorUserId);
-      return;
-    }
-
-    if (normalizedStatus === 'won') {
-      await this.ensureDealWonAutomation(tenantId, project as any, actorUserId);
-      return;
-    }
-
-    if (normalizedStatus === 'lost') {
-      await this.ensureDealLostAutomation(tenantId, project as any, previousProject, actorUserId);
+    const claim = await automationIdempotencyService.runOnce(tenantId, key, {
+      eventName: 'deal.stageChanged',
+      entityType: 'Deal',
+      entityId: projectId,
+      actionType: `stage-workflow:${normalizedStatus}`,
+    }, async () => {
+      const current = await projectsRepository.findById(projectId, tenantId);
+      if (!current || this.canonicalDealStage((current as any).dealStatus) !== targetStage) {
+        return { stage: normalizedStatus, superseded: true };
+      }
+      if (normalizedStatus === 'demo scheduled') {
+        await this.ensureDemoAutomation(tenantId, current as any, actorUserId);
+      } else if (normalizedStatus === 'proposal sent') {
+        await this.ensureProposalAutomation(tenantId, current as any, actorUserId);
+      } else if (normalizedStatus === 'demo completed') {
+        await this.ensureDemoCompletedAutomation(tenantId, current as any, actorUserId);
+      } else if (normalizedStatus === 'won') {
+        await this.ensureDealWonAutomation(tenantId, current as any, actorUserId);
+      } else if (normalizedStatus === 'lost') {
+        await this.ensureDealLostAutomation(tenantId, current as any, previousProject, actorUserId);
+      }
+      return { stage: normalizedStatus };
+    });
+    if (!claim.executed) {
+      const persisted = await automationIdempotencyService.getByKey(tenantId, key);
+      if (persisted?.status !== 'COMPLETED') {
+        throw new ServiceUnavailableError('Deal stage workflow is still pending; retry durable delivery');
+      }
     }
   }
 
@@ -480,7 +670,7 @@ export class ProjectsService {
     return link;
   }
 
-  private async attachDealContactFromPayload(tenantId: string, data: Record<string, any>, current?: Record<string, any>) {
+  private async attachDealContactFromPayload(tenantId: string, data: Record<string, any>, current?: Record<string, any>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
     if (data.contactId || current?.contactId) return;
     const clientId = data.clientId || current?.clientId;
     if (!clientId) return;
@@ -493,7 +683,7 @@ export class ProjectsService {
       throw new BadRequestError('A new deal Contact requires an email address, or select an existing Contact', ErrorCodes.VALIDATION_FAILED);
     }
 
-    const existing = await prisma.contact.findFirst({
+    const existing = await clientDb.contact.findFirst({
       where: {
         tenantId,
         OR: [
@@ -504,7 +694,14 @@ export class ProjectsService {
       orderBy: { updatedAt: 'desc' },
     });
 
-    const contact = existing || await prisma.contact.create({
+    if (existing?.companyId && existing.companyId !== clientId) {
+      throw new BadRequestError(
+        'The matching Contact belongs to another Account. Select the correct Contact or use a different email address.',
+        ErrorCodes.VALIDATION_FAILED,
+      );
+    }
+
+    const contact = existing || await clientDb.contact.create({
       data: {
         tenantId,
         companyId: clientId,
@@ -523,7 +720,7 @@ export class ProjectsService {
     });
 
     if (!contact.companyId) {
-      await prisma.contact.update({ where: { id_tenantId: { id: contact.id, tenantId } }, data: { companyId: clientId } });
+      await clientDb.contact.update({ where: { id_tenantId: { id: contact.id, tenantId } }, data: { companyId: clientId } });
     }
     data.contactId = contact.id;
   }
@@ -547,8 +744,42 @@ export class ProjectsService {
     return project.dealOwnerId || project.salesRepId || project.projectManagerId || null;
   }
 
+  private async resolveAutomationCreator(tenantId: string, project: any, actorUserId?: string): Promise<string | null> {
+    const creatorId = actorUserId || project.createdById;
+    if (!creatorId) return null;
+    const employee = await prisma.employee.findFirst({
+      where: {
+        tenantId,
+        isActive: true,
+        OR: [{ id: creatorId }, { userId: creatorId }],
+      },
+      select: { id: true },
+    });
+    return employee?.id || null;
+  }
+
   private getDealValue(project: any): number {
-    return toNumber(project.dealValue || project.expectedDealValue || project.contractValue || project.budget || project.total || 0);
+    return toNumber(project.dealValue ?? project.expectedDealValue ?? project.contractValue ?? project.budget ?? project.total ?? 0);
+  }
+
+  private async recordDealEvent<E extends CRMEventName>(
+    tx: Prisma.TransactionClient,
+    eventName: E,
+    payload: CRMEventMap[E],
+    dealId: string,
+    dedupeKey: string,
+  ) {
+    try {
+      await domainEventOutbox.enqueue(tx, eventName, payload, { entityType: 'Deal', entityId: dealId, dedupeKey });
+    } catch (error) {
+      logger.error('[ProjectsService] Unable to record durable deal event', {
+        tenantId: payload.tenantId,
+        dealId,
+        eventName,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new ServiceUnavailableError('Deal automation event could not be recorded. No deal changes were saved; please retry.');
+    }
   }
 
   private dealEventPayload(tenantId: string, project: any) {
@@ -568,26 +799,26 @@ export class ProjectsService {
     };
   }
 
-  private emitDealCreated(tenantId: string, project: any) {
-    eventBus.emit('deal.created', {
+  private async enqueueDealCreated(tx: Prisma.TransactionClient, tenantId: string, project: any) {
+    await this.recordDealEvent(tx, 'deal.created', {
       ...this.dealEventPayload(tenantId, project),
       stageName: this.canonicalDealStage(project.dealStatus),
       expectedCloseDate: project.expectedClosureDate || undefined,
-    });
+    }, project.id, `deal.created:${project.id}`);
   }
 
-  private emitDealStageChanged(tenantId: string, project: any, previousProject: any, changedById?: string) {
-    eventBus.emit('deal.stageChanged', {
+  private async enqueueDealStageChanged(tx: Prisma.TransactionClient, tenantId: string, project: any, previousProject: any, mutationId: string, changedById?: string) {
+    await this.recordDealEvent(tx, 'deal.stageChanged', {
       ...this.dealEventPayload(tenantId, project),
       previousStageName: this.canonicalDealStage(previousProject?.dealStatus),
       newStageName: this.canonicalDealStage(project.dealStatus),
       lostReason: project.lostReason || previousProject?.lostReason || undefined,
       changedById,
-    });
+    }, project.id, `deal.stageChanged:${project.id}:${mutationId}`);
   }
 
-  private emitDealValueChanged(tenantId: string, project: any, previousValue: number, newValue: number) {
-    eventBus.emit('deal.valueChanged', {
+  private async enqueueDealValueChanged(tx: Prisma.TransactionClient, tenantId: string, project: any, previousValue: number, newValue: number, mutationId: string) {
+    await this.recordDealEvent(tx, 'deal.valueChanged', {
       tenantId,
       dealId: project.id,
       projectId: project.id,
@@ -595,22 +826,22 @@ export class ProjectsService {
       previousValue,
       newValue,
       ownerId: this.getDealOwner(project) || undefined,
-    });
+    }, project.id, `deal.valueChanged:${project.id}:${mutationId}`);
   }
 
-  private emitDealOwnerChanged(tenantId: string, project: any, previousOwnerId?: string | null, newOwnerId?: string | null) {
-    eventBus.emit('deal.ownerChanged', {
+  private async enqueueDealOwnerChanged(tx: Prisma.TransactionClient, tenantId: string, project: any, previousOwnerId: string | null, newOwnerId: string | null, mutationId: string) {
+    await this.recordDealEvent(tx, 'deal.ownerChanged', {
       tenantId,
       dealId: project.id,
       projectId: project.id,
       dealName: project.name || project.organizationName || 'Deal',
       previousOwnerId: previousOwnerId || undefined,
       newOwnerId: newOwnerId || undefined,
-    });
+    }, project.id, `deal.ownerChanged:${project.id}:${mutationId}`);
   }
 
-  private emitDealWon(tenantId: string, project: any) {
-    eventBus.emit('deal.won', {
+  private async enqueueDealWon(tx: Prisma.TransactionClient, tenantId: string, project: any, mutationId: string) {
+    await this.recordDealEvent(tx, 'deal.won', {
       tenantId,
       dealId: project.id,
       projectId: project.id,
@@ -621,11 +852,11 @@ export class ProjectsService {
       quoteId: project.quoteId || undefined,
       total: this.getDealValue(project),
       ownerId: this.getDealOwner(project) || undefined,
-    });
+    }, project.id, `deal.won:${project.id}:${mutationId}`);
   }
 
-  private emitDealLost(tenantId: string, project: any) {
-    eventBus.emit('deal.lost', {
+  private async enqueueDealLost(tx: Prisma.TransactionClient, tenantId: string, project: any, mutationId: string) {
+    await this.recordDealEvent(tx, 'deal.lost', {
       tenantId,
       dealId: project.id,
       projectId: project.id,
@@ -634,40 +865,7 @@ export class ProjectsService {
       leadId: project.leadId || undefined,
       lostReason: project.lostReason || 'Not specified',
       ownerId: this.getDealOwner(project) || undefined,
-    });
-  }
-
-  private async calculateWonDealBilling(tenantId: string, project: any, fallbackTotal: number) {
-    const custom = ((project.customFields as any) || {}) as Record<string, any>;
-    const requestedPlanName = custom.pricingPlanName || custom.planName || project.planName || 'Professional';
-    const plan = await prisma.pricingPlan.findFirst({
-      where: {
-        tenantId,
-        isActive: true,
-        OR: [
-          { id: custom.pricingPlanId || '' },
-          { planName: String(requestedPlanName) },
-        ],
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
-    const billingCycle = String(custom.billingCycle || project.billingCycle || 'MONTHLY').toUpperCase().startsWith('ANNUAL')
-      ? 'ANNUAL'
-      : 'MONTHLY';
-    const setupFee = toNumber(custom.setupFee ?? plan?.setupFee ?? 0);
-    const monthlyPrice = toNumber(custom.monthlyPrice ?? plan?.monthlyPrice ?? (billingCycle === 'MONTHLY' ? fallbackTotal : 0));
-    const annualPrice = toNumber(custom.annualPrice ?? plan?.annualPrice ?? (billingCycle === 'ANNUAL' ? fallbackTotal : monthlyPrice * 12));
-    const mrr = billingCycle === 'ANNUAL' ? annualPrice / 12 : monthlyPrice;
-    const arr = billingCycle === 'ANNUAL' ? annualPrice : mrr * 12;
-
-    return {
-      planName: plan?.planName || String(requestedPlanName || 'Professional'),
-      billingCycle,
-      setupFee,
-      seats: Number.parseInt(String(custom.seats || plan?.seatLimit || 1), 10) || 1,
-      mrr: Math.max(0, Math.round(mrr * 100) / 100),
-      arr: Math.max(0, Math.round(arr * 100) / 100),
-    };
+    }, project.id, `deal.lost:${project.id}:${mutationId}`);
   }
 
   private getDealContactEmail(project: any): string {
@@ -688,6 +886,7 @@ export class ProjectsService {
       actorUserId?: string;
     },
   ) {
+    const creatorEmployeeId = await this.resolveAutomationCreator(tenantId, project, input.actorUserId);
     const existing = await prisma.task.findFirst({
       where: {
         tenantId,
@@ -708,7 +907,7 @@ export class ProjectsService {
         priority: input.priority || 'MEDIUM',
         dueDate: input.dueDate,
         assignedToId: this.getDealOwner(project),
-        createdById: project.createdById || null,
+        createdById: creatorEmployeeId,
         projectId: project.id,
         clientId: input.clientId || project.clientId || null,
         leadId: input.leadId || project.leadId || null,
@@ -737,6 +936,7 @@ export class ProjectsService {
   }
 
   private async ensureDemoAutomation(tenantId: string, project: any, actorUserId?: string): Promise<void> {
+    const creatorEmployeeId = await this.resolveAutomationCreator(tenantId, project, actorUserId);
     const demoStart = project.expectedClosureDate
       ? new Date(project.expectedClosureDate)
       : this.nextBusinessDate(1, 10);
@@ -765,7 +965,7 @@ export class ProjectsService {
         reminderMinutes: 30,
         priority: 'HIGH',
         category: 'DEMO',
-        createdById: project.createdById || null,
+        createdById: creatorEmployeeId,
         clientId: project.clientId || null,
         leadId: project.leadId || null,
         referenceDoctype: 'DealAutomation',
@@ -897,156 +1097,11 @@ export class ProjectsService {
     });
   }
 
-  private async generateQuoteNumber(tenantId: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const prefix = `QT-${year}-`;
-    const latest = await prisma.quote.findFirst({
-      where: { tenantId, quoteNumber: { startsWith: prefix } },
-      orderBy: { quoteNumber: 'desc' },
-      select: { quoteNumber: true },
-    });
-    const next = latest?.quoteNumber
-      ? Number.parseInt(latest.quoteNumber.replace(prefix, ''), 10) + 1
-      : 1;
-    return `${prefix}${String(Number.isFinite(next) ? next : 1).padStart(4, '0')}`;
-  }
-
-  private async generateProposalNumber(tenantId: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const prefix = `PR-${year}-`;
-    const latest = await prisma.proposal.findFirst({
-      where: { tenantId, proposalNumber: { startsWith: prefix } },
-      orderBy: { proposalNumber: 'desc' },
-      select: { proposalNumber: true },
-    });
-    const next = latest?.proposalNumber
-      ? Number.parseInt(latest.proposalNumber.replace(prefix, ''), 10) + 1
-      : 1;
-    return `${prefix}${String(Number.isFinite(next) ? next : 1).padStart(4, '0')}`;
-  }
-
-  private async generateInvoiceNumber(tenantId: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const prefix = `INV-${year}-`;
-    const latest = await prisma.invoice.findFirst({
-      where: { tenantId, invoiceNumber: { startsWith: prefix } },
-      orderBy: { invoiceNumber: 'desc' },
-      select: { invoiceNumber: true },
-    });
-    const next = latest?.invoiceNumber
-      ? Number.parseInt(latest.invoiceNumber.replace(prefix, ''), 10) + 1
-      : 1;
-    return `${prefix}${String(Number.isFinite(next) ? next : 1).padStart(4, '0')}`;
-  }
-
   private async ensureProposalAutomation(tenantId: string, project: any, actorUserId?: string): Promise<void> {
-    const total = this.getDealValue(project);
-    const validUntil = this.addDays(new Date(), 30);
-
-    let quote = project.quoteId
-      ? await prisma.quote.findFirst({ where: { id: project.quoteId, tenantId } })
-      : await prisma.quote.findFirst({
-        where: {
-          tenantId,
-          OR: [
-            ...(project.leadId ? [{ leadId: project.leadId }] : []),
-            ...(project.clientId ? [{ clientId: project.clientId }] : []),
-          ],
-          notes: { contains: `Deal:${project.id}` },
-        },
-      });
-
-    if (!quote) {
-      quote = await prisma.quote.create({
-        data: {
-          tenantId,
-          quoteNumber: await this.generateQuoteNumber(tenantId),
-          status: 'SENT',
-          clientId: project.clientId || null,
-          leadId: project.leadId || null,
-          validUntil,
-          currency: 'CAD',
-          subtotal: total,
-          taxAmount: 0,
-          discountAmount: 0,
-          total,
-          notes: `Deal:${project.id}\nAuto-created when deal moved to Proposal Sent.`,
-          terms: 'Proposal valid for 30 days.',
-          createdById: project.createdById || null,
-          sentAt: new Date(),
-          items: {
-            create: [{
-              tenantId,
-              description: `Sales CRM subscription and onboarding - ${project.organizationName || project.name}`,
-              quantity: 1,
-              unitPrice: total,
-              total,
-              sortOrder: 0,
-            }],
-          },
-        },
-      });
-
-      await prisma.project.update({ where: { id: project.id }, data: { quoteId: quote.id } });
-
-      activityLogger.log({
-        tenantId,
-        entityType: 'Quote',
-        entityId: quote.id,
-        action: 'CREATE',
-        module: 'deal-automation',
-        description: `Quote created for proposal on deal "${project.name}"`,
-        userId: actorUserId,
-        metadata: { dealId: project.id, clientId: project.clientId, leadId: project.leadId, total },
-      });
-    }
-
-    const existingProposal = await prisma.proposal.findFirst({
-      where: {
-        tenantId,
-        quoteId: quote.id,
-        OR: [
-          ...(project.leadId ? [{ leadId: project.leadId }] : []),
-          { customMessageToClient: { contains: `Deal:${project.id}` } },
-        ],
-      },
-    });
-
-    if (!existingProposal) {
-      const proposal = await prisma.proposal.create({
-        data: {
-          tenantId,
-          proposalNumber: await this.generateProposalNumber(tenantId),
-          status: 'SENT',
-          leadId: project.leadId || null,
-          quoteId: quote.id,
-          clientId: project.clientId || null,
-          contactId: project.contactId || null,
-          projectId: project.id,
-          customMessageToClient: `Deal:${project.id}\nProposal for ${project.organizationName || project.client?.clientName || project.name}`,
-          scopeOfWork: 'Sales CRM subscription, setup, team onboarding, and sales support.',
-          termsAndConditions: 'Pricing and terms are valid for 30 days.',
-          createdById: project.createdById || null,
-          sentAt: new Date(),
-        },
-      });
-
-      activityLogger.log({
-        tenantId,
-        entityType: 'Proposal',
-        entityId: proposal.id,
-        action: 'CREATE',
-        module: 'deal-automation',
-        description: `Proposal created for deal "${project.name}"`,
-        userId: actorUserId,
-        metadata: { dealId: project.id, quoteId: quote.id, leadId: project.leadId, clientId: project.clientId, contactId: project.contactId },
-      });
-    }
-
     await this.ensureTask(tenantId, project, {
       key: 'proposal-follow-up',
       title: `Follow up on proposal: ${project.organizationName || project.name}`,
-      description: `Proposal was sent for deal "${project.name}". Follow up if the client has not replied.`,
+      description: `Confirm proposal delivery for deal "${project.name}" and follow up with the client.`,
       dueDate: this.nextBusinessDate(2, 10),
       priority: 'HIGH',
       actorUserId,
@@ -1058,9 +1113,9 @@ export class ProjectsService {
       entityId: project.id,
       action: 'CREATE',
       module: 'deal-automation',
-      description: `Proposal automation prepared for deal "${project.name}"`,
+      description: `Proposal follow-up prepared for deal "${project.name}"`,
       userId: actorUserId,
-      metadata: { quoteId: quote.id },
+      metadata: { dealId: project.id },
     });
   }
 
@@ -1069,22 +1124,14 @@ export class ProjectsService {
       throw new BadRequestError('A client/account is required before marking a deal Won', ErrorCodes.VALIDATION_FAILED);
     }
 
-    const total = this.getDealValue(project);
-    const dueDate = this.addDays(new Date(), 14);
-    const billing = await this.calculateWonDealBilling(tenantId, project, total);
-    const renewalDate = this.addDays(new Date(), billing.billingCycle === 'ANNUAL' ? 365 : 30);
-    const { mrr, arr } = billing;
+    const followUpDate = this.addDays(new Date(), 30);
 
     await prisma.client.update({
       where: { id_tenantId: { id: project.clientId, tenantId } },
       data: {
         status: 'ACTIVE',
         lifecycleStage: 'ONBOARDING',
-        nextFollowUp: this.addDays(new Date(), 30),
-        internalNotes: [
-          project.client?.internalNotes,
-          `Deal "${project.name}" marked Won on ${new Date().toISOString().slice(0, 10)}. Subscription tracking started for Sales CRM.`,
-        ].filter(Boolean).join('\n\n'),
+        nextFollowUp: followUpDate,
       },
     });
 
@@ -1102,131 +1149,6 @@ export class ProjectsService {
       });
     }
 
-    const existingInvoice = await prisma.invoice.findFirst({
-      where: { tenantId, projectId: project.id },
-    });
-
-    const invoice = existingInvoice || await prisma.invoice.create({
-      data: {
-        tenantId,
-        invoiceNumber: await this.generateInvoiceNumber(tenantId),
-        clientId: project.clientId,
-        projectId: project.id,
-        issueDate: new Date(),
-        dueDate,
-        currency: 'CAD',
-        status: 'DRAFT',
-        subtotal: total,
-        taxAmount: 0,
-        discountAmount: 0,
-        total,
-        amountPaid: 0,
-        amountDue: total,
-        notes: `Auto-created when deal "${project.name}" was marked Won.`,
-        terms: 'Due on receipt unless otherwise agreed.',
-        createdById: project.createdById || null,
-        items: {
-          create: [{
-            tenantId,
-            description: `Sales CRM subscription/setup - ${project.organizationName || project.name}`,
-            quantity: 1,
-            unitPrice: total,
-            amount: total,
-            sortOrder: 0,
-          }],
-        },
-      },
-    });
-
-    if (!existingInvoice) {
-      activityLogger.log({
-        tenantId,
-        entityType: 'Invoice',
-        entityId: invoice.id,
-        action: 'CREATE',
-        module: 'deal-automation',
-        description: `Invoice created from won deal "${project.name}"`,
-        userId: actorUserId,
-        metadata: { dealId: project.id, clientId: project.clientId, total },
-      });
-    }
-
-    const subscription = await prisma.customerSubscription.upsert({
-      where: {
-        tenantId_clientId_projectId: {
-          tenantId,
-          clientId: project.clientId,
-          projectId: project.id,
-        },
-      },
-      update: {
-        invoiceId: invoice.id,
-        contactId: project.contactId || null,
-        quoteId: project.quoteId || null,
-          status: 'PENDING_PAYMENT',
-          mrr,
-          arr,
-          seats: billing.seats,
-          setupFee: billing.setupFee,
-          discountAmount: 0,
-          taxRate: 0,
-          paymentTerms: 'Due on receipt',
-        ownerId: this.getDealOwner(project),
-        renewalDate,
-        notes: `Auto-created from won deal "${project.name}".`,
-      } as any,
-      create: {
-        tenantId,
-        clientId: project.clientId,
-        projectId: project.id,
-        invoiceId: invoice.id,
-        subscriptionNumber: `SUB-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
-        contactId: project.contactId || null,
-        quoteId: project.quoteId || null,
-        planName: billing.planName,
-        billingCycle: billing.billingCycle,
-        status: 'PENDING_PAYMENT',
-        mrr,
-        arr,
-        seats: billing.seats,
-        setupFee: billing.setupFee,
-        discountAmount: 0,
-        taxRate: 0,
-        paymentTerms: 'Due on receipt',
-        ownerId: this.getDealOwner(project),
-        startDate: new Date(),
-        renewalDate,
-        notes: `Auto-created from won deal "${project.name}".`,
-      } as any,
-    });
-
-    await this.ensureTask(tenantId, project, {
-      key: 'subscription-setup',
-      title: `Set up subscription: ${project.organizationName || project.name}`,
-      description: 'Create/confirm the customer subscription plan, billing cycle, seats, and renewal date.',
-      dueDate: this.nextBusinessDate(1, 11),
-      priority: 'HIGH',
-      actorUserId,
-    });
-
-    await this.ensureTask(tenantId, project, {
-      key: 'onboarding',
-      title: `Start onboarding: ${project.organizationName || project.name}`,
-      description: 'Welcome the customer, set up Sales CRM workspace, invite users, and schedule kickoff.',
-      dueDate: this.nextBusinessDate(1, 14),
-      priority: 'HIGH',
-      actorUserId,
-    });
-
-    await this.ensureTask(tenantId, project, {
-      key: 'renewal-reminder',
-      title: `Renewal reminder: ${project.organizationName || project.name}`,
-      description: 'Review account health and prepare renewal conversation.',
-      dueDate: this.addDays(renewalDate, -30),
-      priority: 'MEDIUM',
-      actorUserId,
-    });
-
     await prisma.project.update({
       where: { id: project.id },
       data: {
@@ -1243,18 +1165,7 @@ export class ProjectsService {
       module: 'deal-automation',
       description: `Deal won automation completed for "${project.name}"`,
       userId: actorUserId,
-      metadata: { invoiceId: invoice.id, clientId: project.clientId, subscriptionId: subscription.id },
-    });
-
-    activityLogger.log({
-      tenantId,
-      entityType: 'CustomerSubscription',
-      entityId: subscription.id,
-      action: 'CREATE',
-      module: 'deal-automation',
-      description: `Customer subscription prepared for "${project.organizationName || project.name}"`,
-      userId: actorUserId,
-      metadata: { dealId: project.id, invoiceId: invoice.id, mrr, arr, renewalDate },
+      metadata: { clientId: project.clientId },
     });
   }
 
@@ -1311,35 +1222,29 @@ export class ProjectsService {
   }
 
   async updateStage(id: string, tenantId: string, stageId: string, changedById?: string, notes?: string) {
-    // Fetch current project + stage info before update
-    const currentProject = await projectsRepository.findById(id, tenantId);
-    const previousStage = (currentProject as any)?.stage;
-
-    const updated = await this.guarded(() => projectsRepository.updateStage(id, tenantId, stageId, changedById, notes));
-
-    // Fetch new stage to get slug/name
-    const newStage = await prisma.projectStage.findUnique({ where: { id: stageId } });
-
-    if (newStage) {
-      const { eventBus } = await import('../../common/events/event-bus');
-      eventBus.emit('project.stageChanged', {
-        tenantId,
-        projectId: id,
-        projectName: (updated as any)?.name || '',
-        clientId: (updated as any)?.clientId || undefined,
-        clientName: (updated as any)?.client?.clientName || undefined,
-        previousStageSlug: previousStage?.slug || undefined,
-        previousStageName: previousStage?.name || undefined,
-        newStageSlug: newStage.slug,
-        newStageName: newStage.name,
-        contractValue: (updated as any)?.contractValue ? Number((updated as any).contractValue) : undefined,
-        changedById,
-        projectManagerId: (updated as any)?.projectManagerId || undefined,
-        salesRepId: (updated as any)?.salesRepId || undefined,
-      });
+    if (!await isLegacyRoofingAutomationEnabled(tenantId)) {
+      throw new BadRequestError('This stage workflow is not available for this Sales CRM tenant');
     }
-
-    return updated;
+    return this.guarded(() => projectsRepository.updateStage(
+      id, tenantId, stageId, changedById, notes,
+      async (tx, before, updated, historyId) => {
+        await domainEventOutbox.enqueue(tx, 'project.stageChanged', {
+          tenantId,
+          projectId: id,
+          projectName: updated.name || '',
+          clientId: updated.clientId || undefined,
+          clientName: updated.client?.clientName || undefined,
+          previousStageSlug: before.stage?.slug || undefined,
+          previousStageName: before.stage?.name || undefined,
+          newStageSlug: updated.stage.slug,
+          newStageName: updated.stage.name,
+          contractValue: updated.contractValue ? Number(updated.contractValue) : undefined,
+          changedById,
+          projectManagerId: updated.projectManagerId || undefined,
+          salesRepId: updated.salesRepId || undefined,
+        }, { entityType: 'Project', entityId: id, dedupeKey: `project.stageChanged:${id}:${historyId}` });
+      },
+    ));
   }
 
   async updateStatus(id: string, tenantId: string, status: string) {
@@ -1395,7 +1300,7 @@ export class ProjectsService {
   async recalculateFinancials(id: string, tenantId: string) {
     return this.guarded(async () => {
       const result = await projectsRepository.recalculateFinancials(id, tenantId);
-      await liveInvoiceSyncService.syncProjectInvoiceDraft(tenantId, id);
+      await this.syncLegacyProjectInvoiceDraft(tenantId, id);
       return result;
     });
   }

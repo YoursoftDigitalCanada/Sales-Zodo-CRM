@@ -3,7 +3,9 @@ import path from 'path';
 import { TicketStatus } from '@prisma/client';
 import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { mailerService } from '../../common/services/mailer.service';
+import { config } from '../../config';
 import { prisma } from '../../config/database';
+import { resolveTenantUploadPath } from '../files/file-storage-path';
 import {
   type CreateSupportTicketDto,
   type SupportTeamMemberDto,
@@ -14,15 +16,7 @@ import {
 import { supportTicketsRealtimeService } from './support-tickets.realtime';
 import { supportTicketsRepository } from './support-tickets.repository';
 
-// Hardcoded SMTP config for support email notifications
-const SUPPORT_SMTP = {
-  host: 'smtp.hostinger.com',
-  port: 465,
-  user: 'support@zodo.ca',
-  pass: 'TimnpfSupport@365',
-  senderName: 'ZODO CRM Support',
-  senderEmail: 'support@zodo.ca',
-};
+const SUPPORT_EMAIL = config.support.email;
 
 function toPaginationMeta(page: number, limit: number, total: number) {
   return {
@@ -42,6 +36,24 @@ interface SupportTicketAttachmentMetadata {
 
 function isSupportTicketAttachmentMetadata(value: unknown): value is SupportTicketAttachmentMetadata {
   return typeof value === 'object' && value !== null;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>'"]/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    "'": '&#39;',
+    '"': '&quot;',
+  })[character] || character);
+}
+
+function assertSafeStoredName(storedName: string): string {
+  const normalized = storedName.trim();
+  if (!normalized || normalized !== path.basename(normalized) || normalized === '.' || normalized === '..') {
+    throw new NotFoundError('Attachment not found');
+  }
+  return normalized;
 }
 
 export class SupportTicketsService {
@@ -116,7 +128,11 @@ export class SupportTicketsService {
       }
 
       try {
-        const filePath = path.join(process.cwd(), 'uploads', tenantId, attachment.storedName);
+        const storedName = assertSafeStoredName(attachment.storedName);
+        const filePath = resolveTenantUploadPath(
+          path.resolve(config.upload.uploadPath, tenantId, storedName),
+          tenantId
+        );
         const content = await fs.readFile(filePath);
 
         emailAttachments.push({
@@ -150,8 +166,10 @@ export class SupportTicketsService {
         Array.isArray(ticket.attachments) ? ticket.attachments : []
       );
 
-      await mailerService.sendMailWithConfig(SUPPORT_SMTP, {
-        to: 'support@zodo.ca',
+      const delivery = await mailerService.sendGlobalMailDetailed({
+        to: SUPPORT_EMAIL,
+        fromName: 'ZODO CRM Support',
+        replyTo: ticket.requesterEmail,
         subject: `[${ticket.ticketNumber}] New Support Ticket: ${ticket.subject}`,
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -161,20 +179,23 @@ export class SupportTicketsService {
             </div>
             <div style="border: 1px solid #e2e8f0; border-top: none; padding: 20px; border-radius: 0 0 8px 8px;">
               <table style="width: 100%; border-collapse: collapse;">
-                <tr><td style="padding: 8px 0; color: #64748b; width: 120px;">Subject:</td><td style="padding: 8px 0; font-weight: 600;">${ticket.subject}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b;">Priority:</td><td style="padding: 8px 0;">${ticket.priority}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b;">Category:</td><td style="padding: 8px 0;">${ticket.category}</td></tr>
-                <tr><td style="padding: 8px 0; color: #64748b;">Requester:</td><td style="padding: 8px 0;">${ticket.requesterName} (${ticket.requesterEmail})</td></tr>
+                <tr><td style="padding: 8px 0; color: #64748b; width: 120px;">Subject:</td><td style="padding: 8px 0; font-weight: 600;">${escapeHtml(ticket.subject)}</td></tr>
+                <tr><td style="padding: 8px 0; color: #64748b;">Priority:</td><td style="padding: 8px 0;">${escapeHtml(ticket.priority)}</td></tr>
+                <tr><td style="padding: 8px 0; color: #64748b;">Category:</td><td style="padding: 8px 0;">${escapeHtml(ticket.category)}</td></tr>
+                <tr><td style="padding: 8px 0; color: #64748b;">Requester:</td><td style="padding: 8px 0;">${escapeHtml(ticket.requesterName)} (${escapeHtml(ticket.requesterEmail)})</td></tr>
                 <tr><td style="padding: 8px 0; color: #64748b;">Attachments:</td><td style="padding: 8px 0;">${emailAttachments.length > 0 ? `${emailAttachments.length} file(s)` : 'None'}</td></tr>
               </table>
               <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 16px 0;">
               <h3 style="color: #0f172a; margin: 0 0 8px;">Description</h3>
-              <p style="color: #475569; line-height: 1.6; white-space: pre-wrap;">${ticket.description}</p>
+              <p style="color: #475569; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(ticket.description)}</p>
             </div>
           </div>
         `,
         attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
       });
+      if (!delivery.sent) {
+        console.error(`Failed to send support ticket email: ${delivery.error || 'unknown mail delivery error'}`);
+      }
     } catch (error: any) {
       console.error(`Failed to send support ticket email: ${error.message}`);
     }
@@ -235,6 +256,53 @@ export class SupportTicketsService {
 
     const supportTeam = await this.getSupportTeamDirectory();
     return toSupportTicketDto(ticket, { viewer: 'admin', supportTeam });
+  }
+
+  private resolveAttachment(
+    ticket: { tenantId: string; attachments: unknown },
+    storedName: string
+  ): { filePath: string; filename: string; contentType: string } {
+    const safeStoredName = assertSafeStoredName(storedName);
+    const attachments = Array.isArray(ticket.attachments) ? ticket.attachments : [];
+    const attachment = attachments.find((candidate) => (
+      isSupportTicketAttachmentMetadata(candidate)
+      && candidate.storedName === safeStoredName
+      && typeof candidate.name === 'string'
+    ));
+
+    if (!attachment || !attachment.name) {
+      throw new NotFoundError('Attachment not found');
+    }
+
+    return {
+      filePath: resolveTenantUploadPath(
+        path.resolve(config.upload.uploadPath, ticket.tenantId, safeStoredName),
+        ticket.tenantId
+      ),
+      filename: path.basename(attachment.name),
+      contentType: attachment.type || 'application/octet-stream',
+    };
+  }
+
+  async getRequesterAttachment(
+    id: string,
+    storedName: string,
+    tenantId: string,
+    requester: SupportTicketRequesterIdentity
+  ) {
+    const ticket = await supportTicketsRepository.findByIdForRequester(id, tenantId, requester);
+    if (!ticket) {
+      throw new NotFoundError('Attachment not found');
+    }
+    return this.resolveAttachment(ticket, storedName);
+  }
+
+  async getAdminAttachment(id: string, storedName: string) {
+    const ticket = await supportTicketsRepository.findByIdForAdmin(id);
+    if (!ticket) {
+      throw new NotFoundError('Attachment not found');
+    }
+    return this.resolveAttachment(ticket, storedName);
   }
 
   async updateRequesterStatus(

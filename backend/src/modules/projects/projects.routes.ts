@@ -40,9 +40,11 @@ router.get('/calendar', requirePermission(PERMISSIONS.PROJECTS_VIEW), projectsCo
 router.get('/map', requirePermission(PERMISSIONS.PROJECTS_VIEW), projectsController.getMap.bind(projectsController));
 router.get('/stats/summary', requirePermission(PERMISSIONS.PROJECTS_VIEW), projectsController.getSummaryStats.bind(projectsController));
 router.get('/pipeline/deals/by-stage', requirePermission(PERMISSIONS.PROJECTS_VIEW), validate(projectQuerySchema), projectsController.getDealsByStage.bind(projectsController));
+router.get('/pipeline/deals', requirePermission(PERMISSIONS.PROJECTS_VIEW), validate(projectQuerySchema), projectsController.getDeals.bind(projectsController));
 
 router.post('/', requireLegacyRoofingModule, requirePermission(PERMISSIONS.PROJECTS_CREATE), validate(createProjectSchema), projectsController.create.bind(projectsController));
 router.post('/pipeline/deals', requirePermission(PERMISSIONS.PROJECTS_CREATE), validate(genericBodySchema), projectsController.createDeal.bind(projectsController));
+router.post('/pipeline/deals/from-proposal/:quoteId', requirePermission(PERMISSIONS.PROJECTS_CREATE), validate(quoteIdSchema), projectsController.createDealFromQuote.bind(projectsController));
 router.post('/from-quote/:quoteId', requireLegacyRoofingModule, requirePermission(PERMISSIONS.PROJECTS_CREATE), validate(quoteIdSchema), projectsController.createFromQuote.bind(projectsController));
 
 router.use('/:id', requireAccessibleProject());

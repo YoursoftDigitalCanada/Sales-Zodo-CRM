@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, BarChart3, Copy, Eye, FileText, GripVertical, Plus, Save, Send, Trash2, Upload, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, Copy, Download, Eye, FileText, GripVertical, Plus, Save, Send, Trash2, Upload, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,9 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
   archiveForm,
   createForm,
+  deleteFormSubmission,
+  downloadFormSubmissions,
   duplicateForm,
   FormBuilderField,
   FormBuilderForm,
@@ -23,6 +26,7 @@ import {
   publishForm,
   updateForm,
 } from "@/features/forms/services/forms-service";
+import { getLeadSources, LeadSourceEntity } from "@/features/leads/services/lead-sources-service";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -96,6 +100,12 @@ export default function FormBuilderPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const canCreate = useHasPermission("forms.create");
+  const canUpdate = useHasPermission("forms.update");
+  const canPublish = useHasPermission("forms.publish");
+  const canViewSubmissions = useHasPermission("forms.submissions.view");
+  const canViewAnalytics = useHasPermission("forms.analytics.view");
+  const canDelete = useHasPermission("forms.delete");
   const isNew = location.pathname.endsWith("/new");
   const isSubmissions = location.pathname.endsWith("/submissions");
   const isAnalytics = location.pathname.endsWith("/analytics");
@@ -104,17 +114,16 @@ export default function FormBuilderPage() {
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
   const [summary, setSummary] = useState<any>(null);
+  const [leadSources, setLeadSources] = useState<LeadSourceEntity[]>([]);
+  const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const canEditForm = isNew ? canCreate : canUpdate;
 
   const selectedField = useMemo(() => form?.fields.find((field) => field.id === selectedFieldId) || form?.fields[0], [form, selectedFieldId]);
 
-  useEffect(() => {
-    void load();
-  }, [id, location.pathname]);
-
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       if (isNew) {
@@ -129,8 +138,9 @@ export default function FormBuilderPage() {
           fields: [
             { id: "full-name", type: "text", label: "Full Name", internalName: "full_name", required: true, crmMapping: "fullName", width: "FULL", order: 0 },
             { id: "email", type: "email", label: "Email", internalName: "email", required: true, crmMapping: "email", width: "HALF", order: 1 },
-            { id: "phone", type: "phone", label: "Phone", internalName: "phone", required: false, crmMapping: "phone", width: "HALF", order: 2 },
-            { id: "message", type: "textarea", label: "Message", internalName: "message", required: false, crmMapping: "notes", width: "FULL", order: 3 },
+            { id: "phone", type: "phone", label: "Phone", internalName: "phone", required: true, crmMapping: "phone", width: "HALF", order: 2 },
+            { id: "company", type: "text", label: "Company", internalName: "company", required: true, crmMapping: "companyName", width: "FULL", order: 3 },
+            { id: "message", type: "textarea", label: "Message", internalName: "message", required: false, crmMapping: "notes", width: "FULL", order: 4 },
           ],
           settings: {},
           spamProtection: { honeypot: true },
@@ -158,22 +168,46 @@ export default function FormBuilderPage() {
           setAnalytics(await getFormAnalytics(id));
         }
       } else {
-        const [result, nextSummary] = await Promise.all([getForms({ limit: 100 }), getFormsSummary()]);
+        const result = await getForms({ limit: 100 });
         setForms(result.data || []);
-        setSummary(nextSummary);
+        setSummary(null);
+        if (canViewAnalytics) {
+          void getFormsSummary()
+            .then(setSummary)
+            .catch((error) => {
+              console.warn("Form analytics summary could not be loaded", error);
+              setSummary(null);
+            });
+        }
       }
     } catch (error: any) {
       toast({ title: "Forms unavailable", description: error?.response?.data?.message || "Could not load forms.", variant: "destructive" });
     } finally {
       setLoading(false);
     }
-  }
+  }, [canViewAnalytics, id, isAnalytics, isNew, isSubmissions, toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!id && !isNew) return;
+    void getLeadSources({ isActive: true, limit: 100 })
+      .then(setLeadSources)
+      .catch((error) => {
+        console.warn("Lead sources could not be loaded for form mapping", error);
+        setLeadSources([]);
+      });
+  }, [id, isNew]);
 
   function updateLocal(patch: Partial<FormBuilderForm>) {
+    if (!canEditForm) return;
     setForm((current) => current ? { ...current, ...patch } : current);
   }
 
   function updateField(fieldId: string, patch: Partial<FormBuilderField>) {
+    if (!canEditForm) return;
     setForm((current) => current ? {
       ...current,
       fields: current.fields.map((field) => field.id === fieldId ? { ...field, ...patch } : field),
@@ -189,6 +223,7 @@ export default function FormBuilderPage() {
   }
 
   function addField(type: FormBuilderField["type"]) {
+    if (!canEditForm) return;
     setForm((current) => {
       if (!current) return current;
       const field = defaultField(type, current.fields.length);
@@ -198,6 +233,7 @@ export default function FormBuilderPage() {
   }
 
   function moveField(fieldId: string, direction: -1 | 1) {
+    if (!canEditForm) return;
     setForm((current) => {
       if (!current) return current;
       const index = current.fields.findIndex((field) => field.id === fieldId);
@@ -211,12 +247,13 @@ export default function FormBuilderPage() {
   }
 
   async function save() {
-    if (!form) return;
+    if (!form || !canEditForm) return;
     setSaving(true);
     try {
       const payload = {
         name: form.name,
         description: form.description || null,
+        leadSourceId: form.leadSourceId || null,
         thankYouMessage: form.thankYouMessage,
         redirectUrl: form.redirectUrl || null,
         fields: form.fields,
@@ -239,10 +276,58 @@ export default function FormBuilderPage() {
   }
 
   async function publish() {
-    if (!form?.id) return;
-    const saved = await publishForm(form.id);
-    setForm(saved);
-    toast({ title: "Form published", description: "The hosted form and embed codes are active." });
+    if (!form?.id || !canPublish) return;
+    try {
+      const saved = await publishForm(form.id);
+      setForm(saved);
+      toast({ title: "Form published", description: "The hosted form and embed codes are active." });
+    } catch (error: any) {
+      toast({ title: "Publish failed", description: error?.response?.data?.message || "Could not publish form.", variant: "destructive" });
+    }
+  }
+
+  async function duplicate(itemId: string) {
+    if (!canCreate) return;
+    try {
+      await duplicateForm(itemId);
+      await load();
+      toast({ title: "Form duplicated" });
+    } catch (error: any) {
+      toast({ title: "Duplicate failed", description: error?.response?.data?.message || "Could not duplicate form.", variant: "destructive" });
+    }
+  }
+
+  async function archive() {
+    if (!form?.id || !canUpdate) return;
+    try {
+      const saved = await archiveForm(form.id);
+      setForm(saved);
+      toast({ title: "Form archived" });
+    } catch (error: any) {
+      toast({ title: "Archive failed", description: error?.response?.data?.message || "Could not archive form.", variant: "destructive" });
+    }
+  }
+
+  async function exportSubmissions() {
+    if (!form?.id || !canViewSubmissions) return;
+    try {
+      await downloadFormSubmissions(form.id, `${form.slug || "form"}-submissions.csv`);
+    } catch (error: any) {
+      toast({ title: "Export failed", description: error?.response?.data?.message || "Could not export submissions.", variant: "destructive" });
+    }
+  }
+
+  async function removeSubmission(submissionId: string) {
+    if (!form?.id || !canDelete) return;
+    if (!window.confirm("Delete this form submission? The linked lead will not be deleted.")) return;
+    try {
+      await deleteFormSubmission(form.id, submissionId);
+      setSelectedSubmission((current: any) => current?.id === submissionId ? null : current);
+      await load();
+      toast({ title: "Submission deleted" });
+    } catch (error: any) {
+      toast({ title: "Delete failed", description: error?.response?.data?.message || "Could not delete submission.", variant: "destructive" });
+    }
   }
 
   function copy(value: string) {
@@ -261,18 +346,20 @@ export default function FormBuilderPage() {
             <h1 className="text-2xl font-bold text-[#0F172A]">Form Builder</h1>
             <p className="text-sm text-[#64748B]">Create hosted and embedded lead capture forms without code.</p>
           </div>
-          <Button asChild className="rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]">
-            <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
-          </Button>
+          {canCreate && (
+            <Button asChild className="rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]">
+              <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
+            </Button>
+          )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className={`grid gap-3 ${canViewAnalytics ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
           <Metric label="Forms" value={summary?.forms || forms.length} icon={FileText} />
-          <Metric label="Submissions" value={summary?.submissions || 0} icon={Users} />
-          <Metric label="Top Form" value={summary?.topForms?.[0]?.name || "None yet"} icon={BarChart3} />
+          {canViewAnalytics && <Metric label="Submissions" value={summary?.submissions || 0} icon={Users} />}
+          {canViewAnalytics && <Metric label="Top Form" value={summary?.topForms?.[0]?.name || "None yet"} icon={BarChart3} />}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border bg-white">
+        <div className="overflow-x-auto rounded-2xl border bg-white">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-[#F8FAFC] text-left text-xs uppercase text-[#64748B]">
               <tr><th className="p-4">Form</th><th>Status</th><th>Views</th><th>Submissions</th><th>Conversion</th><th>Actions</th></tr>
@@ -286,9 +373,9 @@ export default function FormBuilderPage() {
                   <td>{item.submissionCount}</td>
                   <td>{Number(item.conversionRate || 0).toFixed(1)}%</td>
                   <td className="space-x-2">
-                    <Button asChild size="sm" variant="outline"><Link to={`/leads/sources/forms/${item.id}/edit`}>Edit</Link></Button>
-                    <Button asChild size="sm" variant="outline"><Link to={`/leads/sources/forms/${item.id}/submissions`}>Submissions</Link></Button>
-                    <Button size="sm" variant="ghost" onClick={() => duplicateForm(item.id).then(load)}>Duplicate</Button>
+                    <Button asChild size="sm" variant="outline"><Link to={canUpdate ? `/leads/sources/forms/${item.id}/edit` : `/leads/sources/forms/${item.id}`}>{canUpdate ? "Edit" : "View"}</Link></Button>
+                    {canViewSubmissions && <Button asChild size="sm" variant="outline"><Link to={`/leads/sources/forms/${item.id}/submissions`}>Submissions</Link></Button>}
+                    {canCreate && <Button size="sm" variant="ghost" onClick={() => void duplicate(item.id)}>Duplicate</Button>}
                   </td>
                 </tr>
               ))}
@@ -303,24 +390,36 @@ export default function FormBuilderPage() {
   if (isSubmissions && form) {
     return (
       <main className="space-y-5 p-4 sm:p-6">
-        <Header title={`${form.name} Submissions`} back={`/leads/sources/forms/${form.id}/edit`} />
-        <div className="overflow-hidden rounded-2xl border bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Header title={`${form.name} Submissions`} back={`/leads/sources/forms/${form.id}/edit`} />
+          <Button variant="outline" onClick={() => void exportSubmissions()}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border bg-white">
           <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-[#F8FAFC] text-left text-xs uppercase text-[#64748B]">
-              <tr><th className="p-4">Submitted</th><th>Status</th><th>Name</th><th>Email</th><th>Phone</th><th>Lead</th></tr>
+              <tr><th className="p-4">Submitted</th><th>Status</th><th>Name</th><th>Email</th><th>Phone</th><th>Lead</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {submissions.map((item) => (
-                <tr key={item.id} className="border-t">
-                  <td className="p-4">{new Date(item.submittedAt).toLocaleString()}</td>
-                  <td><Badge variant="secondary">{item.status}</Badge></td>
-                  <td>{item.lead ? `${item.lead.firstName} ${item.lead.lastName}` : String(item.mappedLeadData?.fullName || "")}</td>
-                  <td>{item.lead?.email || String(item.mappedLeadData?.email || "")}</td>
-                  <td>{item.lead?.phone || String(item.mappedLeadData?.phone || "")}</td>
-                  <td>{item.leadId ? <Link className="text-[#6637F4]" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
-                </tr>
+                <Fragment key={item.id}>
+                  <tr className="border-t">
+                    <td className="p-4">{new Date(item.submittedAt).toLocaleString()}</td>
+                    <td><Badge variant="secondary">{item.status}</Badge></td>
+                    <td>{item.lead ? `${item.lead.firstName} ${item.lead.lastName}` : String(item.mappedLeadData?.fullName || "")}</td>
+                    <td>{item.lead?.email || String(item.mappedLeadData?.email || "")}</td>
+                    <td>{item.lead?.phone || String(item.mappedLeadData?.phone || "")}</td>
+                    <td>{item.leadId ? <Link className="text-[#6637F4]" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
+                    <td className="space-x-2 whitespace-nowrap">
+                      <Button size="sm" variant="ghost" onClick={() => setSelectedSubmission((current: any) => current?.id === item.id ? null : item)}>View</Button>
+                      {canDelete && <Button size="sm" variant="ghost" className="text-red-600" onClick={() => void removeSubmission(item.id)}>Delete</Button>}
+                    </td>
+                  </tr>
+                  {selectedSubmission?.id === item.id && (
+                    <tr className="border-t bg-[#F8FAFC]"><td colSpan={7} className="p-4"><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-white p-4 text-xs">{JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}</pre></td></tr>
+                  )}
+                </Fragment>
               ))}
-              {!submissions.length && <tr><td colSpan={6} className="p-8 text-center text-[#64748B]">No submissions yet.</td></tr>}
+              {!submissions.length && <tr><td colSpan={7} className="p-8 text-center text-[#64748B]">No submissions yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -356,17 +455,20 @@ export default function FormBuilderPage() {
         <section className="space-y-4">
           <div className="rounded-2xl border bg-white p-5">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2"><Label>Name</Label><Input value={form.name} onChange={(e) => updateLocal({ name: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Duplicate handling</Label><Select value={form.duplicateHandling} onValueChange={(value: any) => updateLocal({ duplicateHandling: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="FLAG_DUPLICATE">Flag duplicate</SelectItem><SelectItem value="IGNORE">Ignore duplicate</SelectItem><SelectItem value="UPDATE_EXISTING">Update existing</SelectItem><SelectItem value="CREATE_NEW">Create new</SelectItem></SelectContent></Select></div>
-              <div className="space-y-2 md:col-span-2"><Label>Description</Label><Textarea value={form.description || ""} onChange={(e) => updateLocal({ description: e.target.value })} /></div>
-              <div className="space-y-2 md:col-span-2"><Label>Thank you message</Label><Textarea value={form.thankYouMessage} onChange={(e) => updateLocal({ thankYouMessage: e.target.value })} /></div>
+              <div className="space-y-2"><Label>Name</Label><Input disabled={!canEditForm} value={form.name} onChange={(e) => updateLocal({ name: e.target.value })} /></div>
+              <div className="space-y-2"><Label>Duplicate handling</Label><Select disabled={!canEditForm} value={form.duplicateHandling} onValueChange={(value: any) => updateLocal({ duplicateHandling: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="FLAG_DUPLICATE">Flag duplicate</SelectItem><SelectItem value="IGNORE">Ignore duplicate</SelectItem><SelectItem value="UPDATE_EXISTING">Update existing</SelectItem><SelectItem value="CREATE_NEW">Create new</SelectItem></SelectContent></Select></div>
+              <div className="space-y-2"><Label>Lead source</Label><Select disabled={!canEditForm} value={form.leadSourceId || "none"} onValueChange={(value) => updateLocal({ leadSourceId: value === "none" ? null : value })}><SelectTrigger><SelectValue placeholder="Select lead source" /></SelectTrigger><SelectContent><SelectItem value="none">No linked source</SelectItem>{leadSources.map((source) => <SelectItem key={String(source.id)} value={String(source.id)}>{source.name || "Unnamed source"}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-2"><Label>Redirect URL (optional)</Label><Input disabled={!canEditForm} type="url" value={form.redirectUrl || ""} onChange={(e) => updateLocal({ redirectUrl: e.target.value || null })} placeholder="https://example.com/thank-you" /></div>
+              <div className="space-y-2 md:col-span-2"><Label>Description</Label><Textarea disabled={!canEditForm} value={form.description || ""} onChange={(e) => updateLocal({ description: e.target.value })} /></div>
+              <div className="space-y-2 md:col-span-2"><Label>Thank you message</Label><Textarea disabled={!canEditForm} value={form.thankYouMessage} onChange={(e) => updateLocal({ thankYouMessage: e.target.value })} /></div>
+              <div className="space-y-2 md:col-span-2"><Label>Submission notification emails</Label><Input disabled={!canEditForm} value={(form.notificationEmails || []).join(", ")} onChange={(e) => updateLocal({ notificationEmails: e.target.value.split(",").map((email) => email.trim()).filter(Boolean) })} placeholder="sales@example.com, manager@example.com" /></div>
             </div>
           </div>
 
           <div className="rounded-2xl border bg-white p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-[#0F172A]">Fields</h2>
-              <Select onValueChange={(value: FormBuilderField["type"]) => addField(value)}>
+              <Select disabled={!canEditForm} onValueChange={(value: FormBuilderField["type"]) => addField(value)}>
                 <SelectTrigger className="w-[220px]"><SelectValue placeholder="Add field" /></SelectTrigger>
                 <SelectContent>{FIELD_TYPES.map((type) => <SelectItem key={type} value={type}>{type.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
               </Select>
@@ -376,8 +478,8 @@ export default function FormBuilderPage() {
                 <button key={field.id} type="button" onClick={() => setSelectedFieldId(field.id)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selectedField?.id === field.id ? "border-[#6637F4] bg-[#6637F4]/5" : "bg-white"}`}>
                   <GripVertical className="h-4 w-4 text-[#94A3B8]" />
                   <div className="min-w-0 flex-1"><p className="font-medium">{field.label}</p><p className="text-xs text-[#64748B]">{field.type} · {field.crmMapping || "unmapped"}</p></div>
-                  <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, -1); }} disabled={index === 0}>Up</Button>
-                  <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, 1); }} disabled={index === form.fields.length - 1}>Down</Button>
+                  {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, -1); }} disabled={index === 0}>Up</Button>}
+                  {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, 1); }} disabled={index === form.fields.length - 1}>Down</Button>}
                 </button>
               ))}
             </div>
@@ -391,23 +493,24 @@ export default function FormBuilderPage() {
             <h2 className="mb-4 font-semibold">Field Settings</h2>
             {selectedField ? (
               <div className="space-y-3">
-                <div className="space-y-2"><Label>Label</Label><Input value={selectedField.label} onChange={(e) => updateField(selectedField.id, { label: e.target.value })} /></div>
+                <div className="space-y-2"><Label>Label</Label><Input disabled={!canEditForm} value={selectedField.label} onChange={(e) => updateField(selectedField.id, { label: e.target.value })} /></div>
                 <div className="space-y-2">
                   <Label>Field type</Label>
-                  <Select value={selectedField.type} onValueChange={(value: FormBuilderField["type"]) => updateFieldType(selectedField, value)}>
+                  <Select disabled={!canEditForm} value={selectedField.type} onValueChange={(value: FormBuilderField["type"]) => updateFieldType(selectedField, value)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>{FIELD_TYPES.map((type) => <SelectItem key={type} value={type}>{type.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2"><Label>Internal name</Label><Input value={selectedField.internalName} onChange={(e) => updateField(selectedField.id, { internalName: e.target.value })} /></div>
-                <div className="space-y-2"><Label>Placeholder</Label><Input value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} /></div>
-                <div className="space-y-2"><Label>CRM mapping</Label><Select value={selectedField.crmMapping || "none"} onValueChange={(value: any) => updateField(selectedField.id, { crmMapping: value === "none" ? null : value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CRM_MAPPINGS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
-                <label className="flex items-center gap-2 text-sm"><Checkbox checked={Boolean(selectedField.required)} onCheckedChange={(checked) => updateField(selectedField.id, { required: Boolean(checked) })} />Required</label>
+                <div className="space-y-2"><Label>Internal name</Label><Input disabled={!canEditForm} value={selectedField.internalName} onChange={(e) => updateField(selectedField.id, { internalName: e.target.value })} /></div>
+                <div className="space-y-2"><Label>Placeholder</Label><Input disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} /></div>
+                <div className="space-y-2"><Label>CRM mapping</Label><Select disabled={!canEditForm} value={selectedField.crmMapping || "none"} onValueChange={(value: any) => updateField(selectedField.id, { crmMapping: value === "none" ? null : value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CRM_MAPPINGS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
+                <label className="flex items-center gap-2 text-sm"><Checkbox disabled={!canEditForm} checked={Boolean(selectedField.required)} onCheckedChange={(checked) => updateField(selectedField.id, { required: Boolean(checked) })} />Required</label>
                 {isChoiceField(selectedField.type) ? (
                   <div className="space-y-2">
                     <Label>Choices</Label>
                     <Textarea
                       value={(selectedField.options || []).map((option) => option.label).join("\n")}
+                      disabled={!canEditForm}
                       onChange={(e) => updateField(selectedField.id, { options: labelsToOptions(e.target.value) })}
                       placeholder="One option per line"
                       rows={5}
@@ -415,7 +518,7 @@ export default function FormBuilderPage() {
                     <p className="text-xs text-[#64748B]">Add one choice per line. Example: Technology, Retail, Healthcare.</p>
                   </div>
                 ) : null}
-                <Button variant="destructive" onClick={() => updateLocal({ fields: form.fields.filter((field) => field.id !== selectedField.id) })}><Trash2 className="mr-2 h-4 w-4" />Delete field</Button>
+                {canEditForm && <Button variant="destructive" onClick={() => updateLocal({ fields: form.fields.filter((field) => field.id !== selectedField.id) })}><Trash2 className="mr-2 h-4 w-4" />Delete field</Button>}
               </div>
             ) : <p className="text-sm text-[#64748B]">Select a field to edit it.</p>}
           </div>
@@ -423,8 +526,8 @@ export default function FormBuilderPage() {
           <div className="rounded-2xl border bg-white p-5">
             <h2 className="mb-4 font-semibold">Publish</h2>
             <div className="space-y-3">
-              <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]"><Save className="mr-2 h-4 w-4" />Save</Button>
-              <Button onClick={publish} disabled={!form.id || form.status === "PUBLISHED"} variant="outline" className="w-full rounded-xl"><Upload className="mr-2 h-4 w-4" />Publish</Button>
+              {canEditForm && <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]"><Save className="mr-2 h-4 w-4" />Save</Button>}
+              {canPublish && <Button onClick={publish} disabled={!form.id || form.status === "PUBLISHED"} variant="outline" className="w-full rounded-xl"><Upload className="mr-2 h-4 w-4" />Publish</Button>}
               {form.publicId && (
                 <div className="space-y-2 text-xs">
                   <Label>Hosted URL</Label>
@@ -435,9 +538,9 @@ export default function FormBuilderPage() {
                   <CodeCopy value={`<script src="${apiEmbedUrl(form.publicId)}"></script>`} onCopy={copy} />
                 </div>
               )}
-              {form.id && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/submissions`}>View submissions</Link></Button>}
-              {form.id && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/analytics`}>View analytics</Link></Button>}
-              {form.id && <Button variant="ghost" className="w-full text-red-600" onClick={() => archiveForm(form.id).then(load)}>Archive</Button>}
+              {form.id && canViewSubmissions && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/submissions`}>View submissions</Link></Button>}
+              {form.id && canViewAnalytics && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/analytics`}>View analytics</Link></Button>}
+              {form.id && canUpdate && <Button variant="ghost" className="w-full text-red-600" onClick={() => void archive()}>Archive</Button>}
             </div>
           </div>
         </aside>

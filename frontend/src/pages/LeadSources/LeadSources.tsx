@@ -1,5 +1,5 @@
 // src/pages/LeadSources/LeadSources.tsx
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "@/lib/axios";
@@ -80,6 +80,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { ListCardSkeleton, MobileCreateFab, SwipeActionCard } from "@/features/clients/components/responsive-helpers";
 import AddSourceDialog from "./AddSourceDialog";
 
@@ -235,6 +236,8 @@ const SourceCard = ({
     onDelete,
     onTest,
     onView,
+    canUpdate,
+    canDelete,
 }: {
     source: LeadSourceItem;
     onEdit: () => void;
@@ -243,6 +246,8 @@ const SourceCard = ({
     onDelete: () => void;
     onTest: () => void;
     onView: () => void;
+    canUpdate: boolean;
+    canDelete: boolean;
 }) => {
     const Icon = sourceTypeIcons[source.sourceType] || Globe;
     const color = source.color || sourceTypeColors[source.sourceType] || "#6637F4";
@@ -293,26 +298,34 @@ const SourceCard = ({
                         <DropdownMenuItem onClick={onView} className="rounded-lg">
                             <Eye size={14} className="mr-2" /> View Details
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onEdit} className="rounded-lg">
-                            <Pencil size={14} className="mr-2" /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onTest} className="rounded-lg">
-                            <TestTube size={14} className="mr-2" /> Test Connection
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {isActive ? (
-                            <DropdownMenuItem onClick={onPause} className="rounded-lg">
-                                <Pause size={14} className="mr-2" /> Pause
-                            </DropdownMenuItem>
-                        ) : (
-                            <DropdownMenuItem onClick={onResume} className="rounded-lg">
-                                <Play size={14} className="mr-2" /> Resume
-                            </DropdownMenuItem>
+                        {canUpdate && (
+                            <>
+                                <DropdownMenuItem onClick={onEdit} className="rounded-lg">
+                                    <Pencil size={14} className="mr-2" /> Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={onTest} className="rounded-lg">
+                                    <TestTube size={14} className="mr-2" /> Test Connection
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                {isActive ? (
+                                    <DropdownMenuItem onClick={onPause} className="rounded-lg">
+                                        <Pause size={14} className="mr-2" /> Pause
+                                    </DropdownMenuItem>
+                                ) : (
+                                    <DropdownMenuItem onClick={onResume} className="rounded-lg">
+                                        <Play size={14} className="mr-2" /> Resume
+                                    </DropdownMenuItem>
+                                )}
+                            </>
                         )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={onDelete} className="rounded-lg text-red-600 focus:text-red-600">
-                            <Trash2 size={14} className="mr-2" /> Delete
-                        </DropdownMenuItem>
+                        {canDelete && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={onDelete} className="rounded-lg text-red-600 focus:text-red-600">
+                                    <Trash2 size={14} className="mr-2" /> Delete
+                                </DropdownMenuItem>
+                            </>
+                        )}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -375,10 +388,12 @@ const MobileSourceCard = ({
     source,
     onOpen,
     onDelete,
+    canDelete,
 }: {
     source: LeadSourceItem;
     onOpen: () => void;
     onDelete: () => void;
+    canDelete: boolean;
 }) => {
     const Icon = sourceTypeIcons[source.sourceType] || Globe;
     const color = source.color || sourceTypeColors[source.sourceType] || "#6637F4";
@@ -386,13 +401,7 @@ const MobileSourceCard = ({
         ? Math.round((source.convertedLeads / source.totalLeads) * 100)
         : 0;
 
-    return (
-        <SwipeActionCard
-            onView={onOpen}
-            onDelete={onDelete}
-            primaryLabel="View"
-            secondaryLabel="Delete"
-        >
+    const card = (
             <div onClick={onOpen} className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
                 <div className="flex items-start gap-3">
                     <div
@@ -431,6 +440,20 @@ const MobileSourceCard = ({
                     </div>
                 </div>
             </div>
+    );
+
+    if (!canDelete) {
+        return card;
+    }
+
+    return (
+        <SwipeActionCard
+            onView={onOpen}
+            onDelete={onDelete}
+            primaryLabel="View"
+            secondaryLabel="Delete"
+        >
+            {card}
         </SwipeActionCard>
     );
 };
@@ -440,6 +463,10 @@ const LeadSourcesPage = () => {
     const navigate = useNavigate();
     const { toast } = useToast();
     const { isMobile } = useIsMobile();
+    const canViewSources = useHasPermission("lead-sources.view");
+    const canCreateSource = useHasPermission("lead-sources.create");
+    const canUpdateSource = useHasPermission("lead-sources.update");
+    const canDeleteSource = useHasPermission("lead-sources.delete");
 
     const [sources, setSources] = useState<LeadSourceItem[]>([]);
     const [stats, setStats] = useState<StatsSummary | null>(null);
@@ -453,7 +480,11 @@ const LeadSourcesPage = () => {
     const [filtersOpen, setFiltersOpen] = useState(false);
 
     // Fetch sources and stats
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
+        if (!canViewSources) {
+            setIsLoading(false);
+            return;
+        }
         setIsLoading(true);
         try {
             const [sourcesRes, statsRes] = await Promise.all([
@@ -468,9 +499,22 @@ const LeadSourcesPage = () => {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [canViewSources, toast]);
 
-    useEffect(() => { fetchData(); }, []);
+    useEffect(() => { void fetchData(); }, [fetchData]);
+
+    useEffect(() => {
+        if (!canCreateSource) {
+            setAddDialogOpen(false);
+        }
+    }, [canCreateSource]);
+
+    useEffect(() => {
+        if (!canDeleteSource) {
+            setDeleteDialogOpen(false);
+            setSourceToDelete(null);
+        }
+    }, [canDeleteSource]);
 
     // Filtered sources
     const filteredSources = useMemo(() => {
@@ -491,6 +535,7 @@ const LeadSourcesPage = () => {
 
     // Actions
     const handlePause = async (id: string) => {
+        if (!canUpdateSource) return;
         try {
             await api.post(`/lead-sources/${id}/pause`);
             toast({ title: "Paused", description: "Lead source paused successfully" });
@@ -499,6 +544,7 @@ const LeadSourcesPage = () => {
     };
 
     const handleResume = async (id: string) => {
+        if (!canUpdateSource) return;
         try {
             await api.post(`/lead-sources/${id}/resume`);
             toast({ title: "Resumed", description: "Lead source resumed" });
@@ -507,6 +553,7 @@ const LeadSourcesPage = () => {
     };
 
     const handleTest = async (id: string) => {
+        if (!canUpdateSource) return;
         try {
             const res = await api.post(`/lead-sources/${id}/test`);
             const data = res.data?.data;
@@ -519,7 +566,7 @@ const LeadSourcesPage = () => {
     };
 
     const handleDelete = async () => {
-        if (!sourceToDelete) return;
+        if (!canDeleteSource || !sourceToDelete) return;
         try {
             await api.delete(`/lead-sources/${sourceToDelete.id}`);
             toast({ title: "Deleted", description: `"${sourceToDelete.name}" has been deleted` });
@@ -537,8 +584,25 @@ const LeadSourcesPage = () => {
     };
 
     const handleSourceCreated = () => {
+        if (!canCreateSource) return;
         setAddDialogOpen(false);
         fetchData();
+    };
+
+    const openCreateDialog = () => {
+        if (!canCreateSource) return;
+        setAddDialogOpen(true);
+    };
+
+    const openEditSource = (id: string) => {
+        if (!canUpdateSource) return;
+        navigate(`/lead-sources/${id}`);
+    };
+
+    const openDeleteDialog = (source: LeadSourceItem) => {
+        if (!canDeleteSource) return;
+        setSourceToDelete(source);
+        setDeleteDialogOpen(true);
     };
 
     // ── RENDER ─────────────────────────────────────────────────────
@@ -565,18 +629,20 @@ const LeadSourcesPage = () => {
                                 <FileText size={16} />
                                 Forms
                             </motion.button>
-                            <motion.button
-                                whileHover={{ scale: 1.02 }}
-                                whileTap={{ scale: 0.98 }}
-                                onClick={() => setAddDialogOpen(true)}
-                                className={cn(
-                                    "crm-toolbar-button crm-toolbar-button-primary",
-                                    isMobile && "hidden"
-                                )}
-                            >
-                                <Plus size={16} />
-                                Add Source
-                            </motion.button>
+                            {canCreateSource && (
+                                <motion.button
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    onClick={openCreateDialog}
+                                    className={cn(
+                                        "crm-toolbar-button crm-toolbar-button-primary",
+                                        isMobile && "hidden"
+                                    )}
+                                >
+                                    <Plus size={16} />
+                                    Add Source
+                                </motion.button>
+                            )}
                         </div>
                     </div>
                 </header>
@@ -705,9 +771,9 @@ const LeadSourcesPage = () => {
                                     ? "Add your first lead source to start tracking where your leads come from."
                                     : "Try adjusting your search or filters."}
                             </p>
-                            {sources.length === 0 && (
+                            {sources.length === 0 && canCreateSource && (
                                 <Button
-                                    onClick={() => setAddDialogOpen(true)}
+                                    onClick={openCreateDialog}
                                     className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl"
                                 >
                                     <Plus size={16} className="mr-2" />
@@ -723,10 +789,8 @@ const LeadSourcesPage = () => {
                                         key={source.id}
                                         source={source}
                                         onOpen={() => navigate(`/lead-sources/${source.id}`)}
-                                        onDelete={() => {
-                                            setSourceToDelete(source);
-                                            setDeleteDialogOpen(true);
-                                        }}
+                                        onDelete={() => openDeleteDialog(source)}
+                                        canDelete={canDeleteSource}
                                     />
                                 ))}
                             </div>
@@ -738,14 +802,13 @@ const LeadSourcesPage = () => {
                                             key={source.id}
                                             source={source}
                                             onView={() => navigate(`/lead-sources/${source.id}`)}
-                                            onEdit={() => navigate(`/lead-sources/${source.id}`)}
+                                            onEdit={() => openEditSource(source.id)}
                                             onPause={() => handlePause(source.id)}
                                             onResume={() => handleResume(source.id)}
                                             onTest={() => handleTest(source.id)}
-                                            onDelete={() => {
-                                                setSourceToDelete(source);
-                                                setDeleteDialogOpen(true);
-                                            }}
+                                            onDelete={() => openDeleteDialog(source)}
+                                            canUpdate={canUpdateSource}
+                                            canDelete={canDeleteSource}
                                         />
                                     ))}
                                 </AnimatePresence>
@@ -755,9 +818,9 @@ const LeadSourcesPage = () => {
                 </div>
             </main>
 
-            {isMobile && (
+            {isMobile && canCreateSource && (
                 <MobileCreateFab
-                    onClick={() => setAddDialogOpen(true)}
+                    onClick={openCreateDialog}
                     ariaLabel="Add Lead Source"
                     className="bg-[#6637F4] shadow-[0_16px_36px_rgba(102,55,244,0.35)] hover:bg-[#6637F4]/90"
                 >
@@ -766,11 +829,13 @@ const LeadSourcesPage = () => {
             )}
 
             {/* Add Source Dialog */}
-            <AddSourceDialog
-                isOpen={addDialogOpen}
-                onClose={() => setAddDialogOpen(false)}
-                onCreated={handleSourceCreated}
-            />
+            {canCreateSource && (
+                <AddSourceDialog
+                    isOpen={addDialogOpen}
+                    onClose={() => setAddDialogOpen(false)}
+                    onCreated={handleSourceCreated}
+                />
+            )}
 
             <Drawer open={isMobile && filtersOpen} onOpenChange={setFiltersOpen}>
                 <DrawerContent className="max-h-[85dvh]">
@@ -827,7 +892,14 @@ const LeadSourcesPage = () => {
             </Drawer>
 
             {/* Delete Confirmation */}
-            <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+            <AlertDialog
+                open={canDeleteSource && deleteDialogOpen}
+                onOpenChange={(open) => {
+                    if (!canDeleteSource && open) return;
+                    setDeleteDialogOpen(open);
+                    if (!open) setSourceToDelete(null);
+                }}
+            >
                 <AlertDialogContent className="rounded-2xl">
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete Lead Source</AlertDialogTitle>
@@ -838,7 +910,7 @@ const LeadSourcesPage = () => {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700 rounded-xl">
+                        <AlertDialogAction onClick={handleDelete} disabled={!canDeleteSource} className="bg-red-600 hover:bg-red-700 rounded-xl">
                             Delete
                         </AlertDialogAction>
                     </AlertDialogFooter>

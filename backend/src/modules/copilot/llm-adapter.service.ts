@@ -115,6 +115,8 @@ class LLMAdapterService {
             return null;
         }
 
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 15000);
         try {
             // Build messages array
             const messages: Array<{ role: string; content: string }> = [
@@ -143,6 +145,7 @@ class LLMAdapterService {
             // Call OpenAI-compatible API
             const response = await fetch('https://api.openai.com/v1/chat/completions', {
                 method: 'POST',
+                signal: controller.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${this.apiKey}`,
@@ -150,16 +153,14 @@ class LLMAdapterService {
                 body: JSON.stringify({
                     model: this.model,
                     messages,
-                    max_tokens: options.maxTokens || 800,
-                    temperature: options.temperature || 0.7,
+                    max_tokens: options.maxTokens ?? 800,
+                    temperature: options.temperature ?? 0.7,
                 }),
             });
 
             if (!response.ok) {
-                const errorBody = await response.text();
                 logger.error('[LLM] API error', {
                     status: response.status,
-                    body: errorBody.substring(0, 200),
                 });
                 return null;
             }
@@ -187,9 +188,11 @@ class LLMAdapterService {
             };
         } catch (error: any) {
             logger.error('[LLM] Generation failed', {
-                error: error.message,
+                error: controller.signal.aborted ? 'Provider request timed out' : error.message,
             });
             return null;
+        } finally {
+            clearTimeout(timeout);
         }
     }
 }

@@ -131,13 +131,15 @@ export function getDocumentDownloadUrl(id: string): string {
 
 export async function fetchDocumentPreviewBlob(id: string): Promise<string> {
   const res = await api.get(`/documents/${id}/preview`, { responseType: "blob" });
-  const blob = new Blob([res.data], { type: res.headers["content-type"] || "application/octet-stream" });
+  const contentType = res.headers["content-type"];
+  const blob = new Blob([res.data], { type: typeof contentType === "string" ? contentType : "application/octet-stream" });
   return window.URL.createObjectURL(blob);
 }
 
 export async function downloadDocument(id: string, fileName: string): Promise<void> {
   const res = await api.get(`/documents/${id}/download`, { responseType: "blob" });
-  const blob = new Blob([res.data], { type: res.headers["content-type"] || "application/octet-stream" });
+  const contentType = res.headers["content-type"];
+  const blob = new Blob([res.data], { type: typeof contentType === "string" ? contentType : "application/octet-stream" });
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

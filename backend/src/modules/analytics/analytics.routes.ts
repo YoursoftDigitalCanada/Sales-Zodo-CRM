@@ -18,7 +18,6 @@ const salesAnalyticsEndpoints = [
     ['subscriptions', analyticsController.getSalesSubscriptions],
     ['reps', analyticsController.getSalesReps],
     ['sources', analyticsController.getSalesSources],
-    ['forecast', analyticsController.getSalesForecast],
 ] as const;
 
 salesAnalyticsEndpoints.forEach(([path, handler]) => {
@@ -29,6 +28,15 @@ salesAnalyticsEndpoints.forEach(([path, handler]) => {
     );
 });
 
+// Forecast is exposed as an independent Sales CRM module. Keep its API guard
+// aligned with the /forecast page instead of requiring the broader analytics
+// workspace permission.
+router.get('/forecast',
+    requirePermission(PERMISSIONS.FORECAST_VIEW),
+    validate(analyticsQuerySchema),
+    analyticsController.getSalesForecast.bind(analyticsController),
+);
+
 // ── Dashboard KPIs ──────────────────────────────────────────────────────
 router.get('/dashboard',
     requirePermission(PERMISSIONS.ANALYTICS_VIEW),
@@ -36,7 +44,7 @@ router.get('/dashboard',
 );
 
 // ── Lead Reports ────────────────────────────────────────────────────────
-router.get('/leads',
+router.get('/reports/leads',
     requirePermission(PERMISSIONS.ANALYTICS_VIEW),
     validate(analyticsQuerySchema),
     analyticsController.getLeadsReport.bind(analyticsController),
@@ -55,7 +63,7 @@ router.get('/pipeline',
 );
 
 // ── Revenue ─────────────────────────────────────────────────────────────
-router.get('/revenue',
+router.get('/reports/revenue',
     requirePermission(PERMISSIONS.ANALYTICS_VIEW),
     analyticsController.getRevenueReport.bind(analyticsController),
 );

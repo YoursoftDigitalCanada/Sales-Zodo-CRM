@@ -144,29 +144,33 @@ export function MessageBubble({
             isOwn ? "left-0 -translate-x-full pr-2" : "right-0 translate-x-full pl-2"
           )}
         >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => onReply?.(message)}
-                className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
-              >
-                <Reply size={14} className="text-[#475569]" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>Reply</TooltipContent>
-          </Tooltip>
+          {onReply && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => onReply(message)}
+                  className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
+                >
+                  <Reply size={14} className="text-[#475569]" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Reply</TooltipContent>
+            </Tooltip>
+          )}
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                onClick={() => onReact?.(message)}
-                className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
-              >
-                <Smile size={14} className="text-[#475569]" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>React</TooltipContent>
-          </Tooltip>
+          {onReact && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => onReact(message)}
+                  className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
+                >
+                  <Smile size={14} className="text-[#475569]" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>React</TooltipContent>
+            </Tooltip>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -179,25 +183,31 @@ export function MessageBubble({
                 <Copy size={14} className="mr-2" />
                 Copy
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onForward?.(message)}>
-                <Forward size={14} className="mr-2" />
-                Forward
-              </DropdownMenuItem>
+              {onForward && (
+                <DropdownMenuItem onClick={() => onForward(message)}>
+                  <Forward size={14} className="mr-2" />
+                  Forward
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => onStar?.(message)}>
                 <Star size={14} className="mr-2" />
                 {message.isStarred ? "Remove Star" : "Star"}
               </DropdownMenuItem>
-              {isOwn && (
+              {isOwn && (onEdit || onDelete) && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => onEdit?.(message.id)}>
-                    <Edit3 size={14} className="mr-2" />
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onDelete?.(message.id)} className="text-red-600">
-                    <Trash2 size={14} className="mr-2" />
-                    Delete
-                  </DropdownMenuItem>
+                  {onEdit && (
+                    <DropdownMenuItem onClick={() => onEdit(message.id)}>
+                      <Edit3 size={14} className="mr-2" />
+                      Edit
+                    </DropdownMenuItem>
+                  )}
+                  {onDelete && (
+                    <DropdownMenuItem onClick={() => onDelete(message.id)} className="text-red-600">
+                      <Trash2 size={14} className="mr-2" />
+                      Delete
+                    </DropdownMenuItem>
+                  )}
                 </>
               )}
             </DropdownMenuContent>

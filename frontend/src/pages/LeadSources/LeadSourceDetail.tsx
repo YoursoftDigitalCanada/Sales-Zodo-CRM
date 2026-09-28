@@ -1,5 +1,5 @@
 // src/pages/LeadSources/LeadSourceDetail.tsx
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import api from "@/lib/axios";
@@ -57,6 +57,7 @@ import {
     ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 
 // ── ICON & COLOR MAPS ──────────────────────────────────────────
 const iconMap: Record<string, React.ElementType> = { Phone, Mail, Chrome, UserPlus, Share2, Presentation, MapPin, Globe };
@@ -137,6 +138,8 @@ const LeadSourceDetail = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const { toast } = useToast();
+    const canViewSource = useHasPermission("lead-sources.view");
+    const canUpdateSource = useHasPermission("lead-sources.update");
 
     const [source, setSource] = useState<SourceDetail | null>(null);
     const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -158,8 +161,11 @@ const LeadSourceDetail = () => {
     const [editCreateFollowupTask, setEditCreateFollowupTask] = useState(true);
     const [editNotifyAssignee, setEditNotifyAssignee] = useState(true);
 
-    const fetchSource = async () => {
-        if (!id) return;
+    const fetchSource = useCallback(async () => {
+        if (!id || !canViewSource) {
+            setLoading(false);
+            return;
+        }
         try {
             setLoading(true);
             const [sourceRes, logsRes] = await Promise.all([
@@ -185,12 +191,12 @@ const LeadSourceDetail = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [canViewSource, id, toast]);
 
-    useEffect(() => { fetchSource(); }, [id]);
+    useEffect(() => { void fetchSource(); }, [fetchSource]);
 
     const handleSave = async () => {
-        if (!id) return;
+        if (!canUpdateSource || !id) return;
         setSaving(true);
         try {
             await api.put(`/lead-sources/${id}`, {
@@ -217,8 +223,8 @@ const LeadSourceDetail = () => {
         }
     };
 
-    const handleAction = async (action: string) => {
-        if (!id) return;
+    const handleAction = async (action: "pause" | "resume" | "test") => {
+        if (!canUpdateSource || !id) return;
         try {
             if (action === "pause") await api.post(`/lead-sources/${id}/pause`);
             if (action === "resume") await api.post(`/lead-sources/${id}/resume`);
@@ -242,7 +248,7 @@ const LeadSourceDetail = () => {
     };
 
     const regenerateWebhookSecret = async () => {
-        if (!id) return;
+        if (!canUpdateSource || !id) return;
         try {
             setRegeneratingSecret(true);
             const response = await api.post(`/lead-sources/${id}/webhook/regenerate`);
@@ -306,20 +312,22 @@ const LeadSourceDetail = () => {
                         <ChevronRight size={14} className="text-[#CBD5E1]" />
                         <span className="font-semibold text-[#6637F4] truncate max-w-[200px]">{source.name}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={() => handleAction("test")} className="rounded-xl text-xs">
-                            <TestTube size={14} className="mr-1.5" /> Test
-                        </Button>
-                        {source.status === "ACTIVE" ? (
-                            <Button variant="outline" size="sm" onClick={() => handleAction("pause")} className="rounded-xl text-xs">
-                                <Pause size={14} className="mr-1.5" /> Pause
+                    {canUpdateSource && (
+                        <div className="flex items-center gap-2">
+                            <Button variant="outline" size="sm" onClick={() => handleAction("test")} className="rounded-xl text-xs">
+                                <TestTube size={14} className="mr-1.5" /> Test
                             </Button>
-                        ) : (
-                            <Button variant="outline" size="sm" onClick={() => handleAction("resume")} className="rounded-xl text-xs">
-                                <Play size={14} className="mr-1.5" /> Resume
-                            </Button>
-                        )}
-                    </div>
+                            {source.status === "ACTIVE" ? (
+                                <Button variant="outline" size="sm" onClick={() => handleAction("pause")} className="rounded-xl text-xs">
+                                    <Pause size={14} className="mr-1.5" /> Pause
+                                </Button>
+                            ) : (
+                                <Button variant="outline" size="sm" onClick={() => handleAction("resume")} className="rounded-xl text-xs">
+                                    <Play size={14} className="mr-1.5" /> Resume
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </div>
             </header>
 
@@ -420,22 +428,22 @@ const LeadSourceDetail = () => {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label className="text-sm text-[#475569]">Source Name</Label>
-                                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="h-10 rounded-xl" />
+                                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-sm text-[#475569]">Description</Label>
-                                    <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} className="h-10 rounded-xl" placeholder="Optional" />
+                                    <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" placeholder="Optional" />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label className="text-sm text-[#475569]">Cost Per Lead ($)</Label>
-                                    <Input type="number" value={editCostPerLead} onChange={(e) => setEditCostPerLead(e.target.value)} className="h-10 rounded-xl" />
+                                    <Input type="number" value={editCostPerLead} onChange={(e) => setEditCostPerLead(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-sm text-[#475569]">Monthly Budget ($)</Label>
-                                    <Input type="number" value={editMonthlyBudget} onChange={(e) => setEditMonthlyBudget(e.target.value)} className="h-10 rounded-xl" />
+                                    <Input type="number" value={editMonthlyBudget} onChange={(e) => setEditMonthlyBudget(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                             </div>
 
@@ -443,7 +451,7 @@ const LeadSourceDetail = () => {
                                 <h4 className="font-medium text-sm text-[#0F172A]">Assignment</h4>
                                 <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
                                     <span className="text-sm text-[#475569]">Auto-Assign Leads</span>
-                                    <Checkbox checked={editAutoAssign} onCheckedChange={(c) => setEditAutoAssign(c as boolean)} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                    <Checkbox checked={editAutoAssign} onCheckedChange={(c) => setEditAutoAssign(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
                                 </div>
                             </div>
 
@@ -452,23 +460,25 @@ const LeadSourceDetail = () => {
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
                                         <span className="text-sm text-[#475569]">Send Welcome Email</span>
-                                        <Checkbox checked={editSendWelcomeEmail} onCheckedChange={(c) => setEditSendWelcomeEmail(c as boolean)} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                        <Checkbox checked={editSendWelcomeEmail} onCheckedChange={(c) => setEditSendWelcomeEmail(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
                                     </div>
                                     <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
                                         <span className="text-sm text-[#475569]">Create Follow-Up Task</span>
-                                        <Checkbox checked={editCreateFollowupTask} onCheckedChange={(c) => setEditCreateFollowupTask(c as boolean)} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                        <Checkbox checked={editCreateFollowupTask} onCheckedChange={(c) => setEditCreateFollowupTask(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
                                     </div>
                                     <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
                                         <span className="text-sm text-[#475569]">Notify Assigned Rep</span>
-                                        <Checkbox checked={editNotifyAssignee} onCheckedChange={(c) => setEditNotifyAssignee(c as boolean)} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                        <Checkbox checked={editNotifyAssignee} onCheckedChange={(c) => setEditNotifyAssignee(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
                                     </div>
                                 </div>
                             </div>
 
-                            <Button onClick={handleSave} disabled={saving} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl">
-                                {saving ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Save size={14} className="mr-2" />}
-                                Save Changes
-                            </Button>
+                            {canUpdateSource && (
+                                <Button onClick={handleSave} disabled={saving} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl">
+                                    {saving ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Save size={14} className="mr-2" />}
+                                    Save Changes
+                                </Button>
+                            )}
                         </motion.div>
                     </TabsContent>
 
@@ -516,20 +526,22 @@ const LeadSourceDetail = () => {
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                         <Label className="text-sm text-[#475569]">Webhook Secret</Label>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={regenerateWebhookSecret}
-                                            disabled={regeneratingSecret}
-                                            className="rounded-xl text-xs"
-                                        >
-                                            {regeneratingSecret ? (
-                                                <Loader2 size={12} className="mr-1.5 animate-spin" />
-                                            ) : (
-                                                <RefreshCw size={12} className="mr-1.5" />
-                                            )}
-                                            Regenerate
-                                        </Button>
+                                        {canUpdateSource && (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={regenerateWebhookSecret}
+                                                disabled={regeneratingSecret}
+                                                className="rounded-xl text-xs"
+                                            >
+                                                {regeneratingSecret ? (
+                                                    <Loader2 size={12} className="mr-1.5 animate-spin" />
+                                                ) : (
+                                                    <RefreshCw size={12} className="mr-1.5" />
+                                                )}
+                                                Regenerate
+                                            </Button>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <Input

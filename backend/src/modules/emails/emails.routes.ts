@@ -15,6 +15,7 @@ import {
     updateEmailLabelsSchema,
     snoozeEmailSchema,
     createEmailLabelSchema,
+    emailAttachmentIdSchema,
 } from './emails.validators';
 import { uploadEmailAttachments } from './emails-upload.middleware';
 import { cleanupUploadedEmailFilesOnError, normalizeSendEmailBody } from './emails-send.middleware';
@@ -59,6 +60,12 @@ router.post(
     emailsController.saveDraft.bind(emailsController),
 );
 router.post('/fetch-now', requirePermission(PERMISSIONS.EMAILS_VIEW), emailsController.fetchNow.bind(emailsController));
+router.get(
+    '/:id/attachments/:attachmentId/download',
+    requirePermission(PERMISSIONS.EMAILS_VIEW),
+    validate(emailAttachmentIdSchema),
+    emailsController.downloadAttachment.bind(emailsController),
+);
 router.get('/:id', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(emailIdSchema), emailsController.getEmailById.bind(emailsController));
 router.patch('/:id/read', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(updateEmailReadSchema), emailsController.markAsRead.bind(emailsController));
 router.patch('/:id/star', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(emailIdSchema), emailsController.toggleStar.bind(emailsController));

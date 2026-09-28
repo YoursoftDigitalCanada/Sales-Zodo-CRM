@@ -2,41 +2,46 @@ import { expensesRepository } from './expenses.repository';
 import { CreateExpenseDto, UpdateExpenseDto, ExpenseQueryDto, toExpenseResponseDto } from './expenses.dto';
 import { NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
-import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { bookkeepingService } from '../accounting-engine';
-import { logger } from '../../common/utils/logger';
-
-function logBookkeepingSyncFailure(tenantId: string, sourceType: string, sourceId: string, error: unknown) {
-    logger.warn('[Expenses] Bookkeeping sync failed', {
-        tenantId,
-        sourceType,
-        sourceId,
-        error: (error as Error)?.message || String(error),
-    });
-    activityLogger.log({
-        tenantId,
-        entityType: sourceType,
-        entityId: sourceId,
-        action: 'UPDATE',
-        module: 'bookkeeping',
-        description: `Bookkeeping sync failed for ${sourceType.toLowerCase()}`,
-        metadata: { error: (error as Error)?.message || String(error) },
-    });
-}
+import { prisma } from '../../config/database';
+import { Prisma } from '@prisma/client';
 
 export class ExpensesService {
-    async create(tenantId: string, data: CreateExpenseDto, submittedById?: string) {
-        const expense = await expensesRepository.create(tenantId, data, submittedById || '');
-        const dto = toExpenseResponseDto(expense);
+    private async runFinancialMutation<T>(tenantId: string, work: (client: any) => Promise<T>): Promise<T> {
+        await bookkeepingService.setupIfEmpty(tenantId);
+        const transaction = (prisma as any).$transaction;
+        if (typeof transaction !== 'function') return work(prisma as any);
 
-        eventBus.emit('expense.created', {
-            tenantId,
-            expenseId: dto.id,
-            amount: (expense as any).amount,
-            category: (expense as any).category,
-            submittedById,
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            try {
+                return await transaction.call(prisma, work, {
+                    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+                });
+            } catch (error) {
+                const retryable = Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2034');
+                if (!retryable || attempt === maxAttempts) throw error;
+            }
+        }
+        throw new Error('Unable to complete expense transaction');
+    }
+
+    async create(tenantId: string, data: CreateExpenseDto, submittedById?: string) {
+        const expense = await this.runFinancialMutation(tenantId, async (client) => {
+            const created = await expensesRepository.create(tenantId, data, submittedById || '', client);
+            await bookkeepingService.syncExpense(tenantId, created.id, client);
+            await domainEventOutbox.enqueue(client, 'expense.created', {
+                tenantId,
+                expenseId: created.id,
+                amount: created.amount,
+                category: created.category,
+                submittedById,
+            }, { entityType: 'Expense', entityId: created.id, dedupeKey: `expense.created:${created.id}` });
+            return created;
         });
+        const dto = toExpenseResponseDto(expense);
 
         activityLogger.log({
             tenantId, entityType: 'Expense', entityId: dto.id,
@@ -45,8 +50,6 @@ export class ExpensesService {
             userId: submittedById,
             metadata: { amount: (expense as any).amount, category: (expense as any).category },
         });
-
-        bookkeepingService.syncExpense(tenantId, dto.id).catch((error) => logBookkeepingSyncFailure(tenantId, 'Expense', dto.id, error));
 
         return dto;
     }
@@ -67,9 +70,19 @@ export class ExpensesService {
     }
 
     async update(id: string, tenantId: string, data: UpdateExpenseDto) {
-        const existing = await expensesRepository.findById(id, tenantId);
-        if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        const expense = await expensesRepository.update(id, tenantId, data);
+        const expense = await this.runFinancialMutation(tenantId, async (client) => {
+            const existing = await expensesRepository.findById(id, tenantId, client);
+            if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            const updated = await expensesRepository.update(id, tenantId, data, client);
+            await bookkeepingService.syncExpense(tenantId, id, client);
+            await domainEventOutbox.enqueue(client, 'expense.updated', {
+                tenantId,
+                expenseId: id,
+                amount: updated.amount,
+                category: updated.category,
+            }, { entityType: 'Expense', entityId: id, dedupeKey: `expense.updated:${id}:${updated.updatedAt.toISOString()}` });
+            return updated;
+        });
         const dto = toExpenseResponseDto(expense);
 
         activityLogger.log({
@@ -79,21 +92,20 @@ export class ExpensesService {
             metadata: { updatedFields: Object.keys(data) },
         });
 
-        eventBus.emit('expense.updated', {
-            tenantId,
-            expenseId: dto.id,
-            amount: (expense as any).amount,
-            category: (expense as any).category,
-        });
-
-        bookkeepingService.syncExpense(tenantId, dto.id).catch((error) => logBookkeepingSyncFailure(tenantId, 'Expense', dto.id, error));
-
         return dto;
     }
 
     async delete(id: string, tenantId: string) {
-        const existing = await expensesRepository.findById(id, tenantId);
-        if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        await this.runFinancialMutation(tenantId, async (client) => {
+            const existing = await expensesRepository.findById(id, tenantId, client);
+            if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            await expensesRepository.delete(id, tenantId, client);
+            await bookkeepingService.syncExpense(tenantId, id, client);
+            await domainEventOutbox.enqueue(client, 'expense.deleted', {
+                tenantId,
+                expenseId: id,
+            }, { entityType: 'Expense', entityId: id, dedupeKey: `expense.deleted:${id}` });
+        });
 
         activityLogger.log({
             tenantId, entityType: 'Expense', entityId: id,
@@ -101,26 +113,23 @@ export class ExpensesService {
             description: `Deleted expense "${id}"`,
         });
 
-        await expensesRepository.delete(id, tenantId);
-        bookkeepingService.voidSourceTransaction(tenantId, 'EXPENSE', id).catch((error) => logBookkeepingSyncFailure(tenantId, 'Expense', id, error));
-        eventBus.emit('expense.deleted', {
-            tenantId,
-            expenseId: id,
-        });
     }
 
     async approve(id: string, tenantId: string, approvedById: string) {
-        const existing = await expensesRepository.findById(id, tenantId);
-        if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        const expense = await expensesRepository.approve(id, tenantId, approvedById);
-        const dto = toExpenseResponseDto(expense);
-
-        eventBus.emit('expense.approved', {
-            tenantId,
-            expenseId: dto.id,
-            amount: (expense as any).amount,
-            approvedById,
+        const expense = await this.runFinancialMutation(tenantId, async (client) => {
+            const existing = await expensesRepository.findById(id, tenantId, client);
+            if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            const approved = await expensesRepository.approve(id, tenantId, approvedById, client);
+            await bookkeepingService.syncExpense(tenantId, id, client);
+            await domainEventOutbox.enqueue(client, 'expense.approved', {
+                tenantId,
+                expenseId: id,
+                amount: approved.amount,
+                approvedById,
+            }, { entityType: 'Expense', entityId: id, dedupeKey: `expense.approved:${id}` });
+            return approved;
         });
+        const dto = toExpenseResponseDto(expense);
 
         activityLogger.log({
             tenantId, entityType: 'Expense', entityId: dto.id,
@@ -129,8 +138,6 @@ export class ExpensesService {
             userId: approvedById,
             metadata: { newStatus: 'APPROVED' },
         });
-
-        bookkeepingService.syncExpense(tenantId, dto.id).catch((error) => logBookkeepingSyncFailure(tenantId, 'Expense', dto.id, error));
 
         return dto;
     }

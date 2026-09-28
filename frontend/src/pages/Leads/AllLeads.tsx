@@ -1495,7 +1495,7 @@ export const LeadFormDialog = ({
       case "lastName":
         return trimmed ? getPersonNameError(trimmed, "Last name") : null;
       case "spouseCoOwnerName":
-        return trimmed ? getPersonNameError(trimmed, "Spouse / co-owner name") : null;
+        return trimmed ? getPersonNameError(trimmed, "Champion / influencer") : null;
       case "email":
         return trimmed ? getEmailAddressError(trimmed, "Email") : null;
       case "phone":
@@ -1651,7 +1651,7 @@ export const LeadFormDialog = ({
           nextErrors.secondaryPhone = secondaryPhoneError;
         }
 
-        const spouseNameError = getPersonNameError(formData.spouseCoOwnerName, "Spouse / co-owner name");
+        const spouseNameError = getPersonNameError(formData.spouseCoOwnerName, "Champion / influencer");
         if (spouseNameError) {
           nextErrors.spouseCoOwnerName = spouseNameError;
         }
@@ -1947,6 +1947,7 @@ export const LeadFormDialog = ({
         companyName: formData.companyName || formData.organization,
         potentialValue: parseFloat(formData.potentialValue) || 0,
         annualRevenue: parseFloat(formData.annualRevenue) || undefined,
+        numberOfUsers: formData.numberOfUsers ? Number(formData.numberOfUsers) : undefined,
         tags: formData.tags
           .split(",")
           .map((t) => t.trim())
@@ -4085,7 +4086,7 @@ const AllLeads = () => {
     try {
       const [employeeData, leadSourceData, tagsResponse] = await Promise.all([
         canAssignLeads ? getEmployees().catch(() => []) : Promise.resolve([]),
-        getLeadSources({ limit: 200 }).catch(() => []),
+        getLeadSources({ limit: 100 }).catch(() => []),
         api.get("/tags/all").catch(() => ({ data: { data: [] } })),
       ]);
 
@@ -4267,7 +4268,7 @@ const AllLeads = () => {
     }
 
     let tagOptions = await ensureTagOptionsLoaded();
-    const tagMap = new Map(tagOptions.map((tag) => [normalizeLookupKey(tag.name), tag]));
+    const tagMap = new Map<string, TagOption>(tagOptions.map((tag): [string, TagOption] => [normalizeLookupKey(tag.name), tag]));
     const missingNames = uniqueTagNames.filter((name) => !tagMap.has(normalizeLookupKey(name)));
 
     if (missingNames.length > 0) {
@@ -4457,8 +4458,8 @@ const AllLeads = () => {
       buyingIntent: opt(data.buyingIntent),
       purchaseTimeline: opt(data.purchaseTimeline) || opt(data.workTimeline),
       productInterest: opt(data.productInterest),
-      annualRevenue: data.annualRevenue != null && data.annualRevenue !== "" ? Number(data.annualRevenue) : undefined,
-      numberOfUsers: data.numberOfUsers != null && data.numberOfUsers !== "" ? Number(data.numberOfUsers) : undefined,
+      annualRevenue: data.annualRevenue != null ? data.annualRevenue : undefined,
+      numberOfUsers: data.numberOfUsers != null ? data.numberOfUsers : undefined,
       currentSolution: opt(data.currentSolution),
       teamRegion: opt(data.teamRegion) || opt(data.territory),
       country: opt(data.country),
@@ -4476,19 +4477,20 @@ const AllLeads = () => {
       confirmedAddress: data.confirmedAddress || false,
       secondaryPhone: opt(data.secondaryPhone),
       spouseCoOwnerName: data.spouseCoOwnerName ? normalizeWhitespace(data.spouseCoOwnerName) : undefined,
+      isHomeowner: opt(data.isHomeowner),
       isDecisionMaker: opt(data.isDecisionMaker),
       // Stage 2: Budget
       budgetRange: opt(data.budgetRange),
       workTimeline: opt(data.workTimeline),
       financingNeeded: opt(data.financingNeeded),
       gettingOtherQuotes: opt(data.gettingOtherQuotes),
-      numberOfOtherQuotes: data.numberOfOtherQuotes != null && data.numberOfOtherQuotes !== "" ? Number(data.numberOfOtherQuotes) : undefined,
+      numberOfOtherQuotes: data.numberOfOtherQuotes != null ? data.numberOfOtherQuotes : undefined,
       topPriority: opt(data.topPriority),
       // Stage 2: Procurement
       isHOA: opt(data.isHOA),
       hoaRestrictions: opt(data.hoaRestrictions),
       // Stage 2: Assessment
-      leadScore: data.leadScore != null && data.leadScore !== "" ? Number(data.leadScore) : undefined,
+      leadScore: data.leadScore != null ? data.leadScore : undefined,
       disqualifiedReason: opt(data.disqualifiedReason),
       nextStep: opt(data.nextStep),
       followUpDateTime: opt(data.followUpDateTime),
@@ -4785,7 +4787,7 @@ const AllLeads = () => {
     }
 
     try {
-      const responseData = await updateLeadStatus(lead.id, status.toUpperCase());
+      const responseData = await updateLeadStatus(lead.id, status);
       const updatedLead = mapApiLead(responseData);
       syncLeadRecord(updatedLead);
 
@@ -5467,11 +5469,8 @@ const AllLeads = () => {
               {
                 title: "Total Leads",
                 value: leads.length,
-                change: 12.5,
-                changeLabel: "vs last month",
                 icon: Target,
                 color: "#6637F4",
-                sparklineData: [3, 5, 4, 7, 6, 8, leads.length || 10],
               },
               {
                 title: "Hot Leads",
@@ -5479,7 +5478,6 @@ const AllLeads = () => {
                 icon: Flame,
                 color: "#EF4444",
                 delay: 0.1,
-                sparklineData: [1, 2, 1, 3, 2, 4, hotCount || 1],
               },
               {
                 title: "Qualified",
@@ -5487,26 +5485,20 @@ const AllLeads = () => {
                 icon: UserCheck,
                 color: "#F59E0B",
                 delay: 0.2,
-                sparklineData: [0, 1, 2, 1, 3, 2, qualifiedCount || 1],
               },
               {
                 title: "Won Deals",
                 value: wonCount,
-                change: 8.3,
-                changeLabel: "this month",
                 icon: CheckCircle2,
                 color: "#10B981",
                 delay: 0.3,
-                sparklineData: [0, 1, 0, 2, 1, 2, wonCount || 1],
               },
               {
                 title: "Total Value",
                 value: formatCurrency(totalValue),
-                change: 15.2,
                 icon: DollarSign,
                 color: "#FBBF24",
                 delay: 0.4,
-                sparklineData: [1000, 2500, 1800, 3200, 2800, 4100, totalValue || 1000],
               },
             ].map((card) => (
               <div key={card.title} className={cn(isMobile && "min-w-[220px] flex-shrink-0")}>

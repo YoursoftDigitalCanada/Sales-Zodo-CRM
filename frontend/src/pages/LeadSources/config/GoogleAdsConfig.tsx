@@ -157,7 +157,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
           <Input
             value={cfg.account_label || ""}
             onChange={(event) => update("account_label", event.target.value)}
-            placeholder="Spring Roof Replacement"
+            placeholder="Spring Product Campaign"
             className="h-10 rounded-xl"
           />
         </div>

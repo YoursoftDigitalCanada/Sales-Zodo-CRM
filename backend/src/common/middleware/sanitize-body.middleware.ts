@@ -17,6 +17,31 @@ import { Request, Response, NextFunction } from 'express';
  */
 const FORBIDDEN_BODY_FIELDS = ['tenantId'] as const;
 
+function stripForbiddenFields(value: unknown, visited: WeakSet<object>): void {
+    if (!value || typeof value !== 'object' || visited.has(value)) {
+        return;
+    }
+
+    visited.add(value);
+
+    if (Array.isArray(value)) {
+        value.forEach((item) => stripForbiddenFields(item, visited));
+        return;
+    }
+
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+        return;
+    }
+
+    const record = value as Record<string, unknown>;
+    for (const field of FORBIDDEN_BODY_FIELDS) {
+        delete record[field];
+    }
+
+    Object.values(record).forEach((item) => stripForbiddenFields(item, visited));
+}
+
 /**
  * Global middleware that strips tenantId from req.body on every request.
  *
@@ -25,10 +50,6 @@ const FORBIDDEN_BODY_FIELDS = ['tenantId'] as const;
  * call sanitizeBody().
  */
 export function stripTenantFromBody(req: Request, _res: Response, next: NextFunction): void {
-    if (req.body && typeof req.body === 'object') {
-        for (const field of FORBIDDEN_BODY_FIELDS) {
-            delete req.body[field];
-        }
-    }
+    stripForbiddenFields(req.body, new WeakSet());
     next();
 }

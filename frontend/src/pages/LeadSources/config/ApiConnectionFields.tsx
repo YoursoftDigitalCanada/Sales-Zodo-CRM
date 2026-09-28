@@ -119,6 +119,8 @@ const ApiConnectionFields = ({
             <div className="space-y-2">
               <Label className="text-sm text-[#475569]">Token / API Key</Label>
               <Input
+                type="password"
+                autoComplete="new-password"
                 value={cfg.api_key || ""}
                 onChange={(event) => update("api_key", event.target.value)}
                 placeholder="Paste secure token"

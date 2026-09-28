@@ -1281,7 +1281,7 @@ export default function RoofEstimatorWizard() {
           uploadFile(summaryPdfFile, uploadOptions),
         ]);
 
-        const pdfUrl = uploadedEstimatePdf?.path || uploadedEstimatePdf?.id;
+        const pdfUrl = uploadedEstimatePdf?.id;
 
         if (pdfUrl && savedId) {
           await updateEstimate(savedId, { pdfUrl } as any);

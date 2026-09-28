@@ -10,7 +10,7 @@ import {
   UserPlus,
   Filter,
 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/useIsMobile';
@@ -41,8 +41,8 @@ import {
   SwipeActionCard,
   usePullToRefresh,
 } from '@/features/clients/components/responsive-helpers';
-import { getStoredEmployee, isStoredEmployeeAdmin } from '@/features/auth/lib/auth-storage';
 import { getDepartments, getEmployees } from '@/features/users';
+import { useHasPermission, usePermissionSnapshot } from '@/hooks/usePermissionAccess';
 import api from '@/lib/axios';
 import { API_ORIGIN } from '@/services/api/config';
 import {
@@ -107,6 +107,7 @@ type ApiEmployee = {
     id: string;
     name?: string;
     type?: string;
+    fileUrl?: string | null;
     uploadedAt?: string;
   }[];
   user?: {
@@ -138,7 +139,6 @@ type EmployeeFormPayload = {
   emergencyPhone?: string;
   skills?: string;
   portalEmail?: string;
-  portalPassword?: string;
 };
 
 const normalizeDepartmentName = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -304,9 +304,19 @@ const mapEmployeeData = (data: ApiEmployee[], departments: Department[]): Employ
 };
 
 const AllEmployeesPage: React.FC = () => {
-  const navigate = useNavigate();
   const { isMobile } = useIsMobile();
-  const isAdminUser = isStoredEmployeeAdmin(getStoredEmployee());
+  const { isOwnerOrAdmin } = usePermissionSnapshot();
+  const canViewEmployees = useHasPermission('employees.view');
+  const canCreateEmployees = useHasPermission('employees.create');
+  const canUpdateEmployees = useHasPermission('employees.update');
+  const hasDeleteEmployeePermission = useHasPermission('employees.delete');
+  const canCreateUsers = useHasPermission('users.create');
+  const canAssignRoles = useHasPermission('roles.assign-permissions');
+  const canManageUserStatus = useHasPermission('users.manage-status');
+  const canSendEmails = useHasPermission('emails.send');
+  const canCreateCalendarEvents = useHasPermission('calendar.create');
+  const canInviteEmployees = canCreateEmployees && canCreateUsers && canAssignRoles;
+  const canDeleteEmployees = hasDeleteEmployeePermission && isOwnerOrAdmin;
   const [searchParams] = useSearchParams();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -330,14 +340,8 @@ const AllEmployeesPage: React.FC = () => {
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
-  useEffect(() => {
-    if (!isAdminUser) {
-      navigate('/employees/attendance', { replace: true });
-    }
-  }, [isAdminUser, navigate]);
-
   const refreshData = useCallback(async (showErrorToast = true) => {
-    if (!isAdminUser) {
+    if (!canViewEmployees) {
       return null;
     }
 
@@ -358,10 +362,10 @@ const AllEmployeesPage: React.FC = () => {
       }
       return null;
     }
-  }, [isAdminUser]);
+  }, [canViewEmployees]);
 
   useEffect(() => {
-    if (!isAdminUser) {
+    if (!canViewEmployees) {
       return;
     }
 
@@ -371,7 +375,7 @@ const AllEmployeesPage: React.FC = () => {
       setIsLoading(false);
     };
     load();
-  }, [isAdminUser, refreshData]);
+  }, [canViewEmployees, refreshData]);
 
   useEffect(() => {
     const requestedDepartment = searchParams.get('department');
@@ -492,23 +496,37 @@ const AllEmployeesPage: React.FC = () => {
   };
 
   const handleEmployeeUpdated = (employee: Employee) => {
+    if (!canUpdateEmployees) {
+      return;
+    }
+
     setEmployees((current) => current.map((entry) => (entry.id === employee.id ? employee : entry)));
     setEditingEmployee(employee);
     setSelectedEmployee((current) => (current?.id === employee.id ? employee : current));
   };
 
   const handleEditEmployee = (employee: Employee) => {
+    if (!canUpdateEmployees) {
+      toast.error('You do not have permission to update employees.');
+      return;
+    }
+
     setEditingEmployee(employee);
     setIsAddDialogOpen(true);
   };
 
   const handleDeleteEmployee = (employee: Employee) => {
+    if (!canDeleteEmployees) {
+      toast.error('Only an authorized administrator can delete employees.');
+      return;
+    }
+
     setEmployeeToDelete(employee);
     setIsDeleteDialogOpen(true);
   };
 
   const confirmDeleteEmployee = async () => {
-    if (!employeeToDelete) {
+    if (!employeeToDelete || !canDeleteEmployees) {
       return;
     }
 
@@ -528,12 +546,17 @@ const AllEmployeesPage: React.FC = () => {
   };
 
   const handleBulkDelete = () => {
+    if (!canDeleteEmployees) {
+      toast.error('Only an authorized administrator can delete employees.');
+      return;
+    }
+
     setIsBulkDeleteDialogOpen(true);
   };
 
   const confirmBulkDelete = async () => {
     const idsToDelete = [...selectedIds];
-    if (idsToDelete.length === 0) {
+    if (idsToDelete.length === 0 || !canDeleteEmployees) {
       return;
     }
 
@@ -556,15 +579,19 @@ const AllEmployeesPage: React.FC = () => {
     const department = departments.find((item) => item.id === data.departmentId);
     const payload = buildEmployeePayload(data, department?.name);
 
-    if (data.portalEmail && data.portalPassword && !editingEmployee) {
+    if (!editingEmployee) {
+      if (!canInviteEmployees) {
+        toast.error('Creating an employee invitation requires employee, user, and role assignment permissions.');
+        return false;
+      }
+
       try {
-        await api.post('/employees/create-portal-access', {
-          email: normalizeEmailAddress(data.portalEmail),
-          password: data.portalPassword,
+        const response = await api.post('/employees/create-portal-access', {
+          email: normalizeEmailAddress(data.portalEmail || data.email),
           phone: payload.phone,
           firstName: payload.firstName,
           lastName: payload.lastName,
-          position: payload.position || 'Crew Member',
+          position: payload.position || 'Team Member',
           department: payload.department,
           hireDate: payload.hireDate,
           salary: payload.salary,
@@ -574,20 +601,34 @@ const AllEmployeesPage: React.FC = () => {
           address: payload.address,
           emergencyContact: payload.emergencyContact,
         });
-        toast.success(`${data.firstName} ${data.lastName} added with Crew Portal access`);
+        const inviteEmailSent = response.data?.inviteEmailSent ?? response.data?.data?.inviteEmailSent;
+        if (inviteEmailSent === false) {
+          toast.warning(`${data.firstName} ${data.lastName} was added, but the invitation email could not be delivered. Resend it from Users.`);
+        } else {
+          toast.success(`${data.firstName} ${data.lastName} added and invited to the CRM`);
+        }
         await refreshData();
         return true;
       } catch (error) {
-        toast.error(`Portal creation failed: ${getErrorMessage(error, 'Unknown error')}`);
+        toast.error(`Employee invitation failed: ${getErrorMessage(error, 'Unknown error')}`);
         return false;
       }
     }
 
     if (editingEmployee) {
+      if (!canUpdateEmployees) {
+        toast.error('You do not have permission to update employees.');
+        return false;
+      }
+
       try {
-        await api.put(`/employees/${editingEmployee.id}`, {
-          ...payload,
-        });
+        const updatePayload: Record<string, unknown> = { ...payload };
+        if (!canManageUserStatus) {
+          delete updatePayload.employmentStatus;
+          delete updatePayload.isActive;
+        }
+
+        await api.put(`/employees/${editingEmployee.id}`, updatePayload);
         toast.success(`${data.firstName} ${data.lastName}'s profile has been updated`);
         const refreshed = await refreshData();
         if (selectedEmployee?.id === editingEmployee.id) {
@@ -602,7 +643,7 @@ const AllEmployeesPage: React.FC = () => {
       }
     }
 
-    toast.error('Crew Portal email and password are required to create a new employee.');
+    toast.error('Unable to create the employee.');
     return false;
   };
 
@@ -643,6 +684,11 @@ const AllEmployeesPage: React.FC = () => {
   };
 
   const handleBulkEmail = () => {
+    if (!canSendEmails) {
+      toast.error('You do not have permission to send email.');
+      return;
+    }
+
     const selectedEmployees = employees.filter((employee) => selectedIds.includes(employee.id));
     const emails = selectedEmployees.map((employee) => employee.email).join(',');
     window.location.href = `mailto:${emails}`;
@@ -668,21 +714,25 @@ const AllEmployeesPage: React.FC = () => {
           </p>
         </div>
         <div className="crm-toolbar-actions hidden sm:flex">
-          <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2">
-            <Upload className="w-4 h-4" />
-            Import
-          </Button>
+          {canInviteEmployees ? (
+            <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2">
+              <Upload className="w-4 h-4" />
+              Import
+            </Button>
+          ) : null}
           <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2" onClick={handleExport}>
             <Download className="w-4 h-4" />
             Export
           </Button>
-          <Button
-            onClick={() => setIsAddDialogOpen(true)}
-            className="crm-toolbar-button crm-toolbar-button-primary gap-2"
-          >
-            <Plus className="w-4 h-4" />
-            Add Employee
-          </Button>
+          {canInviteEmployees ? (
+            <Button
+              onClick={() => setIsAddDialogOpen(true)}
+              className="crm-toolbar-button crm-toolbar-button-primary gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              Add Employee
+            </Button>
+          ) : null}
         </div>
         </div>
       </div>
@@ -731,18 +781,22 @@ const AllEmployeesPage: React.FC = () => {
             <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}>
               Clear Selection
             </Button>
-            <Button variant="outline" size="sm" className="gap-1" onClick={handleBulkEmail}>
-              <Mail className="w-4 h-4" />
-              Send Email
-            </Button>
+            {canSendEmails ? (
+              <Button variant="outline" size="sm" className="gap-1" onClick={handleBulkEmail}>
+                <Mail className="w-4 h-4" />
+                Send Email
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" className="gap-1" onClick={handleExport}>
               <Download className="w-4 h-4" />
               Export
             </Button>
-            <Button variant="destructive" size="sm" className="gap-1" onClick={handleBulkDelete}>
-              <Trash2 className="w-4 h-4" />
-              Delete
-            </Button>
+            {canDeleteEmployees ? (
+              <Button variant="destructive" size="sm" className="gap-1" onClick={handleBulkDelete}>
+                <Trash2 className="w-4 h-4" />
+                Delete
+              </Button>
+            ) : null}
           </div>
           </div>
         </motion.div>
@@ -752,7 +806,7 @@ const AllEmployeesPage: React.FC = () => {
         effectiveViewMode === 'grid' ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-6">
             {filteredEmployees.map((employee, index) => (
-              isMobile ? (
+              isMobile && canDeleteEmployees ? (
                 <SwipeActionCard
                   key={employee.id}
                   onView={() => handleViewEmployee(employee)}
@@ -765,8 +819,8 @@ const AllEmployeesPage: React.FC = () => {
                   <EmployeeCard
                     employee={employee}
                     onView={handleViewEmployee}
-                    onEdit={handleEditEmployee}
-                    onDelete={handleDeleteEmployee}
+                    onEdit={canUpdateEmployees ? handleEditEmployee : undefined}
+                    onDelete={canDeleteEmployees ? handleDeleteEmployee : undefined}
                     index={index}
                   />
                 </SwipeActionCard>
@@ -775,8 +829,8 @@ const AllEmployeesPage: React.FC = () => {
                   key={employee.id}
                   employee={employee}
                   onView={handleViewEmployee}
-                  onEdit={handleEditEmployee}
-                  onDelete={handleDeleteEmployee}
+                  onEdit={canUpdateEmployees ? handleEditEmployee : undefined}
+                  onDelete={canDeleteEmployees ? handleDeleteEmployee : undefined}
                   index={index}
                 />
               )
@@ -789,8 +843,8 @@ const AllEmployeesPage: React.FC = () => {
             onSelectAll={handleSelectAll}
             onSelectOne={handleSelectOne}
             onView={handleViewEmployee}
-            onEdit={handleEditEmployee}
-            onDelete={handleDeleteEmployee}
+            onEdit={canUpdateEmployees ? handleEditEmployee : undefined}
+            onDelete={canDeleteEmployees ? handleDeleteEmployee : undefined}
           />
         )
       ) : !isLoading ? (
@@ -816,7 +870,8 @@ const AllEmployeesPage: React.FC = () => {
           {!searchQuery
           && filters.departments.length === 0
           && filters.statuses.length === 0
-          && filters.employmentTypes.length === 0 && (
+          && filters.employmentTypes.length === 0
+          && canInviteEmployees && (
             <Button
               onClick={() => setIsAddDialogOpen(true)}
               className="gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
@@ -863,7 +918,7 @@ const AllEmployeesPage: React.FC = () => {
         </div>
       )}
 
-      {isMobile && (
+      {isMobile && canInviteEmployees && (
         <Button
           onClick={() => setIsAddDialogOpen(true)}
           size="icon"
@@ -881,6 +936,8 @@ const AllEmployeesPage: React.FC = () => {
         onSubmit={handleAddEmployee}
         editingEmployee={editingEmployee}
         onEmployeeUpdated={handleEmployeeUpdated}
+        canManageStatus={canManageUserStatus}
+        canUpdateEmployee={canUpdateEmployees}
       />
 
       <EmployeeDetailPanel
@@ -890,8 +947,11 @@ const AllEmployeesPage: React.FC = () => {
           setIsDetailPanelOpen(false);
           setSelectedEmployee(null);
         }}
-        onEdit={handleEditEmployee}
-        onDelete={handleDeleteEmployee}
+        onEdit={canUpdateEmployees ? handleEditEmployee : undefined}
+        onDelete={canDeleteEmployees ? handleDeleteEmployee : undefined}
+        canUploadDocuments={canUpdateEmployees}
+        canSendEmail={canSendEmails}
+        canScheduleMeeting={canCreateCalendarEvents}
         onRefresh={async () => {
           const refreshed = await refreshData();
           if (selectedEmployee) {

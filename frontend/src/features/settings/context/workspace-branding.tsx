@@ -7,7 +7,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AUTH_STORAGE_KEYS, getAccessToken } from "@/features/auth/lib/auth-storage";
+import {
+  AUTH_ACCESS_UPDATED_EVENT,
+  AUTH_STORAGE_KEYS,
+  getAccessToken,
+} from "@/features/auth/lib/auth-storage";
 import { getCompanyProfile, type CompanyProfile } from "@/features/settings/services/settings-service";
 import { API_ORIGIN } from "@/services/api/config";
 
@@ -63,6 +67,10 @@ function normalizeBranding(value: Partial<CompanyProfile> | null | undefined): C
     phone: String(value.phone || "").trim(),
     taxId: String(value.taxId || "").trim(),
     address: String(value.address || "").trim(),
+    city: String(value.city || "").trim(),
+    province: String(value.province || "").trim(),
+    postalCode: String(value.postalCode || "").trim(),
+    country: String(value.country || "").trim(),
     invoiceDefaultFooter: String(value.invoiceDefaultFooter || "").trim(),
     logoUrl: normalizeLogoUrl(value.logoUrl),
   };
@@ -97,7 +105,7 @@ function readStoredWorkspaceBranding(): CompanyProfile | null {
   return normalizeBranding(stored.branding);
 }
 
-function writeStoredWorkspaceBranding(branding: CompanyProfile | null): CompanyProfile | null {
+function writeStoredWorkspaceBranding(branding: Partial<CompanyProfile> | null): CompanyProfile | null {
   const normalized = normalizeBranding(branding);
   const tenantId = getCurrentTenantId();
 
@@ -191,11 +199,18 @@ export function WorkspaceBrandingProvider({ children }: { children: ReactNode })
       setBranding(nextBranding);
     };
 
+    const handleAccessUpdate = () => {
+      setBranding(readStoredWorkspaceBranding() || getTenantBrandingFallback());
+      void refreshBranding();
+    };
+
     window.addEventListener(WORKSPACE_BRANDING_EVENT, handleUpdate as EventListener);
+    window.addEventListener(AUTH_ACCESS_UPDATED_EVENT, handleAccessUpdate);
     void refreshBranding();
 
     return () => {
       window.removeEventListener(WORKSPACE_BRANDING_EVENT, handleUpdate as EventListener);
+      window.removeEventListener(AUTH_ACCESS_UPDATED_EVENT, handleAccessUpdate);
     };
   }, [refreshBranding]);
 

@@ -84,6 +84,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
+import { buildMonthlyTrend } from "./payments-data";
 
 // ============================================
 // CONSTANTS & HELPERS
@@ -388,8 +389,11 @@ export default function PaymentsPage() {
   });
 
   // Data
-  const payments = paymentsQuery.data || [];
-  const invoices = (invoicesQuery.data || []).filter((invoice) => Number(invoice.amountDue || 0) > 0);
+  const payments = useMemo(() => paymentsQuery.data || [], [paymentsQuery.data]);
+  const invoices = useMemo(
+    () => (invoicesQuery.data || []).filter((invoice) => Number(invoice.amountDue || 0) > 0),
+    [invoicesQuery.data],
+  );
 
   // Derived data for filters
   const uniqueClientNames = useMemo(() => {
@@ -471,9 +475,34 @@ export default function PaymentsPage() {
     });
   }, [invoices, nameFilter, yearFilter]);
 
+  const paymentCountTrend = useMemo(
+    () => buildMonthlyTrend(baseFilteredPayments, (payment) => payment.paymentDate, () => 1),
+    [baseFilteredPayments],
+  );
+  const netCollectedTrend = useMemo(
+    () => buildMonthlyTrend(baseFilteredPayments, (payment) => payment.paymentDate, effectiveAmount),
+    [baseFilteredPayments],
+  );
+  const successfulTrend = useMemo(
+    () => buildMonthlyTrend(
+      baseFilteredPayments.filter((payment) => String(payment.status || "SUCCESSFUL").toUpperCase() === "SUCCESSFUL"),
+      (payment) => payment.paymentDate,
+      () => 1,
+    ),
+    [baseFilteredPayments],
+  );
+  const openInvoiceTrend = useMemo(
+    () => buildMonthlyTrend(
+      filteredInvoices,
+      (invoice) => invoice.issueDate || invoice.createdAt || invoice.date,
+      () => 1,
+    ),
+    [filteredInvoices],
+  );
+
   // 2. Filtered & Sorted Payments (for the table, adds Tab filter and sorting)
   const filteredPayments = useMemo(() => {
-    let result = baseFilteredPayments.filter((payment) => {
+    const result = baseFilteredPayments.filter((payment) => {
       const status = String(payment.status || "SUCCESSFUL").toUpperCase();
 
       // Tab filter
@@ -593,13 +622,13 @@ export default function PaymentsPage() {
 
         <div className="p-4 sm:p-6 lg:p-8">
           {/* ── Stats Cards ── */}
-          <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
+          {!paymentsQuery.isError && <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
             <StatCard
               title="Total Payments"
               value={baseFilteredPayments.length}
               icon={Receipt}
               color="#0F766E"
-              sparklineData={[3, 5, 4, 7, 6, 8, baseFilteredPayments.length || 10]}
+              sparklineData={paymentCountTrend}
             />
             <StatCard
               title="Net Collected"
@@ -607,7 +636,7 @@ export default function PaymentsPage() {
               icon={DollarSign}
               color="#FBBF24"
               delay={0.1}
-              sparklineData={[1000, 2500, 1800, 3200, 2800, 4100, total || 1000]}
+              sparklineData={netCollectedTrend}
             />
             <StatCard
               title="Open Invoices"
@@ -615,7 +644,7 @@ export default function PaymentsPage() {
               icon={CreditCard}
               color="#3B82F6"
               delay={0.2}
-              sparklineData={[2, 3, 1, 4, 3, 2, filteredInvoices.length || 1]}
+              sparklineData={openInvoiceTrend}
             />
             <StatCard
               title="Successful"
@@ -623,9 +652,9 @@ export default function PaymentsPage() {
               icon={ArrowUpRight}
               color="#10B981"
               delay={0.3}
-              sparklineData={[1, 2, 3, 2, 4, 3, successfulCount || 1]}
+              sparklineData={successfulTrend}
             />
-          </div>
+          </div>}
 
           {/* ── Main Content Card ── */}
           <motion.div
@@ -843,6 +872,7 @@ export default function PaymentsPage() {
                   <Receipt size={28} className="mx-auto mb-3 text-red-500" />
                   <p className="font-semibold text-red-900">Couldn't load payments</p>
                   <p className="mt-1 text-sm text-red-700">Please try refreshing the page.</p>
+                  <Button variant="outline" className="mt-4" onClick={() => void paymentsQuery.refetch()}>Retry payments</Button>
                 </div>
               </div>
             ) : (
@@ -991,7 +1021,7 @@ export default function PaymentsPage() {
             )}
 
             {/* Results Count Footer */}
-            {!paymentsQuery.isLoading && filteredPayments.length > 0 && (
+            {!paymentsQuery.isLoading && !paymentsQuery.isError && filteredPayments.length > 0 && (
               <div className="px-4 py-3 border-t border-[rgba(15,23,42,0.06)] text-xs text-[#94A3B8]">
                 Showing {filteredPayments.length} of {baseFilteredPayments.length} payment{baseFilteredPayments.length !== 1 ? "s" : ""}
               </div>
@@ -1010,13 +1040,21 @@ export default function PaymentsPage() {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Invoice *</Label>
-              <Select value={form.invoiceId} disabled={editorMode === "edit"} onValueChange={(value) => {
+              <Select value={form.invoiceId} disabled={editorMode === "edit" || invoicesQuery.isLoading || invoicesQuery.isError} onValueChange={(value) => {
                 const invoice = invoices.find((item) => item.id === value);
                 setForm((current) => ({ ...current, invoiceId: value, amount: String(invoice?.amountDue || "") }));
               }}>
                 <SelectTrigger><SelectValue placeholder="Select invoice" /></SelectTrigger>
                 <SelectContent>{invoices.map((invoice) => <SelectItem key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(invoice.amountDue, invoice.currency)}</SelectItem>)}</SelectContent>
               </Select>
+              {editorMode === "create" && invoicesQuery.isLoading ? <p className="text-sm text-[#64748B]">Loading open invoices...</p> : null}
+              {editorMode === "create" && invoicesQuery.isError ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                  <span>Could not load open invoices.</span>
+                  <Button variant="outline" size="sm" onClick={() => void invoicesQuery.refetch()}>Retry invoices</Button>
+                </div>
+              ) : null}
+              {editorMode === "create" && invoicesQuery.isSuccess && invoices.length === 0 ? <p className="text-sm text-[#64748B]">No open invoices are available.</p> : null}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label>Amount *</Label><Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} /></div>
@@ -1034,7 +1072,7 @@ export default function PaymentsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeEditor}>Cancel</Button>
-            <Button onClick={submitPayment} disabled={saving} style={{ background: "#0F766E", color: "#fff" }} className="hover:opacity-90">{saving ? "Saving..." : editorMode === "edit" ? "Save Changes" : "Record Payment"}</Button>
+            <Button onClick={submitPayment} disabled={saving || (editorMode === "create" && (invoicesQuery.isLoading || invoicesQuery.isError || invoices.length === 0))} style={{ background: "#0F766E", color: "#fff" }} className="hover:opacity-90">{saving ? "Saving..." : editorMode === "edit" ? "Save Changes" : "Record Payment"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1047,6 +1085,12 @@ export default function PaymentsPage() {
             <DialogDescription>Customer payment, invoice, and transaction information.</DialogDescription>
           </DialogHeader>
           {paymentDetailQuery.isLoading ? <p className="py-8 text-center text-sm text-[#64748B]">Loading payment...</p> : null}
+          {paymentDetailQuery.isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <span>Could not load payment details.</span>
+              <Button variant="outline" size="sm" onClick={() => void paymentDetailQuery.refetch()}>Retry payment details</Button>
+            </div>
+          ) : null}
           {selectedPayment ? (
             <div className="grid gap-4 sm:grid-cols-2">
               {[

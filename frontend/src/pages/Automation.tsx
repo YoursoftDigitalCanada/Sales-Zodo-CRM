@@ -1,29 +1,40 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Bell, CheckCircle2, Play, RefreshCw, Settings2, ToggleLeft, ToggleRight, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Bell, CheckCircle2, Play, RefreshCw, RotateCcw, Settings2, ToggleLeft, ToggleRight, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AutomationRecord,
+  AutomationReviewKey,
+  AutomationReviewResolution,
+  FailedAutomationEvent,
   cancelAutomationReminder,
   disableAutomationRule,
   enableAutomationRule,
   getAutomationReminders,
+  getAutomationReviewKeys,
   getAutomationRules,
   getAutomationRuns,
+  getFailedAutomationEvents,
+  resolveAutomationReviewKey,
+  retryFailedAutomationEvent,
   retryAutomationRun,
   seedAutomationDefaults,
 } from "@/features/automation";
+import { getStoredEmployee, isStoredEmployeeAdmin } from "@/features/auth/lib/auth-storage";
 import { resolveNotificationTarget } from "@/features/notifications/utils/notification-navigation";
+import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 
 function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>;
 }
 
-function Stat({ label, value, icon: Icon }: { label: string; value: number; icon: any }) {
+function Stat({ label, value, icon: Icon }: { label: string; value: number | string; icon: any }) {
   return (
     <Panel>
       <div className="flex items-center justify-between">
@@ -74,7 +85,11 @@ function actionSummary(row: AutomationRecord) {
 
 export default function AutomationPage() {
   const navigate = useNavigate();
+  const canUpdate = useCanPerformAction("automation", "update");
+  const canRun = useHasPermission("automation.run");
+  const isAdmin = isStoredEmployeeAdmin(getStoredEmployee());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [rules, setRules] = useState<AutomationRecord[]>([]);
   const [runs, setRuns] = useState<AutomationRecord[]>([]);
   const [reminders, setReminders] = useState<AutomationRecord[]>([]);
@@ -82,6 +97,7 @@ export default function AutomationPage() {
   const load = async () => {
     try {
       setLoading(true);
+      setLoadError("");
       const [ruleRows, runRows, reminderRows] = await Promise.all([
         getAutomationRules(),
         getAutomationRuns({ limit: 100 }),
@@ -91,7 +107,9 @@ export default function AutomationPage() {
       setRuns(runRows);
       setReminders(reminderRows);
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || "Failed to load automation");
+      const message = error?.response?.data?.message || "Failed to load automation";
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -101,7 +119,7 @@ export default function AutomationPage() {
 
   const stats = useMemo(() => ({
     activeRules: rules.filter((rule) => rule.isActive).length,
-    scheduled: reminders.filter((reminder) => reminder.status === "SCHEDULED").length,
+    scheduled: reminders.filter((reminder) => ["SCHEDULED", "PENDING", "PROCESSING"].includes(String(reminder.status || "").toUpperCase())).length,
     failedRuns: runs.filter((run) => run.status === "FAILED").length,
     recentRuns: runs.length,
   }), [rules, reminders, runs]);
@@ -157,15 +175,17 @@ export default function AutomationPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
-            <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>
+            {canRun && <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>}
           </div>
         </div>
 
+        {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
+        {loading && <p role="status" className="text-sm text-slate-500">Loading automation...</p>}
         <div className="grid gap-3 md:grid-cols-4">
-          <Stat label="Active Rules" value={stats.activeRules} icon={Settings2} />
-          <Stat label="Scheduled Reminders" value={stats.scheduled} icon={Bell} />
-          <Stat label="Failed Runs" value={stats.failedRuns} icon={Activity} />
-          <Stat label="Recent Runs" value={stats.recentRuns} icon={CheckCircle2} />
+          <Stat label="Active Rules" value={loading ? "..." : stats.activeRules} icon={Settings2} />
+          <Stat label="Scheduled Reminders" value={loading ? "..." : stats.scheduled} icon={Bell} />
+          <Stat label="Failed Runs" value={loading ? "..." : stats.failedRuns} icon={Activity} />
+          <Stat label="Recent Runs" value={loading ? "..." : stats.recentRuns} icon={CheckCircle2} />
         </div>
 
         <Tabs defaultValue="rules" className="space-y-4">
@@ -175,12 +195,13 @@ export default function AutomationPage() {
             <TabsTrigger value="reminders">Reminders</TabsTrigger>
             <TabsTrigger value="runs">Runs / Logs</TabsTrigger>
             <TabsTrigger value="defaults">Templates / Defaults</TabsTrigger>
+            {isAdmin && <TabsTrigger value="repair">Repair</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="overview">
             <Panel>
               <h2 className="mb-3 text-base font-semibold text-slate-950">Recent Automation Activity</h2>
-              <RunsTable rows={runs.slice(0, 8)} onOpen={(target) => navigate(target)} onRetry={retryRun} />
+              <RunsTable rows={runs.slice(0, 8)} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} />
             </Panel>
           </TabsContent>
 
@@ -196,9 +217,9 @@ export default function AutomationPage() {
                     <TableCell>{Array.isArray(rule.actions) ? rule.actions.length : 0}</TableCell>
                     <TableCell>{rule.priority}</TableCell>
                     <TableCell>{rule.isActive ? <Badge className="bg-emerald-600">ACTIVE</Badge> : <Badge variant="secondary">DISABLED</Badge>}</TableCell>
-                    <TableCell><Button variant="ghost" size="sm" onClick={() => toggleRule(rule)}>{rule.isActive ? <ToggleRight className="mr-1 h-4 w-4" /> : <ToggleLeft className="mr-1 h-4 w-4" />}{rule.isActive ? "Disable" : "Enable"}</Button></TableCell>
+                    <TableCell>{canUpdate ? <Button variant="ghost" size="sm" onClick={() => toggleRule(rule)}>{rule.isActive ? <ToggleRight className="mr-1 h-4 w-4" /> : <ToggleLeft className="mr-1 h-4 w-4" />}{rule.isActive ? "Disable" : "Enable"}</Button> : "-"}</TableCell>
                   </TableRow>
-                ))}</TableBody>
+                ))}{!loading && !loadError && rules.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-slate-500">No automation rules.</TableCell></TableRow>}</TableBody>
               </Table>
             </Panel>
           </TabsContent>
@@ -218,35 +239,190 @@ export default function AutomationPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {automationTarget(reminder) ? <Button variant="ghost" size="sm" onClick={() => navigate(automationTarget(reminder)!)}>Open</Button> : null}
-                        {reminder.status === "SCHEDULED" ? <Button variant="ghost" size="sm" onClick={() => cancelReminder(reminder.id)}>Cancel</Button> : null}
+                        {canUpdate && ["SCHEDULED", "PENDING"].includes(String(reminder.status || "").toUpperCase()) ? <Button variant="ghost" size="sm" onClick={() => cancelReminder(reminder.id)}>Cancel</Button> : null}
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}</TableBody>
+                ))}{!loading && !loadError && reminders.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-slate-500">No reminders.</TableCell></TableRow>}</TableBody>
               </Table>
             </Panel>
           </TabsContent>
 
-          <TabsContent value="runs"><Panel><RunsTable rows={runs} onOpen={(target) => navigate(target)} onRetry={retryRun} /></Panel></TabsContent>
+          <TabsContent value="runs"><Panel><RunsTable rows={runs} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} /></Panel></TabsContent>
           <TabsContent value="defaults">
             <Panel>
               <h2 className="mb-2 text-base font-semibold text-slate-950">Default Sales Automation Templates</h2>
               <p className="mb-4 text-sm text-slate-500">Install or repair the standard lead, proposal, invoice, payment, document, and bookkeeping automations for this tenant.</p>
-              <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>
+              {canRun && <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>}
             </Panel>
           </TabsContent>
+          {isAdmin && <TabsContent value="repair"><RepairPanel canRun={canRun} /></TabsContent>}
         </Tabs>
       </div>
     </main>
   );
 }
 
-function RunsTable({ rows, onOpen, onRetry }: { rows: AutomationRecord[]; onOpen: (target: string) => void; onRetry: (id: string) => void }) {
+function RepairPanel({ canRun }: { canRun: boolean }) {
+  const [reviewKeys, setReviewKeys] = useState<AutomationReviewKey[]>([]);
+  const [failedEvents, setFailedEvents] = useState<FailedAutomationEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<AutomationReviewKey | null>(null);
+  const [retryTarget, setRetryTarget] = useState<FailedAutomationEvent | null>(null);
+  const [resolution, setResolution] = useState<AutomationReviewResolution | null>(null);
+  const [evidence, setEvidence] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [keys, events] = await Promise.all([getAutomationReviewKeys(), getFailedAutomationEvents()]);
+      setReviewKeys(keys);
+      setFailedEvents(events);
+    } catch (caught: any) {
+      setError(caught?.response?.data?.message || "Failed to load automation repair queue");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const closeReview = () => {
+    setReviewTarget(null);
+    setResolution(null);
+    setEvidence("");
+  };
+
+  const resolveReview = async () => {
+    if (!reviewTarget || !resolution || evidence.trim().length < 20 || busy) return;
+    setBusy(true);
+    try {
+      await resolveAutomationReviewKey(reviewTarget.id, resolution, evidence.trim());
+      toast.success("Review recorded. No action was sent automatically.");
+      closeReview();
+      await load();
+    } catch (caught: any) {
+      toast.error(caught?.response?.data?.message || "Failed to record review");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retryEvent = async () => {
+    if (!retryTarget || busy) return;
+    setBusy(true);
+    try {
+      await retryFailedAutomationEvent(retryTarget.id);
+      toast.success("Event requeued for processing");
+      setRetryTarget(null);
+      await load();
+    } catch (caught: any) {
+      toast.error(caught?.response?.data?.message || "Failed to requeue event");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">Investigate provider delivery and existing CRM records before resolving uncertain effects or requeuing events.</p>
+        <Button variant="outline" onClick={load} disabled={loading || busy}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+      <Panel>
+        <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-slate-950"><AlertTriangle className="h-4 w-4 text-amber-600" />Needs Review</h2>
+        <p className="mb-3 text-sm text-slate-500">An external action may already have happened. Do not retry until its outcome is verified.</p>
+        {loading ? <p className="text-sm text-slate-500">Loading repair queue...</p> : reviewKeys.length === 0 ? <p className="text-sm text-slate-500">No uncertain side effects.</p> : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow><TableHead>Updated</TableHead><TableHead>Event</TableHead><TableHead>Record</TableHead><TableHead>Action</TableHead><TableHead>Error</TableHead><TableHead>Review</TableHead></TableRow></TableHeader>
+              <TableBody>{reviewKeys.map((key) => (
+                <TableRow key={key.id}>
+                  <TableCell className="whitespace-nowrap">{new Date(key.updatedAt).toLocaleString()}</TableCell>
+                  <TableCell className="font-mono text-xs">{key.eventName || "-"}</TableCell>
+                  <TableCell className="max-w-48 break-all text-xs">{key.entityType || "-"} · {key.entityId || "-"}</TableCell>
+                  <TableCell className="font-mono text-xs">{key.actionType}</TableCell>
+                  <TableCell className="max-w-xs break-words text-xs text-rose-700">{key.error || "Outcome uncertain"}</TableCell>
+                  <TableCell><Button size="sm" variant="outline" disabled={!canRun} onClick={() => setReviewTarget(key)}>Review</Button></TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </div>
+        )}
+      </Panel>
+      <Panel>
+        <h2 className="mb-1 text-base font-semibold text-slate-950">Failed Events</h2>
+        <p className="mb-3 text-sm text-slate-500">Requeue only after resolving any related uncertain side effect above.</p>
+        {loading ? <p className="text-sm text-slate-500">Loading failed events...</p> : failedEvents.length === 0 ? <p className="text-sm text-slate-500">No failed events.</p> : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader><TableRow><TableHead>Updated</TableHead><TableHead>Event</TableHead><TableHead>Record</TableHead><TableHead>Attempts</TableHead><TableHead>Error</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
+              <TableBody>{failedEvents.map((event) => (
+                <TableRow key={event.id}>
+                  <TableCell className="whitespace-nowrap">{new Date(event.updatedAt).toLocaleString()}</TableCell>
+                  <TableCell className="font-mono text-xs">{event.eventName}</TableCell>
+                  <TableCell className="max-w-48 break-all text-xs">{event.entityType} · {event.entityId}</TableCell>
+                  <TableCell>{event.attemptCount}/{event.maxAttempts}</TableCell>
+                  <TableCell className="max-w-xs break-words text-xs text-rose-700">{event.lastError || "-"}</TableCell>
+                  <TableCell><Button size="sm" variant="outline" disabled={!canRun} onClick={() => setRetryTarget(event)}><RotateCcw className="mr-1 h-4 w-4" />Requeue</Button></TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          </div>
+        )}
+      </Panel>
+
+      <Dialog open={Boolean(reviewTarget)} onOpenChange={(open) => { if (!open && !busy) closeReview(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Resolve uncertain automation</DialogTitle>
+            <DialogDescription>Check the provider and CRM records independently. Record what you found; this step never sends the action again.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <p className="break-all text-slate-600">{reviewTarget?.eventName} · {reviewTarget?.entityType} · {reviewTarget?.entityId} · {reviewTarget?.actionType}</p>
+            <label className="flex items-start gap-2"><input type="radio" name="review-resolution" checked={resolution === "CONFIRMED_COMPLETED"} onChange={() => setResolution("CONFIRMED_COMPLETED")} /> <span>Confirmed completed. Block duplicate execution.</span></label>
+            <label className="flex items-start gap-2"><input type="radio" name="review-resolution" checked={resolution === "CONFIRMED_NOT_EXECUTED"} onChange={() => setResolution("CONFIRMED_NOT_EXECUTED")} /> <span>Confirmed not executed. Permit a later retry.</span></label>
+            <label htmlFor="review-evidence" className="block font-medium">Evidence</label>
+            <Textarea id="review-evidence" value={evidence} onChange={(event) => setEvidence(event.target.value)} maxLength={2000} placeholder="Provider message ID, delivery log, or CRM record checked (do not paste credentials)" />
+            <p className="text-xs text-slate-500">20-2000 characters. The decision and evidence are recorded in the audit log.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeReview} disabled={busy}>Cancel</Button>
+            <Button onClick={resolveReview} disabled={busy || !resolution || evidence.trim().length < 20}>Record Review</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(retryTarget)} onOpenChange={(open) => { if (!open && !busy) setRetryTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Requeue failed event?</DialogTitle>
+            <DialogDescription>Processing may create tasks, emails, or other side effects. Verify no related action is still awaiting review before continuing.</DialogDescription>
+          </DialogHeader>
+          <p className="break-all text-sm text-slate-600">{retryTarget?.eventName} · {retryTarget?.entityType} · {retryTarget?.entityId}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRetryTarget(null)} disabled={busy}>Cancel</Button>
+            <Button onClick={retryEvent} disabled={busy}>Requeue Event</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function RunsTable({ rows, onOpen, onRetry, canRetry, loading, hasError }: { rows: AutomationRecord[]; onOpen: (target: string) => void; onRetry: (id: string) => void; canRetry: boolean; loading: boolean; hasError: boolean }) {
   return (
     <Table>
       <TableHeader><TableRow><TableHead>Created</TableHead><TableHead>Trigger</TableHead><TableHead>Entity</TableHead><TableHead>Status</TableHead><TableHead>Side Effects</TableHead><TableHead>Error</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
       <TableBody>{rows.map((run) => {
         const target = automationTarget(run);
+        const canRepairRun = canRetry
+          && String(run.status || "").toUpperCase() === "FAILED"
+          && Boolean(run.input?.idempotencyKey);
         return (
           <TableRow key={run.id}>
             <TableCell>{run.createdAt ? new Date(run.createdAt).toLocaleString() : "-"}</TableCell>
@@ -258,13 +434,13 @@ function RunsTable({ rows, onOpen, onRetry }: { rows: AutomationRecord[]; onOpen
             <TableCell>
               <div className="flex flex-wrap gap-1">
                 {target ? <Button variant="ghost" size="sm" onClick={() => onOpen(target)}>Open</Button> : null}
-                {String(run.status || "").toUpperCase() === "FAILED" ? <Button variant="ghost" size="sm" onClick={() => onRetry(run.id)}>Retry</Button> : null}
-                {!target && String(run.status || "").toUpperCase() !== "FAILED" ? "-" : null}
+                {canRepairRun ? <Button variant="ghost" size="sm" onClick={() => onRetry(run.id)}>Retry</Button> : null}
+                {!target && !canRepairRun ? "-" : null}
               </div>
             </TableCell>
           </TableRow>
         );
-      })}</TableBody>
+      })}{!loading && !hasError && rows.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-slate-500">No automation runs.</TableCell></TableRow>}</TableBody>
     </Table>
   );
 }

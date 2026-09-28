@@ -30,4 +30,14 @@ describe('password reset rate-limit keys', () => {
     expect(first).toEqual(sameUser);
     expect(first).not.toEqual(otherClient);
   });
+
+  it('ignores a spoofed forwarding header when deriving reset rate-limit keys', () => {
+    const first = request({ email: 'employee@example.com' });
+    first.headers['x-forwarded-for'] = '198.51.100.21';
+    const spoofed = request({ email: 'employee@example.com' });
+    spoofed.headers['x-forwarded-for'] = '198.51.100.22';
+
+    expect(passwordResetRequestRateLimitKey(first)).toBe(passwordResetRequestRateLimitKey(spoofed));
+    expect(passwordResetSubmissionRateLimitKey(first)).toBe(passwordResetSubmissionRateLimitKey(spoofed));
+  });
 });

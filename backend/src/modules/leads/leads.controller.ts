@@ -131,7 +131,7 @@ export class LeadsController {
     try {
       const tenantId = req.context.tenantId;
       const { id } = req.params;
-      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 50;
+      const limit = Number(req.query.limit || 50);
 
       const activities = await leadsManager.getActivities(tenantId, id, limit);
 

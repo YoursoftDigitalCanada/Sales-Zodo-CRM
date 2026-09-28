@@ -32,19 +32,21 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'forms': ['leads'],               // lead capture form builder
     'pipeline': ['leads'],
     'clients': ['clients'],
+    'organizations': ['clients'],
     'contacts': ['clients'],      // sub-feature of clients
     'groups': ['clients'],      // sub-feature of clients
 
     // Operations
     'projects': ['projects'],
-    'inspections': ['leads'],
+    'inspections': ['roofing-automation'],
     'tasks': ['tasks'],
     'calendar': ['calendar'],
-    'timeline': ['tasks'],
+    'meetings': ['calendar'],
+    'timeline': ['leads', 'clients', 'projects', 'tasks', 'finance', 'team'],
 
     // Finance
     'invoices': ['finance', 'invoices'],
-    'billing': ['finance', 'invoices', 'payments', 'subscriptions'],
+    'billing': ['finance', 'invoices', 'payments', 'subscriptions', 'pricing-plans'],
     'quotes': ['finance', 'quotes', 'proposals'],
     'contracts': ['finance'],
     'proposals': ['finance', 'quotes', 'proposals'],
@@ -60,6 +62,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
 
     // Communication
     'emails': ['letterbox', 'communication'],
+    'engagement': ['letterbox', 'communication'],
     'chat': ['chat', 'communication'],
     'support-tickets': ['support'],
     'tickets': ['support'],
@@ -73,7 +76,13 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
 
     // Analytics
     'analytics': ['analytics'],
+    'website-analytics': ['analytics'],
+    'reports': ['reports'],
     'automation': ['automation'],
+
+    // Administration and account security
+    'audit-logs': ['team'],
+    'sessions': ['team'],
 
     // Applications
     'applications': ['projects'],
@@ -85,8 +94,15 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'roof-estimator': ['roof-estimator'],
     'construction-estimator': ['roof-estimator'],
     'copilot': ['ai-assistant'],
+    'ai': ['ai-assistant'],
     'eagleview': ['roof-estimator'],
     'roofing-automation': ['roofing-automation'],
+
+    // Tenant finance
+    'wallet': ['finance'],
+
+    // Compatibility mount for /api/v1/v1/bookkeeping
+    'v1': ['finance', 'bookkeeping'],
 };
 
 /**
@@ -107,14 +123,19 @@ export const DEFAULT_ENABLED_MODULES: string[] = [
     'tasks',
     'calendar',
     'finance',
+    'invoices',
+    'payments',
+    'subscriptions',
+    'pricing-plans',
+    'bookkeeping',
     'files',
     'letterbox',
     'chat',
     'support',
     'analytics',
+    'reports',
     'automation',
     'team',
     'time-tracking',
-    'roof-estimator',
     'ai-assistant',
 ];

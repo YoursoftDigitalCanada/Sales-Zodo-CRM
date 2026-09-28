@@ -3,7 +3,8 @@ import { toInvoiceResponseDto } from './invoices.dto';
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto, RecordInvoicePaymentDto } from '@contracts/invoice';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
-import { eventBus } from '../../common/events/event-bus';
+import { CRMEventName, eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
@@ -17,6 +18,7 @@ import { documentsService } from '../documents/documents.service';
 import fs from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 
 interface CompanyProfile {
     companyName: string;
@@ -130,49 +132,108 @@ export class InvoicesService {
         });
     }
 
+    private async runPaymentTransaction<T>(work: (client: any) => Promise<T>): Promise<T> {
+        const transaction = (prisma as any).$transaction;
+        if (typeof transaction !== 'function') return work(prisma as any);
+
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            try {
+                return await transaction.call(prisma, work, {
+                    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+                });
+            } catch (error) {
+                const retryable = Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2034');
+                if (!retryable || attempt === maxAttempts) throw error;
+            }
+        }
+        throw new Error('Unable to complete invoice payment transaction');
+    }
+
+    private paymentContribution(payment: Record<string, any>): number {
+        const status = String(payment.status || '').toUpperCase();
+        if (status === 'SUCCESSFUL') return Number(payment.amount || 0);
+        if (status === 'PARTIALLY_REFUNDED') {
+            return Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0);
+        }
+        return 0;
+    }
+
+    private async adjustClientRevenue(
+        client: any,
+        tenantId: string,
+        clientId: string | null | undefined,
+        delta: number,
+    ): Promise<void> {
+        if (!clientId || !Number.isFinite(delta) || delta === 0) return;
+        const updated = await client.client.updateMany({
+            where: { id: clientId, tenantId },
+            data: { totalRevenue: { increment: delta } },
+        });
+        if (updated.count !== 1) {
+            throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+    }
+
     private async normalizeAndValidateInvoiceLinks(
         tenantId: string,
         data: Record<string, any>,
         existing?: Record<string, any> | null,
     ) {
         const next = { ...data };
-        const effectiveClientId = next.clientId !== undefined ? next.clientId : existing?.clientId;
-
-        if (next.contractId) {
-            const contract = await prisma.contract.findFirst({
-                where: { id: next.contractId, tenantId },
+        const contractId = next.contractId !== undefined ? next.contractId : existing?.contractId;
+        const contract = contractId
+            ? await prisma.contract.findFirst({
+                where: { id: contractId, tenantId },
                 select: { id: true, clientId: true, contactId: true, quoteId: true, projectId: true },
-            });
-            if (!contract) throw new BadRequestError('Contract does not belong to this tenant', ErrorCodes.INVALID_INPUT);
-            next.clientId = next.clientId || contract.clientId;
-            next.contactId = next.contactId || contract.contactId || undefined;
-            next.quoteId = next.quoteId || contract.quoteId || undefined;
-            next.projectId = next.projectId || contract.projectId || undefined;
+            })
+            : null;
+        if (contractId && !contract) throw new BadRequestError('Contract does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+        if (next.contractId && contract) {
+            if (next.contactId === undefined && !existing?.contactId && contract.contactId) next.contactId = contract.contactId;
+            if (next.quoteId === undefined && !existing?.quoteId && contract.quoteId) next.quoteId = contract.quoteId;
+            if (next.projectId === undefined && !existing?.projectId && contract.projectId) next.projectId = contract.projectId;
         }
 
-        if (next.projectId) {
-            const deal = await prisma.project.findFirst({
-                where: { id: next.projectId, tenantId },
-                select: { id: true, clientId: true, contactId: true },
-            });
-            if (!deal) throw new BadRequestError('Deal does not belong to this tenant', ErrorCodes.INVALID_INPUT);
-            next.clientId = next.clientId || deal.clientId || undefined;
-            next.contactId = next.contactId || deal.contactId || undefined;
+        const projectId = next.projectId !== undefined ? next.projectId : existing?.projectId;
+        const deal = projectId
+            ? await prisma.project.findFirst({
+                where: { id: projectId, tenantId, deletedAt: null },
+                select: { id: true, clientId: true, contactId: true, quoteId: true },
+            })
+            : null;
+        if (projectId && !deal) throw new BadRequestError('Deal does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+        if (next.projectId && deal && next.contactId === undefined && !existing?.contactId && deal.contactId) {
+            next.contactId = deal.contactId;
         }
 
-        if (next.quoteId) {
-            const quote = await prisma.quote.findFirst({
-                where: { id: next.quoteId, tenantId },
+        const quoteId = next.quoteId !== undefined ? next.quoteId : existing?.quoteId;
+        const quote = quoteId
+            ? await prisma.quote.findFirst({
+                where: { id: quoteId, tenantId },
                 select: { id: true, clientId: true },
-            });
-            if (!quote) throw new BadRequestError('Proposal does not belong to this tenant', ErrorCodes.INVALID_INPUT);
-            next.clientId = next.clientId || quote.clientId || undefined;
-        }
+            })
+            : null;
+        if (quoteId && !quote) throw new BadRequestError('Proposal does not belong to this tenant', ErrorCodes.INVALID_INPUT);
 
-        const clientId = next.clientId !== undefined ? next.clientId : effectiveClientId;
+        const requestedClientId = next.clientId === undefined ? existing?.clientId : next.clientId;
+        const clientId = requestedClientId || contract?.clientId || deal?.clientId || quote?.clientId;
         if (!clientId) throw new BadRequestError('Company is required for invoice billing', ErrorCodes.INVALID_INPUT);
         const client = await prisma.client.findFirst({ where: { id: clientId, tenantId }, select: { id: true } });
         if (!client) throw new BadRequestError('Company does not belong to this tenant', ErrorCodes.INVALID_INPUT);
+        if (contract && contract.clientId !== clientId) {
+            throw new BadRequestError('Contract does not belong to the selected company', ErrorCodes.INVALID_INPUT);
+        }
+        if (deal && deal.clientId !== clientId && !(deal.clientId === null && contract?.projectId === deal.id)) {
+            throw new BadRequestError('Deal does not belong to the selected company', ErrorCodes.INVALID_INPUT);
+        }
+        if (quote && quote.clientId !== clientId && !(quote.clientId === null && (
+            (deal?.clientId === clientId && deal?.quoteId === quote.id)
+            || (contract?.clientId === clientId && contract?.quoteId === quote.id)
+        ))) {
+            throw new BadRequestError('Proposal does not belong to the selected company', ErrorCodes.INVALID_INPUT);
+        }
+        if (next.clientId !== undefined || !existing) next.clientId = clientId;
 
         const contactId = next.contactId !== undefined ? next.contactId : existing?.contactId;
         if (contactId) {
@@ -723,22 +784,24 @@ export class InvoicesService {
         return { html, text };
     }
 
-    async create(tenantId: string, data: CreateInvoiceDto) {
+    async create(tenantId: string, data: CreateInvoiceDto, options?: { automationKey?: string }) {
         const normalizedData = await this.normalizeAndValidateInvoiceLinks(tenantId, data as any);
-        const invoice = await invoicesRepository.create(tenantId, normalizedData as any);
+        const invoice = await invoicesRepository.create(tenantId, normalizedData as any, async (tx, created) => {
+            await domainEventOutbox.enqueue(tx, 'invoice.created', {
+                tenantId,
+                invoiceId: created.id,
+                invoiceNumber: created.invoiceNumber || '',
+                clientId: created.clientId || undefined,
+                contactId: created.contactId || undefined,
+                projectId: created.projectId || undefined,
+                proposalId: created.quoteId || undefined,
+                contractId: created.contractId || undefined,
+                amount: created.totalAmount || created.total,
+            }, {
+                entityType: 'Invoice', entityId: created.id, dedupeKey: `invoice.created:${created.id}`,
+            });
+        }, options?.automationKey);
         const dto = toInvoiceResponseDto(invoice);
-
-        eventBus.emit('invoice.created', {
-            tenantId,
-            invoiceId: dto.id,
-            invoiceNumber: (invoice as any).invoiceNumber || '',
-            clientId: (invoice as any).clientId,
-            contactId: (invoice as any).contactId || undefined,
-            projectId: (invoice as any).projectId || undefined,
-            proposalId: (invoice as any).quoteId || undefined,
-            contractId: (invoice as any).contractId || undefined,
-            amount: (invoice as any).totalAmount || (invoice as any).total,
-        });
 
         activityLogger.log({
             tenantId, entityType: 'Invoice', entityId: dto.id,
@@ -895,7 +958,6 @@ export class InvoicesService {
 
         const subtotal = Number((invoice as any).subtotal || 0).toFixed(2);
         const taxAmount = Number((invoice as any).taxAmount || 0).toFixed(2);
-        const total = Number((invoice as any).total || 0).toFixed(2);
         const amountPaid = Number((invoice as any).amountPaid || 0).toFixed(2);
         const amountDue = Number((invoice as any).amountDue || 0).toFixed(2);
         const finalY = (doc as any).lastAutoTable?.finalY || 120;
@@ -2472,6 +2534,12 @@ export class InvoicesService {
     async update(id: string, tenantId: string, data: UpdateInvoiceDto) {
         const existing = await invoicesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (data.status && ['PAID', 'PARTIALLY_PAID', 'REFUNDED'].includes(data.status)) {
+            throw new BadRequestError('Payment status is managed through invoice payments', ErrorCodes.INVALID_INPUT);
+        }
+        if (data.status === 'DRAFT' && (existing.status !== 'DRAFT' || existing.sentAt || existing.viewedAt)) {
+            throw new BadRequestError('Issued invoices cannot return to draft', ErrorCodes.INVALID_INPUT);
+        }
         const normalizedData = await this.normalizeAndValidateInvoiceLinks(tenantId, data as any, existing as any);
         const invoice = await invoicesRepository.update(id, tenantId, normalizedData as any);
         const dto = toInvoiceResponseDto(invoice);
@@ -2497,19 +2565,25 @@ export class InvoicesService {
     async delete(id: string, tenantId: string) {
         const existing = await invoicesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (existing.status !== 'DRAFT' || existing.sentAt || existing.viewedAt || existing.paidAt || existing.payments.length > 0) {
+            throw new BadRequestError('Only draft invoices without payments can be deleted', ErrorCodes.INVALID_INPUT);
+        }
+
+        await invoicesRepository.delete(id, tenantId);
 
         activityLogger.log({
             tenantId, entityType: 'Invoice', entityId: id,
             action: 'DELETE', module: 'invoices',
             description: `Deleted invoice "${(existing as any).invoiceNumber || id}"`,
         });
-
-        await invoicesRepository.delete(id, tenantId);
     }
 
     async sendInvoice(id: string, tenantId: string, recipientEmail?: string, personalMessage?: string, actorUserId?: string) {
         const existing = await invoicesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (existing.payments.length > 0 || Number(existing.amountPaid || 0) > 0 || ['PAID', 'PARTIALLY_PAID', 'CANCELLED', 'REFUNDED'].includes(existing.status)) {
+            throw new BadRequestError('Invoices with payments or a closed status cannot be sent', ErrorCodes.INVALID_INPUT);
+        }
         const invoiceForSend = await prisma.invoice.findFirst({
             where: { id, tenantId },
             select: {
@@ -2561,7 +2635,7 @@ export class InvoicesService {
         });
         if (!invoiceForSend) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        const targetEmail = String(recipientEmail || invoiceForSend.client?.primaryEmail || '').trim();
+        const targetEmail = String(recipientEmail || invoiceForSend.contact?.email || invoiceForSend.client?.primaryEmail || '').trim();
         if (!targetEmail) {
             throw new BadRequestError('A recipient email is required before sending the invoice', ErrorCodes.INVALID_INPUT);
         }
@@ -2612,21 +2686,23 @@ export class InvoicesService {
             throw new ServiceUnavailableError(`Invoice email delivery failed. ${errorMessage}`);
         }
 
-        const invoice = await invoicesRepository.update(id, tenantId, { status: 'SENT', sentAt: new Date() } as any);
-        const dto = toInvoiceResponseDto(invoice);
-
-        // Domain event: invoice sent
-        eventBus.emit('invoice.sent', {
-            tenantId,
-            invoiceId: id,
-            invoiceNumber: (existing as any).invoiceNumber || '',
-            clientId: (existing as any).clientId || (existing as any).client?.id,
-            contactId: (existing as any).contactId || undefined,
-            projectId: (existing as any).projectId || undefined,
-            proposalId: (existing as any).quoteId || undefined,
-            contractId: (existing as any).contractId || undefined,
-            recipientEmail: targetEmail,
+        const invoice = await invoicesRepository.update(id, tenantId, { status: 'SENT', sentAt: new Date() } as any, async (tx, updated, previous) => {
+            if (previous.status === 'SENT') return;
+            await domainEventOutbox.enqueue(tx, 'invoice.sent', {
+                tenantId,
+                invoiceId: id,
+                invoiceNumber: updated.invoiceNumber || '',
+                clientId: updated.clientId || undefined,
+                contactId: updated.contactId || undefined,
+                projectId: updated.projectId || undefined,
+                proposalId: updated.quoteId || undefined,
+                contractId: updated.contractId || undefined,
+                recipientEmail: targetEmail,
+            }, {
+                entityType: 'Invoice', entityId: id, dedupeKey: `invoice.sent:${id}`,
+            });
         });
+        const dto = toInvoiceResponseDto(invoice);
 
         activityLogger.log({
             tenantId, entityType: 'Invoice', entityId: id,
@@ -2657,14 +2733,62 @@ export class InvoicesService {
             throw new BadRequestError('Payment amount cannot exceed the invoice balance due', ErrorCodes.INVALID_INPUT);
         }
 
-        const invoice = await invoicesRepository.recordPayment(id, tenantId, data);
+        const supportsTransactionalBookkeeping = typeof (bookkeepingService as any).setupIfEmpty === 'function';
+        if (supportsTransactionalBookkeeping) await bookkeepingService.setupIfEmpty(tenantId);
+        const invoice = await invoicesRepository.recordPayment(
+            id,
+            tenantId,
+            data,
+            async (client, payment, updatedInvoice) => {
+                await this.adjustClientRevenue(client, tenantId, (existing as any).clientId, amount);
+                if (supportsTransactionalBookkeeping) {
+                    await bookkeepingService.syncInvoicePayment(tenantId, payment.id, client);
+                }
+                const eventBase = {
+                    tenantId,
+                    invoiceId: id,
+                    invoiceNumber: (existing as any).invoiceNumber || '',
+                    clientId: (existing as any).clientId || undefined,
+                    contactId: (existing as any).contactId || undefined,
+                    projectId: (existing as any).projectId || undefined,
+                    proposalId: (existing as any).quoteId || undefined,
+                    contractId: (existing as any).contractId || undefined,
+                };
+                if ((existing as any).status !== updatedInvoice.status) {
+                    await domainEventOutbox.enqueue(client, 'invoice.statusChanged', {
+                        ...eventBase,
+                        oldStatus: (existing as any).status || 'DRAFT',
+                        newStatus: updatedInvoice.status,
+                        ownerUserId: actorUserId,
+                    }, {
+                        entityType: 'Invoice', entityId: id,
+                        dedupeKey: `invoice.statusChanged:payment:${payment.id}`,
+                    });
+                }
+                await domainEventOutbox.enqueue(client, 'payment.received', {
+                    ...eventBase,
+                    paymentId: payment.id,
+                    amount,
+                    status: updatedInvoice.status,
+                    paidByUserId: actorUserId,
+                }, {
+                    entityType: 'InvoicePayment', entityId: payment.id,
+                    dedupeKey: `payment.received:${payment.id}`,
+                });
+            },
+        );
         const dto = toInvoiceResponseDto(invoice);
-        const latestPayment = Array.isArray((invoice as any).payments) ? (invoice as any).payments[0] : null;
+        const latestPayment = (invoice as any).recordedPayment
+            || (Array.isArray((invoice as any).payments) ? (invoice as any).payments[0] : null);
         const clientId = (existing as any).clientId || (existing as any).client?.id;
-        const newStatus = amount >= amountDue ? 'PAID' : 'PARTIALLY_PAID';
+        const newStatus = String((invoice as any).status || (amount >= amountDue ? 'PAID' : 'PARTIALLY_PAID'));
 
-        if (latestPayment?.id) {
-            bookkeepingService.syncInvoicePayment(tenantId, latestPayment.id).catch((error) => this.logBookkeepingSyncFailure(tenantId, 'InvoicePayment', latestPayment.id, error));
+        if (latestPayment?.id && !supportsTransactionalBookkeeping) {
+            try {
+                await bookkeepingService.syncInvoicePayment(tenantId, latestPayment.id);
+            } catch (error) {
+                this.logBookkeepingSyncFailure(tenantId, 'InvoicePayment', latestPayment.id, error);
+            }
         }
 
         if (clientId) {
@@ -2679,19 +2803,11 @@ export class InvoicesService {
                 });
 
                 if (subscription) {
-                    await prisma.customerSubscription.update({
-                        where: { id: subscription.id },
+                    await prisma.customerSubscription.updateMany({
+                        where: { id: subscription.id, tenantId },
                         data: {
                             status: 'ACTIVE',
                             activatedAt: subscription.activatedAt || new Date(),
-                        },
-                    });
-
-                    await prisma.client.update({
-                        where: { id: subscription.clientId },
-                        data: {
-                            status: 'ACTIVE',
-                            totalRevenue: { increment: amount },
                         },
                     });
 
@@ -2719,35 +2835,6 @@ export class InvoicesService {
                 });
             }
         }
-
-        eventBus.emit('invoice.statusChanged', {
-            tenantId,
-            invoiceId: id,
-            invoiceNumber: (existing as any).invoiceNumber || '',
-            oldStatus: (existing as any).status || 'DRAFT',
-            newStatus,
-            clientId,
-            contactId: (existing as any).contactId || undefined,
-            projectId: (existing as any).projectId || undefined,
-            proposalId: (existing as any).quoteId || undefined,
-            contractId: (existing as any).contractId || undefined,
-            ownerUserId: actorUserId,
-        });
-
-        eventBus.emit('payment.received', {
-            tenantId,
-            paymentId: latestPayment?.id,
-            invoiceId: id,
-            invoiceNumber: (existing as any).invoiceNumber || '',
-            clientId,
-            contactId: (existing as any).contactId || undefined,
-            projectId: (existing as any).projectId || undefined,
-            proposalId: (existing as any).quoteId || undefined,
-            contractId: (existing as any).contractId || undefined,
-            amount,
-            status: newStatus,
-            paidByUserId: actorUserId,
-        });
 
         activityLogger.log({
             tenantId,
@@ -2841,57 +2928,90 @@ export class InvoicesService {
     }
 
     async updatePaymentStatus(invoiceId: string, paymentId: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-        const payment = await prisma.invoicePayment.findFirst({
-            where: { id: paymentId, invoiceId, tenantId },
-            include: { invoice: true },
-        });
-        if (!payment) throw new NotFoundError('Invoice payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
-
         const status = String(data.status || '').toUpperCase();
         const normalizedStatus = status === 'VOID' ? 'VOIDED' : status === 'CANCELLED' || status === 'CANCELED' ? 'VOIDED' : status;
-        const paymentAmount = Number(payment.amount || 0);
-        const refundAmount = normalizedStatus === 'PARTIALLY_REFUNDED'
-            ? Number(data.refundAmount || 0)
-            : normalizedStatus === 'REFUNDED'
-                ? paymentAmount
-                : 0;
-
-        if (normalizedStatus === 'PARTIALLY_REFUNDED' && (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount >= paymentAmount)) {
-            throw new BadRequestError('Partial refund amount must be greater than zero and less than the payment amount', ErrorCodes.INVALID_INPUT);
+        const supportsTransactions = typeof (prisma as any).$transaction === 'function';
+        if (supportsTransactions && typeof (bookkeepingService as any).setupIfEmpty === 'function') {
+            await bookkeepingService.setupIfEmpty(tenantId);
         }
+        const transition = await this.runPaymentTransaction(async (client) => {
+            const payment = await client.invoicePayment.findFirst({
+                where: { id: paymentId, invoiceId, tenantId },
+                include: { invoice: true },
+            });
+            if (!payment) throw new NotFoundError('Invoice payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        const updatedPayment = await prisma.invoicePayment.update({
-            where: { id: payment.id },
-            data: {
-                status: normalizedStatus,
-                refundAmount,
-                refundedAt: ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(normalizedStatus) ? new Date() : null,
-                voidedAt: normalizedStatus === 'VOIDED' ? new Date() : null,
-                notes: data.notes ?? payment.notes,
-            } as any,
-            include: { invoice: true },
+            const paymentAmount = Number(payment.amount || 0);
+            const refundAmount = normalizedStatus === 'PARTIALLY_REFUNDED'
+                ? Number(data.refundAmount || 0)
+                : normalizedStatus === 'REFUNDED'
+                    ? paymentAmount
+                    : 0;
+
+            if (normalizedStatus === 'PARTIALLY_REFUNDED' && (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount >= paymentAmount)) {
+                throw new BadRequestError('Partial refund amount must be greater than zero and less than the payment amount', ErrorCodes.INVALID_INPUT);
+            }
+
+            const notes = data.notes ?? payment.notes;
+            const financialChanged = String(payment.status || '').toUpperCase() !== normalizedStatus
+                || Number(payment.refundAmount || 0) !== refundAmount;
+            const notesChanged = notes !== payment.notes;
+            if (!financialChanged && !notesChanged) {
+                return { payment, refundAmount, financialChanged, changed: false };
+            }
+
+            const now = new Date();
+            const updatedPayment = await client.invoicePayment.update({
+                where: { id: payment.id },
+                data: {
+                    status: normalizedStatus,
+                    refundAmount,
+                    refundedAt: ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(normalizedStatus)
+                        ? (payment.refundedAt || now)
+                        : null,
+                    voidedAt: normalizedStatus === 'VOIDED' ? (payment.voidedAt || now) : null,
+                    notes,
+                } as any,
+                include: { invoice: true },
+            });
+
+            if (financialChanged) {
+                const revenueDelta = this.paymentContribution(updatedPayment as any)
+                    - this.paymentContribution(payment as any);
+                await this.adjustClientRevenue(client, tenantId, payment.clientId, revenueDelta);
+                await this.recalculateInvoicePaymentTotals(invoiceId, tenantId, client);
+                await this.applyPaymentBookkeepingLifecycle(
+                    tenantId,
+                    updatedPayment as any,
+                    actorUserId,
+                    supportsTransactions ? client : undefined,
+                );
+                const eventName = this.paymentEventName(normalizedStatus);
+                await domainEventOutbox.enqueue(client, eventName, {
+                    tenantId,
+                    paymentId,
+                    invoiceId,
+                    invoiceNumber: (payment.invoice as any)?.invoiceNumber || '',
+                    clientId: payment.clientId,
+                    contactId: (payment.invoice as any)?.contactId || undefined,
+                    projectId: (payment.invoice as any)?.projectId || undefined,
+                    proposalId: (payment.invoice as any)?.quoteId || undefined,
+                    contractId: (payment.invoice as any)?.contractId || undefined,
+                    amount: payment.amount,
+                    refundAmount,
+                    status: normalizedStatus,
+                    paidByUserId: actorUserId,
+                }, {
+                    entityType: 'InvoicePayment', entityId: paymentId,
+                    dedupeKey: `payment.transition:${paymentId}:${updatedPayment.updatedAt.toISOString()}:${normalizedStatus}`,
+                });
+            }
+            return { payment, refundAmount, financialChanged, changed: true };
         });
 
-        await this.recalculateInvoicePaymentTotals(invoiceId, tenantId);
-        await this.applyPaymentBookkeepingLifecycle(tenantId, updatedPayment as any, actorUserId);
+        if (!transition.changed) return this.getById(invoiceId, tenantId);
 
-        const eventName = this.paymentEventName(normalizedStatus);
-        eventBus.emit(eventName as any, {
-            tenantId,
-            paymentId,
-            invoiceId,
-            invoiceNumber: (payment.invoice as any)?.invoiceNumber || '',
-            clientId: payment.clientId,
-            contactId: (payment.invoice as any)?.contactId || undefined,
-            projectId: (payment.invoice as any)?.projectId || undefined,
-            proposalId: (payment.invoice as any)?.quoteId || undefined,
-            contractId: (payment.invoice as any)?.contractId || undefined,
-            amount: payment.amount,
-            refundAmount,
-            status: normalizedStatus,
-            paidByUserId: actorUserId,
-        });
-
+        const { payment, refundAmount } = transition;
         activityLogger.log({
             tenantId,
             entityType: 'InvoicePayment',
@@ -2906,19 +3026,17 @@ export class InvoicesService {
         return this.getById(invoiceId, tenantId);
     }
 
-    private async recalculateInvoicePaymentTotals(invoiceId: string, tenantId: string) {
-        const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
+    private async recalculateInvoicePaymentTotals(invoiceId: string, tenantId: string, client: any = prisma) {
+        const invoice = await client.invoice.findFirst({ where: { id: invoiceId, tenantId } });
         if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        const payments = await prisma.invoicePayment.findMany({ where: { invoiceId, tenantId } });
-        const amountPaid = payments.reduce((sum: number, payment: any) => {
-            const status = String(payment.status || '').toUpperCase();
-            if (status === 'SUCCESSFUL') return sum + Number(payment.amount || 0);
-            if (status === 'PARTIALLY_REFUNDED') return sum + Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0);
-            return sum;
-        }, 0);
+        const payments = await client.invoicePayment.findMany({ where: { invoiceId, tenantId } });
+        const amountPaid = payments.reduce(
+            (sum: number, payment: any) => sum + this.paymentContribution(payment),
+            0,
+        );
         const total = Number((invoice as any).total || 0);
         const amountDue = Math.max(total - amountPaid, 0);
-        return prisma.invoice.update({
+        return client.invoice.update({
             where: { id_tenantId: { id: invoiceId, tenantId } },
             data: {
                 amountPaid,
@@ -2929,16 +3047,32 @@ export class InvoicesService {
         });
     }
 
-    private async applyPaymentBookkeepingLifecycle(tenantId: string, payment: Record<string, any>, actorUserId?: string) {
+    private async applyPaymentBookkeepingLifecycle(tenantId: string, payment: Record<string, any>, actorUserId?: string, client?: Prisma.TransactionClient) {
         const status = String(payment.status || '').toUpperCase();
-        if (status === 'SUCCESSFUL') return bookkeepingService.syncInvoicePayment(tenantId, payment.id);
-        if (status === 'REFUNDED') return bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.amount || 0), 'REFUNDED', actorUserId);
-        if (status === 'PARTIALLY_REFUNDED') return bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.refundAmount || 0), 'PARTIALLY_REFUNDED', actorUserId);
-        if (['FAILED', 'VOIDED', 'VOID', 'CANCELLED', 'CANCELED'].includes(status)) return bookkeepingService.syncInvoicePayment(tenantId, payment.id);
+        if (status === 'SUCCESSFUL') {
+            return client
+                ? bookkeepingService.syncInvoicePayment(tenantId, payment.id, client)
+                : bookkeepingService.syncInvoicePayment(tenantId, payment.id);
+        }
+        if (status === 'REFUNDED') {
+            return client
+                ? bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.amount || 0), 'REFUNDED', actorUserId, client)
+                : bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.amount || 0), 'REFUNDED', actorUserId);
+        }
+        if (status === 'PARTIALLY_REFUNDED') {
+            return client
+                ? bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.refundAmount || 0), 'PARTIALLY_REFUNDED', actorUserId, client)
+                : bookkeepingService.createInvoicePaymentReversal(tenantId, payment.id, Number(payment.refundAmount || 0), 'PARTIALLY_REFUNDED', actorUserId);
+        }
+        if (['FAILED', 'VOIDED', 'VOID', 'CANCELLED', 'CANCELED'].includes(status)) {
+            return client
+                ? bookkeepingService.syncInvoicePayment(tenantId, payment.id, client)
+                : bookkeepingService.syncInvoicePayment(tenantId, payment.id);
+        }
         return null;
     }
 
-    private paymentEventName(status: string) {
+    private paymentEventName(status: string): CRMEventName {
         if (status === 'FAILED') return 'payment.failed';
         if (status === 'REFUNDED') return 'payment.refunded';
         if (status === 'PARTIALLY_REFUNDED') return 'payment.partiallyRefunded';

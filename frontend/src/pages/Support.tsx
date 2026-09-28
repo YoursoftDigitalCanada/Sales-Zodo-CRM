@@ -47,7 +47,7 @@ interface Ticket {
   messagesCount: number; internalNotesCount: number;
   createdAt: string; updatedAt: string; resolvedAt?: string;
   messages: { id: string; sender: string; message: string; timestamp: string; isStaff: boolean }[];
-  attachments: { name: string; url: string; type?: string; size?: string }[];
+  attachments: { name: string; url: string; storedName?: string; type?: string; size?: string }[];
   activity: { id: string; type: "created" | "reply" | "internal_note"; actor: string; content: string; createdAt: string }[];
   tags: string[];
 }
@@ -79,10 +79,19 @@ import {
   updateTicketStatus as apiUpdateStatus,
   addTicketMessage as apiAddMessage,
   deleteTicket as apiDeleteTicket,
+  openTicketAttachment as apiOpenTicketAttachment,
   type SupportTicket as ApiTicket,
+  type SupportTicketPriority,
 } from "@/services/supportTicketsService";
 import { createSupportTicketsRealtimeStream } from "@/services/supportTicketsRealtime";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+
+const apiPriority: Record<Ticket["priority"], SupportTicketPriority> = {
+  low: "LOW",
+  medium: "MEDIUM",
+  high: "HIGH",
+  urgent: "URGENT",
+};
 
 // Map API ticket to frontend format
 const mapTicket = (t: ApiTicket): Ticket => ({
@@ -111,6 +120,7 @@ const mapTicket = (t: ApiTicket): Ticket => ({
   attachments: (t.attachments || []).map((attachment) => ({
     name: attachment.name,
     url: attachment.url,
+    storedName: attachment.storedName,
     type: attachment.type,
     size: attachment.size,
   })),
@@ -401,7 +411,7 @@ const SupportPage = () => {
       const payload = {
         subject: trimmedSubject,
         description: trimmedDescription,
-        priority: formData.priority.toUpperCase(),
+        priority: apiPriority[formData.priority],
         category: formData.category,
       };
 
@@ -934,11 +944,20 @@ const SupportPage = () => {
                       <p className="text-sm font-semibold text-[#0F172A]">Attachments ({currentTicket.attachments.length})</p>
                       <div className="grid gap-2">
                         {currentTicket.attachments.map((attachment) => (
-                          <a
+                          <button
+                            type="button"
                             key={`${attachment.url}-${attachment.name}`}
-                            href={attachment.url}
-                            target="_blank"
-                            rel="noreferrer"
+                            onClick={async () => {
+                              if (!attachment.storedName) {
+                                toast({ title: "Attachment unavailable", description: "This attachment cannot be opened securely.", variant: "destructive" });
+                                return;
+                              }
+                              try {
+                                await apiOpenTicketAttachment(currentTicket.id, attachment.storedName, attachment.name);
+                              } catch {
+                                toast({ title: "Unable to open attachment", description: "Please try again.", variant: "destructive" });
+                              }
+                            }}
                             className="flex items-center gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-3 hover:border-[#0891B2]/30 hover:bg-white transition-colors"
                           >
                             <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center shrink-0">
@@ -949,7 +968,7 @@ const SupportPage = () => {
                               <p className="text-xs text-[#94A3B8]">{attachment.size || attachment.type || "Attachment"}</p>
                             </div>
                             <ExternalLink size={14} className="text-[#94A3B8]" />
-                          </a>
+                          </button>
                         ))}
                       </div>
                     </div>

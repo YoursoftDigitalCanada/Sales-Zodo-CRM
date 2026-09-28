@@ -53,7 +53,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { Label } from "@/components/ui/label";
 import { getClients as getClientEntities } from "@/features/clients";
-import { getProjects } from "@/features/projects/services/projects-service";
+import { getDeals } from "@/features/projects/services/projects-service";
 import { getEmployees } from "@/features/users";
 import api from "@/lib/axios";
 import {
@@ -116,6 +116,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import {
   ListCardSkeleton,
   PullToRefreshIndicator,
@@ -396,6 +397,9 @@ const ContactRow = ({
   onSendEmail,
   onCall,
   columns,
+  canUpdate,
+  canDelete,
+  canSendEmail,
 }: {
   contact: Contact;
   isSelected: boolean;
@@ -407,6 +411,9 @@ const ContactRow = ({
   onSendEmail: () => void;
   onCall: () => void;
   columns: ColumnConfig[];
+  canUpdate: boolean;
+  canDelete: boolean;
+  canSendEmail: boolean;
 }) => {
   const typeColor = getTypeColor(contact.type);
   const isOverdue = contact.lastContacted
@@ -435,16 +442,23 @@ const ContactRow = ({
 
       {/* Favorite */}
       <td className="py-4 px-2" onClick={(e) => e.stopPropagation()}>
-        <button
-          onClick={onToggleFavorite}
-          className="p-1 rounded-md hover:bg-white/10 transition-colors"
-        >
-          {contact.isFavorite ? (
-            <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
-          ) : (
-            <StarOff size={16} className="text-[#475569] group-hover:text-[#475569]" />
-          )}
-        </button>
+        {canUpdate ? (
+          <button
+            onClick={onToggleFavorite}
+            className="p-1 rounded-md hover:bg-white/10 transition-colors"
+            aria-label={contact.isFavorite ? "Remove from favorites" : "Add to favorites"}
+          >
+            {contact.isFavorite ? (
+              <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+            ) : (
+              <StarOff size={16} className="text-[#475569] group-hover:text-[#475569]" />
+            )}
+          </button>
+        ) : contact.isFavorite ? (
+          <Star size={16} className="text-[#D97706] fill-[#FBBF24]" aria-label="Favorite contact" />
+        ) : (
+          <span className="block h-4 w-4" aria-hidden="true" />
+        )}
       </td>
 
       {/* Contact Person */}
@@ -524,13 +538,17 @@ const ContactRow = ({
         <td className="py-4 px-4">
           <div className="flex items-center gap-2">
             <Mail size={14} className="text-[#475569]" />
-            <a
-              href={`mailto:${contact.contactEmail}`}
-              onClick={(e) => e.stopPropagation()}
-              className="text-sm text-[#475569] hover:text-[#0891B2] transition-colors"
-            >
-              {contact.contactEmail || "-"}
-            </a>
+            {canSendEmail && contact.contactEmail ? (
+              <a
+                href={`mailto:${contact.contactEmail}`}
+                onClick={(e) => e.stopPropagation()}
+                className="text-sm text-[#475569] hover:text-[#0891B2] transition-colors"
+              >
+                {contact.contactEmail}
+              </a>
+            ) : (
+              <span className="text-sm text-[#475569]">{contact.contactEmail || "-"}</span>
+            )}
           </div>
         </td>
       )}
@@ -587,15 +605,17 @@ const ContactRow = ({
       <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           {/* Quick Actions */}
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onSendEmail}
-            className="p-2 rounded-md hover:bg-[#0891B2]/10 text-[#0891B2] transition-colors"
-            title="Send Email"
-          >
-            <Send size={16} />
-          </motion.button>
+          {canSendEmail ? (
+            <motion.button
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              onClick={onSendEmail}
+              className="p-2 rounded-md hover:bg-[#0891B2]/10 text-[#0891B2] transition-colors"
+              title="Send Email"
+            >
+              <Send size={16} />
+            </motion.button>
+          ) : null}
           <motion.button
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
@@ -617,19 +637,23 @@ const ContactRow = ({
                 <Eye size={14} className="mr-2" />
                 View Details
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                <Pencil size={14} className="mr-2" />
-                Edit Contact
-              </DropdownMenuItem>
+              {canUpdate ? (
+                <DropdownMenuItem onClick={onEdit} className="rounded-md">
+                  <Pencil size={14} className="mr-2" />
+                  Edit Contact
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuItem className="rounded-md">
                 <Video size={14} className="mr-2" />
                 Schedule Meeting
               </DropdownMenuItem>
-              <DropdownMenuItem className="rounded-md">
-                <MessageSquare size={14} className="mr-2" />
-                Send Message
-              </DropdownMenuItem>
+              {canSendEmail ? (
+                <DropdownMenuItem className="rounded-md" onClick={onSendEmail}>
+                  <MessageSquare size={14} className="mr-2" />
+                  Send Message
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem className="rounded-md">
                 <Copy size={14} className="mr-2" />
                 Copy Email
@@ -640,14 +664,16 @@ const ContactRow = ({
                   View LinkedIn
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
-                onClick={onDelete}
-              >
-                <Trash2 size={14} className="mr-2" />
-                Delete
-              </DropdownMenuItem>
+              {canDelete ? <DropdownMenuSeparator /> : null}
+              {canDelete ? (
+                <DropdownMenuItem
+                  className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+                  onClick={onDelete}
+                >
+                  <Trash2 size={14} className="mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -670,6 +696,9 @@ const ContactCard = ({
   onToggleFavorite,
   onSendEmail,
   onCall,
+  canUpdate,
+  canDelete,
+  canSendEmail,
 }: {
   contact: Contact;
   isSelected: boolean;
@@ -680,6 +709,9 @@ const ContactCard = ({
   onToggleFavorite: () => void;
   onSendEmail: () => void;
   onCall: () => void;
+  canUpdate: boolean;
+  canDelete: boolean;
+  canSendEmail: boolean;
 }) => {
   const typeColor = getTypeColor(contact.type);
 
@@ -726,16 +758,21 @@ const ContactCard = ({
         </div>
 
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={onToggleFavorite}
-            className="p-1.5 rounded-md hover:bg-white/10 transition-colors"
-          >
-            {contact.isFavorite ? (
-              <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
-            ) : (
-              <StarOff size={16} className="text-[#475569]" />
-            )}
-          </button>
+          {canUpdate ? (
+            <button
+              onClick={onToggleFavorite}
+              className="p-1.5 rounded-md hover:bg-white/10 transition-colors"
+              aria-label={contact.isFavorite ? "Remove from favorites" : "Add to favorites"}
+            >
+              {contact.isFavorite ? (
+                <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+              ) : (
+                <StarOff size={16} className="text-[#475569]" />
+              )}
+            </button>
+          ) : contact.isFavorite ? (
+            <Star size={16} className="text-[#D97706] fill-[#FBBF24]" aria-label="Favorite contact" />
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="p-1.5 rounded-md hover:bg-white/10 text-[#475569]">
@@ -747,18 +784,22 @@ const ContactCard = ({
                 <Eye size={14} className="mr-2" />
                 View Details
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                <Pencil size={14} className="mr-2" />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="rounded-md text-red-600"
-                onClick={onDelete}
-              >
-                <Trash2 size={14} className="mr-2" />
-                Delete
-              </DropdownMenuItem>
+              {canUpdate ? (
+                <DropdownMenuItem onClick={onEdit} className="rounded-md">
+                  <Pencil size={14} className="mr-2" />
+                  Edit
+                </DropdownMenuItem>
+              ) : null}
+              {canDelete ? <DropdownMenuSeparator /> : null}
+              {canDelete ? (
+                <DropdownMenuItem
+                  className="rounded-md text-red-600"
+                  onClick={onDelete}
+                >
+                  <Trash2 size={14} className="mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -797,14 +838,21 @@ const ContactCard = ({
 
       {/* Contact Details */}
       <div className="space-y-2 mb-4">
-        <a
-          href={`mailto:${contact.contactEmail}`}
-          onClick={(e) => e.stopPropagation()}
-          className="flex items-center gap-2 text-sm text-[#475569] hover:text-[#0891B2] transition-colors"
-        >
-          <Mail size={14} className="text-[#475569]" />
-          <span className="truncate">{contact.contactEmail || "-"}</span>
-        </a>
+        {canSendEmail && contact.contactEmail ? (
+          <a
+            href={`mailto:${contact.contactEmail}`}
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-2 text-sm text-[#475569] hover:text-[#0891B2] transition-colors"
+          >
+            <Mail size={14} className="text-[#475569]" />
+            <span className="truncate">{contact.contactEmail}</span>
+          </a>
+        ) : (
+          <div className="flex items-center gap-2 text-sm text-[#475569]">
+            <Mail size={14} className="text-[#475569]" />
+            <span className="truncate">{contact.contactEmail || "-"}</span>
+          </div>
+        )}
         <a
           href={`tel:${contact.contactNo}`}
           onClick={(e) => e.stopPropagation()}
@@ -835,14 +883,16 @@ const ContactCard = ({
         className="flex gap-2 pt-4 border-t border-[rgba(15,23,42,0.06)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <Button
-          size="sm"
-          onClick={onSendEmail}
-          className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md h-9"
-        >
-          <Send size={14} className="mr-1" />
-          Email
-        </Button>
+        {canSendEmail ? (
+          <Button
+            size="sm"
+            onClick={onSendEmail}
+            className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md h-9"
+          >
+            <Send size={14} className="mr-1" />
+            Email
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="outline"
@@ -865,6 +915,8 @@ const MobileContactCard = ({
   onDelete,
   onSendEmail,
   onCall,
+  canDelete,
+  canSendEmail,
 }: {
   contact: Contact;
   isSelected: boolean;
@@ -873,16 +925,12 @@ const MobileContactCard = ({
   onDelete: () => void;
   onSendEmail: () => void;
   onCall: () => void;
+  canDelete: boolean;
+  canSendEmail: boolean;
 }) => {
   const typeColor = getTypeColor(contact.type);
 
-  return (
-    <SwipeActionCard
-      onView={onView}
-      onDelete={onDelete}
-      onLongPress={() => onSelect(!isSelected)}
-      className="shadow-sm"
-    >
+  const card = (
       <div
         className={cn(
           "rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4",
@@ -921,21 +969,42 @@ const MobileContactCard = ({
                 <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Call</p>
                 <p className="mt-1 truncate text-sm font-medium text-[#0F172A]">{contact.contactNo || "-"}</p>
               </button>
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSendEmail();
-                }}
-                className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-left"
-              >
+              {canSendEmail ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSendEmail();
+                  }}
+                  className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-left"
+                >
+                  <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Email</p>
+                  <p className="mt-1 truncate text-sm font-medium text-[#0F172A]">{contact.contactEmail || "-"}</p>
+                </button>
+              ) : (
+                <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-left">
                 <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Email</p>
                 <p className="mt-1 truncate text-sm font-medium text-[#0F172A]">{contact.contactEmail || "-"}</p>
-              </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
+  );
+
+  if (!canDelete) {
+    return <div className="shadow-sm">{card}</div>;
+  }
+
+  return (
+    <SwipeActionCard
+      onView={onView}
+      onDelete={onDelete}
+      onLongPress={() => onSelect(!isSelected)}
+      className="shadow-sm"
+    >
+      {card}
     </SwipeActionCard>
   );
 };
@@ -1639,6 +1708,13 @@ const ClientContactListPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const { isMobile, isTablet } = useIsMobile();
+  const canCreateContacts = useCanPerformAction("contacts", "create");
+  const canUpdateContacts = useCanPerformAction("contacts", "update");
+  const canDeleteContacts = useCanPerformAction("contacts", "delete");
+  const canViewDeals = useCanPerformAction("projects", "view");
+  const canCreateDeals = useCanPerformAction("projects", "create");
+  const canViewEmails = useHasPermission("emails.view");
+  const canSendEmail = useHasPermission("emails.send");
 
   // State
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -1732,6 +1808,26 @@ const ClientContactListPage = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const canUseContactDialog = editingContact ? canUpdateContacts : canCreateContacts;
+    if (contactDialogOpen && !canUseContactDialog) {
+      setContactDialogOpen(false);
+      setEditingContact(null);
+    }
+
+    if (!canDeleteContacts) {
+      setDeleteDialogOpen(false);
+      setContactToDelete(null);
+      setSelectedContacts([]);
+    }
+  }, [
+    canCreateContacts,
+    canDeleteContacts,
+    canUpdateContacts,
+    contactDialogOpen,
+    editingContact,
+  ]);
+
   // ============================================
   // API CALLS
   // ============================================
@@ -1772,8 +1868,13 @@ const ClientContactListPage = () => {
   };
 
   const fetchDeals = async () => {
+    if (!canViewDeals) {
+      setDeals([]);
+      return;
+    }
+
     try {
-      const data = await getProjects({ limit: 200 });
+      const data = await getDeals({ limit: 200 });
       setDeals(
         (data || []).map((deal: any) => ({
           id: String(deal.id ?? ""),
@@ -1815,6 +1916,15 @@ const ClientContactListPage = () => {
   };
 
   const handleAddContact = async (data: Partial<Contact>) => {
+    if (!canCreateContacts) {
+      toast({
+        title: "Permission required",
+        description: "You do not have permission to create contacts.",
+        variant: "destructive",
+      });
+      return false;
+    }
+
     try {
       const payload = {
         contactName: normalizeWhitespace(data.contactPerson) || "",
@@ -1862,6 +1972,15 @@ const ClientContactListPage = () => {
   };
 
   const handleUpdateContact = async (data: Partial<Contact>) => {
+    if (!canUpdateContacts) {
+      toast({
+        title: "Permission required",
+        description: "You do not have permission to update contacts.",
+        variant: "destructive",
+      });
+      return false;
+    }
+
     if (!editingContact) return false;
     try {
       const payload: Record<string, any> = {};
@@ -1909,6 +2028,12 @@ const ClientContactListPage = () => {
   };
 
   const handleDeleteContact = async () => {
+    if (!canDeleteContacts) {
+      setDeleteDialogOpen(false);
+      setContactToDelete(null);
+      return;
+    }
+
     if (!contactToDelete) return;
     setIsDeleting(true);
     try {
@@ -2024,12 +2149,14 @@ const ClientContactListPage = () => {
   };
 
   const handleToggleFavorite = (id: string) => {
+    if (!canUpdateContacts) return;
     setContacts((prev) =>
       prev.map((c) => (c.id === id ? { ...c, isFavorite: !c.isFavorite } : c))
     );
   };
 
   const handleSendEmail = (contact: Contact) => {
+    if (!canSendEmail) return;
     window.location.href = `mailto:${contact.contactEmail}`;
   };
 
@@ -2065,11 +2192,13 @@ const ClientContactListPage = () => {
   };
 
   const openAddDialog = () => {
+    if (!canCreateContacts) return;
     setEditingContact(null);
     setContactDialogOpen(true);
   };
 
   const openEditDialog = (contact: Contact) => {
+    if (!canUpdateContacts) return;
     setEditingContact(contact);
     setContactDialogOpen(true);
   };
@@ -2112,15 +2241,17 @@ const ClientContactListPage = () => {
             </div>
 
             <div className="flex items-center gap-3">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={openAddDialog}
-                className="flex items-center gap-2 px-4 py-2.5 bg-[#0891B2] text-white text-sm font-medium rounded-md  hover:bg-[#0891B2]/90 transition-colors"
-              >
-                <UserPlus size={16} />
-                <span>{isMobile ? "Add" : "Add Contact"}</span>
-              </motion.button>
+              {canCreateContacts ? (
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={openAddDialog}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-[#0891B2] text-white text-sm font-medium rounded-md  hover:bg-[#0891B2]/90 transition-colors"
+                >
+                  <UserPlus size={16} />
+                  <span>{isMobile ? "Add" : "Add Contact"}</span>
+                </motion.button>
+              ) : null}
 
               <NotificationBell
                 buttonClassName="border-0 bg-white/5 p-2.5 text-[#475569] hover:bg-slate-200"
@@ -2337,7 +2468,7 @@ const ClientContactListPage = () => {
                 </div>
                 <div className="flex items-center gap-3">
                   <AnimatePresence>
-                    {selectedContacts.length > 0 && (
+                    {canDeleteContacts && selectedContacts.length > 0 && (
                       <motion.div
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
@@ -2451,29 +2582,31 @@ const ClientContactListPage = () => {
                     ? "Try adjusting your filters"
                     : "Get started by adding your first contact"}
                 </p>
-                <Button
-                  onClick={() =>
-                    searchTerm || filterType !== "all"
-                      ? (() => {
-                        setSearchTerm("");
-                        setFilterType("all");
-                      })()
-                      : openAddDialog()
-                  }
-                  className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
-                >
-                  {searchTerm || filterType !== "all" ? (
-                    <>
-                      <X size={16} className="mr-2" />
-                      Clear Filters
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={16} className="mr-2" />
-                      Add Contact
-                    </>
-                  )}
-                </Button>
+                {searchTerm || filterType !== "all" || canCreateContacts ? (
+                  <Button
+                    onClick={() =>
+                      searchTerm || filterType !== "all"
+                        ? (() => {
+                          setSearchTerm("");
+                          setFilterType("all");
+                        })()
+                        : openAddDialog()
+                    }
+                    className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
+                  >
+                    {searchTerm || filterType !== "all" ? (
+                      <>
+                        <X size={16} className="mr-2" />
+                        Clear Filters
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus size={16} className="mr-2" />
+                        Add Contact
+                      </>
+                    )}
+                  </Button>
+                ) : null}
               </div>
             ) : isMobile ? (
               <div className="space-y-3 p-3">
@@ -2491,6 +2624,8 @@ const ClientContactListPage = () => {
                       }}
                       onSendEmail={() => handleSendEmail(contact)}
                       onCall={() => handleCall(contact)}
+                      canDelete={canDeleteContacts}
+                      canSendEmail={canSendEmail}
                     />
                   ))}
                 </AnimatePresence>
@@ -2572,6 +2707,9 @@ const ClientContactListPage = () => {
                           onSendEmail={() => handleSendEmail(contact)}
                           onCall={() => handleCall(contact)}
                           columns={responsiveColumns}
+                          canUpdate={canUpdateContacts}
+                          canDelete={canDeleteContacts}
+                          canSendEmail={canSendEmail}
                         />
                       ))}
                     </AnimatePresence>
@@ -2598,6 +2736,9 @@ const ClientContactListPage = () => {
                         onToggleFavorite={() => handleToggleFavorite(contact.id)}
                         onSendEmail={() => handleSendEmail(contact)}
                         onCall={() => handleCall(contact)}
+                        canUpdate={canUpdateContacts}
+                        canDelete={canDeleteContacts}
+                        canSendEmail={canSendEmail}
                       />
                     ))}
                   </AnimatePresence>
@@ -2756,14 +2897,16 @@ const ClientContactListPage = () => {
 
         {isMobile ? (
           <>
-            <button
-              type="button"
-              onClick={openAddDialog}
-              className="mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#0891B2] text-white shadow-xl transition-transform active:scale-95"
-              aria-label="Add Contact"
-            >
-              <UserPlus size={22} />
-            </button>
+            {canCreateContacts ? (
+              <button
+                type="button"
+                onClick={openAddDialog}
+                className="mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#0891B2] text-white shadow-xl transition-transform active:scale-95"
+                aria-label="Add Contact"
+              >
+                <UserPlus size={22} />
+              </button>
+            ) : null}
             <Drawer open={isFilterDrawerOpen} onOpenChange={setIsFilterDrawerOpen}>
               <DrawerContent className="max-h-[80vh] rounded-t-[24px] border-none bg-white">
                 <DrawerHeader className="px-5 pb-2 text-left">
@@ -2853,9 +2996,13 @@ const ClientContactListPage = () => {
                     ))}
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => handleSendEmail(viewingContact)}><Mail className="mr-1.5 h-4 w-4" />Send Email</Button>
+                    {canSendEmail ? (
+                      <Button size="sm" variant="outline" onClick={() => handleSendEmail(viewingContact)}><Mail className="mr-1.5 h-4 w-4" />Send Email</Button>
+                    ) : null}
                     <Button size="sm" variant="outline" onClick={() => handleCall(viewingContact)}><Phone className="mr-1.5 h-4 w-4" />Call</Button>
-                    <Button size="sm" onClick={() => openEditDialog(viewingContact)} className="bg-[#0891B2] hover:bg-[#0E7490]"><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>
+                    {canUpdateContacts ? (
+                      <Button size="sm" onClick={() => openEditDialog(viewingContact)} className="bg-[#0891B2] hover:bg-[#0E7490]"><Pencil className="mr-1.5 h-4 w-4" />Edit</Button>
+                    ) : null}
                   </div>
                 </section>
                 <section className="space-y-4">
@@ -2865,14 +3012,16 @@ const ClientContactListPage = () => {
                       <LinkedContactBox label="Organization" value={viewingContact.clientName || "Not linked"} action={viewingContact.clientId ? () => navigate(`/client-list/${viewingContact.clientId}`) : undefined} />
                       <LinkedContactBox
                         label="Primary Deal"
-                        value={viewingContact.dealName || "Create Deal"}
-                        action={() => navigate(viewingContact.dealId
-                          ? `/deals?dealId=${viewingContact.dealId}`
-                          : `/deals?create=1&contactId=${viewingContact.id}${viewingContact.clientId ? `&clientId=${viewingContact.clientId}` : ""}`)}
+                        value={viewingContact.dealName || (canCreateDeals ? "Create Deal" : "Not linked")}
+                        action={viewingContact.dealId
+                          ? (canViewDeals ? () => navigate(`/deals?dealId=${viewingContact.dealId}`) : undefined)
+                          : (canCreateDeals
+                            ? () => navigate(`/deals?create=1&contactId=${viewingContact.id}${viewingContact.clientId ? `&clientId=${viewingContact.clientId}` : ""}`)
+                            : undefined)}
                       />
                       <LinkedContactBox label="Tasks" value="Create / View Tasks" action={() => navigate(`/tasks?contactId=${viewingContact.id}`)} />
                       <LinkedContactBox label="Meetings" value="Calendar" action={() => navigate("/calendar")} />
-                      <LinkedContactBox label="Emails" value={viewingContact.contactEmail || "Mailbox"} action={() => navigate("/letterbox")} />
+                      <LinkedContactBox label="Emails" value={viewingContact.contactEmail || "Mailbox"} action={canViewEmails ? () => navigate("/letterbox") : undefined} />
                       <LinkedContactBox label="Documents" value="Contact Documents" action={() => navigate(`/documents?linkedEntityType=Contact&linkedEntityId=${viewingContact.id}`)} />
                       <LinkedContactBox label="Proposals" value="Related Proposals" action={() => navigate(`/proposals?contactId=${viewingContact.id}`)} />
                       <LinkedContactBox label="Invoices & Payments" value="Billing History" action={() => navigate(`/invoice/list?contactId=${viewingContact.id}`)} />
@@ -2893,23 +3042,25 @@ const ClientContactListPage = () => {
       {/* ============================================ */}
       {/* ADD/EDIT CONTACT DIALOG */}
       {/* ============================================ */}
-      <ContactDialog
-        isOpen={contactDialogOpen}
-        onClose={() => {
-          setContactDialogOpen(false);
-          setEditingContact(null);
-        }}
-        onSubmit={editingContact ? handleUpdateContact : handleAddContact}
-        contact={editingContact}
-        clients={clients}
-        deals={deals}
-        employees={employees}
-      />
+      {(editingContact ? canUpdateContacts : canCreateContacts) ? (
+        <ContactDialog
+          isOpen={contactDialogOpen}
+          onClose={() => {
+            setContactDialogOpen(false);
+            setEditingContact(null);
+          }}
+          onSubmit={editingContact ? handleUpdateContact : handleAddContact}
+          contact={editingContact}
+          clients={clients}
+          deals={deals}
+          employees={employees}
+        />
+      ) : null}
 
       {/* ============================================ */}
       {/* DELETE CONFIRMATION DIALOG */}
       {/* ============================================ */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={canDeleteContacts && deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
             <div className="w-12 h-12 rounded-md bg-red-100 flex items-center justify-center mb-4">
@@ -2933,23 +3084,25 @@ const ClientContactListPage = () => {
             >
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteContact}
-              disabled={isDeleting}
-              className="bg-red-600 hover:bg-red-700 text-[#0F172A] rounded-md"
-            >
-              {isDeleting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Deleting...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Delete Contact
-                </>
-              )}
-            </AlertDialogAction>
+            {canDeleteContacts ? (
+              <AlertDialogAction
+                onClick={handleDeleteContact}
+                disabled={isDeleting}
+                className="bg-red-600 hover:bg-red-700 text-[#0F172A] rounded-md"
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete Contact
+                  </>
+                )}
+              </AlertDialogAction>
+            ) : null}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

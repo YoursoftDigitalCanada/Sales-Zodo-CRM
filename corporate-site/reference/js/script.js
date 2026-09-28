@@ -142,13 +142,13 @@
         form.reset();
         // Re-set interest
         interestCards.forEach(c => c.classList.remove('bd-int-card--active'));
-        const first = document.querySelector('.bd-int-card[data-value="roofing"]');
+        const first = document.querySelector('.bd-int-card[data-value="sales"]');
         if (first) {
           first.classList.add('bd-int-card--active');
           first.setAttribute('aria-pressed', 'true');
           first.setAttribute('aria-checked', 'true');
         }
-        if (interestVal) interestVal.value = 'roofing';
+        if (interestVal) interestVal.value = 'sales';
       }, 1500);
     });
   }

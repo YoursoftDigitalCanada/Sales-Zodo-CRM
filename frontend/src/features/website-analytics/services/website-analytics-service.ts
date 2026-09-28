@@ -95,6 +95,7 @@ export interface WebsiteHeatmapPoint {
 export interface WebsiteSession {
   id: string;
   siteId: string;
+  visitorId?: string | null;
   sessionKey: string;
   startedAt: string;
   endedAt?: string | null;
@@ -385,7 +386,7 @@ export async function createWebsiteAnalyticsSite(payload: { name: string; domain
   return data(await api.post("/website-analytics/sites", payload));
 }
 
-export async function updateWebsiteAnalyticsSite(id: string, payload: Partial<{ name: string; domain: string; isActive: boolean }>): Promise<WebsiteAnalyticsSite> {
+export async function updateWebsiteAnalyticsSite(id: string, payload: Partial<{ name: string; domain: string; isActive: boolean; privacySettings: Record<string, unknown> }>): Promise<WebsiteAnalyticsSite> {
   return data(await api.put(`/website-analytics/sites/${id}`, payload));
 }
 

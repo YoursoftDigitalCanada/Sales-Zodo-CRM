@@ -58,6 +58,10 @@ export async function updateCall(id: string, data: EngagementRecord) {
   return extractApiData<EngagementRecord>(response.data);
 }
 
+export async function deleteCall(id: string) {
+  await api.delete(`/engagement/calls/${id}`);
+}
+
 export async function scheduleEngagementMeeting(data: EngagementRecord) {
   const response = await api.post("/engagement/meetings", data);
   return extractApiData<EngagementRecord>(response.data);

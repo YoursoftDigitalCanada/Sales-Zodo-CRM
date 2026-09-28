@@ -39,6 +39,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   const { toast } = useToast();
 
   const handleSend = () => {
+    if (disabled) return;
     if (!messageInput.trim()) return;
     onSendMessage(messageInput.trim());
     setMessageInput("");
@@ -60,6 +61,10 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) {
+      event.target.value = "";
+      return;
+    }
     const files = event.target.files;
     if (!files) return;
 
@@ -92,6 +97,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   };
 
   const handleInsertLocation = () => {
+    if (disabled) return;
     const address = window.prompt("Enter the address or site location");
     if (!address?.trim()) return;
     const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(address.trim())}`;
@@ -99,6 +105,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   };
 
   const handleInsertContact = () => {
+    if (disabled) return;
     const contactName = window.prompt("Enter the contact name");
     if (!contactName?.trim()) return;
     const contactValue = window.prompt("Enter the phone number or email");
@@ -109,6 +116,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   };
 
   const handleVoiceInput = () => {
+    if (disabled) return;
     const SpeechRecognitionCtor =
       typeof window !== "undefined"
         ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)
@@ -228,7 +236,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
           <div className="flex-1 relative">
             <Input
               type="text"
-              placeholder="Type a message..."
+              placeholder={disabled ? "Read-only chat access" : "Type a message..."}
               value={messageInput}
               onChange={(e) => setMessageInput(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -239,7 +247,10 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
             {/* Emoji Button */}
             <DropdownMenu open={showEmojiPicker} onOpenChange={setShowEmojiPicker}>
               <DropdownMenuTrigger asChild>
-                <button className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-md transition-all">
+                <button
+                  disabled={disabled}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                >
                   <Smile size={18} className="text-[#94A3B8]" />
                 </button>
               </DropdownMenuTrigger>
@@ -248,7 +259,9 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
                   {quickEmojis.map((emoji) => (
                     <button
                       key={emoji}
+                      disabled={disabled}
                       onClick={() => {
+                        if (disabled) return;
                         setMessageInput((prev) => prev + emoji);
                         setShowEmojiPicker(false);
                       }}

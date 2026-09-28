@@ -1,5 +1,10 @@
+import path from 'path';
+
 const mockFilesRepository = {
   findByShareLink: jest.fn(),
+  findById: jest.fn(),
+  findByIdIncludingDeleted: jest.fn(),
+  permanentDelete: jest.fn(),
   create: jest.fn(),
 };
 
@@ -27,16 +32,27 @@ jest.mock('../../src/common/events/event-bus', () => ({
   eventBus: { emit: jest.fn() },
 }));
 
+const mockExistsSync = jest.fn(() => true);
+const mockRealpathSync = jest.fn((filePath: string) => filePath);
+const mockReadFileSync = jest.fn(() => Buffer.from('file-bytes'));
+const mockUnlinkSync = jest.fn();
+
 jest.mock('fs', () => ({
-  existsSync: jest.fn(() => true),
-  readFileSync: jest.fn(() => Buffer.from('file-bytes')),
+  existsSync: mockExistsSync,
+  realpathSync: mockRealpathSync,
+  readFileSync: mockReadFileSync,
+  unlinkSync: mockUnlinkSync,
 }));
 
 import { filesService } from '../../src/modules/files/files.service';
 
 describe('FilesService shared downloads', () => {
+  const tenantFilePath = path.resolve(process.cwd(), 'uploads', 'tenant-a', 'file.pdf');
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockExistsSync.mockReturnValue(true);
+    mockRealpathSync.mockImplementation((filePath: string) => filePath);
     mockDb.folder.findFirst.mockResolvedValue({ id: 'folder-1' });
     mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1' });
     mockDb.client.findFirst.mockResolvedValue({ id: 'company-1' });
@@ -49,7 +65,7 @@ describe('FilesService shared downloads', () => {
       id: 'file-1',
       tenantId: 'tenant-a',
       isShared: true,
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       originalName: 'Invoice.pdf',
       mimeType: 'application/pdf',
     });
@@ -57,7 +73,7 @@ describe('FilesService shared downloads', () => {
     const result = await filesService.downloadByShareLink('token-1');
 
     expect(mockFilesRepository.findByShareLink).toHaveBeenCalledWith('token-1');
-    expect(result).toEqual({ filePath: '/tmp/file.pdf', fileName: 'Invoice.pdf', mimeType: 'application/pdf' });
+    expect(result).toEqual({ filePath: tenantFilePath, fileName: 'Invoice.pdf', mimeType: 'application/pdf' });
   });
 
   it('blocks disabled share links even if a stale token is present', async () => {
@@ -66,7 +82,7 @@ describe('FilesService shared downloads', () => {
       tenantId: 'tenant-a',
       isShared: false,
       shareLink: 'token-1',
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       originalName: 'Invoice.pdf',
       mimeType: 'application/pdf',
     });
@@ -80,7 +96,7 @@ describe('FilesService shared downloads', () => {
       tenantId: 'tenant-a',
       isShared: true,
       shareExpiresAt: new Date('2020-01-01T00:00:00.000Z'),
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       originalName: 'Invoice.pdf',
       mimeType: 'application/pdf',
     });
@@ -92,13 +108,14 @@ describe('FilesService shared downloads', () => {
     mockDb.folder.findFirst.mockResolvedValue(null);
 
     await expect(filesService.upload('tenant-a', {
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       originalname: 'Proposal.pdf',
       mimetype: 'application/pdf',
       size: 10,
     } as any, { folderId: 'folder-other', uploadedById: 'user-1' })).rejects.toThrow('Folder does not belong to this tenant');
 
     expect(mockFilesRepository.create).not.toHaveBeenCalled();
+    expect(mockUnlinkSync).toHaveBeenCalledWith(tenantFilePath);
   });
 
   it('validates upload links and stores the uploader on the file', async () => {
@@ -109,7 +126,7 @@ describe('FilesService shared downloads', () => {
       originalName: 'Proposal.pdf',
       mimeType: 'application/pdf',
       size: BigInt(10),
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       extension: '.pdf',
       checksum: 'checksum',
       folderId: 'folder-1',
@@ -125,7 +142,7 @@ describe('FilesService shared downloads', () => {
     });
 
     const result = await filesService.upload('tenant-a', {
-      path: '/tmp/file.pdf',
+      path: tenantFilePath,
       originalname: 'Proposal.pdf',
       mimetype: 'application/pdf',
       size: 10,
@@ -137,5 +154,105 @@ describe('FilesService shared downloads', () => {
       uploadedById: 'user-1',
     }));
     expect(result.uploadedById).toBe('user-1');
+  });
+
+  it('rejects shared downloads whose stored path escapes the tenant upload root', async () => {
+    mockFilesRepository.findByShareLink.mockResolvedValue({
+      id: 'file-outside',
+      tenantId: 'tenant-a',
+      isShared: true,
+      path: path.resolve(process.cwd(), 'private', 'secret.txt'),
+      originalName: 'secret.txt',
+      mimeType: 'text/plain',
+    });
+
+    await expect(filesService.downloadByShareLink('token-outside')).rejects.toThrow(
+      'File path is outside the tenant upload directory',
+    );
+  });
+
+  it('does not unlink or delete metadata for an out-of-root stored path', async () => {
+    mockFilesRepository.findByIdIncludingDeleted.mockResolvedValue({
+      id: 'file-outside',
+      tenantId: 'tenant-a',
+      name: 'secret.txt',
+      path: path.resolve(process.cwd(), 'private', 'secret.txt'),
+    });
+
+    await expect(filesService.permanentDelete('file-outside', 'tenant-a')).rejects.toThrow(
+      'File path is outside the tenant upload directory',
+    );
+
+    expect(mockUnlinkSync).not.toHaveBeenCalled();
+    expect(mockFilesRepository.permanentDelete).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stored path whose symlink resolves outside the tenant upload root', async () => {
+    const escapedPath = path.resolve(process.cwd(), 'private', 'secret.txt');
+    mockRealpathSync.mockImplementation((filePath: string) => (
+      filePath === tenantFilePath ? escapedPath : filePath
+    ));
+    mockFilesRepository.findById.mockResolvedValue({
+      id: 'file-symlink',
+      tenantId: 'tenant-a',
+      name: 'file.pdf',
+      originalName: 'file.pdf',
+      mimeType: 'application/pdf',
+      path: tenantFilePath,
+    });
+
+    await expect(filesService.download('file-symlink', 'tenant-a')).rejects.toThrow(
+      'File path is outside the tenant upload directory',
+    );
+  });
+
+  it('registers a trusted generated document already written inside the tenant root', async () => {
+    mockFilesRepository.create.mockImplementation(async (_tenantId: string, data: any) => ({
+      id: 'generated-file',
+      tenantId: 'tenant-a',
+      ...data,
+      size: BigInt(data.size),
+      folderId: null,
+      isStarred: false,
+      isShared: false,
+      shareLink: null,
+      shareExpiresAt: null,
+      tags: [],
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      deletedAt: null,
+    }));
+
+    const result = await filesService.create('tenant-a', {
+      name: 'Invoice.pdf',
+      originalName: 'Invoice.pdf',
+      mimeType: 'application/pdf',
+      size: 10,
+      path: tenantFilePath,
+      extension: '.pdf',
+      checksum: 'checksum',
+    });
+
+    expect(mockFilesRepository.create).toHaveBeenCalledWith('tenant-a', expect.objectContaining({
+      path: tenantFilePath,
+      mimeType: 'application/pdf',
+    }));
+    expect(result).not.toHaveProperty('path');
+  });
+
+  it('deletes trusted virtual directory metadata without touching the filesystem', async () => {
+    mockFilesRepository.findByIdIncludingDeleted.mockResolvedValue({
+      id: 'virtual-folder',
+      tenantId: 'tenant-a',
+      name: 'Project documents',
+      mimeType: 'application/x-directory',
+      path: '/projects/project-1/documents',
+    });
+    mockFilesRepository.permanentDelete.mockResolvedValue({ id: 'virtual-folder' });
+
+    await filesService.permanentDelete('virtual-folder', 'tenant-a');
+
+    expect(mockUnlinkSync).not.toHaveBeenCalled();
+    expect(mockFilesRepository.permanentDelete).toHaveBeenCalledWith('virtual-folder', 'tenant-a');
   });
 });

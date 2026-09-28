@@ -130,7 +130,7 @@ export function ActiveTimer({
                   <span className="truncate">{selectedProject.name}</span>
                 </div>
               ) : (
-                <span className="text-[#94A3B8]">Select Project</span>
+                <span className="text-[#94A3B8]">Select Deal</span>
               )}
               <ChevronDown size={16} className="ml-2 text-[#94A3B8]" />
             </Button>

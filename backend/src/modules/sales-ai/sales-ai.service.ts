@@ -1,6 +1,8 @@
 import { prisma } from '../../config/database';
-import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
+import { hasPermissionWithAliases } from '../../common/constants/permission-aliases';
+import { PERMISSIONS } from '../../common/constants/permissions';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
 import { llmAdapterService } from '../copilot/llm-adapter.service';
@@ -37,7 +39,7 @@ export class SalesAIService {
     this.initialized = true;
 
     eventBus.on('lead.created', async (event) => {
-      const result = await this.scoreLead(event.tenantId, { leadId: event.leadId, autoUpdate: true }, event.ownerId).catch(() => null);
+      const result = await this.scoreLead(event.tenantId, { leadId: event.leadId, autoUpdate: true }, event.ownerUserId).catch(() => null);
       if (result && result.score >= 75) {
         await this.ensureTask(event.tenantId, {
           leadId: event.leadId,
@@ -47,35 +49,77 @@ export class SalesAIService {
           priority: 'HIGH',
         });
       }
-    });
+    }, 'sales-ai.lead-score-on-create');
 
-    eventBus.on('proposal.sent', async (event: any) => {
-      if (!event.leadId && !event.projectId) return;
-      await this.generateEmail(event.tenantId, {
-        leadId: event.leadId,
-        dealId: event.projectId,
-        templateType: 'proposal follow-up',
-        tone: 'Professional',
-        goal: 'Follow up on the proposal and book the next decision conversation.',
-      }, event.ownerId).catch(() => null);
-    });
   }
 
-  async salesChat(tenantId: string, data: Record<string, any>, userId?: string) {
+  async salesChat(tenantId: string, data: Record<string, any>, userId?: string, permissions?: string[]) {
     const message = String(data.message || '').trim();
     if (!message) throw new BadRequestError('Message is required', ErrorCodes.VALIDATION_FAILED);
-    const crm = await this.queryCRM(tenantId, { query: message }, userId);
+    const crm = await this.queryCRM(tenantId, { query: message }, userId, permissions);
+    const requestedDealId = data.dealId || data.projectId;
+    const focusedDeal = requestedDealId
+      ? await prisma.project.findFirst({
+          where: { id: requestedDealId, tenantId, deletedAt: null },
+          select: {
+            id: true,
+            name: true,
+            dealStatus: true,
+            dealValue: true,
+            expectedDealValue: true,
+            contractValue: true,
+            expectedClosureDate: true,
+            nextStep: true,
+            client: { select: { clientName: true } },
+            tasks: {
+              where: { status: { notIn: ['DONE', 'COMPLETED', 'CANCELLED'] } },
+              select: { id: true, title: true, status: true, dueDate: true },
+              orderBy: { dueDate: 'asc' },
+              take: 10,
+            },
+          },
+        })
+      : null;
+    if (requestedDealId && !focusedDeal) {
+      throw new NotFoundError('Deal not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+    const focusedDealContext = focusedDeal
+      ? {
+          id: focusedDeal.id,
+          name: focusedDeal.name,
+          organization: focusedDeal.client?.clientName || null,
+          stage: focusedDeal.dealStatus,
+          value: n(focusedDeal.dealValue || focusedDeal.expectedDealValue || focusedDeal.contractValue),
+          expectedCloseDate: focusedDeal.expectedClosureDate,
+          nextStep: focusedDeal.nextStep,
+          openTasks: focusedDeal.tasks,
+        }
+      : null;
     const llm = await llmAdapterService.generate({
       systemPrompt: `You are the Sales AI Assistant for Zodo. Help sales reps manage business relationships and move opportunities forward. Use only the supplied tenant-scoped CRM facts. Use general sales terms: leads, companies, contacts, deals, proposals, contracts, invoices, and subscriptions.`,
       userMessage: message,
-      contextSummary: JSON.stringify(crm.summary).slice(0, 6000),
+      contextSummary: JSON.stringify({ crm: crm.summary, focusedDeal: focusedDealContext }).slice(0, 6000),
       maxTokens: 700,
       temperature: 0.4,
     });
+    const focusedDealRecord = focusedDeal
+      ? {
+          type: 'Deal',
+          id: focusedDeal.id,
+          label: focusedDeal.name,
+          href: `/deals?dealId=${focusedDeal.id}`,
+          meta: [focusedDeal.dealStatus || 'Open', focusedDeal.client?.clientName].filter(Boolean).join(' · '),
+        }
+      : null;
+    const records = focusedDealRecord
+      ? [focusedDealRecord, ...crm.records.filter((record: Record<string, any>) => !(record.type === 'Deal' && record.id === focusedDealRecord.id))]
+      : crm.records;
     return {
-      answer: llm?.text || crm.answer,
-      aiAvailable: llmAdapterService.isAvailable(),
-      records: crm.records,
+      answer: llm?.text || (focusedDealContext
+        ? `${focusedDealContext.name} is in ${focusedDealContext.stage || 'an open stage'}. ${focusedDealContext.nextStep ? `Next step: ${focusedDealContext.nextStep}` : 'No next step is recorded.'}`
+        : crm.answer),
+      aiAvailable: Boolean(llm),
+      records,
       suggestedPrompts: [
         'Show hot leads',
         'Which deals are closing this week?',
@@ -88,7 +132,7 @@ export class SalesAIService {
   async scoreLead(tenantId: string, data: Record<string, any>, userId?: string) {
     const leadId = data.leadId;
     if (!leadId) throw new BadRequestError('leadId is required', ErrorCodes.VALIDATION_FAILED);
-    const result = { ...await getLeadScore(tenantId, leadId), aiAvailable: llmAdapterService.isAvailable() };
+    const result = { ...await getLeadScore(tenantId, leadId), aiAvailable: false };
     const { score, temperature, recommendedNextAction } = result;
     if (data.confirmUpdate === true || data.autoUpdate === true) {
       await prisma.lead.update({ where: { id: leadId, tenantId }, data: { leadScore: score, leadScoreScale: 100, temperature: temperature as any, nextStep: recommendedNextAction } });
@@ -134,7 +178,7 @@ export class SalesAIService {
       });
       await this.log(tenantId, 'Email', draft.id, 'AI generated email draft', userId, { templateType, tone });
     }
-    return { ...generated, templateType, tone, aiAvailable: llmAdapterService.isAvailable(), draftId: draft?.id || null };
+    return { ...generated, templateType, tone, aiAvailable: Boolean(llm), draftId: draft?.id || null };
   }
 
   async dealInsights(tenantId: string, data: Record<string, any>, userId?: string) {
@@ -154,7 +198,7 @@ export class SalesAIService {
     const stuckReason = daysSinceActivity >= 7 ? `No activity for ${daysSinceActivity} days.` : !deal.nextStep ? 'No next step is recorded.' : 'Deal is moving normally.';
     const nextBestAction = riskLevel === 'High' ? 'Call the decision maker and send a direct recap with a demo/proposal decision deadline.' : riskLevel === 'Medium' ? 'Create a follow-up task and send a value-based email.' : 'Continue the planned next step.';
     const suggestedEmail = await this.generateEmail(tenantId, { ...data, templateType: deal.dealStatus === 'Proposal Sent' ? 'proposal follow-up' : 'demo follow-up', tone: 'Professional', goal: nextBestAction }, userId).catch(() => null);
-    const result = { riskLevel, stuckReason, nextBestAction, suggestedEmail: suggestedEmail?.body || this.fallbackEmail('follow-up', 'Professional', { accountName: deal.client?.clientName, dealName: deal.name }), callScript: `Hi, this is ${data.repName || 'the Zodo team'}. I wanted to reconnect on ${deal.name} and confirm the best next step.`, lastActivityAt: lastActivity?.createdAt || null, openTasks: openTasks.length, proposalStatus: deal.quote?.status || null, aiAvailable: llmAdapterService.isAvailable() };
+    const result = { riskLevel, stuckReason, nextBestAction, suggestedEmail: suggestedEmail?.body || this.fallbackEmail('follow-up', 'Professional', { accountName: deal.client?.clientName, dealName: deal.name }), callScript: `Hi, this is ${data.repName || 'the Zodo team'}. I wanted to reconnect on ${deal.name} and confirm the best next step.`, lastActivityAt: lastActivity?.createdAt || null, openTasks: openTasks.length, proposalStatus: deal.quote?.status || null, aiAvailable: suggestedEmail?.aiAvailable === true };
     if (data.confirmUpdate === true) {
       await prisma.project.update({ where: { id: deal.id }, data: { customFields: { ...((deal.customFields as any) || {}), aiDealInsight: result } as any } });
       await this.log(tenantId, 'Project', deal.id, 'AI deal insight generated', userId, result);
@@ -170,7 +214,7 @@ export class SalesAIService {
     const llm = await llmAdapterService.generate({ systemPrompt: llmAdapterService.getSystemPrompt('summary'), userMessage: 'Summarize this sales activity and identify next actions.', contextSummary: String(notes).slice(0, 6000), maxTokens: 450, temperature: 0.3 });
     const summary = llm?.text || `Summary: ${logs.length} recent activities found. Next action: confirm the latest open follow-up and update the CRM.`;
     await this.log(tenantId, target.type, target.id, 'AI activity summary generated', userId, { summary });
-    return { summary, aiAvailable: llmAdapterService.isAvailable(), activityCount: logs.length };
+    return { summary, aiAvailable: Boolean(llm), activityCount: logs.length };
   }
 
   async followUpSuggestions(tenantId: string, data: Record<string, any>, userId?: string) {
@@ -184,10 +228,10 @@ export class SalesAIService {
       suggestions.push(insight.nextBestAction);
     }
     if (!suggestions.length) suggestions.push('Create a follow-up task, send a concise value email, and schedule the next conversation.');
-    return { suggestions: [...new Set(suggestions)], aiAvailable: llmAdapterService.isAvailable() };
+    return { suggestions: [...new Set(suggestions)], aiAvailable: false };
   }
 
-  async queryCRM(tenantId: string, data: Record<string, any>, userId?: string) {
+  async queryCRM(tenantId: string, data: Record<string, any>, userId?: string, permissions?: string[]) {
     const query = String(data.query || data.message || '').toLowerCase();
     const now = new Date();
     const weekEnd = addDays(now, 7);
@@ -196,22 +240,27 @@ export class SalesAIService {
     let answer = 'I searched the tenant CRM data. Try asking about hot leads, deals closing this week, overdue tasks, stuck deals, or subscription renewals.';
 
     if (/hot leads/.test(query)) {
+      this.requireQueryPermission(permissions, PERMISSIONS.LEADS_VIEW);
       const leads = await prisma.lead.findMany({ where: { tenantId, temperature: 'HOT' }, take: 10, orderBy: { updatedAt: 'desc' } });
       records = leads.map((lead) => ({ type: 'Lead', id: lead.id, label: `${lead.firstName} ${lead.lastName}`, href: `/leads/${lead.id}`, meta: lead.companyName || lead.email }));
       answer = `${records.length} hot leads found.`;
     } else if (/closing.*week|deals.*week/.test(query)) {
+      this.requireQueryPermission(permissions, PERMISSIONS.PROJECTS_VIEW);
       const deals = await prisma.project.findMany({ where: { tenantId, deletedAt: null, expectedClosureDate: { gte: now, lte: weekEnd }, NOT: [{ dealStatus: { equals: 'Lost', mode: 'insensitive' } }] }, take: 10, orderBy: { expectedClosureDate: 'asc' } });
       records = deals.map((deal) => ({ type: 'Deal', id: deal.id, label: deal.name, href: `/deals?dealId=${deal.id}`, meta: `${deal.dealStatus || 'Open'} · ${money(deal.dealValue || deal.expectedDealValue || deal.contractValue)}` }));
       answer = `${records.length} deals are closing this week.`;
     } else if (/overdue/.test(query) && /rep|task/.test(query)) {
+      this.requireQueryPermission(permissions, PERMISSIONS.TASKS_VIEW);
       const tasks = await prisma.task.findMany({ where: { tenantId, dueDate: { lt: now }, status: { notIn: ['DONE', 'COMPLETED', 'CANCELLED'] } }, include: { assignedTo: { include: { user: true } } }, take: 20 });
       records = tasks.map((task) => ({ type: 'Task', id: task.id, label: task.title, href: `/tasks?taskId=${task.id}`, meta: task.assignedTo ? `${task.assignedTo.user.firstName} ${task.assignedTo.user.lastName}` : 'Unassigned' }));
       answer = `${records.length} overdue follow-up tasks found.`;
     } else if (/high.value|without next task|next action/.test(query)) {
+      this.requireQueryPermission(permissions, PERMISSIONS.PROJECTS_VIEW);
       const deals = await prisma.project.findMany({ where: { tenantId, deletedAt: null, nextStep: null, OR: [{ dealValue: { gte: 10000 } }, { expectedDealValue: { gte: 10000 } }, { contractValue: { gte: 10000 } }] }, take: 10 });
       records = deals.map((deal) => ({ type: 'Deal', id: deal.id, label: deal.name, href: `/deals?dealId=${deal.id}`, meta: money(deal.dealValue || deal.expectedDealValue || deal.contractValue) }));
       answer = `${records.length} high-value deals need a next action.`;
     } else if (/renew/.test(query) && /subscription/.test(query)) {
+      this.requireQueryPermission(permissions, PERMISSIONS.SUBSCRIPTIONS_VIEW);
       const subs = await prisma.customerSubscription.findMany({ where: { tenantId, renewalDate: { gte: now, lte: monthEnd }, status: { notIn: ['CANCELLED', 'EXPIRED'] } }, include: { client: true }, take: 10, orderBy: { renewalDate: 'asc' } });
       records = subs.map((sub) => ({ type: 'Subscription', id: sub.id, label: sub.subscriptionNumber || sub.planName, href: `/subscriptions?subscriptionId=${sub.id}`, meta: `${sub.client.clientName} · renews ${sub.renewalDate.toLocaleDateString()}` }));
       answer = `${records.length} subscriptions renew this month.`;
@@ -219,6 +268,16 @@ export class SalesAIService {
 
     await this.log(tenantId, 'AIQuery', userId || tenantId, 'Natural-language CRM query', userId, { query: data.query || data.message, count: records.length });
     return { answer, records, summary: { query, records } };
+  }
+
+  private requireQueryPermission(permissions: string[] | undefined, permissionCode: string) {
+    if (permissions === undefined || hasPermissionWithAliases(permissions, permissionCode)) {
+      return;
+    }
+    throw new ForbiddenError(
+      'You do not have permission to query that CRM module.',
+      ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
+    );
   }
 
   private async loadContext(tenantId: string, data: Record<string, any>) {

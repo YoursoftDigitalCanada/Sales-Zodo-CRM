@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, BarChart3, Calendar as CalendarIcon, Download, List, Loader2, Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, BarChart3, Calendar as CalendarIcon, Download, List, Loader2, Pencil, Plus, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,6 +21,7 @@ import {
   type ViewMode,
   type WeeklyData,
 } from "@/components/time-tracking";
+import { formatDuration, localDateKey } from "@/components/time-tracking/utils";
 import {
   clockIn,
   clockOut,
@@ -85,6 +86,52 @@ function buildWeeklyData(entries: TimeEntry[]): WeeklyData[] {
   });
 }
 
+export function TimeEntriesCalendar({ entries, onEdit, canEdit }: { entries: TimeEntry[]; onEdit: (entry: TimeEntry) => void; canEdit: boolean }) {
+  const today = new Date();
+  const [selectedDay, setSelectedDay] = useState(today.getDate());
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const entriesByDay = useMemo(() => entries.reduce<Record<string, TimeEntry[]>>((days, entry) => {
+    const key = localDateKey(entry.startTime);
+    (days[key] ||= []).push(entry);
+    return days;
+  }, {}), [entries]);
+  const selectedDate = new Date(year, month, selectedDay);
+  const selectedEntries = entriesByDay[localDateKey(selectedDate)] || [];
+
+  return (
+    <section className="rounded-md border border-[#E2E8F0] bg-white p-3 sm:p-5" aria-label="Time entries calendar">
+      <h2 className="mb-4 text-base font-semibold text-[#0F172A]">{today.toLocaleDateString("en-CA", { month: "long", year: "numeric" })}</h2>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[#64748B] sm:gap-2">
+        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <span key={day} className="py-1">{day}</span>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
+        {Array.from({ length: firstWeekday }, (_, index) => <span key={`blank-${index}`} aria-hidden="true" />)}
+        {Array.from({ length: daysInMonth }, (_, index) => {
+          const day = index + 1;
+          const date = new Date(year, month, day);
+          const dayEntries = entriesByDay[localDateKey(date)] || [];
+          const seconds = dayEntries.reduce((total, entry) => total + entry.duration, 0);
+          return <button key={day} type="button" onClick={() => setSelectedDay(day)} aria-label={date.toLocaleDateString("en-CA", { dateStyle: "full" })} aria-pressed={selectedDay === day} className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-md border p-1 text-sm sm:min-h-20 ${selectedDay === day ? "border-[#0891B2] bg-cyan-50" : "border-[#E2E8F0] hover:bg-[#F8FAFC]"}`}>
+            <span className="font-semibold">{day}</span>
+            {dayEntries.length > 0 && <span className="text-[10px] text-[#475569] sm:text-xs">{dayEntries.length} {dayEntries.length === 1 ? "entry" : "entries"}</span>}
+            {seconds > 0 && <span className="hidden text-xs text-[#0891B2] sm:block">{Math.round(seconds / 60)}m</span>}
+          </button>;
+        })}
+      </div>
+      <div className="mt-5 border-t border-[#E2E8F0] pt-4">
+        <h3 className="text-sm font-semibold text-[#0F172A]">{selectedDate.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</h3>
+        {selectedEntries.length === 0 ? <p className="mt-2 text-sm text-[#64748B]">No time entries for this day.</p> : <div className="mt-3 divide-y divide-[#E2E8F0]">{selectedEntries.map((entry) => <div key={entry.id} className="flex min-w-0 items-center justify-between gap-3 py-3">
+          <div className="min-w-0"><p className="break-words text-sm font-medium text-[#0F172A]">{entry.description}</p><p className="text-xs text-[#64748B]">{entry.startTime.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })}</p></div>
+          <div className="flex shrink-0 items-center gap-2"><span className="text-sm tabular-nums">{formatDuration(entry.duration)}</span>{canEdit && <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${entry.description}`} onClick={() => onEdit(entry)}><Pencil size={15} /></Button>}</div>
+        </div>)}</div>}
+      </div>
+    </section>
+  );
+}
+
 export default function TimeTrackingPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -99,21 +146,25 @@ export default function TimeTrackingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [lookupWarning, setLookupWarning] = useState("");
   const canCreateEntry = canPerformAction("time-tracking", "create");
   const canUpdateEntry = canPerformAction("time-tracking", "update");
   const canDeleteEntry = canPerformAction("time-tracking", "delete");
+  const canViewProjects = canPerformAction("projects", "view");
+  const canViewTasks = canPerformAction("tasks", "view");
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setLoadError("");
+    setLookupWarning("");
+
+    const lookupPromise = Promise.allSettled([
+      canViewProjects ? getProjects({ limit: 200 }) : Promise.resolve([] as ProjectEntity[]),
+      canViewTasks ? getTasks({ limit: 200 }) : Promise.resolve([] as TaskEntity[]),
+    ]);
+
     try {
-      const [projects, tasks, entries] = await Promise.all([
-        getProjects({ limit: 200 }),
-        getTasks({ limit: 300 }),
-        getTimeEntries("month"),
-      ]);
-      setProjectRecords(projects);
-      setTaskRecords(tasks);
+      const entries = await getTimeEntries("month");
       setApiEntries(entries);
       const active = entries.find((entry) => entry.status === "CLOCKED_IN");
       setTimerState(active ? {
@@ -132,7 +183,19 @@ export default function TimeTrackingPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+
+    const [projectsResult, tasksResult] = await lookupPromise;
+    setProjectRecords(projectsResult.status === "fulfilled" ? projectsResult.value : []);
+    setTaskRecords(tasksResult.status === "fulfilled" ? tasksResult.value : []);
+
+    const unavailableLookups = [
+      canViewProjects && projectsResult.status === "rejected" ? "deal" : null,
+      canViewTasks && tasksResult.status === "rejected" ? "task" : null,
+    ].filter(Boolean);
+    if (unavailableLookups.length) {
+      setLookupWarning(`Time entries loaded, but ${unavailableLookups.join(" and ")} names are unavailable with your current access.`);
+    }
+  }, [canViewProjects, canViewTasks]);
 
   useEffect(() => { void loadData(); }, [loadData]);
 
@@ -158,7 +221,7 @@ export default function TimeTrackingPage() {
       id: UNASSIGNED_PROJECT_ID,
       name: "General work",
       color: "#64748B",
-      client: "No project",
+      client: "No deal",
       tracked: trackedByProject[UNASSIGNED_PROJECT_ID] || 0,
     }];
   }, [completedEntries, projectRecords]);
@@ -187,7 +250,7 @@ export default function TimeTrackingPage() {
         projectId: timerState.projectId && timerState.projectId !== UNASSIGNED_PROJECT_ID ? timerState.projectId : undefined,
         taskId: timerState.taskId || undefined,
         billable: timerState.isBillable,
-        hourlyRate: timerState.isBillable ? 75 : undefined,
+        hourlyRate: undefined,
       });
       setApiEntries((entries) => [active, ...entries.filter((entry) => entry.id !== active.id)]);
       setTimerState((state) => ({ ...state, isRunning: true, isPaused: false, startTime: new Date(active.startTime), pausedTime: 0 }));
@@ -289,7 +352,7 @@ export default function TimeTrackingPage() {
       const task = tasks.find((item) => item.id === entry.taskId);
       return [entry.startTime.toISOString(), entry.endTime?.toISOString() || "", project?.name || "General work", task?.name || "", entry.description, entry.duration / 3600, entry.isBillable ? "Yes" : "No", entry.hourlyRate || ""];
     });
-    const csv = [["Start", "End", "Project", "Task", "Description", "Hours", "Billable", "Hourly rate"], ...rows].map((row) => row.map(escape).join(",")).join("\n");
+    const csv = [["Start", "End", "Deal", "Task", "Description", "Hours", "Billable", "Hourly rate"], ...rows].map((row) => row.map(escape).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
@@ -304,11 +367,11 @@ export default function TimeTrackingPage() {
     <div className="min-h-screen bg-[#F8FAFC]">
       <header className="crm-module-header border-b border-[rgba(15,23,42,0.06)] bg-white px-4 py-4 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div><h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">Time Tracking</h1><p className="mt-1 text-sm text-[#475569]">Record billable and internal work against live CRM projects.</p></div>
+          <div><h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">Time Tracking</h1><p className="mt-1 text-sm text-[#475569]">Record billable and internal work against live CRM deals.</p></div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}><TabsList className="bg-[#F8FAFC]"><TabsTrigger value="list" aria-label="List view"><List size={16} /><span className="hidden sm:inline">List</span></TabsTrigger><TabsTrigger value="weekly" aria-label="Weekly view"><BarChart3 size={16} /><span className="hidden sm:inline">Weekly</span></TabsTrigger><TabsTrigger value="calendar" aria-label="Calendar view"><CalendarIcon size={16} /><span className="hidden sm:inline">Calendar</span></TabsTrigger></TabsList></Tabs>
             <Button variant="outline" size="icon" onClick={() => void loadData()} aria-label="Refresh time entries"><RefreshCw size={16} /></Button>
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2"><Download size={16} /><span className="hidden sm:inline">Export</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={exportCsv}>Export CSV</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2" disabled={isLoading || Boolean(loadError) || completedEntries.length === 0}><Download size={16} /><span className="hidden sm:inline">Export</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={exportCsv}>Export CSV</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
             {canCreateEntry && <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={() => { setEditingEntry(null); setShowAddDialog(true); }} className="flex h-10 items-center gap-2 rounded-md bg-[#0891B2] px-3 font-medium text-white sm:px-4"><Plus size={18} />Add Entry</motion.button>}
           </div>
         </div>
@@ -316,10 +379,11 @@ export default function TimeTrackingPage() {
 
       <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
         {loadError && <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span className="flex items-center gap-2"><AlertCircle size={18} />{loadError}</span><Button variant="outline" size="sm" onClick={() => void loadData()}>Retry</Button></div>}
-        {isLoading ? <div className="flex min-h-[360px] items-center justify-center text-[#64748B]"><Loader2 className="mr-2 animate-spin" size={20} />Loading time entries...</div> : <>
+        {lookupWarning && <div className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{lookupWarning}</div>}
+        {isLoading ? <div className="flex min-h-[360px] items-center justify-center text-[#64748B]"><Loader2 className="mr-2 animate-spin" size={20} />Loading time entries...</div> : loadError ? null : <>
           <StatsCards todaySeconds={todaySeconds} weekSeconds={weekSeconds} monthSeconds={monthSeconds} billableSeconds={billableSeconds} earnings={earnings} />
           {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <div className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={projects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></div> : <div className="rounded-md border border-[#E2E8F0] bg-white p-4 text-sm text-[#64748B]">You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
-          {viewMode === "weekly" ? <div className="grid gap-6 lg:grid-cols-2"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/projects/${id}`)} /></div> : viewMode === "calendar" ? table : <div className="grid grid-cols-1 gap-6 lg:grid-cols-3"><div className="space-y-6 lg:col-span-1"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/projects/${id}`)} /></div><div className="lg:col-span-2">{table}</div></div>}
+          {viewMode === "weekly" ? <div className="grid gap-6 lg:grid-cols-2"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="grid grid-cols-1 gap-6 lg:grid-cols-3"><div className="space-y-6 lg:col-span-1"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div><div className="lg:col-span-2">{table}</div></div>}
         </>}
       </main>
 

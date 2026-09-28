@@ -35,7 +35,7 @@ export const copyFileSchema = z.object({
 
 export const shareFileSchema = z.object({
     body: z.object({
-        expiresInHours: z.coerce.number().int().min(1).max(8760).optional(), // max 1 year
+        expiresInHours: z.coerce.number().int().min(1).max(720).optional(), // max 30 days
     }),
 });
 

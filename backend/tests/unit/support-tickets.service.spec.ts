@@ -5,12 +5,14 @@ jest.mock('fs/promises', () => ({
 jest.mock('../../src/modules/support-tickets/support-tickets.repository', () => ({
   supportTicketsRepository: {
     create: jest.fn(),
+    findByIdForRequester: jest.fn(),
+    findByIdForAdmin: jest.fn(),
   },
 }));
 
 jest.mock('../../src/common/services/mailer.service', () => ({
   mailerService: {
-    sendMailWithConfig: jest.fn(),
+    sendGlobalMailDetailed: jest.fn(),
   },
 }));
 
@@ -50,7 +52,7 @@ const mockedPrisma = prisma as unknown as {
 describe('SupportTicketsService', () => {
   beforeEach(() => {
     mockedRepository.create.mockReset();
-    mockedMailerService.sendMailWithConfig.mockReset();
+    mockedMailerService.sendGlobalMailDetailed.mockReset();
     mockedRealtimeService.publishTicketEvent.mockReset();
     mockedPrisma.user.findUnique.mockReset();
     mockedPrisma.superAdmin.findMany.mockReset();
@@ -109,7 +111,7 @@ describe('SupportTicketsService', () => {
       },
     ]);
     mockedRepository.create.mockResolvedValue(ticket as any);
-    mockedMailerService.sendMailWithConfig.mockResolvedValue(true);
+    mockedMailerService.sendGlobalMailDetailed.mockResolvedValue({ sent: true });
     mockedFs.readFile.mockResolvedValue(Buffer.from('image-binary'));
 
     const result = await supportTicketsService.createTicket(
@@ -135,13 +137,10 @@ describe('SupportTicketsService', () => {
         priority: 'HIGH',
       })
     );
-    expect(mockedMailerService.sendMailWithConfig).toHaveBeenCalledWith(
-      expect.objectContaining({
-        user: 'support@zodo.ca',
-        senderEmail: 'support@zodo.ca',
-      }),
+    expect(mockedMailerService.sendGlobalMailDetailed).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'support@zodo.ca',
+        replyTo: 'jane@example.com',
         subject: expect.stringContaining('TK-0001'),
         attachments: [
           expect.objectContaining({
@@ -181,5 +180,53 @@ describe('SupportTicketsService', () => {
       workspaceId: 'tenant-1',
     });
     expect(result).not.toHaveProperty('tenant');
+    expect(result.attachments).toEqual([
+      expect.objectContaining({
+        name: 'screenshot.png',
+        storedName: 'ticket-upload-1.png',
+        url: '/api/v1/support-tickets/ticket-1/attachments/ticket-upload-1.png',
+      }),
+    ]);
+  });
+
+  it('only resolves an attachment after tenant and requester ownership validation', async () => {
+    mockedRepository.findByIdForRequester.mockResolvedValue({
+      id: 'ticket-1',
+      tenantId: 'tenant-1',
+      attachments: [{ name: 'evidence.pdf', storedName: 'safe-file.pdf', type: 'application/pdf' }],
+    } as any);
+
+    const attachment = await supportTicketsService.getRequesterAttachment(
+      'ticket-1',
+      'safe-file.pdf',
+      'tenant-1',
+      { userId: 'user-1', email: 'jane@example.com' }
+    );
+
+    expect(mockedRepository.findByIdForRequester).toHaveBeenCalledWith(
+      'ticket-1',
+      'tenant-1',
+      { userId: 'user-1', email: 'jane@example.com' }
+    );
+    expect(attachment).toMatchObject({
+      filename: 'evidence.pdf',
+      contentType: 'application/pdf',
+    });
+    expect(attachment.filePath).toContain('/uploads/tenant-1/safe-file.pdf');
+  });
+
+  it('rejects stored names that attempt to leave the tenant upload directory', async () => {
+    mockedRepository.findByIdForRequester.mockResolvedValue({
+      id: 'ticket-1',
+      tenantId: 'tenant-1',
+      attachments: [{ name: 'secret.txt', storedName: '../secret.txt', type: 'text/plain' }],
+    } as any);
+
+    await expect(supportTicketsService.getRequesterAttachment(
+      'ticket-1',
+      '../secret.txt',
+      'tenant-1',
+      { userId: 'user-1' }
+    )).rejects.toMatchObject({ statusCode: 404 });
   });
 });

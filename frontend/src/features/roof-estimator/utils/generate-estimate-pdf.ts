@@ -279,7 +279,7 @@ export async function generateEstimatePDF(data: ReportData): Promise<Blob> {
     doc.setFontSize(8);
 
     // Left column
-    let infoY = y + 12;
+    const infoY = y + 12;
     if (data.clientName) {
       doc.setTextColor(...gray);
       doc.text("Name:", margin + 4, infoY);

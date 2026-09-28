@@ -3,6 +3,10 @@ import { extractApiArray } from "@/types/api";
 
 export interface LeadSourceEntity {
     id: string | number;
+    name?: string;
+    sourceType?: string;
+    status?: string;
+    isActive?: boolean;
     [key: string]: unknown;
 }
 

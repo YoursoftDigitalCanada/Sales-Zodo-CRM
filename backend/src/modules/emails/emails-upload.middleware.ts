@@ -1,7 +1,7 @@
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { Request } from 'express';
 import { config } from '../../config';
 

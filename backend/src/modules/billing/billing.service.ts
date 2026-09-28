@@ -1,18 +1,15 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { logger } from '../../common/utils/logger';
 import { bookkeepingService } from '../accounting-engine';
+import { invoicesRepository } from '../invoices/invoices.repository';
 
 const prismaAny = prisma as any;
-
-const DEFAULT_PLANS = [
-  { planName: 'Starter', monthlyPrice: 199, annualPrice: 1990, setupFee: 499, seatLimit: 5, includedFeatures: ['Lead tracking', 'Pipeline', 'Email support'] },
-  { planName: 'Professional', monthlyPrice: 399, annualPrice: 3990, setupFee: 999, seatLimit: 20, includedFeatures: ['Automation', 'Proposals', 'Billing', 'Priority support'] },
-  { planName: 'Enterprise', monthlyPrice: 799, annualPrice: 7990, setupFee: 1999, seatLimit: null, includedFeatures: ['Advanced permissions', 'Custom onboarding', 'Dedicated success manager'] },
-];
 
 const SUBSCRIPTION_INCLUDE = {
   client: { select: { id: true, clientName: true, primaryEmail: true, primaryPhone: true, status: true, totalRevenue: true, assignedOwnerId: true } },
@@ -30,6 +27,24 @@ const INVOICE_INCLUDE = {
 function toNumber(value: unknown): number {
   const num = Number(value || 0);
   return Number.isFinite(num) ? num : 0;
+}
+
+function planAmount(value: unknown, field: string): number {
+  const raw = String(value ?? 0).trim();
+  const amount = Number(raw);
+  if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isFinite(amount)) {
+    throw new BadRequestError(`${field} must be a non-negative amount with at most two decimal places`, ErrorCodes.VALIDATION_FAILED);
+  }
+  return amount;
+}
+
+function planSeatLimit(value: unknown): number | null {
+  if (value === '' || value == null) return null;
+  const seats = Number(value);
+  if (!Number.isInteger(seats) || seats < 1) {
+    throw new BadRequestError('Seat limit must be a positive whole number', ErrorCodes.VALIDATION_FAILED);
+  }
+  return seats;
 }
 
 function addDays(date: Date, days: number): Date {
@@ -78,6 +93,16 @@ function latestContributingPaymentDate(payments: Record<string, any>[]): Date | 
   }, null);
 }
 
+function firstDefined(...values: unknown[]): unknown {
+  return values.find((value) => value !== undefined);
+}
+
+function nullableId(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || String(value).trim() === '') return null;
+  return String(value).trim();
+}
+
 export class BillingService {
   private proposalHandlerInitialized = false;
 
@@ -86,6 +111,27 @@ export class BillingService {
     this.proposalHandlerInitialized = true;
     eventBus.on('proposal.accepted', async (event) => {
       try {
+        const tenant = await prisma.tenant.findFirst({
+          where: { id: event.tenantId },
+          select: { settings: true },
+        });
+        const settings = tenant?.settings && typeof tenant.settings === 'object' && !Array.isArray(tenant.settings)
+          ? tenant.settings as Record<string, unknown>
+          : {};
+        const billing = settings.billing && typeof settings.billing === 'object' && !Array.isArray(settings.billing)
+          ? settings.billing as Record<string, unknown>
+          : {};
+        if (billing.autoCreateSubscriptionOnProposalAccepted !== true) return;
+
+        const pricingPlanId = typeof billing.proposalAcceptedPricingPlanId === 'string'
+          ? billing.proposalAcceptedPricingPlanId.trim()
+          : '';
+        if (!pricingPlanId) throw new Error('Proposal subscription automation requires a pricing plan');
+        const plan = await prisma.pricingPlan.findFirst({
+          where: { id: pricingPlanId, tenantId: event.tenantId, isActive: true },
+        });
+        if (!plan) throw new Error('Configured proposal subscription pricing plan is unavailable');
+
         const deal = await prisma.project.findFirst({
           where: {
             tenantId: event.tenantId,
@@ -97,33 +143,17 @@ export class BillingService {
           orderBy: { updatedAt: 'desc' },
         });
         if (!deal?.clientId) return;
-        await prisma.project.update({
-          where: { id: deal.id },
-          data: {
-            dealStatus: 'Won',
-            status: 'COMPLETED',
-            probability: 100,
-            closedDate: new Date(),
-          },
-        }).catch((error) => {
-          logger.warn('[Billing] Unable to mark deal won after proposal acceptance', {
-            tenantId: event.tenantId,
-            proposalId: event.proposalId,
-            dealId: deal.id,
-            error: (error as Error)?.message || String(error),
-          });
-        });
         await this.createSubscription(event.tenantId, {
           clientId: deal.clientId,
           projectId: deal.id,
           quoteId: event.quoteId,
           contactId: (deal as any).contactId || null,
-          planName: 'Professional',
+          pricingPlanId: plan.id,
+          planName: plan.planName,
           billingCycle: 'MONTHLY',
           status: 'TRIAL',
-          mrr: event.total || (deal as any).dealValue || (deal as any).expectedDealValue || 0,
           ownerId: (deal as any).dealOwnerId || (deal as any).salesRepId || event.salesRepId || null,
-          notes: `Auto-created after proposal ${event.quoteNumber} was accepted.`,
+          notes: `Created from accepted proposal ${event.quoteNumber}.`,
         }, event.ownerUserId);
       } catch (error) {
         logger.error('[Billing] Proposal accepted automation failed', {
@@ -142,18 +172,19 @@ export class BillingService {
           description: 'Billing automation failed after proposal acceptance. Subscription/invoice needs review.',
           metadata: { quoteId: event.quoteId, leadId: event.leadId, error: (error as Error)?.message || String(error) },
         });
+        throw error;
       }
-    });
+    }, 'billing.proposal-accepted');
   }
 
-  private async generateNumber(tenantId: string, model: 'subscription' | 'invoice' | 'payment') {
+  private async generateNumber(tenantId: string, model: 'subscription' | 'invoice' | 'payment', database: any = prismaAny) {
     const year = new Date().getFullYear();
     const config = {
       subscription: { prefix: `SUB-${year}-`, table: 'customerSubscription', field: 'subscriptionNumber' },
       invoice: { prefix: `INV-${year}-`, table: 'invoice', field: 'invoiceNumber' },
       payment: { prefix: `PAY-${year}-`, table: 'invoicePayment', field: 'reference' },
     }[model];
-    const latest = await prismaAny[config.table].findFirst({
+    const latest = await database[config.table].findFirst({
       where: { tenantId, [config.field]: { startsWith: config.prefix } },
       orderBy: { [config.field]: 'desc' },
       select: { [config.field]: true },
@@ -165,7 +196,8 @@ export class BillingService {
 
   private calculateBilling(input: Record<string, any>, plan?: Record<string, any> | null) {
     const cycle = normalizeCycle(input.billingCycle);
-    const seats = Math.max(Number.parseInt(String(input.seats || 1), 10) || 1, 1);
+    const seats = Number(input.seats ?? 1);
+    if (!Number.isInteger(seats) || seats < 1) throw new BadRequestError('Seats must be a positive whole number', ErrorCodes.VALIDATION_FAILED);
     const setupFee = toNumber(input.setupFee ?? plan?.setupFee);
     const subscriptionAmount = toNumber(input.subscriptionAmount ?? (cycle === 'ANNUAL' ? plan?.annualPrice : plan?.monthlyPrice) ?? input.mrr);
     const discount = toNumber(input.discountAmount ?? input.discount);
@@ -178,18 +210,7 @@ export class BillingService {
     return { cycle, seats, setupFee, subscriptionAmount, discount, taxRate, tax, total, mrr, arr };
   }
 
-  private async ensureDefaultPlans(tenantId: string) {
-    const count = await prismaAny.pricingPlan.count({ where: { tenantId } });
-    if (count > 0) return;
-    await Promise.all(DEFAULT_PLANS.map((plan) => prismaAny.pricingPlan.upsert({
-      where: { tenantId_planName: { tenantId, planName: plan.planName } },
-      update: {},
-      create: { tenantId, ...plan },
-    })));
-  }
-
   async listPricingPlans(tenantId: string, query: Record<string, any> = {}) {
-    await this.ensureDefaultPlans(tenantId);
     return prismaAny.pricingPlan.findMany({
       where: {
         tenantId,
@@ -202,23 +223,15 @@ export class BillingService {
   async upsertPricingPlan(tenantId: string, data: Record<string, any>) {
     const planName = String(data.planName || '').trim();
     if (!planName) throw new BadRequestError('Plan name is required', ErrorCodes.VALIDATION_FAILED);
-    return prismaAny.pricingPlan.upsert({
-      where: { tenantId_planName: { tenantId, planName } },
-      update: {
-        monthlyPrice: toNumber(data.monthlyPrice),
-        annualPrice: toNumber(data.annualPrice),
-        setupFee: toNumber(data.setupFee),
-        seatLimit: data.seatLimit === '' || data.seatLimit == null ? null : Number(data.seatLimit),
-        includedFeatures: Array.isArray(data.includedFeatures) ? data.includedFeatures : String(data.includedFeatures || '').split(',').map((item) => item.trim()).filter(Boolean),
-        isActive: data.isActive !== false,
-      },
-      create: {
-        tenantId,
-        planName,
-        monthlyPrice: toNumber(data.monthlyPrice),
-        annualPrice: toNumber(data.annualPrice),
-        setupFee: toNumber(data.setupFee),
-        seatLimit: data.seatLimit === '' || data.seatLimit == null ? null : Number(data.seatLimit),
+    const existing = await prismaAny.pricingPlan.findFirst({ where: { tenantId, planName: { equals: planName, mode: 'insensitive' } }, select: { id: true } });
+    if (existing) throw new BadRequestError('A pricing plan with this name already exists', ErrorCodes.VALIDATION_FAILED);
+    return prismaAny.pricingPlan.create({
+      data: {
+        tenantId, planName,
+        monthlyPrice: planAmount(data.monthlyPrice, 'Monthly price'),
+        annualPrice: planAmount(data.annualPrice, 'Annual price'),
+        setupFee: planAmount(data.setupFee, 'Setup fee'),
+        seatLimit: planSeatLimit(data.seatLimit),
         includedFeatures: Array.isArray(data.includedFeatures) ? data.includedFeatures : String(data.includedFeatures || '').split(',').map((item) => item.trim()).filter(Boolean),
         isActive: data.isActive !== false,
       },
@@ -228,50 +241,174 @@ export class BillingService {
   async updatePricingPlan(id: string, tenantId: string, data: Record<string, any>) {
     const existing = await prismaAny.pricingPlan.findFirst({ where: { id, tenantId } });
     if (!existing) throw new NotFoundError('Pricing plan not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    if (data.planName !== undefined) {
+      const planName = String(data.planName).trim();
+      if (!planName) throw new BadRequestError('Plan name is required', ErrorCodes.VALIDATION_FAILED);
+      const duplicate = await prismaAny.pricingPlan.findFirst({ where: { tenantId, id: { not: id }, planName: { equals: planName, mode: 'insensitive' } }, select: { id: true } });
+      if (duplicate) throw new BadRequestError('A pricing plan with this name already exists', ErrorCodes.VALIDATION_FAILED);
+    }
     return prismaAny.pricingPlan.update({
       where: { id },
       data: {
         ...(data.planName !== undefined && { planName: String(data.planName).trim() }),
-        ...(data.monthlyPrice !== undefined && { monthlyPrice: toNumber(data.monthlyPrice) }),
-        ...(data.annualPrice !== undefined && { annualPrice: toNumber(data.annualPrice) }),
-        ...(data.setupFee !== undefined && { setupFee: toNumber(data.setupFee) }),
-        ...(data.seatLimit !== undefined && { seatLimit: data.seatLimit === '' || data.seatLimit == null ? null : Number(data.seatLimit) }),
+        ...(data.monthlyPrice !== undefined && { monthlyPrice: planAmount(data.monthlyPrice, 'Monthly price') }),
+        ...(data.annualPrice !== undefined && { annualPrice: planAmount(data.annualPrice, 'Annual price') }),
+        ...(data.setupFee !== undefined && { setupFee: planAmount(data.setupFee, 'Setup fee') }),
+        ...(data.seatLimit !== undefined && { seatLimit: planSeatLimit(data.seatLimit) }),
         ...(data.includedFeatures !== undefined && { includedFeatures: Array.isArray(data.includedFeatures) ? data.includedFeatures : String(data.includedFeatures || '').split(',').map((item) => item.trim()).filter(Boolean) }),
         ...(data.isActive !== undefined && { isActive: Boolean(data.isActive) }),
       },
     });
   }
 
+  private async resolveSubscriptionLinks(
+    tenantId: string,
+    data: Record<string, any>,
+    current: Record<string, any> | null = null,
+    database: any = prismaAny,
+  ) {
+    const requestedClientId = nullableId(firstDefined(data.clientId, data.accountId, data.organizationId));
+    const requestedProjectId = nullableId(firstDefined(data.projectId, data.dealId));
+    const requestedContactId = nullableId(data.contactId);
+    const requestedOwnerId = nullableId(firstDefined(data.ownerId, data.accountManagerId));
+    const requestedPricingPlanId = nullableId(data.pricingPlanId);
+
+    const clientId = requestedClientId === undefined ? current?.clientId : requestedClientId;
+    const projectId = requestedProjectId === undefined ? current?.projectId : requestedProjectId;
+    const contactId = requestedContactId === undefined ? current?.contactId : requestedContactId;
+    const pricingPlanId = requestedPricingPlanId === undefined ? current?.pricingPlanId : requestedPricingPlanId;
+
+    let requestedQuoteId = nullableId(data.quoteId);
+    if (requestedQuoteId === undefined && data.proposalId !== undefined) {
+      const proposalId = nullableId(data.proposalId);
+      if (proposalId) {
+        const proposal = await database.proposal.findFirst({
+          where: { id: proposalId, tenantId },
+          select: { quoteId: true },
+        });
+        if (!proposal) throw new NotFoundError('Proposal not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        requestedQuoteId = proposal.quoteId;
+      } else {
+        requestedQuoteId = null;
+      }
+    }
+    const quoteId = requestedQuoteId === undefined ? current?.quoteId : requestedQuoteId;
+
+    let ownerId = requestedOwnerId === undefined ? current?.ownerId : requestedOwnerId;
+    if (!clientId) throw new BadRequestError('Subscription must have an Account', ErrorCodes.VALIDATION_FAILED);
+
+    const client = await database.client.findFirst({ where: { id: clientId, tenantId }, select: { id: true } });
+    if (!client) throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+    if (contactId) {
+      const contact = await database.contact.findFirst({
+        where: { id: contactId, tenantId },
+        select: { id: true, companyId: true },
+      });
+      if (!contact) throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (contact.companyId && contact.companyId !== clientId) {
+        throw new BadRequestError('Contact does not belong to the selected Account', ErrorCodes.VALIDATION_FAILED);
+      }
+    }
+
+    if (projectId) {
+      const project = await database.project.findFirst({
+        where: { id: projectId, tenantId },
+        select: { id: true, clientId: true },
+      });
+      if (!project) throw new NotFoundError('Deal not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (project.clientId && project.clientId !== clientId) {
+        throw new BadRequestError('Deal does not belong to the selected Account', ErrorCodes.VALIDATION_FAILED);
+      }
+    }
+
+    if (quoteId) {
+      const quote = await database.quote.findFirst({
+        where: { id: quoteId, tenantId },
+        select: { id: true, clientId: true },
+      });
+      if (!quote) throw new NotFoundError('Proposal quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (quote.clientId && quote.clientId !== clientId) {
+        throw new BadRequestError('Proposal quote does not belong to the selected Account', ErrorCodes.VALIDATION_FAILED);
+      }
+    }
+
+    if (ownerId) {
+      const owner = await database.employee.findFirst({
+        where: {
+          tenantId,
+          OR: [{ id: ownerId }, { userId: ownerId }],
+        },
+        select: { id: true },
+      });
+      if (!owner) throw new NotFoundError('Account owner not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      ownerId = owner.id;
+    }
+
+    let plan = null;
+    if (pricingPlanId) {
+      plan = await database.pricingPlan.findFirst({ where: { id: pricingPlanId, tenantId } });
+      if (!plan) throw new NotFoundError('Pricing plan not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    } else if (data.planName) {
+      plan = await database.pricingPlan.findFirst({ where: { tenantId, planName: data.planName } });
+    }
+
+    return { clientId, projectId, contactId, quoteId, ownerId, pricingPlanId, plan };
+  }
+
   async listSubscriptions(tenantId: string, query: Record<string, any> = {}) {
     await this.markPastDueSubscriptions(tenantId);
+    const page = Number(query.page ?? 1);
+    const limit = Number(query.limit ?? 50);
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new BadRequestError('Page and limit must be positive whole numbers (limit at most 100)', ErrorCodes.VALIDATION_FAILED);
+    }
+    const search = typeof query.search === 'string' ? query.search.trim().slice(0, 200) : '';
+    const renewalFrom = query.renewalFrom ? new Date(String(query.renewalFrom)) : null;
+    const renewalTo = query.renewalTo ? new Date(String(query.renewalTo)) : null;
+    if ((renewalFrom && Number.isNaN(renewalFrom.getTime())) || (renewalTo && Number.isNaN(renewalTo.getTime())) || (renewalFrom && renewalTo && renewalFrom > renewalTo)) {
+      throw new BadRequestError('Enter a valid renewal date range', ErrorCodes.VALIDATION_FAILED);
+    }
     const where: Record<string, any> = {
       tenantId,
       ...(query.clientId ? { clientId: query.clientId } : {}),
       ...(query.status && query.status !== 'all' ? { status: normalizeSubscriptionStatus(query.status) } : {}),
       ...(query.plan && query.plan !== 'all' ? { planName: query.plan } : {}),
       ...(query.ownerId && query.ownerId !== 'all' ? { ownerId: query.ownerId } : {}),
-      ...(query.renewalFrom || query.renewalTo ? {
+      ...(search ? { OR: [
+        { subscriptionNumber: { contains: search, mode: 'insensitive' } },
+        { planName: { contains: search, mode: 'insensitive' } },
+        { client: { is: { clientName: { contains: search, mode: 'insensitive' } } } },
+        { project: { is: { organizationName: { contains: search, mode: 'insensitive' } } } },
+      ] } : {}),
+      ...(renewalFrom || renewalTo ? {
         renewalDate: {
-          ...(query.renewalFrom ? { gte: new Date(query.renewalFrom) } : {}),
-          ...(query.renewalTo ? { lte: new Date(query.renewalTo) } : {}),
+          ...(renewalFrom ? { gte: renewalFrom } : {}),
+          ...(renewalTo ? { lte: renewalTo } : {}),
         },
       } : {}),
     };
-    const data = await prisma.customerSubscription.findMany({
-      where,
-      include: SUBSCRIPTION_INCLUDE,
-      orderBy: { renewalDate: 'asc' },
-      take: Number(query.limit || 300),
-    });
-    const totals = data.reduce((acc, sub: any) => {
-      if (!['CANCELLED', 'EXPIRED'].includes(String(sub.status))) {
-        acc.mrr += toNumber(sub.mrr);
-        acc.arr += toNumber(sub.arr);
-      }
-      acc.count += 1;
-      return acc;
-    }, { count: 0, mrr: 0, arr: 0 });
-    return { data, totals };
+    const activeWhere = { ...where, AND: [{ status: { notIn: ['CANCELLED', 'EXPIRED'] } }] };
+    const now = new Date();
+    const nextMonth = addDays(now, 30);
+    const renewalWhere = { ...activeWhere, AND: [...activeWhere.AND, { renewalDate: { gte: now, lte: nextMonth } }] };
+    const [data, count, sums, renewals] = await Promise.all([
+      prisma.customerSubscription.findMany({
+        where,
+        include: SUBSCRIPTION_INCLUDE,
+        orderBy: [{ renewalDate: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.customerSubscription.count({ where }),
+      prisma.customerSubscription.aggregate({ where: activeWhere, _sum: { mrr: true, arr: true } }),
+      prisma.customerSubscription.count({ where: renewalWhere }),
+    ]);
+    return {
+      data,
+      totals: { count, mrr: toNumber(sums._sum.mrr), arr: toNumber(sums._sum.arr), renewals },
+      pagination: { page, limit, totalPages: Math.ceil(count / limit), hasNextPage: page * limit < count },
+    };
   }
 
   async getSubscription(id: string, tenantId: string) {
@@ -289,88 +426,116 @@ export class BillingService {
   }
 
   async createSubscription(tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const clientId = data.clientId || data.accountId || data.organizationId;
-    if (!clientId) throw new BadRequestError('Subscription must have an Account', ErrorCodes.VALIDATION_FAILED);
-    const plan = data.pricingPlanId
-      ? await prismaAny.pricingPlan.findFirst({ where: { id: data.pricingPlanId, tenantId } })
-      : data.planName
-        ? await prismaAny.pricingPlan.findFirst({ where: { tenantId, planName: data.planName } })
-        : null;
-    const calc = this.calculateBilling(data, plan);
     const startDate = data.startDate ? new Date(data.startDate) : new Date();
-    const renewalDate = data.renewalDate ? new Date(data.renewalDate) : addMonths(startDate, calc.cycle === 'ANNUAL' ? 12 : 1);
-    if (!renewalDate || Number.isNaN(renewalDate.getTime())) {
-      throw new BadRequestError('Subscription renewal date is required', ErrorCodes.VALIDATION_FAILED);
+    const cycle = normalizeCycle(data.billingCycle);
+    const renewalDate = data.renewalDate ? new Date(data.renewalDate) : addMonths(startDate, cycle === 'ANNUAL' ? 12 : 1);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(renewalDate.getTime()) || renewalDate <= startDate) {
+      throw new BadRequestError('Subscription renewal date must be after a valid start date', ErrorCodes.VALIDATION_FAILED);
     }
+    let created = false;
+    const subscription = await prisma.$transaction(async (tx) => {
+      const links = await this.resolveSubscriptionLinks(tenantId, data, null, tx);
+      const existing = links.projectId
+        ? await tx.customerSubscription.findFirst({ where: { tenantId, clientId: links.clientId, projectId: links.projectId } })
+        : null;
+      if (existing) return existing;
 
-    const existing = data.projectId
-      ? await prisma.customerSubscription.findFirst({ where: { tenantId, clientId, projectId: data.projectId } })
-      : null;
-    if (existing) return this.getSubscription(existing.id, tenantId);
-
-    const subscription = await prisma.customerSubscription.create({
-      data: {
-        tenantId,
-        subscriptionNumber: data.subscriptionNumber || await this.generateNumber(tenantId, 'subscription'),
-        clientId,
-        projectId: data.projectId || data.dealId || null,
-        contactId: data.contactId || null,
-        quoteId: data.quoteId || data.proposalId || null,
-        pricingPlanId: plan?.id || data.pricingPlanId || null,
-        planName: data.planName || plan?.planName || 'Professional',
-        billingCycle: calc.cycle,
-        status: normalizeSubscriptionStatus(data.status || 'TRIAL'),
-        mrr: calc.mrr,
-        arr: calc.arr,
-        seats: calc.seats,
-        setupFee: calc.setupFee,
-        discountAmount: calc.discount,
-        taxRate: calc.taxRate,
-        paymentTerms: data.paymentTerms || 'Due on receipt',
-        ownerId: data.ownerId || data.accountManagerId || null,
-        startDate,
-        renewalDate,
-        notes: data.notes || null,
-      } as any,
-      include: SUBSCRIPTION_INCLUDE,
+      const calc = this.calculateBilling(data, links.plan);
+      if (links.plan && !links.plan.isActive) {
+        throw new BadRequestError('Pricing plan is inactive', ErrorCodes.VALIDATION_FAILED);
+      }
+      if (links.plan?.seatLimit != null && calc.seats > links.plan.seatLimit) {
+        throw new BadRequestError('Seats exceed the pricing plan limit', ErrorCodes.VALIDATION_FAILED);
+      }
+      const next = await tx.customerSubscription.create({
+        data: {
+          tenantId,
+          subscriptionNumber: data.subscriptionNumber || await this.generateNumber(tenantId, 'subscription', tx),
+          clientId: links.clientId,
+          projectId: links.projectId || null,
+          contactId: links.contactId || null,
+          quoteId: links.quoteId || null,
+          pricingPlanId: links.plan?.id || links.pricingPlanId || null,
+          planName: links.plan?.planName || data.planName || 'Custom subscription',
+          billingCycle: calc.cycle,
+          status: normalizeSubscriptionStatus(data.status || 'TRIAL'),
+          mrr: calc.mrr,
+          arr: calc.arr,
+          seats: calc.seats,
+          setupFee: calc.setupFee,
+          discountAmount: calc.discount,
+          taxRate: calc.taxRate,
+          paymentTerms: data.paymentTerms || 'Due on receipt',
+          ownerId: links.ownerId || null,
+          startDate,
+          renewalDate,
+          notes: data.notes || null,
+        } as any,
+        include: SUBSCRIPTION_INCLUDE,
+      });
+      const accountUpdate = await tx.client.updateMany({
+        where: { id: links.clientId, tenantId },
+        data: { status: 'ACTIVE', lifecycleStage: 'ONBOARDING' },
+      });
+      if (accountUpdate.count !== 1) throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      await this.ensureFirstInvoice(tenantId, next as any, actorUserId, tx, false);
+      await this.ensureOnboardingTask(tenantId, next as any, actorUserId, tx, false);
+      created = true;
+      return next;
     });
 
-    await prisma.client.update({ where: { id: clientId }, data: { status: 'ACTIVE', lifecycleStage: 'ONBOARDING' } }).catch(() => null);
-    await this.ensureFirstInvoice(tenantId, subscription as any, actorUserId);
-    await this.ensureOnboardingTask(tenantId, subscription as any, actorUserId);
+    if (created) {
+      activityLogger.log({ tenantId, entityType: 'CustomerSubscription', entityId: subscription.id, action: 'CREATE', module: 'billing', description: 'Subscription created', userId: actorUserId });
+    }
     return this.getSubscription(subscription.id, tenantId);
   }
 
   async updateSubscription(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const current = await prisma.customerSubscription.findFirst({ where: { id, tenantId } });
-    if (!current) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    const plan = data.pricingPlanId ? await prismaAny.pricingPlan.findFirst({ where: { id: data.pricingPlanId, tenantId } }) : null;
-    const calc = this.calculateBilling({ ...current, ...data }, plan);
-    const updated = await prisma.customerSubscription.update({
-      where: { id },
-      data: {
-        ...(data.clientId !== undefined && { clientId: data.clientId }),
-        ...(data.projectId !== undefined && { projectId: data.projectId || null }),
-        ...(data.contactId !== undefined && { contactId: data.contactId || null }),
-        ...(data.quoteId !== undefined && { quoteId: data.quoteId || null }),
-        ...(data.pricingPlanId !== undefined && { pricingPlanId: data.pricingPlanId || null }),
-        ...(data.planName !== undefined && { planName: data.planName }),
-        ...(data.billingCycle !== undefined && { billingCycle: calc.cycle }),
-        ...(data.status !== undefined && { status: normalizeSubscriptionStatus(data.status) }),
-        mrr: calc.mrr,
-        arr: calc.arr,
-        seats: calc.seats,
-        setupFee: calc.setupFee,
-        discountAmount: calc.discount,
-        taxRate: calc.taxRate,
-        ...(data.paymentTerms !== undefined && { paymentTerms: data.paymentTerms || null }),
-        ...(data.ownerId !== undefined && { ownerId: data.ownerId || null }),
-        ...(data.startDate !== undefined && { startDate: new Date(data.startDate) }),
-        ...(data.renewalDate !== undefined && { renewalDate: new Date(data.renewalDate) }),
-        ...(data.cancelledAt !== undefined && { cancelledAt: data.cancelledAt ? new Date(data.cancelledAt) : null }),
-        ...(data.notes !== undefined && { notes: data.notes || null }),
-      } as any,
-      include: SUBSCRIPTION_INCLUDE,
+    const updated = await prisma.$transaction(async (tx) => {
+      const current = await tx.customerSubscription.findFirst({ where: { id, tenantId } });
+      if (!current) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const startDate = data.startDate !== undefined ? new Date(data.startDate) : new Date(current.startDate);
+      const renewalDate = data.renewalDate !== undefined ? new Date(data.renewalDate) : new Date(current.renewalDate);
+      if (Number.isNaN(startDate.getTime()) || Number.isNaN(renewalDate.getTime()) || renewalDate <= startDate) {
+        throw new BadRequestError('Subscription renewal date must be after a valid start date', ErrorCodes.VALIDATION_FAILED);
+      }
+      const links = await this.resolveSubscriptionLinks(tenantId, data, current as any, tx);
+      const calc = this.calculateBilling({ ...current, ...data }, links.plan);
+      if (data.pricingPlanId !== undefined && links.plan && !links.plan.isActive) {
+        throw new BadRequestError('Pricing plan is inactive', ErrorCodes.VALIDATION_FAILED);
+      }
+      if ((data.seats !== undefined || data.pricingPlanId !== undefined) && links.plan?.seatLimit != null && calc.seats > links.plan.seatLimit) {
+        throw new BadRequestError('Seats exceed the pricing plan limit', ErrorCodes.VALIDATION_FAILED);
+      }
+      const result = await tx.customerSubscription.updateMany({
+        where: { id, tenantId },
+        data: {
+          ...(['clientId', 'accountId', 'organizationId'].some((key) => data[key] !== undefined) && { clientId: links.clientId }),
+          ...(['projectId', 'dealId'].some((key) => data[key] !== undefined) && { projectId: links.projectId || null }),
+          ...(data.contactId !== undefined && { contactId: links.contactId || null }),
+          ...(['quoteId', 'proposalId'].some((key) => data[key] !== undefined) && { quoteId: links.quoteId || null }),
+          ...(data.pricingPlanId !== undefined && { pricingPlanId: links.plan?.id || links.pricingPlanId || null }),
+          ...(data.planName !== undefined && { planName: data.planName }),
+          ...(data.billingCycle !== undefined && { billingCycle: calc.cycle }),
+          ...(data.status !== undefined && { status: normalizeSubscriptionStatus(data.status) }),
+          mrr: calc.mrr,
+          arr: calc.arr,
+          seats: calc.seats,
+          setupFee: calc.setupFee,
+          discountAmount: calc.discount,
+          taxRate: calc.taxRate,
+          ...(data.paymentTerms !== undefined && { paymentTerms: data.paymentTerms || null }),
+          ...(['ownerId', 'accountManagerId'].some((key) => data[key] !== undefined) && { ownerId: links.ownerId || null }),
+          ...(data.startDate !== undefined && { startDate: new Date(data.startDate) }),
+          ...(data.renewalDate !== undefined && { renewalDate: new Date(data.renewalDate) }),
+          ...(data.cancelledAt !== undefined && { cancelledAt: data.cancelledAt ? new Date(data.cancelledAt) : null }),
+          ...(data.notes !== undefined && { notes: data.notes || null }),
+        } as any,
+      });
+      if (result.count !== 1) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const next = await tx.customerSubscription.findFirst({ where: { id, tenantId }, include: SUBSCRIPTION_INCLUDE });
+      if (!next) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      return next;
     });
     activityLogger.log({ tenantId, entityType: 'CustomerSubscription', entityId: id, action: 'UPDATE', module: 'billing', description: 'Subscription updated', userId: actorUserId });
     return updated;
@@ -385,8 +550,13 @@ export class BillingService {
       data.cancelledAt = null;
       data.activatedAt = new Date();
     }
-    const updated = await prisma.customerSubscription.update({ where: { id }, data, include: SUBSCRIPTION_INCLUDE });
-    if (updated.tenantId !== tenantId) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.customerSubscription.updateMany({ where: { id, tenantId }, data });
+      if (result.count !== 1) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const next = await tx.customerSubscription.findFirst({ where: { id, tenantId }, include: SUBSCRIPTION_INCLUDE });
+      if (!next) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      return next;
+    });
     activityLogger.log({ tenantId, entityType: 'CustomerSubscription', entityId: id, action: 'STATUS_CHANGE', module: 'billing', description: `Subscription ${status.toLowerCase()}`, userId: actorUserId });
     return updated;
   }
@@ -404,14 +574,20 @@ export class BillingService {
     });
   }
 
-  async createInvoice(tenantId: string, data: Record<string, any>, actorUserId?: string) {
+  async createInvoice(
+    tenantId: string,
+    data: Record<string, any>,
+    actorUserId?: string,
+    database: any = prismaAny,
+    logActivity = true,
+  ) {
     const clientId = data.clientId || data.accountId;
     if (!clientId) throw new BadRequestError('Invoice must have an Account', ErrorCodes.VALIDATION_FAILED);
     const calc = this.calculateBilling(data);
-    const invoice = await prisma.invoice.create({
+    const invoice = await database.invoice.create({
       data: {
         tenantId,
-        invoiceNumber: data.invoiceNumber || await this.generateNumber(tenantId, 'invoice'),
+        invoiceNumber: data.invoiceNumber || await this.generateNumber(tenantId, 'invoice', database),
         clientId,
         projectId: data.projectId || data.dealId || null,
         quoteId: data.quoteId || data.proposalId || null,
@@ -431,17 +607,19 @@ export class BillingService {
         createdById: data.createdById || null,
         items: {
           create: [
-            ...(calc.setupFee > 0 ? [{ tenantId, description: 'Roofer CRM setup fee', quantity: 1, unitPrice: calc.setupFee, amount: calc.setupFee, sortOrder: 0 }] : []),
-            { tenantId, description: `Roofer CRM ${calc.cycle.toLowerCase()} subscription`, quantity: 1, unitPrice: calc.subscriptionAmount, amount: calc.subscriptionAmount, sortOrder: 1 },
+            ...(calc.setupFee > 0 ? [{ tenantId, description: 'Sales CRM setup fee', quantity: 1, unitPrice: calc.setupFee, amount: calc.setupFee, sortOrder: 0 }] : []),
+            { tenantId, description: `Sales CRM ${calc.cycle.toLowerCase()} subscription`, quantity: 1, unitPrice: calc.subscriptionAmount, amount: calc.subscriptionAmount, sortOrder: 1 },
           ],
         },
       } as any,
       include: INVOICE_INCLUDE,
     });
     if (data.subscriptionId) {
-      await prisma.customerSubscription.updateMany({ where: { id: data.subscriptionId, tenantId }, data: { invoiceId: invoice.id } });
+      await database.customerSubscription.updateMany({ where: { id: data.subscriptionId, tenantId }, data: { invoiceId: invoice.id } });
     }
-    activityLogger.log({ tenantId, entityType: 'Invoice', entityId: invoice.id, action: 'CREATE', module: 'billing', description: `Invoice ${invoice.invoiceNumber} created`, userId: actorUserId });
+    if (logActivity) {
+      activityLogger.log({ tenantId, entityType: 'Invoice', entityId: invoice.id, action: 'CREATE', module: 'billing', description: `Invoice ${invoice.invoiceNumber} created`, userId: actorUserId });
+    }
     return invoice;
   }
 
@@ -502,8 +680,8 @@ export class BillingService {
     return payment;
   }
 
-  private async assertPaymentIsEditable(paymentId: string, tenantId: string) {
-    const transaction = await prismaAny.bookkeepingTransaction.findFirst({
+  private async assertPaymentIsEditable(paymentId: string, tenantId: string, database: any = prismaAny) {
+    const transaction = await database.bookkeepingTransaction.findFirst({
       where: { tenantId, sourceType: 'INVOICE_PAYMENT', sourceId: paymentId },
       select: { id: true, status: true, isReconciled: true },
     });
@@ -513,6 +691,19 @@ export class BillingService {
         ErrorCodes.INVALID_INPUT,
       );
     }
+  }
+
+  private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      } catch (error) {
+        const isConflict = Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2034');
+        if (!isConflict || attempt === maxAttempts) throw error;
+      }
+    }
+    throw new Error('Unable to complete billing transaction');
   }
 
   private async recalculateInvoiceFromPayments(invoiceId: string, tenantId: string, tx: any = prisma) {
@@ -539,46 +730,47 @@ export class BillingService {
   }
 
   async updatePayment(id: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
-    const payment = await prisma.invoicePayment.findFirst({
-      where: { id, tenantId },
-      include: { invoice: true },
-    });
-    if (!payment) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    if (!payment.invoiceId || !payment.invoice) {
-      throw new BadRequestError('Only invoice-linked payments can be edited', ErrorCodes.INVALID_INPUT);
-    }
-    await this.assertPaymentIsEditable(id, tenantId);
+    await bookkeepingService.setupIfEmpty(tenantId);
+    const transition = await this.runSerializable(async (tx) => {
+      const payment = await tx.invoicePayment.findFirst({
+        where: { id, tenantId },
+        include: { invoice: true },
+      });
+      if (!payment) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (!payment.invoiceId || !payment.invoice) {
+        throw new BadRequestError('Only invoice-linked payments can be edited', ErrorCodes.INVALID_INPUT);
+      }
+      await this.assertPaymentIsEditable(id, tenantId, tx);
 
-    const status = String(payment.status || 'SUCCESSFUL').toUpperCase();
-    if (!['SUCCESSFUL', 'PARTIALLY_REFUNDED'].includes(status)) {
-      throw new BadRequestError('Voided, failed, or refunded payments cannot be edited', ErrorCodes.INVALID_INPUT);
-    }
+      const status = String(payment.status || 'SUCCESSFUL').toUpperCase();
+      if (!['SUCCESSFUL', 'PARTIALLY_REFUNDED'].includes(status)) {
+        throw new BadRequestError('Voided, failed, or refunded payments cannot be edited', ErrorCodes.INVALID_INPUT);
+      }
 
-    const amount = toNumber(data.amount);
-    if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero', ErrorCodes.VALIDATION_FAILED);
-    if (status === 'PARTIALLY_REFUNDED' && amount <= toNumber(payment.refundAmount)) {
-      throw new BadRequestError('Payment amount must exceed the refunded amount', ErrorCodes.VALIDATION_FAILED);
-    }
+      const amount = toNumber(data.amount);
+      if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero', ErrorCodes.VALIDATION_FAILED);
+      if (status === 'PARTIALLY_REFUNDED' && amount <= toNumber(payment.refundAmount)) {
+        throw new BadRequestError('Payment amount must exceed the refunded amount', ErrorCodes.VALIDATION_FAILED);
+      }
 
-    const otherPayments = await prisma.invoicePayment.findMany({
-      where: { tenantId, invoiceId: payment.invoiceId, id: { not: id } },
-    });
-    const otherPaid = otherPayments.reduce(
-      (sum: number, row: Record<string, any>) => sum + paymentContribution(row),
-      0,
-    );
-    const available = Math.max(toNumber(payment.invoice.total) - otherPaid, 0);
-    const contribution = status === 'PARTIALLY_REFUNDED'
-      ? Math.max(amount - toNumber(payment.refundAmount), 0)
-      : amount;
-    if (contribution > available) {
-      throw new BadRequestError('Payment cannot exceed the remaining invoice balance', ErrorCodes.VALIDATION_FAILED);
-    }
+      const otherPayments = await tx.invoicePayment.findMany({
+        where: { tenantId, invoiceId: payment.invoiceId, id: { not: id } },
+      });
+      const otherPaid = otherPayments.reduce(
+        (sum: number, row: Record<string, any>) => sum + paymentContribution(row),
+        0,
+      );
+      const available = Math.max(toNumber(payment.invoice.total) - otherPaid, 0);
+      const contribution = status === 'PARTIALLY_REFUNDED'
+        ? Math.max(amount - toNumber(payment.refundAmount), 0)
+        : amount;
+      if (contribution > available) {
+        throw new BadRequestError('Payment cannot exceed the remaining invoice balance', ErrorCodes.VALIDATION_FAILED);
+      }
 
-    const previousContribution = paymentContribution(payment as any);
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.invoicePayment.update({
-        where: { id },
+      const previousContribution = paymentContribution(payment as any);
+      const updateResult = await tx.invoicePayment.updateMany({
+        where: { id, tenantId },
         data: {
           amount,
           paymentMethod: String(data.paymentMethod).toUpperCase() as any,
@@ -587,67 +779,77 @@ export class BillingService {
           notes: data.notes ?? null,
         },
       });
+      if (updateResult.count !== 1) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      const next = await tx.invoicePayment.findFirst({ where: { id, tenantId } });
+      if (!next) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
       await this.recalculateInvoiceFromPayments(payment.invoiceId!, tenantId, tx);
       const delta = paymentContribution(next as any) - previousContribution;
       if (delta !== 0) {
-        await tx.client.update({
-          where: { id: payment.clientId },
+        const clientUpdate = await tx.client.updateMany({
+          where: { id: payment.clientId, tenantId },
           data: { totalRevenue: { increment: delta } },
         });
+        if (clientUpdate.count !== 1) throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
       }
-      return next;
+      await bookkeepingService.syncInvoicePayment(tenantId, id, tx);
+      return { next, payment, amount };
     });
 
-    await bookkeepingService.syncInvoicePayment(tenantId, id);
     activityLogger.log({
       tenantId,
       entityType: 'InvoicePayment',
       entityId: id,
       action: 'UPDATE',
       module: 'payments',
-      description: `Payment ${payment.paymentNumber || id} updated`,
+      description: `Payment ${transition.payment.paymentNumber || id} updated`,
       userId: actorUserId,
-      metadata: { invoiceId: payment.invoiceId, previousAmount: toNumber(payment.amount), amount },
+      metadata: { invoiceId: transition.payment.invoiceId, previousAmount: toNumber(transition.payment.amount), amount: transition.amount },
     });
-    return this.getPayment(updated.id, tenantId);
+    return this.getPayment(transition.next.id, tenantId);
   }
 
   async voidPayment(id: string, tenantId: string, actorUserId?: string) {
-    const payment = await prisma.invoicePayment.findFirst({
-      where: { id, tenantId },
-      include: { invoice: true },
-    });
-    if (!payment) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    if (!payment.invoiceId) throw new BadRequestError('Only invoice-linked payments can be voided', ErrorCodes.INVALID_INPUT);
-    await this.assertPaymentIsEditable(id, tenantId);
-    if (String(payment.status).toUpperCase() === 'VOIDED') return this.getPayment(id, tenantId);
+    await bookkeepingService.setupIfEmpty(tenantId);
+    const transition = await this.runSerializable(async (tx) => {
+      const payment = await tx.invoicePayment.findFirst({
+        where: { id, tenantId },
+        include: { invoice: true },
+      });
+      if (!payment) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (!payment.invoiceId) throw new BadRequestError('Only invoice-linked payments can be voided', ErrorCodes.INVALID_INPUT);
+      await this.assertPaymentIsEditable(id, tenantId, tx);
+      if (String(payment.status).toUpperCase() === 'VOIDED') return { payment, alreadyVoided: true };
 
-    const previousContribution = paymentContribution(payment as any);
-    await prisma.$transaction(async (tx) => {
-      await tx.invoicePayment.update({
-        where: { id },
+      const previousContribution = paymentContribution(payment as any);
+      const updateResult = await tx.invoicePayment.updateMany({
+        where: { id, tenantId },
         data: { status: 'VOIDED', voidedAt: new Date() },
       });
+      if (updateResult.count !== 1) throw new NotFoundError('Payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
       await this.recalculateInvoiceFromPayments(payment.invoiceId!, tenantId, tx);
       if (previousContribution !== 0) {
-        await tx.client.update({
-          where: { id: payment.clientId },
+        const clientUpdate = await tx.client.updateMany({
+          where: { id: payment.clientId, tenantId },
           data: { totalRevenue: { decrement: previousContribution } },
         });
+        if (clientUpdate.count !== 1) throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
       }
+      await bookkeepingService.syncInvoicePayment(tenantId, id, tx);
+      await domainEventOutbox.enqueue(tx, 'payment.voided', {
+        tenantId,
+        paymentId: id,
+        invoiceId: payment.invoiceId!,
+        invoiceNumber: (payment.invoice as any)?.invoiceNumber || '',
+        clientId: payment.clientId,
+        amount: toNumber(payment.amount),
+        status: 'VOIDED',
+        paidByUserId: actorUserId,
+      }, { entityType: 'InvoicePayment', entityId: id, dedupeKey: `payment.voided:${id}` });
+      return { payment, alreadyVoided: false };
     });
 
-    await bookkeepingService.syncInvoicePayment(tenantId, id);
-    eventBus.emit('payment.voided', {
-      tenantId,
-      paymentId: id,
-      invoiceId: payment.invoiceId,
-      invoiceNumber: (payment.invoice as any)?.invoiceNumber || '',
-      clientId: payment.clientId,
-      amount: toNumber(payment.amount),
-      status: 'VOIDED',
-      paidByUserId: actorUserId,
-    });
+    const payment = transition.payment;
+    if (transition.alreadyVoided) return this.getPayment(id, tenantId);
     activityLogger.log({
       tenantId,
       entityType: 'InvoicePayment',
@@ -669,57 +871,71 @@ export class BillingService {
     const amount = toNumber(data.amount);
     const balance = toNumber((invoice as any).amountDue);
     if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero', ErrorCodes.VALIDATION_FAILED);
-    if (amount > balance && !data.allowOverpayment) {
-      throw new BadRequestError('Payment cannot exceed invoice balance unless overpayment is allowed', ErrorCodes.VALIDATION_FAILED);
+    if (amount > balance) {
+      throw new BadRequestError('Payment cannot exceed invoice balance', ErrorCodes.VALIDATION_FAILED);
     }
-    const subscription = await prisma.customerSubscription.findFirst({ where: { tenantId, invoiceId } });
-    const payment = await prisma.invoicePayment.create({
-      data: {
-        tenantId,
-        paymentNumber: data.paymentNumber || await this.generateNumber(tenantId, 'payment'),
+    await bookkeepingService.setupIfEmpty(tenantId);
+    let result: Record<string, any>;
+    try {
+      result = await invoicesRepository.recordPayment(
         invoiceId,
-        clientId: data.clientId || invoice.clientId,
-        projectId: data.projectId || invoice.projectId || null,
-        subscriptionId: data.subscriptionId || subscription?.id || null,
-        amount,
-        paymentMethod: String(data.paymentMethod || 'BANK_TRANSFER').toUpperCase(),
-        paymentDate: data.paymentDate ? new Date(data.paymentDate) : new Date(),
-        status: String(data.status || 'SUCCESSFUL').toUpperCase(),
-        reference: data.reference || null,
-        notes: data.notes || null,
-      } as any,
-    });
-    const paid = toNumber((invoice as any).amountPaid) + amount;
-    const due = Math.max(toNumber((invoice as any).total) - paid, 0);
-    const status = due <= 0 ? 'PAID' : 'PARTIALLY_PAID';
-    const updatedInvoice = await prisma.invoice.update({
-      where: { id_tenantId: { id: invoiceId, tenantId } },
-      data: { amountPaid: paid, amountDue: due, status: status as any, paidAt: status === 'PAID' ? payment.paymentDate : null },
-      include: INVOICE_INCLUDE,
-    });
-    if (subscription && status === 'PAID') {
-      await prisma.customerSubscription.update({ where: { id: subscription.id }, data: { status: 'ACTIVE', activatedAt: subscription.activatedAt || new Date() } });
+        tenantId,
+        {
+          amount,
+          paymentMethod: String(data.paymentMethod || 'BANK_TRANSFER').toUpperCase() as any,
+          paymentDate: data.paymentDate || undefined,
+          reference: data.reference ?? null,
+          notes: data.notes ?? null,
+        },
+        async (tx, payment) => {
+          const clientUpdate = await tx.client.updateMany({
+            where: { id: invoice.clientId, tenantId },
+            data: { status: 'ACTIVE', totalRevenue: { increment: amount } },
+          });
+          if (clientUpdate.count !== 1) throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+          const subscription = await tx.customerSubscription.findFirst({ where: { tenantId, invoiceId } });
+          const currentInvoice = await tx.invoice.findFirst({
+            where: { id: invoiceId, tenantId },
+            select: { status: true },
+          });
+          if (subscription && currentInvoice?.status === 'PAID') {
+            const subscriptionUpdate = await tx.customerSubscription.updateMany({
+              where: { id: subscription.id, tenantId },
+              data: { status: 'ACTIVE', activatedAt: subscription.activatedAt || new Date() },
+            });
+            if (subscriptionUpdate.count !== 1) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
+          }
+
+          await bookkeepingService.syncInvoicePayment(tenantId, payment.id, tx);
+          await domainEventOutbox.enqueue(tx, 'payment.received', {
+            tenantId,
+            paymentId: payment.id,
+            invoiceId,
+            invoiceNumber: invoice.invoiceNumber,
+            clientId: invoice.clientId,
+            projectId: invoice.projectId || undefined,
+            proposalId: invoice.quoteId || undefined,
+            amount,
+            status: currentInvoice?.status || 'PARTIALLY_PAID',
+            paidByUserId: actorUserId,
+          }, { entityType: 'InvoicePayment', entityId: payment.id, dedupeKey: `payment.received:${payment.id}` });
+        },
+      ) as any;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('Invoice not found')) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+      if (message.includes('Payment cannot exceed invoice balance')) {
+        throw new BadRequestError('Payment cannot exceed invoice balance', ErrorCodes.VALIDATION_FAILED);
+      }
+      throw error;
     }
-    await prisma.client.update({ where: { id: invoice.clientId }, data: { status: 'ACTIVE', totalRevenue: { increment: amount } } }).catch(() => null);
+
+    const payment = result.recordedPayment;
+    if (!payment) throw new BadRequestError('Payment could not be recorded', ErrorCodes.INVALID_INPUT);
+    const { recordedPayment: _recordedPayment, ...updatedInvoice } = result;
+    const status = String(updatedInvoice.status || 'PARTIALLY_PAID');
     activityLogger.log({ tenantId, entityType: 'InvoicePayment', entityId: payment.id, action: 'CREATE', module: 'billing', description: `Payment recorded for invoice ${invoice.invoiceNumber}`, userId: actorUserId, metadata: { invoiceId, amount, status } });
-    bookkeepingService.syncInvoicePayment(tenantId, payment.id).catch((error) => {
-      logger.warn('[Billing] Bookkeeping sync failed for invoice payment', {
-        tenantId,
-        invoiceId,
-        paymentId: payment.id,
-        error: (error as Error)?.message || String(error),
-      });
-      activityLogger.log({
-        tenantId,
-        entityType: 'InvoicePayment',
-        entityId: payment.id,
-        action: 'UPDATE',
-        module: 'bookkeeping',
-        description: 'Bookkeeping sync failed for invoice payment',
-        userId: actorUserId,
-        metadata: { invoiceId, error: (error as Error)?.message || String(error) },
-      });
-    });
     return { payment, invoice: updatedInvoice };
   }
 
@@ -766,13 +982,19 @@ export class BillingService {
       await prisma.invoice.update({ where: { id_tenantId: { id: invoice.id, tenantId } }, data: { status: 'OVERDUE' as any } });
       const subscription = await prisma.customerSubscription.findFirst({ where: { tenantId, invoiceId: invoice.id } });
       if (subscription && !['CANCELLED', 'EXPIRED'].includes(String(subscription.status))) {
-        await prisma.customerSubscription.update({ where: { id: subscription.id }, data: { status: 'PAST_DUE' } });
+        await prisma.customerSubscription.updateMany({ where: { id: subscription.id, tenantId }, data: { status: 'PAST_DUE' } });
         await this.ensureBillingFollowUpTask(tenantId, subscription as any);
       }
     }
   }
 
-  private async ensureFirstInvoice(tenantId: string, subscription: Record<string, any>, actorUserId?: string) {
+  private async ensureFirstInvoice(
+    tenantId: string,
+    subscription: Record<string, any>,
+    actorUserId?: string,
+    database: any = prismaAny,
+    logActivity = true,
+  ) {
     if (subscription.invoiceId) return subscription.invoiceId;
     const invoice = await this.createInvoice(tenantId, {
       subscriptionId: subscription.id,
@@ -787,18 +1009,24 @@ export class BillingService {
       paymentTerms: subscription.paymentTerms,
       currency: 'CAD',
       status: 'DRAFT',
-    }, actorUserId);
+    }, actorUserId, database, logActivity);
     return invoice.id;
   }
 
-  private async ensureOnboardingTask(tenantId: string, subscription: Record<string, any>, actorUserId?: string) {
-    const existing = await prisma.task.findFirst({ where: { tenantId, referenceDoctype: 'SubscriptionAutomation', referenceDocname: `onboarding:${subscription.id}` } });
+  private async ensureOnboardingTask(
+    tenantId: string,
+    subscription: Record<string, any>,
+    actorUserId?: string,
+    database: any = prismaAny,
+    logActivity = true,
+  ) {
+    const existing = await database.task.findFirst({ where: { tenantId, referenceDoctype: 'SubscriptionAutomation', referenceDocname: `onboarding:${subscription.id}` } });
     if (existing) return existing;
-    return prisma.task.create({
+    return database.task.create({
       data: {
         tenantId,
         title: `Start onboarding: ${subscription.planName}`,
-        description: 'Kick off Roofer CRM onboarding, invite users, confirm seats, and schedule setup call.',
+        description: 'Kick off Sales CRM onboarding, invite users, confirm seats, and schedule a setup call.',
         status: 'TODO',
         priority: 'HIGH',
         dueDate: addDays(new Date(), 1),
@@ -808,8 +1036,10 @@ export class BillingService {
         referenceDoctype: 'SubscriptionAutomation',
         referenceDocname: `onboarding:${subscription.id}`,
       } as any,
-    }).then((task) => {
-      activityLogger.log({ tenantId, entityType: 'Task', entityId: task.id, action: 'CREATE', module: 'billing', description: `Onboarding task created for subscription ${subscription.subscriptionNumber || subscription.id}`, userId: actorUserId });
+    }).then((task: Record<string, any>) => {
+      if (logActivity) {
+        activityLogger.log({ tenantId, entityType: 'Task', entityId: task.id, action: 'CREATE', module: 'billing', description: `Onboarding task created for subscription ${subscription.subscriptionNumber || subscription.id}`, userId: actorUserId });
+      }
       return task;
     });
   }

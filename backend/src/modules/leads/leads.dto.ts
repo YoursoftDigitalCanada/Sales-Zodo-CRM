@@ -21,6 +21,9 @@ export const SALES_CRM_LEGACY_LEAD_FIELDS = [
   'adjusterEmail',
   'adjusterMeetingDate',
   'inspectionAppointmentDate',
+  'ownershipType',
+  'estimationMethod',
+  'contactedDetails',
 ] as const;
 
 const LEGACY_FIELD_SET = new Set<string>(SALES_CRM_LEGACY_LEAD_FIELDS);

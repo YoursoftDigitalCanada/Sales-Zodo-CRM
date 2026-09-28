@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/database';
+import { BadRequestError, NotFoundError } from '../../../common/errors/HttpErrors';
 
 interface ScoredMatch {
   rawTxId: string;
@@ -61,7 +62,7 @@ class TransferMatchingService {
           });
 
           if (classification === 'MATCHED') {
-            await this.applyMatch(tx1.id, tx2.id, tType, score, 'AUTO');
+            await this.applyMatch(tx1.id, tx2.id, tenantId, tType, score, 'AUTO', sessionId);
           } else if (score >= 70 && score < 90) {
             // Send to review queue instead of auto-matching
             await prisma.rawTransaction.update({
@@ -145,26 +146,36 @@ class TransferMatchingService {
     return null;
   }
 
-  async applyMatch(rawTxId1: string, rawTxId2: string, transferType: string, score: number, matchType: 'AUTO' | 'MANUAL' | 'AI' = 'AUTO'): Promise<void> {
-    const tx1 = await prisma.rawTransaction.findUnique({ where: { id: rawTxId1 } });
-    const tx2 = await prisma.rawTransaction.findUnique({ where: { id: rawTxId2 } });
-    if (!tx1 || !tx2) return;
+  async applyMatch(
+    rawTxId1: string,
+    rawTxId2: string,
+    tenantId: string,
+    transferType: string,
+    score: number,
+    matchType: 'AUTO' | 'MANUAL' | 'AI' = 'AUTO',
+    sessionId?: string,
+  ): Promise<void> {
+    if (rawTxId1 === rawTxId2) throw new BadRequestError('A transaction cannot be matched to itself');
+    const sessionScope = sessionId ? { sessionId } : {};
+    const tx1 = await prisma.rawTransaction.findFirst({ where: { id: rawTxId1, tenantId, ...sessionScope } });
+    const tx2 = await prisma.rawTransaction.findFirst({ where: { id: rawTxId2, tenantId, ...sessionScope } });
+    if (!tx1 || !tx2 || tx1.sessionId !== tx2.sessionId) throw new NotFoundError('Transfer match transactions not found');
 
     // Use TransferMatch many-to-many model natively
     // We get the BookkeepingTransaction if it exists, otherwise we wait for posting
-    const bt1 = await prisma.bookkeepingTransaction.findFirst({ where: { rawTransactionId: rawTxId1 } });
-    const bt2 = await prisma.bookkeepingTransaction.findFirst({ where: { rawTransactionId: rawTxId2 } });
+    const bt1 = await prisma.bookkeepingTransaction.findFirst({ where: { rawTransactionId: rawTxId1, tenantId } });
+    const bt2 = await prisma.bookkeepingTransaction.findFirst({ where: { rawTransactionId: rawTxId2, tenantId } });
 
     if (bt1 && bt2) {
       const minAmount = Math.min(Number(bt1.amount), Number(bt2.amount));
       
       // Update match status for partial matches
-      const updateMatchStatus = async (bt: any, matchedAmt: number) => {
+      const updateMatchStatus = async (bt: any) => {
         const totalMatches = await prisma.transferMatch.aggregate({
-          where: { OR: [{ sourceTransactionId: bt.id }, { destinationTransactionId: bt.id }] },
+          where: { tenantId, status: 'ACTIVE', OR: [{ sourceTransactionId: bt.id }, { destinationTransactionId: bt.id }] },
           _sum: { matchedAmount: true }
         });
-        const currentlyMatched = Number(totalMatches._sum.matchedAmount || 0) + matchedAmt;
+        const currentlyMatched = Number(totalMatches._sum.matchedAmount || 0);
         const status = Math.abs(Number(bt.amount) - currentlyMatched) < 0.01 ? 'FULLY_MATCHED' : 'PARTIALLY_MATCHED';
         await prisma.bookkeepingTransaction.update({
           where: { id: bt.id },
@@ -172,21 +183,31 @@ class TransferMatchingService {
         });
       };
 
-      await prisma.$transaction([
-        prisma.transferMatch.create({
+      const existingMatch = await prisma.transferMatch.findFirst({
+        where: {
+          tenantId,
+          status: 'ACTIVE',
+          OR: [
+            { sourceTransactionId: bt1.id, destinationTransactionId: bt2.id },
+            { sourceTransactionId: bt2.id, destinationTransactionId: bt1.id },
+          ],
+        },
+      });
+      if (!existingMatch) {
+        await prisma.transferMatch.create({
           data: {
-            tenantId: bt1.tenantId,
+            tenantId,
             sourceTransactionId: bt1.id,
             destinationTransactionId: bt2.id,
             matchedAmount: minAmount,
             confidence: score,
-            matchType
-          }
-        }),
-      ]);
+            matchType,
+          },
+        });
+      }
 
-      await updateMatchStatus(bt1, minAmount);
-      await updateMatchStatus(bt2, minAmount);
+      await updateMatchStatus(bt1);
+      await updateMatchStatus(bt2);
     }
 
     // Legacy update to RawTransaction for compatibility
@@ -214,19 +235,19 @@ class TransferMatchingService {
     return union > 0 ? intersection / union : 0;
   }
 
-  async confirmMatch(rawTxId: string, matchedRawTxId: string, tenantId: string): Promise<void> {
-    await this.applyMatch(rawTxId, matchedRawTxId, 'BANK_TRANSFER', 100, 'MANUAL');
+  async confirmMatch(sessionId: string, rawTxId: string, matchedRawTxId: string, tenantId: string): Promise<void> {
+    await this.applyMatch(rawTxId, matchedRawTxId, tenantId, 'BANK_TRANSFER', 100, 'MANUAL', sessionId);
   }
 
-  async rejectMatch(rawTxId: string, tenantId: string): Promise<void> {
-    const tx = await prisma.rawTransaction.findFirst({ where: { id: rawTxId, tenantId } });
+  async rejectMatch(sessionId: string, rawTxId: string, tenantId: string): Promise<void> {
+    const tx = await prisma.rawTransaction.findFirst({ where: { id: rawTxId, sessionId, tenantId } });
     if (!tx) throw new Error('Raw transaction not found');
     const updateData: any = { matchedRawTxId: null, transferType: null, transferScore: 0 };
     if (tx.status === 'MATCHED' || tx.status === 'NEEDS_REVIEW') updateData.status = 'PENDING';
     await prisma.rawTransaction.update({ where: { id: rawTxId }, data: updateData });
     
     if (tx.matchedRawTxId) {
-      const other = await prisma.rawTransaction.findFirst({ where: { id: tx.matchedRawTxId, tenantId } });
+      const other = await prisma.rawTransaction.findFirst({ where: { id: tx.matchedRawTxId, sessionId, tenantId } });
       if (other && other.matchedRawTxId === rawTxId) {
         await prisma.rawTransaction.update({
           where: { id: other.id },

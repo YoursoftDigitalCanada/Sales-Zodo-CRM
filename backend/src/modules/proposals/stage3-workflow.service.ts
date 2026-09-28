@@ -8,6 +8,8 @@ import { notificationsService } from '../notifications/notifications.service';
 import { tasksService } from '../tasks/tasks.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { foldersService } from '../folders/folders.service';
+import { automationIdempotencyService } from '../automation/automation-idempotency.service';
+import { isLegacyRoofingAutomationEnabled } from '../automation/legacy-automation.guard';
 
 // ============================================================================
 // STAGE 3 WORKFLOW SERVICE
@@ -28,6 +30,7 @@ export class Stage3WorkflowService {
     }
 
     private async handleProposalGenerated(event: ProposalGeneratedEvent): Promise<void> {
+        if (!(await isLegacyRoofingAutomationEnabled(event.tenantId))) return;
         const ctx = {
             proposalId: event.proposalId,
             leadId: event.leadId,
@@ -35,12 +38,32 @@ export class Stage3WorkflowService {
         };
         logger.info('[Stage3Workflow] proposal.generated received', ctx);
 
-        // Run all automations in parallel (isolated error handling)
+        const [lead, proposal] = await Promise.all([
+            prisma.lead.findFirst({
+                where: { id: event.leadId, tenantId: event.tenantId },
+                select: { id: true },
+            }),
+            prisma.proposal.findFirst({
+                where: {
+                    id: event.proposalId,
+                    tenantId: event.tenantId,
+                    leadId: event.leadId,
+                    quoteId: event.quoteId,
+                },
+                select: { id: true },
+            }),
+        ]);
+        if (!lead || !proposal) {
+            logger.warn('[Stage3Workflow] Ignoring proposal.generated with invalid tenant relationships', ctx);
+            return;
+        }
+
+        // Each side effect has an independent key so a retry only repeats failed work.
         const results = await Promise.allSettled([
-            this.createProposalFolder(event),
-            this.createReviewTask(event),
-            this.notifySalesRep(event),
-            this.updatePipeline(event),
+            this.runOnce(event, 'document-folder', () => this.createProposalFolder(event)),
+            this.runOnce(event, 'review-task', () => this.createReviewTask(event)),
+            this.runOnce(event, 'owner-notification', () => this.notifySalesRep(event)),
+            this.runOnce(event, 'lead-status', () => this.updatePipeline(event)),
         ]);
 
         for (const r of results) {
@@ -50,66 +73,72 @@ export class Stage3WorkflowService {
         }
     }
 
+    private runOnce(event: ProposalGeneratedEvent, actionType: string, effect: () => Promise<void>) {
+        const key = automationIdempotencyService.buildKey(
+            event.tenantId,
+            'proposal.generated',
+            'Proposal',
+            event.proposalId,
+            actionType,
+        );
+        return automationIdempotencyService.runOnce(
+            event.tenantId,
+            key,
+            {
+                eventName: 'proposal.generated',
+                entityType: 'Proposal',
+                entityId: event.proposalId,
+                actionType,
+            },
+            effect,
+        );
+    }
+
     // ── 1. Create Proposal Folder in File Manager ─────────────────────────
 
     private async createProposalFolder(event: ProposalGeneratedEvent): Promise<void> {
-        try {
-            // Check if folder exists already
-            const existingFolder = await prisma.folder.findFirst({
-                where: {
-                    tenantId: event.tenantId,
-                    name: 'Proposals',
-                    parentId: null, // TODO: find the Leads/{LeadID} parent
-                },
-            });
+        let leadsFolder = await prisma.folder.findFirst({
+            where: { tenantId: event.tenantId, name: 'Leads', parentId: null },
+        });
+        if (!leadsFolder) {
+            const created = await foldersService.create(event.tenantId, { name: 'Leads' });
+            leadsFolder = { id: created.id } as any;
+        }
 
-            if (!existingFolder) {
-                // Find or create Leads folder
-                let leadsFolder = await prisma.folder.findFirst({
-                    where: { tenantId: event.tenantId, name: 'Leads', parentId: null },
-                });
-
-                if (!leadsFolder) {
-                    const created = await foldersService.create(event.tenantId, {
-                        name: 'Leads',
-                    });
-                    leadsFolder = { id: created.id } as any;
-                }
-
-                // Find or create lead-specific folder
-                let leadFolder = await prisma.folder.findFirst({
-                    where: {
-                        tenantId: event.tenantId,
-                        name: event.leadId,
-                        parentId: leadsFolder!.id,
-                    },
-                });
-
-                if (!leadFolder) {
-                    const created = await foldersService.create(event.tenantId, {
-                        name: event.leadName || event.leadId,
-                        parentId: leadsFolder!.id,
-                    });
-                    leadFolder = { id: created.id } as any;
-                }
-
-                // Create Proposals folder under lead
-                await foldersService.create(event.tenantId, {
-                    name: 'Proposals',
-                    parentId: leadFolder!.id,
-                });
-            }
-
-            logger.info('[Stage3Workflow] Proposal folder created/verified', {
-                leadId: event.leadId,
+        const leadFolderName = event.leadName || event.leadId;
+        let leadFolder = await prisma.folder.findFirst({
+            where: {
                 tenantId: event.tenantId,
+                name: leadFolderName,
+                parentId: leadsFolder!.id,
+            },
+        });
+        if (!leadFolder) {
+            const created = await foldersService.create(event.tenantId, {
+                name: leadFolderName,
+                parentId: leadsFolder!.id,
             });
-        } catch (err) {
-            logger.error('[Stage3Workflow] Folder creation failed', {
-                leadId: event.leadId,
-                err,
+            leadFolder = { id: created.id } as any;
+        }
+
+        const proposalFolder = await prisma.folder.findFirst({
+            where: {
+                tenantId: event.tenantId,
+                name: 'Proposals',
+                parentId: leadFolder!.id,
+            },
+        });
+        if (!proposalFolder) {
+            await foldersService.create(event.tenantId, {
+                name: 'Proposals',
+                parentId: leadFolder!.id,
             });
         }
+
+        logger.info('[Stage3Workflow] Proposal folder created/verified', {
+            leadId: event.leadId,
+            tenantId: event.tenantId,
+        });
     }
 
     // ── 2. Create "Review & Send Proposal" Task ─────────────────────────
@@ -124,12 +153,12 @@ export class Stage3WorkflowService {
         }
 
         await tasksService.create(event.tenantId, {
-            title: `📋 Review & Send Proposal for: ${event.leadName}`,
+            title: `Review and send proposal for ${event.leadName}`,
             description: [
                 `A proposal has been auto-generated for "${event.leadName}".`,
                 '',
                 `Proposal: ${event.proposalId}`,
-                `Quote: ${event.quoteNumber}`,
+                `Proposal number: ${event.quoteNumber}`,
                 `Total: $${event.total.toLocaleString()}`,
                 '',
                 'Next steps:',
@@ -141,6 +170,9 @@ export class Stage3WorkflowService {
             priority: 'HIGH',
             dueDate,
             assignedToId: event.ownerId || null,
+            leadId: event.leadId,
+            referenceDoctype: 'Proposal',
+            referenceDocname: event.proposalId,
         });
 
         logger.info('[Stage3Workflow] Review task created', {
@@ -160,12 +192,12 @@ export class Stage3WorkflowService {
         }
 
         await notificationsService.create({
-            title: '📋 Proposal Generated',
-            message: `A proposal has been generated for lead "${event.leadName}" (Quote: ${event.quoteNumber}, Total: $${event.total.toLocaleString()}). Review and send it to the client.`,
+            title: 'Proposal Generated',
+            message: `A proposal has been generated for lead "${event.leadName}" (Proposal: ${event.quoteNumber}, Total: $${event.total.toLocaleString()}). Review and send it to the client.`,
             type: 'INFO',
             userId: event.ownerUserId,
             tenantId: event.tenantId,
-            actionUrl: `/proposals/${event.proposalId}`,
+            actionUrl: `/proposals?quoteId=${encodeURIComponent(event.quoteId)}`,
             actionLabel: 'View Proposal',
         });
 
@@ -178,20 +210,24 @@ export class Stage3WorkflowService {
     // ── 4. Update Lead Pipeline to PROPOSAL ─────────────────────────────
 
     private async updatePipeline(event: ProposalGeneratedEvent): Promise<void> {
-        try {
-            const lead = await prisma.lead.findUnique({
-                where: { id: event.leadId },
-                select: { id: true, status: true },
+        const lead = await prisma.lead.findFirst({
+            where: { id: event.leadId, tenantId: event.tenantId },
+            select: { id: true, status: true },
+        });
+
+        if (!lead) return;
+
+        // Only transition if currently CONTACTED or QUALIFIED.
+        if (lead.status === 'CONTACTED' || lead.status === 'QUALIFIED') {
+            const updated = await prisma.lead.updateMany({
+                where: {
+                    id: event.leadId,
+                    tenantId: event.tenantId,
+                    status: lead.status,
+                },
+                data: { status: 'PROPOSAL' },
             });
-
-            if (!lead) return;
-
-            // Only transition if currently CONTACTED or QUALIFIED
-            if (lead.status === 'CONTACTED' || lead.status === 'QUALIFIED') {
-                await prisma.lead.update({
-                    where: { id: event.leadId },
-                    data: { status: 'PROPOSAL' },
-                });
+            if (updated.count === 1) {
 
                 // Emit lead.statusChanged for downstream automations
                 eventBus.emit('lead.statusChanged', {
@@ -222,16 +258,11 @@ export class Stage3WorkflowService {
                     leadId: event.leadId,
                     oldStatus: lead.status,
                 });
-            } else {
-                logger.debug('[Stage3Workflow] Pipeline not updated — lead not in CONTACTED/QUALIFIED', {
-                    leadId: event.leadId,
-                    currentStatus: lead.status,
-                });
             }
-        } catch (err) {
-            logger.error('[Stage3Workflow] Pipeline update failed', {
+        } else {
+            logger.debug('[Stage3Workflow] Pipeline not updated — lead not in CONTACTED/QUALIFIED', {
                 leadId: event.leadId,
-                err,
+                currentStatus: lead.status,
             });
         }
     }

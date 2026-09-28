@@ -416,7 +416,7 @@ const buildMapLink = (lat?: number | null, lng?: number | null): string | null =
   return `https://www.google.com/maps?q=${lat},${lng}`;
 };
 
-const isLeaveAttendanceRecord = (record: AttendanceRecord | null | undefined): record is AttendanceRecord => (
+const isLeaveAttendanceRecord = (record: AttendanceRecord | null | undefined): boolean => (
   Boolean(record && record.status === 'on-leave')
 );
 
@@ -1008,14 +1008,14 @@ const AttendancePage: React.FC = () => {
         maxAgeMs: 0,
         desiredAccuracyMeters: ATTENDANCE_LOCATION_ACCURACY_LIMIT_METERS,
       });
-      if (!coordinates || !isLocationAccurate(coordinates.accuracy)) {
+      if (!coordinates || typeof coordinates.accuracy !== 'number' || !isLocationAccurate(coordinates.accuracy)) {
         throw new Error(`Check in needs a more precise live GPS fix. Please refresh until accuracy is under ${ATTENDANCE_LOCATION_ACCURACY_LIMIT_METERS}m.`);
       }
       const nextStatus = await checkInAttendance({
         isRemote,
         lat: coordinates.lat,
         lng: coordinates.lng,
-        accuracy: coordinates.accuracy ?? undefined,
+        accuracy: coordinates.accuracy,
         capturedAt: coordinates.capturedAt,
       });
       setCurrentStatus(nextStatus);

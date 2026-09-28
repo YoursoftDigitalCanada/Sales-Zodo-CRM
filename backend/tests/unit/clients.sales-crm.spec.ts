@@ -7,9 +7,11 @@ const mockClientsRepository = {
 };
 
 const mockDb = {
+  $transaction: jest.fn(),
   employee: { findFirst: jest.fn() },
   contact: { create: jest.fn() },
 };
+const mockEnqueue = jest.fn();
 
 jest.mock('../../src/modules/clients/clients.repository', () => ({
   clientsRepository: mockClientsRepository,
@@ -17,6 +19,10 @@ jest.mock('../../src/modules/clients/clients.repository', () => ({
 
 jest.mock('../../src/config/database', () => ({
   prisma: mockDb,
+}));
+
+jest.mock('../../src/common/events/domain-event-outbox.service', () => ({
+  domainEventOutbox: { enqueue: mockEnqueue },
 }));
 
 jest.mock('../../src/common/events/event-bus', () => ({
@@ -43,7 +49,7 @@ jest.mock('@contracts/contact', () => ({
 }), { virtual: true });
 
 import { clientsService } from '../../src/modules/clients/clients.service';
-import { createClientSchema, updateClientSchema } from '../../src/modules/clients/clients.validators';
+import { clientQuerySchema, createClientSchema, updateClientSchema } from '../../src/modules/clients/clients.validators';
 import { stripLegacyClientFields, toClientResponseDto } from '../../src/modules/clients/clients.dto';
 
 function clientRecord(overrides: Record<string, unknown> = {}) {
@@ -106,6 +112,8 @@ describe('Sales CRM organization hardening', () => {
     jest.clearAllMocks();
     mockDb.employee.findFirst.mockResolvedValue({ id: 'employee-1' });
     mockDb.contact.create.mockResolvedValue({ id: 'contact-1' });
+    mockDb.$transaction.mockImplementation((callback: (tx: typeof mockDb) => unknown) => callback(mockDb));
+    mockEnqueue.mockResolvedValue(undefined);
     mockClientsRepository.create.mockResolvedValue(clientRecord());
     mockClientsRepository.findById.mockResolvedValue(clientRecord());
     mockClientsRepository.update.mockResolvedValue(clientRecord({ lifecycleStage: 'ACTIVE' }));
@@ -169,6 +177,11 @@ describe('Sales CRM organization hardening', () => {
     }).success).toBe(false);
   });
 
+  it.each(['ACTIVE', 'INACTIVE', 'CHURNED', 'PROSPECT'])('accepts the %s organization status filter', (status) => {
+    const parsed = clientQuerySchema.safeParse({ query: { status } });
+    expect(parsed.success).toBe(true);
+  });
+
   it('creates organizations tenant-scoped and never sends legacy fields to the repository', async () => {
     await clientsService.create('tenant-1', {
       clientName: 'Acme Software',
@@ -192,10 +205,30 @@ describe('Sales CRM organization hardening', () => {
         roofAge: expect.anything(),
         insuranceCompanyName: expect.anything(),
       }),
+      mockDb,
     );
     expect(mockDb.contact.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ tenantId: 'tenant-1', companyId: 'client-1', contactName: 'Ava Chen' }),
     }));
+    expect(mockEnqueue).toHaveBeenCalledWith(mockDb, 'client.created', expect.objectContaining({
+      tenantId: 'tenant-1', clientId: 'client-1', ownerUserId: 'user-1',
+    }), { entityType: 'Client', entityId: 'client-1', dedupeKey: 'client.created:client-1' });
+  });
+
+  it('fails the create transaction instead of silently omitting a requested primary contact', async () => {
+    mockDb.contact.create.mockRejectedValueOnce(new Error('Contact insert failed'));
+    await expect(clientsService.create('tenant-1', {
+      clientName: 'Acme Software', contactName: 'Ava Chen', primaryEmail: 'buyer@acme.test',
+    } as any)).rejects.toThrow('Contact insert failed');
+    expect(mockEnqueue).not.toHaveBeenCalled();
+  });
+
+  it('fails the create transaction when the durable event cannot be queued', async () => {
+    mockEnqueue.mockRejectedValueOnce(new Error('Outbox insert failed'));
+    await expect(clientsService.create('tenant-1', {
+      clientName: 'Acme Software', primaryEmail: 'buyer@acme.test',
+    } as any)).rejects.toThrow('Outbox insert failed');
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('rejects cross-tenant account managers before create/update', async () => {

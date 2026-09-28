@@ -1,28 +1,28 @@
-import { PrismaClient, Prisma, ExpenseStatus, ExpenseCategory } from '@prisma/client';
+import { Prisma, ExpenseStatus, ExpenseCategory } from '@prisma/client';
 import { CreateExpenseDto, UpdateExpenseDto, ExpenseQueryDto } from './expenses.dto';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 const expenseInclude = {
     createdBy: { include: { user: { select: { firstName: true, lastName: true } } } },
     approvedBy: { include: { user: { select: { firstName: true, lastName: true } } } },
 };
 
 export class ExpensesRepository {
-    async create(tenantId: string, data: CreateExpenseDto, createdById: string) {
-        return prisma.expense.create({
+    async create(tenantId: string, data: CreateExpenseDto, createdById: string, client: any = prisma) {
+        return client.expense.create({
             data: {
                 tenantId,
                 title: data.title,
                 description: data.description,
                 category: data.category,
                 amount: data.amount,
-                currency: data.currency || 'USD',
+                currency: data.currency || 'CAD',
                 paymentMethod: data.paymentMethod,
                 paymentDate: new Date(data.paymentDate),
                 vendor: data.vendor,
                 receiptNumber: data.receiptNumber,
                 status: data.status || 'DRAFT',
-                isReimbursable: data.isReimbursable || false,
+                isReimbursable: data.isReimbursable ?? false,
                 budgetId: data.budgetId,
                 createdById,
             },
@@ -30,8 +30,8 @@ export class ExpensesRepository {
         });
     }
 
-    async findById(id: string, tenantId: string) {
-        return prisma.expense.findFirst({ where: { id, tenantId }, include: expenseInclude });
+    async findById(id: string, tenantId: string, client: any = prisma) {
+        return client.expense.findFirst({ where: { id, tenantId }, include: expenseInclude });
     }
 
     async findMany(tenantId: string, query: ExpenseQueryDto) {
@@ -54,12 +54,12 @@ export class ExpensesRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateExpenseDto) {
+    async update(id: string, tenantId: string, data: UpdateExpenseDto, client: any = prisma) {
         // Verify tenant ownership
-        const existing = await prisma.expense.findFirst({ where: { id, tenantId } });
+        const existing = await client.expense.findFirst({ where: { id, tenantId } });
         if (!existing) throw new Error('Expense not found or access denied');
 
-        return prisma.expense.update({
+        return client.expense.update({
             where: { id },
             data: {
                 ...(data.title !== undefined && { title: data.title }),
@@ -79,19 +79,19 @@ export class ExpensesRepository {
         });
     }
 
-    async delete(id: string, tenantId: string) {
+    async delete(id: string, tenantId: string, client: any = prisma) {
         // Tenant-scoped delete
-        const existing = await prisma.expense.findFirst({ where: { id, tenantId } });
+        const existing = await client.expense.findFirst({ where: { id, tenantId } });
         if (!existing) throw new Error('Expense not found or access denied');
-        return prisma.expense.delete({ where: { id } });
+        return client.expense.delete({ where: { id } });
     }
 
-    async approve(id: string, tenantId: string, approvedById: string) {
+    async approve(id: string, tenantId: string, approvedById: string, client: any = prisma) {
         // Verify tenant ownership
-        const existing = await prisma.expense.findFirst({ where: { id, tenantId } });
+        const existing = await client.expense.findFirst({ where: { id, tenantId } });
         if (!existing) throw new Error('Expense not found or access denied');
 
-        return prisma.expense.update({
+        return client.expense.update({
             where: { id },
             data: { status: 'APPROVED', approvedById, approvedAt: new Date() },
             include: expenseInclude,

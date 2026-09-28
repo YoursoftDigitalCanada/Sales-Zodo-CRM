@@ -35,9 +35,9 @@ interface UserInfoPanelProps {
   onVideoCall: () => void;
   onEmail: () => void;
   onShowStarred: () => void;
-  onMute: () => void;
-  onArchive: () => void;
-  onDelete: () => void;
+  onMute?: () => void;
+  onArchive?: () => void;
+  onDelete?: () => void;
   onDownloadAttachment: (attachmentId: string) => void;
   isMobile?: boolean;
 }
@@ -330,15 +330,17 @@ export function UserInfoPanel({
               Chat Settings
             </h5>
             <div className="space-y-1">
-              <button
-                onClick={onMute}
-                className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
-              >
-                <BellOff size={18} className="text-[#475569]" />
-                <span className="text-sm text-slate-200">
-                  {conversation.isMuted ? "Unmute Notifications" : "Mute Notifications"}
-                </span>
-              </button>
+              {onMute && (
+                <button
+                  onClick={onMute}
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
+                >
+                  <BellOff size={18} className="text-[#475569]" />
+                  <span className="text-sm text-slate-200">
+                    {conversation.isMuted ? "Unmute Notifications" : "Mute Notifications"}
+                  </span>
+                </button>
+              )}
               <button
                 onClick={onShowStarred}
                 className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
@@ -346,20 +348,24 @@ export function UserInfoPanel({
                 <Star size={18} className="text-[#475569]" />
                 <span className="text-sm text-slate-200">Starred Messages</span>
               </button>
-              <button
-                onClick={onArchive}
-                className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
-              >
-                <Archive size={18} className="text-[#475569]" />
-                <span className="text-sm text-slate-200">Archive Chat</span>
-              </button>
-              <button
-                onClick={onDelete}
-                className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-red-50 transition-colors text-red-600"
-              >
-                <Trash2 size={18} />
-                <span className="text-sm">Delete Chat</span>
-              </button>
+              {onArchive && (
+                <button
+                  onClick={onArchive}
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
+                >
+                  <Archive size={18} className="text-[#475569]" />
+                  <span className="text-sm text-slate-200">Archive Chat</span>
+                </button>
+              )}
+              {onDelete && (
+                <button
+                  onClick={onDelete}
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-red-50 transition-colors text-red-600"
+                >
+                  <Trash2 size={18} />
+                  <span className="text-sm">Delete Chat</span>
+                </button>
+              )}
             </div>
           </div>
         </ScrollArea>

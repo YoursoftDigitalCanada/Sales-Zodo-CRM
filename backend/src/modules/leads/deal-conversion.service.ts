@@ -2,10 +2,13 @@ import {
     eventBus,
     DealWonEvent,
 } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { notificationsService } from '../notifications/notifications.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
+import { isLegacyRoofingAutomationEnabled } from '../automation/legacy-automation.guard';
 
 // ── Deal Conversion Service ─────────────────────────────────────────────
 //
@@ -17,7 +20,7 @@ import { activityLogger } from '../../common/services/activity-logger.service';
 //   2. Create Project linked to the new client
 //   3. Create Contract linked to the project
 //   4. Mark lead as converted
-//   5. Emit client.created + project.created (triggers existing automation)
+//   5. Enqueue client.created + project.created (triggers existing automation)
 //
 // All writes are atomic via Prisma transaction.
 // ────────────────────────────────────────────────────────────────────────
@@ -37,6 +40,11 @@ export class DealConversionService {
         const ctx = { leadId: event.leadId, tenantId: event.tenantId };
         logger.info('[DealConversion] deal.won received', ctx);
 
+        if (!(await isLegacyRoofingAutomationEnabled(event.tenantId))) {
+            logger.debug('[DealConversion] Legacy conversion skipped for Sales CRM tenant', ctx);
+            return;
+        }
+
         if (!event.leadId) {
             logger.debug('[DealConversion] deal.won has no leadId; skipping lead conversion workflow', {
                 tenantId: event.tenantId,
@@ -47,8 +55,8 @@ export class DealConversionService {
 
         try {
             // ── Pre-flight checks ──────────────────────────────────────────
-            const lead = await prisma.lead.findUnique({
-                where: { id: event.leadId },
+            const lead = await prisma.lead.findFirst({
+                where: { id: event.leadId, tenantId: event.tenantId },
                 include: {
                     leadSource: true,
                     assignedTo: { include: { user: true } },
@@ -70,7 +78,13 @@ export class DealConversionService {
             }
 
             // ── Atomic conversion transaction ──────────────────────────────
-            const result = await prisma.$transaction(async (tx) => {
+            const result = await this.runSerializable(async (tx) => {
+                const claim = await tx.lead.updateMany({
+                    where: { id: lead.id, tenantId: event.tenantId, convertedToClientId: null },
+                    data: { converted: true, convertedAt: new Date() },
+                });
+                if (claim.count !== 1) return null;
+
                 // 1. Create Client
                 const clientName = lead.companyName
                     ? lead.companyName
@@ -159,16 +173,37 @@ export class DealConversionService {
 
                 // 4. Mark lead as converted
                 await tx.lead.update({
-                    where: { id: event.leadId },
+                    where: { id_tenantId: { id: lead.id, tenantId: event.tenantId } },
                     data: {
                         status: 'WON',
+                        converted: true,
                         convertedAt: new Date(),
                         convertedToClientId: client.id,
                     },
                 });
 
+                await domainEventOutbox.enqueue(tx, 'client.created', {
+                    tenantId: event.tenantId,
+                    clientId: client.id,
+                    clientName: client.clientName,
+                    clientType: client.clientType,
+                    ownerUserId: event.ownerUserId,
+                }, { entityType: 'Client', entityId: client.id, dedupeKey: `client.created:${client.id}` });
+                await domainEventOutbox.enqueue(tx, 'project.created', {
+                    tenantId: event.tenantId,
+                    projectId: project.id,
+                    projectName: project.name,
+                    clientId: client.id,
+                    assignedToUserId: event.ownerUserId,
+                }, { entityType: 'Project', entityId: project.id, dedupeKey: `project.created:${project.id}` });
+
                 return { client, project, contract };
             });
+
+            if (!result) {
+                logger.info('[DealConversion] Lead was converted by another delivery', ctx);
+                return;
+            }
 
             logger.info('[DealConversion] Lead converted successfully', {
                 ...ctx,
@@ -178,24 +213,6 @@ export class DealConversionService {
             });
 
             // ── Post-commit side effects ───────────────────────────────────
-
-            // Emit client.created (triggers lifecycle, notifications, project bootstrap)
-            eventBus.emit('client.created', {
-                tenantId: event.tenantId,
-                clientId: result.client.id,
-                clientName: result.client.clientName,
-                clientType: result.client.clientType,
-                ownerUserId: event.ownerUserId,
-            });
-
-            // Emit project.created (triggers phase tasks, folder, notifications)
-            eventBus.emit('project.created', {
-                tenantId: event.tenantId,
-                projectId: result.project.id,
-                projectName: result.project.name,
-                clientId: result.client.id,
-                assignedToUserId: event.ownerUserId,
-            });
 
             // Notify sales rep
             if (event.ownerUserId) {
@@ -284,7 +301,31 @@ export class DealConversionService {
                     });
                 }
             } catch (_) { /* non-critical */ }
+            throw err;
         }
+    }
+
+    private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+            try {
+                return await prisma.$transaction(work, {
+                    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+                });
+            } catch (error) {
+                const prismaError = error && typeof error === 'object'
+                    ? error as { code?: string; meta?: { target?: string | string[] } }
+                    : null;
+                const target = prismaError?.meta?.target;
+                const numberCollision = prismaError?.code === 'P2002' && (
+                    Array.isArray(target)
+                        ? target.includes('tenantId') && (target.includes('projectNumber') || target.includes('contractNumber'))
+                        : typeof target === 'string' && target.includes('tenantId')
+                            && (target.includes('projectNumber') || target.includes('contractNumber'))
+                );
+                if ((prismaError?.code !== 'P2034' && !numberCollision) || attempt === 3) throw error;
+            }
+        }
+        throw new Error('Deal conversion retry limit exceeded');
     }
 }
 

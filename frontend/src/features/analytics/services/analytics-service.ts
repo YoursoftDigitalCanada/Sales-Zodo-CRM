@@ -34,7 +34,7 @@ export async function getDashboardKPIs(): Promise<DashboardKPIs> {
 }
 
 export async function getLeadsReport(params?: Record<string, unknown>): Promise<LeadsReport> {
-    const response = await api.get("/analytics/leads", { params });
+    const response = await api.get("/analytics/reports/leads", { params });
     return response.data?.data || response.data;
 }
 
@@ -49,7 +49,7 @@ export async function getPipelineHealth(): Promise<PipelineHealth> {
 }
 
 export async function getRevenueReport(): Promise<RevenueReport> {
-    const response = await api.get("/analytics/revenue");
+    const response = await api.get("/analytics/reports/revenue");
     return response.data?.data || response.data;
 }
 

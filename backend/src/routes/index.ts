@@ -1,6 +1,6 @@
 import { Application, Router } from 'express';
 import { config } from '../config';
-import { authenticate, loadEmployee } from '../common/middleware/auth.middleware';
+import { authenticate } from '../common/middleware/auth.middleware';
 import { tenantContext } from '../common/middleware/tenant.middleware';
 import { moduleGuard } from '../common/middleware/module.middleware';
 import { stripTenantFromBody } from '../common/middleware/sanitize-body.middleware';
@@ -34,6 +34,7 @@ import tenantsRoutes from '../modules/tenants/tenants.routes';
 import tasksRoutes from '../modules/tasks/tasks.routes';
 import projectsRoutes from '../modules/projects/projects.routes';
 import calendarRoutes from '../modules/calendar/calendar.routes';
+import meetingsRoutes from '../modules/meetings/meetings.routes';
 import pipelineRoutes from '../modules/pipeline/pipeline.routes';
 
 // Finance modules
@@ -95,7 +96,6 @@ import timelineRoutes from '../modules/timeline/timeline.routes';
 
 // Super Admin module
 import adminRoutes from '../modules/super-admin/admin.routes';
-import { adminAuthService } from '../modules/super-admin/admin-auth.service';
 
 // Crew Portal module
 import crewRoutes from '../modules/crew/crew.routes';
@@ -142,9 +142,6 @@ export function registerRoutes(app: Application): void {
 
   apiRouter.use('/admin', adminRoutes);
 
-  // Seed super admin on startup (no-op if already exists)
-  adminAuthService.seedSuperAdmin().catch(() => { });
-
   // =========================================================================
   // PROTECTED ROUTES
   // =========================================================================
@@ -187,6 +184,7 @@ export function registerRoutes(app: Application): void {
   protectedRouter.use('/pipeline', pipelineRoutes);
   protectedRouter.use('/tasks', tasksRoutes);
   protectedRouter.use('/calendar', calendarRoutes);
+  protectedRouter.use('/meetings', meetingsRoutes);
 
   // Finance
   protectedRouter.use('/invoices', invoicesRoutes);
@@ -295,6 +293,7 @@ export function registerRoutes(app: Application): void {
         pipeline: `${apiPrefix}/pipeline`,
         tasks: `${apiPrefix}/tasks`,
         calendar: `${apiPrefix}/calendar`,
+        meetings: `${apiPrefix}/meetings`,
         // Finance
         invoices: `${apiPrefix}/invoices`,
         // DRAFT — re-enable next year

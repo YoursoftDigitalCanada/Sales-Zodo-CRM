@@ -12,9 +12,12 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Build and verify exact public site copy
@@ -24,18 +27,25 @@ jobs:
           node corporate-site/test-routing.mjs
           bash -n deploy/publish-public-site.sh
           tar -czf /tmp/sales-public.tgz -C corporate-site/dist .
-      - name: Install SSH transport
-        run: sudo apt-get update -qq && sudo apt-get install -y sshpass
-      - name: Publish public pages without rebuilding CRM or restarting APIs
+      - name: Configure SSH transport
         env:
-          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          SSH_OPTIONS="-o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
-          TARGET="root@82.197.94.229"
+          test -n "${VPS_HOST:-}" || { echo "::error::Missing VPS_HOST"; exit 1; }
+          test -n "${VPS_USER:-}" || { echo "::error::Missing VPS_USER"; exit 1; }
+          test -n "${VPS_SSH_PRIVATE_KEY:-}" || { echo "::error::Missing VPS_SSH_PRIVATE_KEY"; exit 1; }
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
+          chmod 600 "$HOME/.ssh/zodo_deploy_key"
+      - name: Publish public pages without rebuilding CRM or restarting APIs
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS="-i $HOME/.ssh/zodo_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          TARGET="$VPS_USER@$VPS_HOST"
           STAGING="/tmp/sales-public-$GITHUB_SHA"
-          sshpass -e ssh $SSH_OPTIONS "$TARGET" "mkdir -p '$STAGING/deploy' '$STAGING/corporate-site'"
-          sshpass -e scp $SSH_OPTIONS /tmp/sales-public.tgz "$TARGET:$STAGING/site.tgz"
-          sshpass -e scp $SSH_OPTIONS deploy/install-public-site.mjs deploy/publish-public-site.sh "$TARGET:$STAGING/deploy/"
-          sshpass -e scp $SSH_OPTIONS corporate-site/public-routes.mjs "$TARGET:$STAGING/corporate-site/"
-          sshpass -e ssh $SSH_OPTIONS "$TARGET" "bash '$STAGING/deploy/publish-public-site.sh' '$GITHUB_SHA' '$STAGING'"
+          ssh $SSH_OPTIONS "$TARGET" "mkdir -p '$STAGING/deploy' '$STAGING/corporate-site'"
+          scp $SSH_OPTIONS /tmp/sales-public.tgz "$TARGET:$STAGING/site.tgz"
+          scp $SSH_OPTIONS deploy/install-public-site.mjs deploy/publish-public-site.sh "$TARGET:$STAGING/deploy/"
+          scp $SSH_OPTIONS corporate-site/public-routes.mjs "$TARGET:$STAGING/corporate-site/"
+          ssh $SSH_OPTIONS "$TARGET" "bash '$STAGING/deploy/publish-public-site.sh' '$GITHUB_SHA' '$STAGING'"

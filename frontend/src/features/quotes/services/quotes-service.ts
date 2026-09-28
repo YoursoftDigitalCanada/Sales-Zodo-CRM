@@ -13,6 +13,11 @@ export interface QuoteItemEntity {
 export interface QuoteEntity {
     id: string;
     quoteNumber: string;
+    proposalId: string | null;
+    contact: { id: string; contactName: string; email: string } | null;
+    title: string;
+    description: string | null;
+    linkedProjectName: string | null;
     status: string;
     client: { id: string; clientName: string } | null;
     lead?: { id: string; firstName: string; lastName: string; companyName: string | null } | null;
@@ -56,6 +61,7 @@ export interface QuoteQueryParams {
     status?: string;
     clientId?: string;
     leadId?: string;
+    dealId?: string;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
 }

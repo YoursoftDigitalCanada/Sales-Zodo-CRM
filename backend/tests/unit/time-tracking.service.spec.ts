@@ -34,7 +34,13 @@ describe('time tracking service', () => {
       hourlyRate: 125,
     });
 
-    expect(mockDb.project.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'project-1', tenantId: 'tenant-1' } }));
+    expect(mockDb.project.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 'project-1',
+        tenantId: 'tenant-1',
+        members: { some: { employeeId: 'employee-1' } },
+      }),
+    }));
     expect(mockDb.task.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'task-1', tenantId: 'tenant-1' } }));
     expect(mockDb.timeEntry.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ employeeId: 'employee-1', tenantId: 'tenant-1', duration: 90, status: 'COMPLETED' }),

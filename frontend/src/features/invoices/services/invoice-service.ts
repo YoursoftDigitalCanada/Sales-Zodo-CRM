@@ -1,10 +1,91 @@
 import api from "@/lib/axios";
 import { extractApiArray, extractApiData } from "@/types/api";
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto } from "@contracts/invoice";
+import type { Currency } from "@contracts/enums";
 
 export interface InvoiceEntity {
   id: string;
   [key: string]: unknown;
+}
+
+export interface InvoiceDetailEntity extends InvoiceEntity {
+  invoiceNumber: string;
+  status: string;
+  issueDate: string;
+  dueDate: string;
+  currency: Currency;
+  subtotal: number;
+  taxRate?: number | null;
+  taxAmount: number;
+  discountAmount: number;
+  total: number;
+  amountPaid: number;
+  amountDue: number;
+  sentAt?: string | null;
+  viewedAt?: string | null;
+  paidAt?: string | null;
+  notes?: string | null;
+  terms?: string | null;
+  businessName?: string | null;
+  businessEmail?: string | null;
+  businessPhone?: string | null;
+  businessAddress?: Record<string, string | null> | null;
+  businessGstHstNumber?: string | null;
+  clientBusinessName?: string | null;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
+  clientAddress?: Record<string, string | null> | null;
+  clientGstHstNumber?: string | null;
+  client?: {
+    id: string;
+    clientName: string;
+    companyName?: string | null;
+    primaryEmail?: string | null;
+    primaryPhone?: string | null;
+    streetAddress?: string | null;
+    city?: string | null;
+    province?: string | null;
+    postalCode?: string | null;
+    country?: string | null;
+  } | null;
+  contact?: {
+    id: string;
+    contactName: string;
+    email?: string | null;
+    officePhone?: string | null;
+    mobilePhone?: string | null;
+  } | null;
+  quote?: { id: string; quoteNumber: string } | null;
+  project?: { id: string; name?: string | null; projectNumber?: string | null } | null;
+  contract?: { id: string; contractNumber: string; title: string } | null;
+  quoteId?: string | null;
+  projectId?: string | null;
+  contractId?: string | null;
+  contactId?: string | null;
+  items: Array<{
+    id?: string;
+    itemName?: string | null;
+    description: string;
+    details?: string | null;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+    taxRate?: number | null;
+    sortOrder?: number;
+  }>;
+  payments?: Array<{
+    id: string;
+    amount: number;
+    paymentMethod: string;
+    paymentDate: string;
+    reference?: string | null;
+    notes?: string | null;
+    status?: string;
+    refundAmount?: number;
+    refundedAt?: string | null;
+    voidedAt?: string | null;
+  }>;
+  createdAt: string;
 }
 
 export interface RecordInvoicePaymentPayload {
@@ -67,9 +148,9 @@ export async function importInvoicePdfs(files: File[]) {
   return extractApiData<InvoiceEntity>(response.data);
 }
 
-export async function getInvoiceById(id: string) {
+export async function getInvoiceById(id: string): Promise<InvoiceDetailEntity> {
   const response = await api.get(`/invoices/${id}`);
-  return extractApiData<InvoiceEntity>(response.data);
+  return extractApiData<InvoiceDetailEntity>(response.data);
 }
 
 export async function createInvoice(data: CreateInvoiceDto) {
@@ -99,9 +180,9 @@ export async function updateInvoicePaymentStatus(
   invoiceId: number | string,
   paymentId: number | string,
   payload: { status: "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOIDED"; refundAmount?: number; notes?: string | null },
-) {
+): Promise<InvoiceDetailEntity> {
   const response = await api.patch(`/invoices/${invoiceId}/payments/${paymentId}/status`, payload);
-  return extractApiData<InvoiceEntity>(response.data);
+  return extractApiData<InvoiceDetailEntity>(response.data);
 }
 
 export async function deleteInvoice(id: number | string): Promise<void> {

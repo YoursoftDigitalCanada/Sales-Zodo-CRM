@@ -17,6 +17,8 @@ interface ChatWindowProps {
   conversation: Conversation | null;
   messages: Message[];
   currentUser: User;
+  canCreate: boolean;
+  canDelete: boolean;
   isTyping: boolean;
   showInfoPanel: boolean;
   onToggleInfoPanel: () => void;
@@ -43,6 +45,8 @@ export function ChatWindow({
   conversation,
   messages,
   currentUser,
+  canCreate,
+  canDelete,
   isTyping,
   showInfoPanel,
   onToggleInfoPanel,
@@ -82,17 +86,21 @@ export function ChatWindow({
           </div>
           <h3 className="text-xl font-semibold text-[#0F172A] mb-2">Welcome to Messages</h3>
           <p className="text-[#475569] max-w-sm">
-            Select a conversation from the left or start a new chat to begin messaging.
+            {canCreate
+              ? "Select a conversation from the left or start a new chat to begin messaging."
+              : "Select a conversation from the left to read its messages."}
           </p>
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onNewChat}
-            className="mt-6 px-6 py-3 bg-[#0891B2] text-white rounded-md font-medium hover:bg-[#0891B2]/90 transition-all "
-          >
-            <Plus size={18} className="inline mr-2" />
-            Start New Chat
-          </motion.button>
+          {canCreate && (
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={onNewChat}
+              className="mt-6 px-6 py-3 bg-[#0891B2] text-white rounded-md font-medium hover:bg-[#0891B2]/90 transition-all "
+            >
+              <Plus size={18} className="inline mr-2" />
+              Start New Chat
+            </motion.button>
+          )}
         </div>
       </div>
     );
@@ -115,6 +123,8 @@ export function ChatWindow({
         onPinConversation={onPinConversation}
         onMuteConversation={onMuteConversation}
         onDeleteConversation={onDeleteConversation}
+        canCreate={canCreate}
+        canDelete={canDelete}
         onBack={onBack}
       />
 
@@ -142,15 +152,15 @@ export function ChatWindow({
                 showAvatar={showAvatar}
                 senderName={message.senderName || otherParticipant.name}
                 senderAvatar={message.senderAvatar || otherParticipant.avatar}
-                onReply={(msg) => setReplyingTo(msg)}
-                onReact={onReactMessage}
-                onForward={onForwardMessage}
+                onReply={canCreate ? (msg) => setReplyingTo(msg) : undefined}
+                onReact={canCreate ? onReactMessage : undefined}
+                onForward={canCreate ? onForwardMessage : undefined}
                 onStar={onStarMessage}
-                onEdit={onEditMessage}
-                onDelete={onDeleteMessage}
+                onEdit={canCreate ? onEditMessage : undefined}
+                onDelete={canDelete ? onDeleteMessage : undefined}
                 onCopy={(content) => navigator.clipboard.writeText(content)}
                 onDownloadAttachment={onDownloadAttachment}
-                enableSwipeReply={isMobile}
+                enableSwipeReply={isMobile && canCreate}
               />
             );
           })}
@@ -182,6 +192,7 @@ export function ChatWindow({
         onSendMessage={onSendMessage}
         replyingTo={replyingTo}
         onCancelReply={() => setReplyingTo(null)}
+        disabled={!canCreate}
       />
     </div>
   );

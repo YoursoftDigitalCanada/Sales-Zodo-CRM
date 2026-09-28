@@ -11,6 +11,7 @@ import {
   matchActionSchema,
   updateRawTxSchema,
   listRawTxQuerySchema,
+  listSessionsQuerySchema,
   auditLogQuerySchema,
   statementExportSchema,
 } from './import-session.validators';
@@ -25,7 +26,7 @@ const canExportBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_EXPOR
 
 // Import Sessions
 router.post('/', canCreateBookkeeping, validate(createSessionSchema), importSessionController.createSession);
-router.get('/', canViewBookkeeping, importSessionController.listSessions);
+router.get('/', canViewBookkeeping, validate(listSessionsQuerySchema), importSessionController.listSessions);
 router.get('/:sessionId', canViewBookkeeping, validate(sessionIdSchema), importSessionController.getSession);
 router.post('/:sessionId/cancel', canDeleteBookkeeping, validate(sessionIdSchema), importSessionController.cancelSession);
 
@@ -35,7 +36,7 @@ router.post('/:sessionId/process', canCreateBookkeeping, validate(sessionIdSchem
 router.post('/:sessionId/finalize', canCreateBookkeeping, validate(sessionIdSchema), importSessionController.finalizeSession);
 
 // Raw Transactions
-router.get('/:sessionId/raw-transactions', canViewBookkeeping, validate(sessionIdSchema), importSessionController.listRawTransactions);
+router.get('/:sessionId/raw-transactions', canViewBookkeeping, validate(sessionIdSchema), validate(listRawTxQuerySchema), importSessionController.listRawTransactions);
 router.get('/:sessionId/export', canExportBookkeeping, validate(statementExportSchema), importSessionController.exportStatement);
 router.put('/:sessionId/raw-transactions/:rawTxId', canUpdateBookkeeping, validate(updateRawTxSchema), importSessionController.updateRawTransaction);
 
@@ -48,7 +49,7 @@ router.post('/:sessionId/matches/:rawTxId/reject', canUpdateBookkeeping, validat
 router.post('/:sessionId/ai-categorize', canCreateBookkeeping, validate(sessionIdSchema), importSessionController.aiCategorize);
 
 // Review Queue & Duplicates
-router.get('/:sessionId/review-queue', canViewBookkeeping, validate(sessionIdSchema), importSessionController.getReviewQueue);
-router.get('/:sessionId/duplicates', canViewBookkeeping, validate(sessionIdSchema), importSessionController.getDuplicates);
+router.get('/:sessionId/review-queue', canViewBookkeeping, validate(sessionIdSchema), validate(listRawTxQuerySchema), importSessionController.getReviewQueue);
+router.get('/:sessionId/duplicates', canViewBookkeeping, validate(sessionIdSchema), validate(listRawTxQuerySchema), importSessionController.getDuplicates);
 
 export default router;

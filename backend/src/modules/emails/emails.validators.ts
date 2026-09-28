@@ -66,6 +66,13 @@ export const emailIdSchema = z.object({
     params: z.object({ id: z.string().uuid() }),
 });
 
+export const emailAttachmentIdSchema = z.object({
+    params: z.object({
+        id: z.string().uuid(),
+        attachmentId: z.string().uuid(),
+    }),
+});
+
 export const updateEmailReadSchema = z.object({
     params: z.object({ id: z.string().uuid() }),
     body: z.object({

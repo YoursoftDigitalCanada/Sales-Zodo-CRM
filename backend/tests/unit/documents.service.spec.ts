@@ -18,6 +18,7 @@ const mockDb = {
     findFirst: jest.fn(),
     update: jest.fn(),
   },
+  folder: { findFirst: jest.fn() },
   invoice: { findFirst: jest.fn() },
   invoicePayment: { findFirst: jest.fn() },
   proposal: { findFirst: jest.fn() },
@@ -38,6 +39,7 @@ jest.mock('../../src/config/database', () => ({
 const mockFilesService = {
   upload: jest.fn(),
   delete: jest.fn(),
+  permanentDelete: jest.fn(),
   createShareLink: jest.fn(),
   revokeShareLink: jest.fn(),
   download: jest.fn(),
@@ -111,6 +113,45 @@ describe('DocumentsService', () => {
     expect(mockDb.documentMetadata.upsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({ tenantId: 'tenant-a', fileId: 'file-1', documentType: 'pdf' }),
     }));
+  });
+
+  it('removes an uploaded file when document metadata validation fails', async () => {
+    mockFilesService.upload.mockResolvedValue({ id: 'file-1' });
+    mockFilesService.permanentDelete.mockResolvedValue(undefined);
+    mockDb.documentMetadata.findUnique.mockResolvedValue(null);
+    mockDb.documentCategory.findFirst.mockResolvedValue(null);
+
+    await expect(documentsService.upload(
+      'tenant-a',
+      { path: '/tmp/file', originalname: 'Receipt.pdf', mimetype: 'application/pdf', size: 100 } as any,
+      { categoryId: 'category-other-tenant' },
+      'user-1',
+    )).rejects.toThrow('Category does not belong to this tenant');
+
+    expect(mockFilesService.permanentDelete).toHaveBeenCalledWith('file-1', 'tenant-a');
+  });
+
+  it('rejects moving a document into another tenant folder', async () => {
+    mockDb.file.findFirst.mockResolvedValue({
+      id: 'file-1',
+      tenantId: 'tenant-a',
+      name: 'Invoice.pdf',
+      originalName: 'Invoice.pdf',
+      mimeType: 'application/pdf',
+      size: BigInt(100),
+      tags: [],
+    });
+    mockDb.folder.findFirst.mockResolvedValue(null);
+
+    await expect(documentsService.update('file-1', 'tenant-a', {
+      folderId: 'folder-other-tenant',
+    })).rejects.toThrow('Folder does not belong to this tenant');
+
+    expect(mockDb.folder.findFirst).toHaveBeenCalledWith({
+      where: { id: 'folder-other-tenant', tenantId: 'tenant-a', deletedAt: null },
+      select: { id: true },
+    });
+    expect(mockDb.file.update).not.toHaveBeenCalled();
   });
 
   it('normalizes supported production document type aliases', async () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { access, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { publicRoutes } from "./public-routes.mjs";
 
 const siteDir = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(siteDir, "dist");
@@ -13,7 +14,6 @@ const expectedRoutes = [
   "contact/index.html",
   "about/index.html",
   "blog/index.html",
-  "blog/roofing-crm/index.html",
   "pricing/index.html",
   "book-demo/index.html",
   "privacy-policy/index.html",
@@ -37,7 +37,6 @@ const primaryPageRoutes = [
   "contact/index.html",
   "about/index.html",
   "blog/index.html",
-  "blog/roofing-crm/index.html",
   "pricing/index.html",
   "book-demo/index.html",
   "privacy-policy/index.html",
@@ -45,6 +44,9 @@ const primaryPageRoutes = [
 ];
 
 for (const route of expectedRoutes) await access(path.join(dist, route));
+await assert.rejects(access(path.join(dist, "blog/roofing-crm/index.html")));
+assert.equal(publicRoutes.has("/blog/roofing-crm"), false);
+assert.equal(publicRoutes.has("/blog/roofing-crm/"), false);
 const solutions = await readFile(path.join(dist, "solutions/index.html"), "utf8");
 assert.match(solutions, /<h1>ZODO Sales CRM Solutions<\/h1>/);
 assert.doesNotMatch(solutions, /http-equiv="refresh"/);
@@ -98,6 +100,16 @@ for (const route of primaryPageRoutes) {
 const primaryPagesHtml = (
   await Promise.all(primaryPageRoutes.map((route) => readFile(path.join(dist, route), "utf8")))
 ).join("\n");
+const visiblePublicCopy = primaryPagesHtml
+  .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+  .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/\s+/g, " ");
+assert.doesNotMatch(
+  visiblePublicCopy,
+  /\broof(?:ing|ers?)?\b|\binspection(?:s)?\b|\binsurance claim(?:s)?\b|\bjob[- ]site(?:s)?\b/i,
+  "Sales CRM public pages contain industry-specific marketing copy",
+);
 const unsupportedProof = [
   /Trusted by mid-sized businesses/i,
   /Trusted by businesses across industries/i,
@@ -188,15 +200,16 @@ if (process.env.ZODO_WHATSAPP_ENABLED === "true") {
 } else {
   assert.doesNotMatch(bookDemo, /name="whatsappConsent"/i);
 }
-assert.match(bookDemo, /data-value="roofing"/i);
 assert.match(bookDemo, /data-value="sales"/i);
+assert.match(bookDemo, /data-value="sales"[^>]*aria-checked="true"/i);
 assert.match(bookDemo, /data-value="recruiter"/i);
 assert.match(bookDemo, /id="demoScheduleStep"/i);
 assert.match(bookDemo, /id="demoConfirmedStep"/i);
 
 const runtime = await readFile(path.join(dist, "assets/site-runtime.js"), "utf8");
 assert.match(runtime, /src="\/zodo-site\/assets\/zodofavicon512by512\.svg"/);
-assert.match(runtime, /API_ORIGIN = "https:\/\/api\.zodo\.ca"/);
+assert.match(runtime, /API_ORIGIN = "https:\/\/salesapi\.zodo\.ca"/);
+assert.doesNotMatch(runtime, /roofing\.zodo\.ca|Roofing CRM|\"roofing\"/i);
 assert.match(runtime, /\/api\/v1\/public\/contact/);
 assert.match(runtime, /\/api\/v1\/public\/demo-requests/);
 assert.match(runtime, /CRM_ORIGIN = "https:\/\/sales\.zodo\.ca"/);

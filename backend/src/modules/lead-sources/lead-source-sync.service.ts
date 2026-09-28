@@ -1,4 +1,5 @@
 import axios from 'axios';
+import crypto from 'crypto';
 import { LeadSource, LeadStatus, LeadTemperature, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
@@ -7,6 +8,18 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { leadsService } from '../leads/leads.service';
 import { CreateLeadDto } from '../leads/leads.dto';
 import { leadSourcesRepository } from './lead-sources.repository';
+import {
+  revealIntegrationConfig,
+  sanitizeLeadSourceLogPayload,
+} from './lead-source-config-security';
+import {
+  createPinnedHttpsAgent,
+  resolveSafeLeadSourceEndpoint,
+} from './lead-source-endpoint-security';
+import {
+  assertTenantCanCaptureLeads,
+  tenantCanCaptureLeads,
+} from './tenant-lead-capture-access';
 
 interface SyncResult {
   sourceId: string;
@@ -67,6 +80,7 @@ export class LeadSourceSyncService {
     if (!source.apiEndpoint) {
       throw new Error('API endpoint is required to sync this source');
     }
+    await assertTenantCanCaptureLeads(source.tenantId);
 
     const updateConnecting =
       source.integrationStatus !== 'CONNECTED' && source.integrationStatus !== 'CONNECTING';
@@ -149,19 +163,23 @@ export class LeadSourceSyncService {
       select: {
         id: true,
         tenantId: true,
+        tenant: {
+          select: { status: true, settings: true },
+        },
       },
       take: limit,
       orderBy: { updatedAt: 'asc' },
     });
 
+    const eligibleCandidates = candidates.filter((candidate) => tenantCanCaptureLeads(candidate.tenant));
     const summary: SyncSummary = {
-      processed: candidates.length,
+      processed: eligibleCandidates.length,
       succeeded: 0,
       failed: 0,
       imported: 0,
     };
 
-    for (const candidate of candidates) {
+    for (const candidate of eligibleCandidates) {
       try {
         const result = await this.syncSourceById(candidate.id, candidate.tenantId, 'scheduled');
         summary.succeeded += 1;
@@ -197,6 +215,7 @@ export class LeadSourceSyncService {
     if (!source.isActive || String(source.status).toUpperCase() !== 'ACTIVE') {
       throw new ForbiddenError('Lead source is not active', ErrorCodes.TENANT_ACCESS_DENIED);
     }
+    await assertTenantCanCaptureLeads(source.tenantId);
     this.assertWebhookSecret(source, headers, querySecret);
 
     try {
@@ -255,7 +274,7 @@ export class LeadSourceSyncService {
   }
 
   private async pullFromExternalApi(source: LeadSource): Promise<unknown> {
-    const config = this.asRecord(source.integrationConfig);
+    const config = this.asRecord(revealIntegrationConfig(source.integrationConfig));
     const method = (this.toString(config.requestMethod) || 'GET').toUpperCase();
     const params = this.asRecord(config.queryParams);
     const headers: Record<string, string> = {
@@ -271,20 +290,24 @@ export class LeadSourceSyncService {
       params[sinceParam] = source.lastSyncAt.toISOString();
     }
 
+    const endpoint = await resolveSafeLeadSourceEndpoint(source.apiEndpoint || '');
     const response = await axios.request({
       method,
-      url: source.apiEndpoint || undefined,
+      url: endpoint.url,
       timeout: this.syncTimeoutMs,
       headers,
       params,
       data: this.asRecord(config.requestBody),
+      httpsAgent: createPinnedHttpsAgent(endpoint),
+      maxRedirects: 0,
+      proxy: false,
     });
 
     return response.data;
   }
 
   private async ingestPayload(source: LeadSource, payload: unknown, eventType: string): Promise<SyncResult> {
-    const config = this.asRecord(source.integrationConfig);
+    const config = this.asRecord(revealIntegrationConfig(source.integrationConfig));
     const rawLeads = this.extractLeads(payload, this.toString(config.leadsPath));
 
     const result: SyncResult = {
@@ -338,7 +361,7 @@ export class LeadSourceSyncService {
   private mapToCreateLeadDto(source: LeadSource, rawLead: unknown): CreateLeadDto | null {
     if (!this.isRecord(rawLead)) return null;
 
-    const integrationConfig = this.asRecord(source.integrationConfig);
+    const integrationConfig = this.asRecord(revealIntegrationConfig(source.integrationConfig));
     const mapping = this.buildFieldMapping(source.fieldMapping, integrationConfig);
     const defaults: Record<string, unknown> = {
       ...this.asRecord(integrationConfig.defaultValues),
@@ -382,10 +405,22 @@ export class LeadSourceSyncService {
       lastName,
       email: email || undefined,
       phone: phone || undefined,
+      mobileNo: this.toString(this.pick(rawLead, mapping, 'phoneSecondary', ['mobilePhone', 'mobile_phone'])) || undefined,
       companyName: this.toString(this.pick(rawLead, mapping, 'companyName', ['companyName', 'company', 'company_name'])) || undefined,
       jobTitle: this.toString(this.pick(rawLead, mapping, 'jobTitle', ['jobTitle', 'title', 'job_title'])) || undefined,
       website: this.toString(this.pick(rawLead, mapping, 'website', ['website', 'url'])) || undefined,
-      location: this.toString(this.pick(rawLead, mapping, 'location', ['location', 'address'])) || undefined,
+      location: [
+        this.toString(this.pick(rawLead, mapping, 'location', ['location', 'address', 'addressLine1'])),
+        this.toString(this.pick(rawLead, mapping, 'locationLine2', ['addressLine2'])),
+      ].filter(Boolean).join(', ') || undefined,
+      city: this.toString(this.pick(rawLead, mapping, 'city', ['city'])) || undefined,
+      state: this.toString(this.pick(rawLead, mapping, 'state', ['state', 'province'])) || undefined,
+      zipCode: this.toString(this.pick(rawLead, mapping, 'zipCode', ['zipCode', 'postalCode', 'postal_code'])) || undefined,
+      country: this.toString(this.pick(rawLead, mapping, 'country', ['country'])) || undefined,
+      industry: this.toString(this.pick(rawLead, mapping, 'industry', ['industry'])) || undefined,
+      productInterest: this.toString(this.pick(rawLead, mapping, 'productInterest', ['productInterest', 'product_interest'])) || undefined,
+      useCase: this.toString(this.pick(rawLead, mapping, 'useCase', ['useCase', 'requirement', 'message'])) || undefined,
+      urgencyLevel: this.toString(this.pick(rawLead, mapping, 'urgencyLevel', ['urgency', 'buyingUrgency'])) || undefined,
       leadSourceId: source.id,
       leadSourceUTM: source.name,
       notes: notes || undefined,
@@ -395,27 +430,32 @@ export class LeadSourceSyncService {
     };
   }
 
-  private async isDuplicate(tenantId: string, leadSourceId: string, lead: CreateLeadDto): Promise<boolean> {
+  private async isDuplicate(tenantId: string, _leadSourceId: string, lead: CreateLeadDto): Promise<boolean> {
     const orWhere: Prisma.LeadWhereInput[] = [];
     if (lead.email) {
       orWhere.push({ email: { equals: lead.email, mode: 'insensitive' } });
     }
-    if (lead.phone) {
-      orWhere.push({ phone: lead.phone });
+    const normalizedPhone = this.normalizePhone(lead.phone);
+    if (normalizedPhone) {
+      orWhere.push({ phone: { not: null } });
     }
 
     if (!orWhere.length) return false;
 
-    const existing = await prisma.lead.findFirst({
+    const candidates = await prisma.lead.findMany({
       where: {
         tenantId,
-        leadSourceId,
         OR: orWhere,
       },
-      select: { id: true },
+      select: { id: true, email: true, phone: true },
+      take: 50,
     });
 
-    return !!existing;
+    const normalizedEmail = this.toString(lead.email)?.toLowerCase();
+    return candidates.some((candidate) => (
+      (normalizedEmail && this.toString(candidate.email)?.toLowerCase() === normalizedEmail)
+      || (normalizedPhone && this.normalizePhone(candidate.phone) === normalizedPhone)
+    ));
   }
 
   private extractLeads(payload: unknown, configuredPath?: string): unknown[] {
@@ -462,6 +502,12 @@ export class LeadSourceSyncService {
     if (typeof mappedPath === 'string') {
       const mappedValue = this.getByPath(rawLead, mappedPath);
       if (mappedValue !== undefined && mappedValue !== null && mappedValue !== '') return mappedValue;
+    } else if (this.isRecord(mappedPath)) {
+      const path = this.toString(mappedPath.path);
+      const mappedValue = path ? this.getByPath(rawLead, path) : undefined;
+      if (mappedValue !== undefined && mappedValue !== null && mappedValue !== '') {
+        return this.applyFieldTransform(mappedValue, this.toString(mappedPath.transform) || 'None', internalField);
+      }
     }
 
     for (const path of fallbackPaths) {
@@ -469,7 +515,7 @@ export class LeadSourceSyncService {
       if (value !== undefined && value !== null && value !== '') return value;
     }
 
-      return undefined;
+    return undefined;
   }
 
   private buildFieldMapping(
@@ -485,7 +531,7 @@ export class LeadSourceSyncService {
     };
   }
 
-  private convertFieldMappingRows(rowsValue: unknown): Record<string, string> {
+  private convertFieldMappingRows(rowsValue: unknown): Record<string, unknown> {
     if (!Array.isArray(rowsValue)) return {};
 
     const crmFieldLabelToKey: Record<string, string> = {
@@ -502,18 +548,20 @@ export class LeadSourceSyncService {
       City: 'city',
       State: 'state',
       'Zip Code': 'zipCode',
+      Country: 'country',
       Website: 'website',
       'Potential Value': 'potentialValue',
       Status: 'status',
       Temperature: 'temperature',
-      'Service Needed': 'serviceNeeded',
-      'Property Type': 'propertyType',
-      Urgency: 'urgency',
+      'Product Interest': 'productInterest',
+      'Use Case / Requirement': 'useCase',
+      Industry: 'industry',
+      Urgency: 'urgencyLevel',
       'Message/Notes': 'notes',
       'External ID': 'externalId',
     };
 
-    return rowsValue.reduce<Record<string, string>>((acc, row) => {
+    return rowsValue.reduce<Record<string, unknown>>((acc, row) => {
       if (!this.isRecord(row)) return acc;
       const crmField = this.toString(row.crm);
       const sourceField = this.toString(row.form);
@@ -522,9 +570,37 @@ export class LeadSourceSyncService {
       const internalKey = crmFieldLabelToKey[crmField];
       if (!internalKey) return acc;
 
-      acc[internalKey] = sourceField;
+      acc[internalKey] = {
+        path: sourceField,
+        transform: this.toString(row.transform) || 'None',
+      };
       return acc;
     }, {});
+  }
+
+  private applyFieldTransform(value: unknown, transform: string, internalField: string): unknown {
+    const text = this.toString(value) || '';
+    switch (transform.toLowerCase()) {
+      case 'uppercase':
+        return text.toUpperCase();
+      case 'lowercase':
+        return text.toLowerCase();
+      case 'title case':
+        return text.toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase());
+      case 'phone format (e.164)': {
+        const digits = text.replace(/\D/g, '');
+        if (!digits) return text;
+        return `+${digits.length === 10 ? `1${digits}` : digits}`;
+      }
+      case 'split first/last name': {
+        const [first, ...rest] = text.split(/\s+/).filter(Boolean);
+        if (internalField === 'firstName') return first || '';
+        if (internalField === 'lastName') return rest.join(' ');
+        return text;
+      }
+      default:
+        return value;
+    }
   }
 
   private applyAuth(
@@ -576,7 +652,13 @@ export class LeadSourceSyncService {
       || this.extractBearer(this.getHeader(headers, 'authorization'));
     const providedSecret = headerSecret || querySecret;
 
-    if (!providedSecret || providedSecret !== requiredSecret) {
+    const provided = Buffer.from(providedSecret || '', 'utf8');
+    const required = Buffer.from(requiredSecret, 'utf8');
+    if (
+      !providedSecret
+      || provided.length !== required.length
+      || !crypto.timingSafeEqual(provided, required)
+    ) {
       throw new UnauthorizedError('Invalid webhook secret', ErrorCodes.AUTH_TOKEN_INVALID);
     }
   }
@@ -615,14 +697,7 @@ export class LeadSourceSyncService {
 
   private toLogPayload(payload: unknown): Record<string, unknown> | undefined {
     if (!this.isRecord(payload)) return undefined;
-
-    // Avoid storing very large payloads
-    const keys = Object.keys(payload).slice(0, 50);
-    const compact: Record<string, unknown> = {};
-    for (const key of keys) {
-      compact[key] = payload[key];
-    }
-    return compact;
+    return sanitizeLeadSourceLogPayload(payload) as Record<string, unknown>;
   }
 
   private asRecord(value: unknown): Record<string, unknown> {
@@ -675,6 +750,12 @@ export class LeadSourceSyncService {
       return Number.isFinite(parsed) ? parsed : null;
     }
     return null;
+  }
+
+  private normalizePhone(value: unknown): string | null {
+    const digits = (this.toString(value) || '').replace(/\D/g, '');
+    if (!digits) return null;
+    return digits.length >= 10 ? digits.slice(-10) : digits;
   }
 }
 

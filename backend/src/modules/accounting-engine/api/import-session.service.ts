@@ -612,14 +612,14 @@ class ImportSessionService {
     };
   }
 
-  async updateRawTransaction(rawTxId: string, tenantId: string, updates: {
+  async updateRawTransaction(sessionId: string, rawTxId: string, tenantId: string, updates: {
     category?: string;
     vendor?: string;
     transactionType?: string;
     isTransfer?: boolean;
     status?: string;
   }) {
-    const rawTx = await prisma.rawTransaction.findFirst({ where: { id: rawTxId, tenantId } });
+    const rawTx = await prisma.rawTransaction.findFirst({ where: { id: rawTxId, sessionId, tenantId } });
     if (!rawTx) throw new Error('Raw transaction not found');
     if (rawTx.status === 'FINALIZED') throw new Error('Cannot update a finalized transaction');
 

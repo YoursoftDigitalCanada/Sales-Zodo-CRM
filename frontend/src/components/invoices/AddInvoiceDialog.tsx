@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getClients } from "@/services/clientService";
+import type { ClientEntity } from "@/features/clients/services/clients-service";
 import { createInvoice } from "@/services/invoiceService";
 
 type Props = {
@@ -8,8 +9,8 @@ type Props = {
 
 export function AddInvoiceDialog({ onSuccess }: Props) {
   const [open, setOpen] = useState(false);
-  const [clients, setClients] = useState<any[]>([]);
-  const [clientId, setClientId] = useState<number | "">("");
+  const [clients, setClients] = useState<ClientEntity[]>([]);
+  const [clientId, setClientId] = useState("");
   const [items, setItems] = useState([
     { itemName: "", quantity: 1, unitPrice: 0, total: 0 },
   ]);
@@ -18,11 +19,12 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
     if (open) getClients().then(setClients);
   }, [open]);
 
-  const updateItem = (i: number, key: string, val: any) => {
-    const updated = [...items];
-    updated[i][key] = val;
-    updated[i].total = updated[i].quantity * updated[i].unitPrice;
-    setItems(updated);
+  const updateItem = (index: number, patch: Partial<(typeof items)[number]>) => {
+    setItems((current) => current.map((item, itemIndex) => {
+      if (itemIndex !== index) return item;
+      const updated = { ...item, ...patch };
+      return { ...updated, total: updated.quantity * updated.unitPrice };
+    }));
   };
 
   const addRow = () =>
@@ -35,11 +37,20 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
 
     await createInvoice({
       clientId,
-      invoiceDate: new Date(),
-      dueDate: new Date(),
-      items,
-      taxAmount: 0,
-      discount: 0,
+      invoiceNumber: `INV-${Date.now()}`,
+      invoiceDate: new Date().toISOString(),
+      dueDate: new Date().toISOString(),
+      currency: "CAD",
+      items: items.map((item) => ({
+        itemName: item.itemName,
+        description: item.itemName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        amount: item.total,
+        taxApplied: false,
+      })),
+      taxRate: 0,
+      discountAmount: 0,
     });
 
     setOpen(false);
@@ -68,12 +79,12 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
         <select
           className="w-full border rounded p-2 mb-4"
           value={clientId}
-          onChange={(e) => setClientId(Number(e.target.value))}
+          onChange={(e) => setClientId(e.target.value)}
         >
           <option value="">Select client</option>
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.clientName}
+              {c.clientName || c.name || "Organization"}
             </option>
           ))}
         </select>
@@ -86,19 +97,19 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
                 className="border p-2 rounded"
                 placeholder="Item"
                 value={item.itemName}
-                onChange={(e) => updateItem(i, "itemName", e.target.value)}
+                onChange={(e) => updateItem(i, { itemName: e.target.value })}
               />
               <input
                 type="number"
                 className="border p-2 rounded"
                 value={item.quantity}
-                onChange={(e) => updateItem(i, "quantity", +e.target.value)}
+                onChange={(e) => updateItem(i, { quantity: Number(e.target.value) })}
               />
               <input
                 type="number"
                 className="border p-2 rounded"
                 value={item.unitPrice}
-                onChange={(e) => updateItem(i, "unitPrice", +e.target.value)}
+                onChange={(e) => updateItem(i, { unitPrice: Number(e.target.value) })}
               />
               <input
                 disabled
@@ -115,7 +126,7 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
 
         {/* Footer */}
         <div className="flex justify-between items-center mt-6">
-          <span className="font-semibold">Total: ₹ {total}</span>
+          <span className="font-semibold">Total: CAD {total.toFixed(2)}</span>
           <div className="space-x-2">
             <button
               onClick={() => setOpen(false)}

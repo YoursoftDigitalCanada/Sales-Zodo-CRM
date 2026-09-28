@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { act } from "react-dom/test-utils";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import NotesPage from "./NotesPage";
+
+const { getProjects, getProjectNotes } = vi.hoisted(() => ({ getProjects: vi.fn(), getProjectNotes: vi.fn() }));
+vi.mock("@/features/projects/services/projects-service", () => ({
+  getProjects,
+  getProjectNotes,
+  createProjectNote: vi.fn(),
+  updateProjectNote: vi.fn(),
+  deleteProjectNote: vi.fn(),
+}));
+vi.mock("@/hooks/usePermissionAccess", () => ({ useCanPerformAction: () => true }));
+vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+
+describe("Deal Notes unavailable states", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    getProjects.mockReset();
+    getProjectNotes.mockReset();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("does not show an empty notes state or allow creation for an inaccessible deal", async () => {
+    getProjects.mockResolvedValue([{ id: "deal-1", name: "Visible deal" }]);
+    getProjectNotes.mockRejectedValue({ response: { status: 404 } });
+
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/notes?dealId=foreign-deal"]}><NotesPage /></MemoryRouter>);
+    });
+    await vi.waitFor(() => expect(container.textContent).toContain("This deal is unavailable"));
+
+    expect(container.textContent).not.toContain("No notes found");
+    const createButton = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("New Note"));
+    expect(createButton?.disabled).toBe(true);
+    expect(getProjectNotes).toHaveBeenCalledWith("foreign-deal");
+  });
+
+  it("does not misreport a failed deal list as no deals", async () => {
+    getProjects.mockRejectedValue(new Error("network failure"));
+
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/notes"]}><NotesPage /></MemoryRouter>);
+    });
+    await vi.waitFor(() => expect(container.textContent).toContain("Deals could not be loaded"));
+
+    expect(container.textContent).not.toContain("No deals available");
+    expect(getProjectNotes).not.toHaveBeenCalled();
+  });
+
+  it("opens a new note from a Deal action only after the linked deal loads", async () => {
+    getProjects.mockResolvedValue([{ id: "deal-1", name: "Visible deal" }]);
+    getProjectNotes.mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/notes?dealId=deal-1&create=1"]}><NotesPage /></MemoryRouter>);
+    });
+    await vi.waitFor(() => expect(document.body.textContent).toContain("New deal note"));
+
+    expect(getProjectNotes).toHaveBeenCalledWith("deal-1");
+  });
+});

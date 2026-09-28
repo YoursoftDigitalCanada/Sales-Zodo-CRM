@@ -83,10 +83,7 @@ export const updateMyEmployeeSchema = z.object({
 
 export const createPortalAccessSchema = z.object({
     body: z.object({
-        email: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE).refine((value) => value.endsWith('@zodo.ca'), {
-            message: 'Portal email must end with @zodo.ca',
-        }),
-        password: z.string().min(8).max(128),
+        email: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE),
         firstName: z.string().trim().min(1).max(100).refine(isValidPersonName, `First name ${PERSON_NAME_VALIDATION_MESSAGE}`),
         lastName: z.string().trim().min(1).max(100).refine(isValidPersonName, `Last name ${PERSON_NAME_VALIDATION_MESSAGE}`),
         phone: z.string().trim().max(50).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),

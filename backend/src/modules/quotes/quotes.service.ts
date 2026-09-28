@@ -1,25 +1,30 @@
 import { quotesRepository } from './quotes.repository';
 import { CreateQuoteDto, UpdateQuoteDto, QuoteQueryDto, toQuoteResponseDto } from './quotes.dto';
-import { NotFoundError, BadRequestError } from '../../common/errors/HttpErrors';
+import { NotFoundError, BadRequestError, ConflictError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
-import { eventBus } from '../../common/events/event-bus';
+import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
 import { config } from '../../config';
 import { prisma } from '../../config/database';
 import { createHash, randomUUID } from 'crypto';
-import { filesRepository } from '../files/files.repository';
 import { notificationsService } from '../notifications/notifications.service';
 import { generateQuoteContractPdfBuffer } from './quote-contract-pdf';
 import { quoteSignatureReminderService } from './quote-signature-reminder.service';
 import { buildQuoteSelect, stripUnsupportedQuoteSignatureFields } from './quote-schema-compat';
 import { logger } from '../../common/utils/logger';
 import { isLegacyRoofingAutomationEnabled } from '../automation/legacy-automation.guard';
+import { automationIdempotencyService } from '../automation/automation-idempotency.service';
+import { syncSalesProposal, validateSalesProposalLinks } from './sales-proposal-compat';
 import fs from 'fs';
 import path from 'path';
+import {
+    createPublicLinkToken,
+    PublicLinkClaims,
+    verifyPublicLinkToken,
+} from '../../common/security/public-link-token';
 
 type QuoteContractRecord = any;
-type QuoteStatusValue = 'DRAFT' | 'SENT' | 'VIEWED' | 'ACCEPTED' | 'SIGNED' | 'REJECTED' | 'EXPIRED';
 
 interface CompanyProfile {
     companyName: string;
@@ -38,6 +43,14 @@ interface RecipientProfile {
 }
 
 export class QuotesService {
+    private verifyQuotePublicToken(token: string): PublicLinkClaims {
+        try {
+            return verifyPublicLinkToken(token, 'quote');
+        } catch {
+            throw new NotFoundError('Proposal not found or link has expired');
+        }
+    }
+
     private buildPublicLink(token: string) {
         const frontendUrl = config.frontend.url.replace(/\/$/, '');
         return `${frontendUrl}/proposal/sign/${token}`;
@@ -169,12 +182,14 @@ export class QuotesService {
     private resolveRecipientProfile(quote: QuoteContractRecord): RecipientProfile {
         const client = quote.client;
         const lead = quote.lead;
+        const linkedContact = quote.proposals?.[0]?.contact;
+        const contact = linkedContact?.tenantId === quote.tenantId ? linkedContact : null;
         const leadName = [lead?.firstName, lead?.lastName].filter(Boolean).join(' ').trim();
 
         return {
-            name: client?.clientName || leadName || lead?.companyName || 'Client',
-            email: client?.primaryEmail || lead?.email || undefined,
-            phone: client?.primaryPhone || lead?.phone || undefined,
+            name: contact?.contactName || client?.clientName || leadName || lead?.companyName || 'Client',
+            email: contact?.email || client?.primaryEmail || lead?.email || undefined,
+            phone: contact?.mobilePhone || contact?.officePhone || client?.primaryPhone || lead?.phone || undefined,
             company: client?.companyName || lead?.companyName || undefined,
             address: lead?.propertyAddress
                 || this.joinAddress([
@@ -225,15 +240,15 @@ export class QuotesService {
                 jobType: includeLegacyRoofingContext ? (quote.roofEstimate?.roofType || 'Professional Service') : 'Professional Service',
                 recipientType: quote.leadId ? 'lead' : 'client',
             },
-            scopeOfWork: quote.notes || null,
+            scopeOfWork: quote.proposals?.[0]?.scopeOfWork || quote.notes || null,
             items,
             subtotal: Number(quote.subtotal),
             taxRate: quote.taxRate ? Number(quote.taxRate) : 0,
             taxAmount: Number(quote.taxAmount),
             discountAmount: Number(quote.discountAmount),
             total: Number(quote.total),
-            notes: quote.notes || null,
-            terms: quote.terms || null,
+            notes: quote.proposals?.[0]?.customMessageToClient || quote.notes || null,
+            terms: quote.proposals?.[0]?.termsAndConditions || quote.terms || null,
             roofEstimate: includeLegacyRoofingContext ? this.buildRoofEstimateSummary(quote.roofEstimate) : null,
         };
     }
@@ -275,7 +290,6 @@ export class QuotesService {
         const publicStatus = requiresDigitalSignature ? 'VIEWED' : quote.status;
 
         return {
-            id: quote.id,
             quoteNumber: snapshot?.quoteNumber || quote.quoteNumber,
             status: publicStatus,
             company: sourceCompany,
@@ -289,20 +303,15 @@ export class QuotesService {
             taxAmount: snapshot?.taxAmount ?? Number(quote.taxAmount),
             discountAmount: snapshot?.discountAmount ?? Number(quote.discountAmount),
             total: snapshot?.total ?? Number(quote.total),
-            scopeOfWork: snapshot?.scopeOfWork ?? quote.notes ?? null,
-            notes: snapshot?.notes ?? quote.notes ?? null,
-            terms: snapshot?.terms ?? quote.terms ?? null,
+            scopeOfWork: snapshot?.scopeOfWork ?? quote.proposals?.[0]?.scopeOfWork ?? quote.notes ?? null,
+            notes: snapshot?.notes ?? quote.proposals?.[0]?.customMessageToClient ?? quote.notes ?? null,
+            terms: snapshot?.terms ?? quote.proposals?.[0]?.termsAndConditions ?? quote.terms ?? null,
             items: sourceItems,
-            viewCount: quote.viewCount ?? 0,
-            firstViewedAt: quote.firstViewedAt ?? null,
-            lastViewedAt: quote.lastViewedAt ?? null,
-            acceptedAt: quote.acceptedAt ?? null,
             signedAt: this.hasDigitalSignature(quote) ? (quote.signedAt ?? null) : null,
             signedBy: quote.signedBy ?? null,
             signatureType: quote.signatureType ?? null,
             isContract: Boolean(quote.isContract),
             contractVersion: quote.contractVersion ?? snapshot?.contractVersion ?? 0,
-            signedPdfFileId: quote.signedPdfFileId ?? null,
             roofEstimate: sourceRoofEstimate,
             requiresDigitalSignature,
             canSign: ['SENT', 'VIEWED'].includes(quote.status) || requiresDigitalSignature,
@@ -310,7 +319,10 @@ export class QuotesService {
         };
     }
 
-    private async loadQuoteContractRecord(where: Record<string, unknown>): Promise<QuoteContractRecord | null> {
+    private async loadQuoteContractRecord(
+        where: Record<string, unknown>,
+        database: Pick<typeof prisma, 'quote'> = prisma,
+    ): Promise<QuoteContractRecord | null> {
         const select = await buildQuoteSelect({
             client: {
                 select: {
@@ -371,9 +383,14 @@ export class QuotesService {
                 orderBy: { createdAt: 'desc' },
                 take: 1,
             },
+            proposals: {
+                select: { id: true, projectId: true, scopeOfWork: true, customMessageToClient: true, termsAndConditions: true, contactId: true, publicToken: true, contact: { select: { tenantId: true, contactName: true, email: true, mobilePhone: true, officePhone: true } } },
+                orderBy: { createdAt: 'asc' },
+                take: 1,
+            },
         });
 
-        return prisma.quote.findFirst({
+        return database.quote.findFirst({
             where,
             select: select as any,
         });
@@ -421,32 +438,42 @@ export class QuotesService {
         tenantId: string,
         snapshot: Record<string, any>,
         signature: { signedBy: string; signatureType?: string | null; signatureData?: string | null; signedAt: Date },
+        database: any = prisma,
     ) {
         const company = await this.getCompanyProfile(tenantId);
         const recipient = this.resolveRecipientProfile(quote);
         const { buffer, fileName } = this.buildProposalPdfBuffer(quote, company, recipient, snapshot, signature);
 
-        const uploadDir = path.join(process.cwd(), 'uploads', tenantId, 'quotes', 'contracts');
+        const uploadDir = path.resolve(config.upload.uploadPath, tenantId, 'quotes', 'contracts');
         fs.mkdirSync(uploadDir, { recursive: true });
 
         const storedName = `${randomUUID()}-${fileName}`;
         const filePath = path.join(uploadDir, storedName);
         fs.writeFileSync(filePath, buffer);
 
-        const savedFile = await filesRepository.create(tenantId, {
-            name: fileName,
-            originalName: fileName,
-            mimeType: 'application/pdf',
-            size: buffer.length,
-            path: filePath,
-            extension: '.pdf',
-            quoteId: quote.id,
-            clientId: quote.clientId || null,
-            leadId: quote.leadId || null,
-            checksum: createHash('sha256').update(buffer).digest('hex'),
-        });
+        try {
+            const savedFile = await database.file.create({
+                data: {
+                    tenantId,
+                    name: fileName,
+                    originalName: fileName,
+                    mimeType: 'application/pdf',
+                    size: BigInt(buffer.length),
+                    path: filePath,
+                    extension: '.pdf',
+                    quoteId: quote.id,
+                    clientId: quote.clientId || null,
+                    leadId: quote.leadId || null,
+                    checksum: createHash('sha256').update(buffer).digest('hex'),
+                },
+                select: { id: true },
+            });
 
-        return savedFile.id;
+            return { fileId: savedFile.id, filePath };
+        } catch (error) {
+            fs.rmSync(filePath, { force: true });
+            throw error;
+        }
     }
 
     async downloadPdf(id: string, tenantId: string): Promise<{ buffer: Buffer; fileName: string }> {
@@ -489,8 +516,78 @@ export class QuotesService {
         }
     }
 
+    private async enqueueLegacyQuoteStatus(
+        tx: any, quote: any, oldStatus: string, newStatus: string, dedupeKey: string, createdById?: string,
+    ) {
+        await domainEventOutbox.enqueue(tx, 'quote.statusChanged', {
+            tenantId: quote.tenantId,
+            quoteId: quote.id,
+            quoteNumber: quote.quoteNumber,
+            oldStatus,
+            newStatus,
+            clientId: quote.clientId || undefined,
+            leadId: quote.leadId || undefined,
+            total: Number(quote.total),
+            createdById,
+            items: (quote.items || []).map((item: any) => ({
+                description: item.description,
+                quantity: Number(item.quantity),
+                unitPrice: Number(item.unitPrice),
+                total: Number(item.total),
+            })),
+        }, { entityType: 'Quote', entityId: quote.id, dedupeKey });
+    }
+
     async create(tenantId: string, data: CreateQuoteDto, createdById?: string) {
-        const quote = await quotesRepository.create(tenantId, data, createdById);
+        const salesProposal = !await isLegacyRoofingAutomationEnabled(tenantId);
+        const quote = salesProposal
+            ? await prisma.$transaction(async (tx) => {
+                const links = await validateSalesProposalLinks(tenantId, data, undefined, tx);
+                const created = await quotesRepository.create(tenantId, {
+                    ...data,
+                    clientId: links.clientId,
+                    leadId: links.leadId,
+                }, createdById, tx);
+                const proposal = await syncSalesProposal(tx, {
+                    tenantId,
+                    quoteId: created.id,
+                    quoteNumber: created.quoteNumber,
+                    quoteStatus: created.status,
+                    clientId: links.clientId,
+                    leadId: links.leadId,
+                    dealId: links.deal?.id || null,
+                    contactId: links.contactId,
+                    title: data.title,
+                    description: data.description,
+                    terms: data.terms,
+                    createdById,
+                });
+                await domainEventOutbox.enqueue(tx, 'proposal.created', {
+                    tenantId,
+                    proposalId: proposal.id,
+                    quoteId: created.id,
+                    proposalNumber: proposal.proposalNumber,
+                    dealId: links.deal?.id || undefined,
+                    projectId: links.deal?.id || undefined,
+                    clientId: links.clientId || undefined,
+                    contactId: links.contactId || undefined,
+                    leadId: links.leadId || undefined,
+                    total: Number(created.total),
+                }, {
+                    entityType: 'Proposal', entityId: proposal.id,
+                    dedupeKey: `proposal.created:${proposal.id}`,
+                });
+                return { ...created, proposals: [{ ...proposal, project: links.deal ? { name: links.deal.name } : null }] };
+            })
+            : await prisma.$transaction(async (tx) => {
+                const created = await quotesRepository.create(tenantId, data, createdById, tx);
+                await domainEventOutbox.enqueue(tx, 'quote.created', {
+                    tenantId, quoteId: created.id, quoteNumber: created.quoteNumber,
+                    clientId: created.clientId || undefined, leadId: created.leadId || undefined,
+                    total: Number(created.total),
+                }, { entityType: 'Quote', entityId: created.id, dedupeKey: `quote.created:${created.id}` });
+                return created;
+            });
         const dto = toQuoteResponseDto(quote);
         const actorUserId = await this.resolveUserId(createdById);
 
@@ -500,15 +597,6 @@ export class QuotesService {
             description: `Created proposal "${dto.quoteNumber}"`,
             userId: actorUserId,
             metadata: { quoteNumber: dto.quoteNumber, total: dto.total, clientId: dto.client?.id },
-        });
-
-        eventBus.emit('quote.created', {
-            tenantId,
-            quoteId: dto.id,
-            quoteNumber: dto.quoteNumber,
-            clientId: dto.client?.id,
-            leadId: dto.leadId || undefined,
-            total: dto.total,
         });
 
         return dto;
@@ -536,7 +624,61 @@ export class QuotesService {
         if (['SIGNED', 'ACCEPTED'].includes(existingStatus)) {
             throw new BadRequestError('Signed contracts cannot be edited');
         }
-        const quote = await quotesRepository.update(id, tenantId, data);
+        const salesProposal = !await isLegacyRoofingAutomationEnabled(tenantId);
+        if (salesProposal && data.status !== undefined) {
+            throw new BadRequestError('Use the proposal send or signing workflow to change its status');
+        }
+        const quote = salesProposal
+            ? await prisma.$transaction(async (tx) => {
+                const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT "id" FROM "Quote" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE
+                `;
+                if (!locked.length) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                const current = await tx.quote.findFirst({
+                    where: { id, tenantId },
+                    select: {
+                        status: true, clientId: true, leadId: true, createdById: true,
+                        projects: { select: { id: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+                        proposals: { select: { projectId: true, contactId: true }, orderBy: { createdAt: 'asc' }, take: 1 },
+                    },
+                });
+                if (!current) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                if (['SIGNED', 'ACCEPTED'].includes(current.status)) {
+                    throw new BadRequestError('Signed contracts cannot be edited');
+                }
+                const currentDealId = current.proposals[0]?.projectId || current.projects[0]?.id || null;
+                const links = await validateSalesProposalLinks(tenantId, {
+                    dealId: data.dealId !== undefined ? data.dealId : currentDealId,
+                    clientId: data.clientId,
+                    leadId: data.leadId,
+                    contactId: data.contactId,
+                }, {
+                    clientId: current.clientId,
+                    leadId: current.leadId,
+                    contactId: current.proposals[0]?.contactId || null,
+                }, tx);
+                const updated = await quotesRepository.update(id, tenantId, {
+                    ...data,
+                    clientId: links.clientId,
+                    leadId: links.leadId,
+                }, tx);
+                const proposal = await syncSalesProposal(tx, {
+                    tenantId,
+                    quoteId: id,
+                    quoteNumber: updated.quoteNumber,
+                    quoteStatus: updated.status,
+                    clientId: links.clientId,
+                    leadId: links.leadId,
+                    dealId: links.deal?.id || null,
+                    contactId: links.contactId,
+                    title: data.title,
+                    description: data.description,
+                    terms: data.terms,
+                    createdById: current.createdById,
+                });
+                return { ...updated, proposals: [{ ...proposal, project: links.deal ? { name: links.deal.name } : null }] };
+            })
+            : await quotesRepository.update(id, tenantId, data);
         const dto = toQuoteResponseDto(quote);
 
         activityLogger.log({
@@ -570,6 +712,11 @@ export class QuotesService {
         if (['SIGNED', 'ACCEPTED'].includes(String(oldStatus)) && status !== oldStatus) {
             throw new BadRequestError('Signed contracts cannot change status');
         }
+        const salesProposal = !await isLegacyRoofingAutomationEnabled(tenantId);
+        if (salesProposal) {
+            if (status === oldStatus) return toQuoteResponseDto(existing);
+            throw new BadRequestError('Use the proposal send or public response workflow to change its status');
+        }
 
         // Build update data with semantic timestamps
         const updateData: any = { status };
@@ -581,29 +728,33 @@ export class QuotesService {
         }
         if (status === 'REJECTED' && !(existing as any).rejectedAt) updateData.rejectedAt = new Date();
 
-        const quote = await quotesRepository.update(id, tenantId, updateData);
-        const dto = toQuoteResponseDto(quote);
+        const transition = await prisma.$transaction(async (tx) => {
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT "id" FROM "Quote" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE
+            `;
+            if (!locked.length) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            const current = await tx.quote.findFirst({ where: { id, tenantId }, select: { status: true } });
+            if (!current) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            if (current.status === status) return null;
+            if (['SIGNED', 'ACCEPTED'].includes(current.status)) {
+                throw new BadRequestError('Signed contracts cannot change status');
+            }
+            const updated = await quotesRepository.update(id, tenantId, updateData, tx);
+            await this.enqueueLegacyQuoteStatus(
+                tx, updated, current.status, status,
+                `quote.statusChanged:${id}:${randomUUID()}`, actorEmployeeId,
+            );
+            return { quote: updated, oldStatus: current.status };
+        });
+        if (!transition) return toQuoteResponseDto(existing);
+        const dto = toQuoteResponseDto(transition.quote);
 
         activityLogger.log({
             tenantId, entityType: 'Quote', entityId: dto.id,
             action: 'STATUS_CHANGE', module: 'quotes',
-            description: `Proposal "${dto.quoteNumber}" status: ${oldStatus} → ${status}`,
+            description: `Proposal "${dto.quoteNumber}" status: ${transition.oldStatus} → ${status}`,
             userId: actorUserId,
-            metadata: { oldStatus, newStatus: status },
-        });
-
-        // Emit statusChanged with full payload for the master automation
-        eventBus.emit('quote.statusChanged', {
-            tenantId,
-            quoteId: dto.id,
-            quoteNumber: dto.quoteNumber,
-            oldStatus,
-            newStatus: status,
-            clientId: dto.client?.id,
-            leadId: dto.leadId || undefined,
-            total: dto.total,
-            createdById: actorEmployeeId,
-            items: dto.items.map(i => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, total: i.total })),
+            metadata: { oldStatus: transition.oldStatus, newStatus: status },
         });
 
         return dto;
@@ -611,6 +762,27 @@ export class QuotesService {
 
     // ── Send quote via email / signature link ───────────────────────────────
     async sendQuote(id: string, tenantId: string, actorEmployeeId?: string) {
+        if (await isLegacyRoofingAutomationEnabled(tenantId)) {
+            return this.sendQuoteOnce(id, tenantId, actorEmployeeId);
+        }
+        const current = await this.loadQuoteContractRecord({ id, tenantId });
+        if (!current) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (['SENT', 'VIEWED'].includes(String(current.status))) return this.getById(id, tenantId);
+        const nextVersion = Math.max(Number(current.contractVersion || 0) + 1, 1);
+        const key = automationIdempotencyService.buildKey(tenantId, 'proposal.sent', 'Quote', id, `deliver:v${nextVersion}`);
+        const outcome = await automationIdempotencyService.runOnce(
+            tenantId,
+            key,
+            { eventName: 'proposal.sent', entityType: 'Quote', entityId: id, actionType: `deliver:v${nextVersion}` },
+            () => this.sendQuoteOnce(id, tenantId, actorEmployeeId),
+        );
+        if (outcome.executed && outcome.result) return outcome.result;
+        const latest = await this.loadQuoteContractRecord({ id, tenantId });
+        if (latest && ['SENT', 'VIEWED'].includes(String(latest.status))) return this.getById(id, tenantId);
+        throw new ConflictError('This proposal send is already being processed or requires an automation retry');
+    }
+
+    private async sendQuoteOnce(id: string, tenantId: string, actorEmployeeId?: string) {
         const quote = await this.loadQuoteContractRecord({ id, tenantId });
         if (!quote) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
         const actorUserId = await this.resolveUserId(actorEmployeeId);
@@ -619,6 +791,9 @@ export class QuotesService {
         if (['SIGNED', 'ACCEPTED'].includes(String(q.status))) {
             throw new BadRequestError('This proposal has already been signed');
         }
+        if (['SENT', 'VIEWED'].includes(String(q.status))) {
+            return this.getById(id, tenantId);
+        }
 
         const recipient = this.resolveRecipientProfile(q);
         if (!recipient.email) {
@@ -626,10 +801,40 @@ export class QuotesService {
         }
 
         const company = await this.getCompanyProfile(tenantId);
-        const publicToken = randomUUID();
+        const includeLegacyRoofingContext = await isLegacyRoofingAutomationEnabled(tenantId);
+        const publicToken = includeLegacyRoofingContext
+            ? createPublicLinkToken({ resourceType: 'quote', entityId: id, tenantId })
+            : await prisma.$transaction(async (tx) => {
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT "id" FROM "Quote" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE
+            `;
+            if (!locked.length) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            const current = await tx.quote.findFirst({
+                where: { id, tenantId },
+                select: { status: true, publicToken: true },
+            });
+            if (!current || !['DRAFT', 'REJECTED', 'EXPIRED'].includes(current.status)) {
+                throw new ConflictError('The proposal changed status before delivery began');
+            }
+            let token = current.publicToken || '';
+            try {
+                const claims = verifyPublicLinkToken(token, 'quote');
+                if (claims.entityId !== id || claims.tenantId !== tenantId) token = '';
+            } catch {
+                token = '';
+            }
+            if (!token) {
+                token = createPublicLinkToken({ resourceType: 'quote', entityId: id, tenantId });
+                await tx.quote.update({
+                    where: { id_tenantId: { id, tenantId } },
+                    data: { publicToken: token },
+                    select: { id: true },
+                });
+            }
+            return token;
+            });
         const contractVersion = Math.max(Number(q.contractVersion || 0) + 1, 1);
         const sentAt = new Date();
-        const includeLegacyRoofingContext = await isLegacyRoofingAutomationEnabled(tenantId);
         const contractSnapshot = this.buildContractSnapshot(q, company, recipient, contractVersion, includeLegacyRoofingContext);
 
         const updateData: any = {
@@ -651,15 +856,11 @@ export class QuotesService {
             auditTrail: {
                 contractVersion,
                 sentAt: sentAt.toISOString(),
-                publicToken,
             },
             signedPdfFileId: null,
             rejectedAt: null,
             acceptedAt: null,
         };
-        const updated = await quotesRepository.update(id, tenantId, updateData);
-        const dto = toQuoteResponseDto(updated);
-
         const publicLink = this.buildPublicLink(publicToken);
         const validDate = new Date(q.validUntil).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -791,33 +992,144 @@ export class QuotesService {
 </body>
 </html>`;
 
-        const delivery = await tenantMailerService.sendTenantEmail({
-            tenantId,
-            preferredUserId: actorUserId,
-            to: recipient.email,
-            subject: `Proposal ${q.quoteNumber} ready for signature`,
-            html,
-            text: `Hi ${recipient.name}, your proposal ${q.quoteNumber} for ${this.formatCurrency(Number(q.total), q.currency || 'CAD')} is ready to review and sign: ${publicLink}`,
-            relatedEntityType: 'Proposal',
-            relatedEntityId: dto.id,
-            attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
-        });
-        if (!delivery.sent) {
-            throw new BadRequestError(
-                delivery.error || 'Proposal email could not be sent. Configure your mailbox in Settings > Email and try again.',
+        const deliverEmail = async () => {
+            const delivery = await tenantMailerService.sendTenantEmail({
+                tenantId,
+                preferredUserId: actorUserId,
+                to: recipient.email!,
+                subject: `Proposal ${q.quoteNumber} ready for signature`,
+                html,
+                text: `Hi ${recipient.name}, your proposal ${q.quoteNumber} for ${this.formatCurrency(Number(q.total), q.currency || 'CAD')} is ready to review and sign: ${publicLink}`,
+                relatedEntityType: 'Proposal',
+                relatedEntityId: q.id,
+                attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+            });
+            if (!delivery.sent) {
+                throw new BadRequestError(
+                    delivery.error || 'Proposal email could not be sent. Configure your mailbox in Settings > Email and try again.',
+                );
+            }
+            return delivery;
+        };
+        if (includeLegacyRoofingContext) {
+            await deliverEmail();
+        } else {
+            const emailKey = automationIdempotencyService.buildKey(
+                tenantId, 'proposal.sent', 'Quote', id, `email:v${contractVersion}:${recipient.email}`,
             );
+            const emailOutcome = await automationIdempotencyService.runOnce(
+                tenantId,
+                emailKey,
+                { eventName: 'proposal.sent', entityType: 'Quote', entityId: id, actionType: `email:v${contractVersion}:${recipient.email}` },
+                deliverEmail,
+            );
+            if (!emailOutcome.executed && emailOutcome.skippedReason !== 'duplicate') {
+                throw new ConflictError('Proposal email delivery is already being processed or requires an automation retry');
+            }
         }
 
-        quoteSignatureReminderService.cancelReminder(dto.id);
-        quoteSignatureReminderService.scheduleReminder({
-            tenantId,
-            quoteId: dto.id,
-            senderUserId: actorUserId,
-            recipientName: recipient.name,
-            recipientEmail: recipient.email,
-            publicLink,
-            sentAt,
-        });
+        // Delivery is the source of truth for SENT. A failed SMTP attempt must
+        // leave the proposal in its previous state so it can be retried safely.
+        const updated = includeLegacyRoofingContext
+            ? await prisma.$transaction(async (tx) => {
+                const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT "id" FROM "Quote" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE
+                `;
+                if (!locked.length) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                const current = await tx.quote.findFirst({ where: { id, tenantId }, select: { status: true } });
+                if (!current || !['DRAFT', 'REJECTED', 'EXPIRED'].includes(current.status)) {
+                    throw new ConflictError('The proposal changed status before delivery could be recorded');
+                }
+                const saved = await quotesRepository.update(id, tenantId, updateData, tx);
+                await this.enqueueLegacyQuoteStatus(
+                    tx, saved, current.status, 'SENT',
+                    `quote.statusChanged:${id}:sent:v${contractVersion}`, actorEmployeeId,
+                );
+                const savedDto = toQuoteResponseDto(saved);
+                if (savedDto.proposalId) {
+                    await domainEventOutbox.enqueue(tx, 'proposal.sent', {
+                        tenantId,
+                        proposalId: savedDto.proposalId,
+                        quoteId: savedDto.id,
+                        quoteNumber: savedDto.quoteNumber,
+                        leadId: savedDto.leadId || '',
+                        leadName: [q.lead?.firstName, q.lead?.lastName].filter(Boolean).join(' '),
+                        dealId: savedDto.linkedProjectId || undefined,
+                        projectId: savedDto.linkedProjectId || undefined,
+                        clientId: savedDto.client?.id || undefined,
+                        contactId: savedDto.contact?.id || undefined,
+                        total: savedDto.total,
+                        deliveryMethod: 'email', publicToken, proposalLink: publicLink,
+                        salesRepId: actorEmployeeId || '', emailAlreadySent: true, ownerUserId: actorUserId,
+                    }, {
+                        entityType: 'Proposal', entityId: savedDto.proposalId,
+                        dedupeKey: `proposal.sent.legacy:${savedDto.proposalId}:v${contractVersion}`,
+                    });
+                }
+                return saved;
+            })
+            : await prisma.$transaction(async (tx) => {
+                const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT "id" FROM "Quote" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE
+                `;
+                if (!locked.length) throw new NotFoundError('Quote not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                const current = await tx.quote.findFirst({ where: { id, tenantId }, select: { status: true, publicToken: true } });
+                if (!current || !['DRAFT', 'REJECTED', 'EXPIRED'].includes(current.status) || current.publicToken !== publicToken) {
+                    throw new ConflictError('The proposal changed status before delivery could be recorded');
+                }
+                const saved = await quotesRepository.update(id, tenantId, updateData, tx);
+                const existingProposal = q.proposals?.[0];
+                const proposal = await syncSalesProposal(tx, {
+                    tenantId, quoteId: id, quoteNumber: saved.quoteNumber,
+                    quoteStatus: saved.status,
+                    clientId: saved.clientId || null,
+                    leadId: saved.leadId || null,
+                    dealId: existingProposal?.projectId || q.projects?.[0]?.id || null,
+                    contactId: existingProposal?.contactId || null,
+                    createdById: q.createdById,
+                    sentAt,
+                    terms: q.terms,
+                });
+                await domainEventOutbox.enqueue(tx, 'proposal.sent', {
+                    tenantId,
+                    proposalId: proposal.id,
+                    quoteId: saved.id,
+                    quoteNumber: saved.quoteNumber,
+                    leadId: saved.leadId || '',
+                    leadName: [q.lead?.firstName, q.lead?.lastName].filter(Boolean).join(' '),
+                    dealId: existingProposal?.projectId || q.projects?.[0]?.id || undefined,
+                    projectId: existingProposal?.projectId || q.projects?.[0]?.id || undefined,
+                    clientId: saved.clientId || undefined,
+                    contactId: existingProposal?.contactId || undefined,
+                    total: Number(saved.total),
+                    deliveryMethod: 'email',
+                    publicToken,
+                    proposalLink: publicLink,
+                    salesRepId: actorEmployeeId || '',
+                    emailAlreadySent: true,
+                    ownerUserId: actorUserId,
+                }, {
+                    entityType: 'Proposal', entityId: proposal.id,
+                    dedupeKey: `proposal.sent:${proposal.id}:v${contractVersion}`,
+                });
+                return { ...saved, proposals: [proposal] };
+            });
+        const dto = toQuoteResponseDto(updated);
+
+        // Sales proposal follow-ups are scheduled by the durable proposal.sent consumer.
+        // The legacy in-memory email scheduler is for explicitly enabled roofing tenants only.
+        if (includeLegacyRoofingContext) {
+            quoteSignatureReminderService.cancelReminder(dto.id);
+            quoteSignatureReminderService.scheduleReminder({
+                tenantId,
+                quoteId: dto.id,
+                senderUserId: actorUserId,
+                recipientName: recipient.name,
+                recipientEmail: recipient.email,
+                publicLink,
+                sentAt,
+            });
+        }
 
         // Log activity
         activityLogger.log({
@@ -828,57 +1140,87 @@ export class QuotesService {
             metadata: { recipientEmail: recipient.email, publicToken, publicLink, hasRoofEstimatePdf: emailAttachments.length > 0, contractVersion },
         });
 
-        eventBus.emit('quote.statusChanged', {
-            tenantId, quoteId: dto.id, quoteNumber: dto.quoteNumber,
-            oldStatus: (quote as any).status, newStatus: 'SENT',
-            clientId: dto.client?.id, leadId: dto.leadId || undefined,
-            total: dto.total, createdById: actorEmployeeId,
-            items: dto.items.map(i => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, total: i.total })),
-        });
-
         return dto;
     }
 
     // ── Public: get quote by token (tracks views) ───────────────────────────
     async getByPublicToken(token: string) {
-        const quote = await this.loadQuoteContractRecord({ publicToken: token });
-        if (!quote) throw new NotFoundError('Proposal not found or link has expired');
+        const claims = this.verifyQuotePublicToken(token);
+        const identity = {
+            id: claims.entityId,
+            tenantId: claims.tenantId,
+            publicToken: token,
+        };
+        const includeLegacyRoofingContext = await isLegacyRoofingAutomationEnabled(claims.tenantId);
+        const { quote, effectiveQuote, firstView } = await prisma.$transaction(async (tx) => {
+            const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT "id" FROM "Quote"
+                WHERE "id" = ${identity.id}
+                  AND "tenantId" = ${identity.tenantId}
+                  AND "publicToken" = ${identity.publicToken}
+                FOR UPDATE
+            `;
+            if (!locked.length) throw new NotFoundError('Proposal not found or link has expired');
 
-        const now = new Date();
-        const nextViewCount = Number((quote as any).viewCount || 0) + 1;
-        const isFirstView = !quote.firstViewedAt;
-        const nextStatus: QuoteStatusValue = quote.status === 'SENT' ? 'VIEWED' : quote.status;
-        const safeViewUpdate = await stripUnsupportedQuoteSignatureFields({
-            status: nextStatus,
-            viewCount: nextViewCount,
-            firstViewedAt: quote.firstViewedAt || now,
-            lastViewedAt: now,
-            auditTrail: {
-                ...(quote.auditTrail && typeof quote.auditTrail === 'object' ? quote.auditTrail as Record<string, unknown> : {}),
-                viewCount: nextViewCount,
-                firstViewedAt: (quote.firstViewedAt || now).toISOString(),
-                lastViewedAt: now.toISOString(),
-            } as any,
+            const quote = await this.loadQuoteContractRecord(identity, tx as any);
+            if (!quote) throw new NotFoundError('Proposal not found or link has expired');
+
+            const now = new Date();
+            const nextStatus = quote.status === 'SENT' ? 'VIEWED' : quote.status;
+            const viewUpdate = await stripUnsupportedQuoteSignatureFields({
+                status: nextStatus,
+                viewCount: { increment: 1 },
+                firstViewedAt: quote.firstViewedAt || now,
+                lastViewedAt: now,
+            });
+            await tx.quote.update({
+                where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
+                data: viewUpdate as any,
+                select: { id: true },
+            });
+
+            if (!includeLegacyRoofingContext) {
+                await tx.proposal.updateMany({
+                    where: { tenantId: quote.tenantId, quoteId: quote.id },
+                    data: { viewCount: { increment: 1 }, lastViewedAt: now },
+                });
+                if (nextStatus === 'VIEWED') {
+                    await tx.proposal.updateMany({
+                        where: { tenantId: quote.tenantId, quoteId: quote.id, status: 'SENT' },
+                        data: { status: 'VIEWED' },
+                    });
+                }
+                if (!quote.firstViewedAt && quote.status === 'SENT') {
+                    const proposal = await tx.proposal.findFirst({
+                        where: { tenantId: quote.tenantId, quoteId: quote.id },
+                        orderBy: { createdAt: 'asc' },
+                        select: { id: true, leadId: true, projectId: true, clientId: true, contactId: true, viewCount: true },
+                    });
+                    if (proposal) {
+                        await domainEventOutbox.enqueue(tx, 'proposal.viewed', {
+                            tenantId: quote.tenantId,
+                            proposalId: proposal.id,
+                            leadId: proposal.leadId || '',
+                            leadName: [quote.lead?.firstName, quote.lead?.lastName].filter(Boolean).join(' ') || 'Direct deal proposal',
+                            dealId: proposal.projectId || undefined,
+                            projectId: proposal.projectId || undefined,
+                            clientId: proposal.clientId || quote.clientId || undefined,
+                            contactId: proposal.contactId || undefined,
+                            viewCount: proposal.viewCount + 1,
+                        }, {
+                            entityType: 'Proposal', entityId: proposal.id,
+                            dedupeKey: `proposal.viewed:${proposal.id}:first`,
+                        });
+                    }
+                }
+            }
+
+            const effectiveQuote = await this.loadQuoteContractRecord(identity, tx as any);
+            if (!effectiveQuote) throw new NotFoundError('Proposal not found or link has expired');
+            return { quote, effectiveQuote, firstView: !quote.firstViewedAt };
         });
 
-        const updated = await prisma.quote.update({
-            where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
-            data: safeViewUpdate as any,
-            select: {
-                id: true,
-                status: true,
-            },
-        }) as { id: string; status: QuoteStatusValue };
-
-        const effectiveQuote = {
-            ...quote,
-            status: updated.status,
-            viewCount: nextViewCount,
-            firstViewedAt: quote.firstViewedAt || now,
-            lastViewedAt: now,
-        };
-
-        if (isFirstView) {
+        if (firstView) {
             activityLogger.log({
                 tenantId: quote.tenantId,
                 entityType: 'Quote',
@@ -886,7 +1228,7 @@ export class QuotesService {
                 action: 'STATUS_CHANGE',
                 module: 'quotes',
                 description: `Proposal "${quote.quoteNumber}" viewed via public link`,
-                metadata: { viewCount: nextViewCount, publicActorLabel: 'Public Visitor' },
+                metadata: { viewCount: Number(effectiveQuote.viewCount || 1), publicActorLabel: 'Public Visitor' },
             });
         }
 
@@ -896,7 +1238,7 @@ export class QuotesService {
             effectiveQuote,
             company,
             recipient,
-            await isLegacyRoofingAutomationEnabled(quote.tenantId),
+            includeLegacyRoofingContext,
         );
     }
 
@@ -914,144 +1256,264 @@ export class QuotesService {
             userAgent?: string;
         },
     ) {
-        const quote = await this.loadQuoteContractRecord({ publicToken: token });
-        if (!quote) throw new NotFoundError('Proposal not found or link has expired');
+        const claims = this.verifyQuotePublicToken(token);
+        const identity = { id: claims.entityId, tenantId: claims.tenantId, publicToken: token };
 
-        const awaitingLegacySignature = this.isLegacyAcceptedAwaitingSignature(quote);
-        if (!['SENT', 'VIEWED'].includes(String(quote.status)) && !awaitingLegacySignature) {
-            throw new BadRequestError(`This proposal has already been ${quote.status.toLowerCase()}`);
-        }
-
-        if (action === 'reject') {
-            const rejectedAt = new Date();
-            const safeRejectUpdate = await stripUnsupportedQuoteSignatureFields({
-                status: 'REJECTED',
-                rejectedAt,
-                auditTrail: {
-                    ...(quote.auditTrail && typeof quote.auditTrail === 'object' ? quote.auditTrail as Record<string, unknown> : {}),
-                    rejectedAt: rejectedAt.toISOString(),
-                } as any,
-            });
-            await prisma.quote.update({
-                where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
-                data: safeRejectUpdate as any,
-                select: { id: true },
-            });
-
-            activityLogger.log({
-                tenantId: quote.tenantId,
-                entityType: 'Quote',
-                entityId: quote.id,
-                action: 'STATUS_CHANGE',
-                module: 'quotes',
-                description: `Proposal "${quote.quoteNumber}" rejected via public link`,
-                metadata: { action: 'reject', publicActorLabel: 'Public Visitor' },
-            });
-
-            eventBus.emit('quote.statusChanged', {
-                tenantId: quote.tenantId,
-                quoteId: quote.id,
-                quoteNumber: quote.quoteNumber,
-                oldStatus: String(quote.status),
-                newStatus: 'REJECTED',
-                clientId: quote.clientId || undefined,
-                leadId: quote.leadId || undefined,
-                total: Number(quote.total),
-                items: (quote.items || []).map((item: any) => ({
-                    description: item.description,
-                    quantity: Number(item.quantity),
-                    unitPrice: Number(item.unitPrice),
-                    total: Number(item.total),
-                })),
-            });
-
-            quoteSignatureReminderService.cancelReminder(quote.id);
-
-            return { success: true, status: 'REJECTED', quoteNumber: quote.quoteNumber };
-        }
-
-        const signedByName = String(payload?.signedByName || '').trim();
-        if (!signedByName) {
-            throw new BadRequestError('Full name is required to sign the proposal');
-        }
-
-        if (payload?.agreeToTerms !== true) {
-            throw new BadRequestError('Please agree to the proposal terms before signing');
-        }
-
-        const requestedSignatureType = String(payload?.signatureType || '').trim().toLowerCase();
-        const normalizedSignatureType = requestedSignatureType === 'draw' || requestedSignatureType === 'drawn'
-            ? 'drawn'
-            : requestedSignatureType === 'type' || requestedSignatureType === 'typed'
-                ? 'typed'
-                : '';
-        if (!normalizedSignatureType) {
-            throw new BadRequestError('Choose a signature type before signing');
-        }
-
-        const signatureData = String(payload?.signatureData || '').trim();
-        if (normalizedSignatureType === 'typed' && !signatureData) {
-            throw new BadRequestError('Type your signature before signing');
-        }
-        if (normalizedSignatureType === 'drawn') {
-            if (!payload?.hasDrawnSignature) {
-                throw new BadRequestError('Draw your signature before signing');
+        let signedByName = '';
+        let normalizedSignatureType = '';
+        let signatureData = '';
+        if (action === 'sign') {
+            signedByName = String(payload?.signedByName || '').trim();
+            if (!signedByName) {
+                throw new BadRequestError('Full name is required to sign the proposal');
             }
-            if (!signatureData.startsWith('data:image')) {
-                throw new BadRequestError('Draw your signature before signing');
+            if (payload?.agreeToTerms !== true) {
+                throw new BadRequestError('Please agree to the proposal terms before signing');
+            }
+
+            const requestedSignatureType = String(payload?.signatureType || '').trim().toLowerCase();
+            normalizedSignatureType = requestedSignatureType === 'draw' || requestedSignatureType === 'drawn'
+                ? 'drawn'
+                : requestedSignatureType === 'type' || requestedSignatureType === 'typed'
+                    ? 'typed'
+                    : '';
+            if (!normalizedSignatureType) {
+                throw new BadRequestError('Choose a signature type before signing');
+            }
+
+            signatureData = String(payload?.signatureData || '').trim();
+            if (normalizedSignatureType === 'typed' && !signatureData) {
+                throw new BadRequestError('Type your signature before signing');
+            }
+            if (normalizedSignatureType === 'drawn') {
+                if (!payload?.hasDrawnSignature || !signatureData.startsWith('data:image')) {
+                    throw new BadRequestError('Draw your signature before signing');
+                }
             }
         }
 
-        const signedAt = new Date();
-        const company = await this.getCompanyProfile(quote.tenantId);
-        const recipient = this.resolveRecipientProfile(quote);
-        const contractVersion = Math.max(Number(quote.contractVersion || 0), 1);
-        const contractSnapshot = this.buildContractSnapshot(
-            quote,
-            company,
-            recipient,
-            contractVersion,
-            await isLegacyRoofingAutomationEnabled(quote.tenantId),
-        );
-        const signedPdfFileId = await this.createSignedPdfFile(quote, quote.tenantId, contractSnapshot, {
-            signedBy: signedByName,
-            signatureType: normalizedSignatureType,
-            signatureData,
-            signedAt,
-        });
-
-        const auditTrail = {
-            ...(quote.auditTrail && typeof quote.auditTrail === 'object' ? quote.auditTrail as Record<string, unknown> : {}),
-            contractVersion,
-            signedBy: signedByName,
-            signedAt: signedAt.toISOString(),
-            ipAddress: payload?.ipAddress || null,
-            userAgent: payload?.userAgent || null,
-            viewCount: quote.viewCount || 0,
-            firstViewedAt: quote.firstViewedAt ? quote.firstViewedAt.toISOString() : null,
-            lastViewedAt: quote.lastViewedAt ? quote.lastViewedAt.toISOString() : null,
-            signedPdfFileId,
+        let pendingFilePath: string | null = null;
+        let result: {
+            quote: QuoteContractRecord;
+            transitioned: boolean;
+            status: 'SIGNED' | 'REJECTED';
+            signedPdfFileId?: string | null;
+            proposalId?: string | null;
         };
-        const safeSignedUpdate = await stripUnsupportedQuoteSignatureFields({
-            status: 'SIGNED',
-            isContract: true,
-            signedAt,
-            acceptedAt: signedAt,
-            signedBy: signedByName,
-            signatureType: normalizedSignatureType,
-            signatureData,
-            signerIpAddress: payload?.ipAddress || null,
-            signerUserAgent: payload?.userAgent || null,
-            contractSnapshot: contractSnapshot as any,
-            auditTrail: auditTrail as any,
-            signedPdfFileId,
-        });
 
-        await prisma.quote.update({
-            where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
-            data: safeSignedUpdate as any,
-            select: { id: true },
-        });
+        try {
+            result = await prisma.$transaction(async (tx) => {
+                const locked = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT "id"
+                    FROM "Quote"
+                    WHERE "id" = ${claims.entityId}
+                      AND "tenantId" = ${claims.tenantId}
+                      AND "publicToken" = ${token}
+                    FOR UPDATE
+                `;
+                if (locked.length === 0) {
+                    throw new NotFoundError('Proposal not found or link has expired');
+                }
+
+                const quote = await this.loadQuoteContractRecord(identity, tx as any);
+                if (!quote) throw new NotFoundError('Proposal not found or link has expired');
+
+                if (action === 'reject' && quote.status === 'REJECTED') {
+                    return { quote, transitioned: false, status: 'REJECTED' as const };
+                }
+                if (action === 'sign' && quote.status === 'SIGNED') {
+                    return {
+                        quote,
+                        transitioned: false,
+                        status: 'SIGNED' as const,
+                        signedPdfFileId: quote.signedPdfFileId || null,
+                    };
+                }
+
+                const awaitingLegacySignature = this.isLegacyAcceptedAwaitingSignature(quote);
+                if (!['SENT', 'VIEWED'].includes(String(quote.status)) && !awaitingLegacySignature) {
+                    throw new BadRequestError(`This proposal has already been ${quote.status.toLowerCase()}`);
+                }
+
+                if (action === 'reject') {
+                    const rejectedAt = new Date();
+                    const safeRejectUpdate = await stripUnsupportedQuoteSignatureFields({
+                        status: 'REJECTED',
+                        rejectedAt,
+                        auditTrail: {
+                            ...(quote.auditTrail && typeof quote.auditTrail === 'object'
+                                ? quote.auditTrail as Record<string, unknown>
+                                : {}),
+                            rejectedAt: rejectedAt.toISOString(),
+                        } as any,
+                    });
+                    await tx.quote.update({
+                        where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
+                        data: safeRejectUpdate as any,
+                        select: { id: true },
+                    });
+                    const salesProposal = !await isLegacyRoofingAutomationEnabled(quote.tenantId);
+                    const proposal = salesProposal ? await syncSalesProposal(tx, {
+                        tenantId: quote.tenantId,
+                        quoteId: quote.id,
+                        quoteNumber: quote.quoteNumber,
+                        quoteStatus: 'REJECTED',
+                        clientId: quote.clientId || null,
+                        leadId: quote.leadId || null,
+                        dealId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || null,
+                        contactId: quote.proposals?.[0]?.contactId || null,
+                        createdById: quote.createdById,
+                    }) : null;
+                    if (proposal) {
+                        await domainEventOutbox.enqueue(tx, 'proposal.declined', {
+                            tenantId: quote.tenantId,
+                            proposalId: proposal.id,
+                            quoteId: quote.id,
+                            quoteNumber: quote.quoteNumber,
+                            leadId: quote.leadId || '',
+                            dealId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || undefined,
+                            projectId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || undefined,
+                            clientId: quote.clientId || undefined,
+                            contactId: quote.proposals?.[0]?.contactId || undefined,
+                        }, {
+                            entityType: 'Proposal', entityId: proposal.id,
+                            dedupeKey: `proposal.declined:${proposal.id}`,
+                        });
+                    } else {
+                        await this.enqueueLegacyQuoteStatus(
+                            tx, quote, String(quote.status), 'REJECTED',
+                            `quote.statusChanged:${quote.id}:rejected:${rejectedAt.toISOString()}`,
+                        );
+                    }
+                    return { quote, transitioned: true, status: 'REJECTED' as const, proposalId: proposal?.id || null };
+                }
+
+                const signedAt = new Date();
+                const company = await this.getCompanyProfile(quote.tenantId);
+                const recipient = this.resolveRecipientProfile(quote);
+                const contractVersion = Math.max(Number(quote.contractVersion || 0), 1);
+                const contractSnapshot = this.buildContractSnapshot(
+                    quote,
+                    company,
+                    recipient,
+                    contractVersion,
+                    await isLegacyRoofingAutomationEnabled(quote.tenantId),
+                );
+                const signedFile = await this.createSignedPdfFile(
+                    quote,
+                    quote.tenantId,
+                    contractSnapshot,
+                    {
+                        signedBy: signedByName,
+                        signatureType: normalizedSignatureType,
+                        signatureData,
+                        signedAt,
+                    },
+                    tx,
+                );
+                pendingFilePath = signedFile.filePath;
+
+                const auditTrail = {
+                    ...(quote.auditTrail && typeof quote.auditTrail === 'object'
+                        ? quote.auditTrail as Record<string, unknown>
+                        : {}),
+                    contractVersion,
+                    signedBy: signedByName,
+                    signedAt: signedAt.toISOString(),
+                    ipAddress: payload?.ipAddress || null,
+                    userAgent: payload?.userAgent || null,
+                    viewCount: quote.viewCount || 0,
+                    firstViewedAt: quote.firstViewedAt ? quote.firstViewedAt.toISOString() : null,
+                    lastViewedAt: quote.lastViewedAt ? quote.lastViewedAt.toISOString() : null,
+                    signedPdfFileId: signedFile.fileId,
+                };
+                const safeSignedUpdate = await stripUnsupportedQuoteSignatureFields({
+                    status: 'SIGNED',
+                    isContract: true,
+                    signedAt,
+                    acceptedAt: signedAt,
+                    signedBy: signedByName,
+                    signatureType: normalizedSignatureType,
+                    signatureData,
+                    signerIpAddress: payload?.ipAddress || null,
+                    signerUserAgent: payload?.userAgent || null,
+                    contractSnapshot: contractSnapshot as any,
+                    auditTrail: auditTrail as any,
+                    signedPdfFileId: signedFile.fileId,
+                });
+
+                await tx.quote.update({
+                    where: { id_tenantId: { id: quote.id, tenantId: quote.tenantId } },
+                    data: safeSignedUpdate as any,
+                    select: { id: true },
+                });
+
+                const salesProposal = !await isLegacyRoofingAutomationEnabled(quote.tenantId);
+                const proposal = salesProposal ? await syncSalesProposal(tx, {
+                    tenantId: quote.tenantId,
+                    quoteId: quote.id,
+                    quoteNumber: quote.quoteNumber,
+                    quoteStatus: 'SIGNED',
+                    clientId: quote.clientId || null,
+                    leadId: quote.leadId || null,
+                    dealId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || null,
+                    contactId: quote.proposals?.[0]?.contactId || null,
+                    createdById: quote.createdById,
+                    signedAt,
+                    signedByName,
+                    signatureData,
+                    signerIpAddress: payload?.ipAddress || null,
+                }) : null;
+                if (proposal) {
+                    await domainEventOutbox.enqueue(tx, 'proposal.accepted', {
+                        tenantId: quote.tenantId,
+                        proposalId: proposal.id,
+                        quoteId: quote.id,
+                        quoteNumber: quote.quoteNumber,
+                        leadId: quote.leadId || '',
+                        leadName: [quote.lead?.firstName, quote.lead?.lastName].filter(Boolean).join(' '),
+                        dealId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || undefined,
+                        projectId: quote.proposals?.[0]?.projectId || quote.projects?.[0]?.id || undefined,
+                        clientId: quote.clientId || undefined,
+                        contactId: quote.proposals?.[0]?.contactId || undefined,
+                        total: Number(quote.total),
+                    }, {
+                        entityType: 'Proposal', entityId: proposal.id,
+                        dedupeKey: `proposal.accepted:${proposal.id}`,
+                    });
+                } else {
+                    await this.enqueueLegacyQuoteStatus(
+                        tx, quote, String(quote.status), 'SIGNED',
+                        `quote.statusChanged:${quote.id}:signed:${signedAt.toISOString()}`,
+                    );
+                }
+
+                return {
+                    quote,
+                    transitioned: true,
+                    status: 'SIGNED' as const,
+                    signedPdfFileId: signedFile.fileId,
+                    proposalId: proposal?.id || null,
+                };
+            });
+            pendingFilePath = null;
+        } catch (error) {
+            if (pendingFilePath) {
+                fs.rmSync(pendingFilePath, { force: true });
+            }
+            throw error;
+        }
+
+        const quote = result.quote;
+        quoteSignatureReminderService.cancelReminder(quote.id);
+        if (!result.transitioned) {
+            return {
+                success: true,
+                status: result.status,
+                quoteNumber: quote.quoteNumber,
+                ...(result.status === 'SIGNED' ? { signedPdfFileId: result.signedPdfFileId || null } : {}),
+            };
+        }
 
         activityLogger.log({
             tenantId: quote.tenantId,
@@ -1059,37 +1521,30 @@ export class QuotesService {
             entityId: quote.id,
             action: 'STATUS_CHANGE',
             module: 'quotes',
-            description: `Proposal "${quote.quoteNumber}" signed by ${signedByName}`,
-            metadata: {
-                action: 'sign',
-                signedByName,
-                publicActorLabel: signedByName,
-                signatureType: normalizedSignatureType,
-                signedPdfFileId,
-            },
+            description: result.status === 'SIGNED'
+                ? `Proposal "${quote.quoteNumber}" signed by ${signedByName}`
+                : `Proposal "${quote.quoteNumber}" rejected via public link`,
+            metadata: result.status === 'SIGNED'
+                ? {
+                    action: 'sign',
+                    signedByName,
+                    publicActorLabel: signedByName,
+                    signatureType: normalizedSignatureType,
+                    signedPdfFileId: result.signedPdfFileId,
+                }
+                : { action: 'reject', publicActorLabel: 'Public Visitor' },
         });
 
-        eventBus.emit('quote.statusChanged', {
-            tenantId: quote.tenantId,
-            quoteId: quote.id,
+        if (result.status === 'SIGNED') {
+            await this.notifyQuoteSigner(quote, signedByName);
+        }
+
+        return {
+            success: true,
+            status: result.status,
             quoteNumber: quote.quoteNumber,
-            oldStatus: String(quote.status),
-            newStatus: 'SIGNED',
-            clientId: quote.clientId || undefined,
-            leadId: quote.leadId || undefined,
-            total: Number(quote.total),
-            items: (quote.items || []).map((item: any) => ({
-                description: item.description,
-                quantity: Number(item.quantity),
-                unitPrice: Number(item.unitPrice),
-                total: Number(item.total),
-            })),
-        });
-
-        quoteSignatureReminderService.cancelReminder(quote.id);
-        await this.notifyQuoteSigner(quote, signedByName);
-
-        return { success: true, status: 'SIGNED', quoteNumber: quote.quoteNumber, signedPdfFileId };
+            ...(result.status === 'SIGNED' ? { signedPdfFileId: result.signedPdfFileId } : {}),
+        };
     }
 }
 

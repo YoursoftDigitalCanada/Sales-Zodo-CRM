@@ -32,6 +32,7 @@ export interface Quote {
     description?: string;
     items: QuoteItem[];
     subtotal: number;
+    taxRate?: number;
     tax: number;
     discount: number;
     total: number;
@@ -48,6 +49,8 @@ export interface Quote {
     createdBy: string;
     tags?: string[];
     linkedProjectId?: string;
+    proposalId?: string;
+    linkedInvoiceId?: string;
     publicToken?: string;
     viewCount?: number;
     firstViewedAt?: string;
@@ -133,6 +136,45 @@ export const isExpired = (validUntil?: string, status?: string) => {
     if (!validUntil || isSignedQuote(status) || isRejectedQuote(status)) return false;
     return new Date(validUntil) < new Date();
 };
+
+export const getQuoteTaxRate = (quote: Pick<Quote, "subtotal" | "tax" | "taxRate">) => {
+    const explicitRate = Number(quote.taxRate);
+    if (Number.isFinite(explicitRate) && explicitRate >= 0) return explicitRate;
+    const subtotal = Number(quote.subtotal || 0);
+    const taxAmount = Number(quote.tax || 0);
+    return subtotal > 0 && taxAmount >= 0 ? (taxAmount / subtotal) * 100 : 0;
+};
+
+export const buildQuoteMutationPayload = (
+    quote: Partial<Quote>,
+    validUntil = quote.validUntil || new Date(Date.now() + 30 * 86400000).toISOString(),
+) => ({
+    dealId: quote.linkedProjectId || null,
+    title: quote.title,
+    description: quote.description || null,
+    clientId: quote.clientId || null,
+    leadId: quote.leadId || null,
+    validUntil,
+    currency: quote.currency || "CAD",
+    taxRate: getQuoteTaxRate({
+        subtotal: Number(quote.subtotal || 0),
+        tax: Number(quote.tax || 0),
+        taxRate: quote.taxRate,
+    }),
+    discountAmount: Number(quote.discount || 0),
+    notes: quote.notes,
+    terms: quote.terms,
+    items: (quote.items || []).map((item, index) => ({
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.rate,
+        total: item.amount,
+        sortOrder: index,
+    })),
+});
+
+export const countRejectedOperations = (results: PromiseSettledResult<unknown>[]) =>
+    results.filter((result) => result.status === "rejected").length;
 
 export const getStatusConfig = (status: string) => {
     const configs: Record<string, { bg: string; text: string; dot: string; icon: LucideIcon }> = {
@@ -270,15 +312,11 @@ export const getAiInsights = (quotes: Quote[]): AiInsight[] => {
         return days !== null && days >= 0 && days <= 7 && ![ "signed", "rejected", "expired" ].includes(q.status);
     });
     if (expiringSoon.length > 0) {
-        insights.push({ id: "expiring", type: "warning", title: "Expiring Soon", message: `${expiringSoon.length} quote${expiringSoon.length > 1 ? 's' : ''} expiring within 7 days` });
+        insights.push({ id: "expiring", type: "warning", title: "Expiring Soon", message: `${expiringSoon.length} proposal${expiringSoon.length > 1 ? 's' : ''} expiring within 7 days` });
     }
     const highValueDrafts = quotes.filter(q => q.status === "draft" && q.total > 15000);
     if (highValueDrafts.length > 0) {
         insights.push({ id: "highvalue", type: "info", title: "High-Value Drafts", message: `${highValueDrafts.length} draft${highValueDrafts.length > 1 ? 's' : ''} worth ${formatCurrency(highValueDrafts.reduce((s, q) => s + q.total, 0))} pending send` });
-    }
-    const acceptedNotConverted = quotes.filter(q => q.status === "accepted" && !q.linkedInvoiceId);
-    if (acceptedNotConverted.length > 0) {
-        insights.push({ id: "convert", type: "success", title: "Ready to Convert", message: `${acceptedNotConverted.length} accepted quote${acceptedNotConverted.length > 1 ? 's' : ''} ready to convert to invoice` });
     }
     const declinedRecent = quotes.filter(q => q.status === "declined" && getDaysUntilExpiry(q.createdAt) !== null);
     if (declinedRecent.length > 0) {

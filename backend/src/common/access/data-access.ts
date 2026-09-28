@@ -129,6 +129,42 @@ export function buildLeadAccessWhere(dataAccess?: DataAccessContext): Prisma.Lea
   return buildOrWhere<Prisma.LeadWhereInput>(dataAccess.hasFullAccess, orConditions);
 }
 
+export function buildContactAccessWhere(dataAccess?: DataAccessContext): Prisma.ContactWhereInput {
+  if (!dataAccess) {
+    return {};
+  }
+
+  const orConditions: Prisma.ContactWhereInput[] = [];
+
+  if (dataAccess.allowedClientIds.length > 0) {
+    orConditions.push({ companyId: { in: dataAccess.allowedClientIds } });
+  }
+
+  if (dataAccess.allowedProjectIds.length > 0) {
+    orConditions.push({ deals: { some: { dealId: { in: dataAccess.allowedProjectIds } } } });
+  }
+
+  if (dataAccess.employeeId) {
+    orConditions.push({ assignedToId: dataAccess.employeeId });
+    orConditions.push({ company: { assignedOwnerId: dataAccess.employeeId } });
+    orConditions.push({
+      deals: {
+        some: {
+          deal: {
+            OR: [
+              { projectManagerId: dataAccess.employeeId },
+              { salesRepId: dataAccess.employeeId },
+              { members: { some: { employeeId: dataAccess.employeeId } } },
+            ],
+          },
+        },
+      },
+    });
+  }
+
+  return buildOrWhere<Prisma.ContactWhereInput>(dataAccess.hasFullAccess, orConditions);
+}
+
 export function buildTaskAccessWhere(dataAccess?: DataAccessContext): Prisma.TaskWhereInput {
   if (!dataAccess) {
     return {};

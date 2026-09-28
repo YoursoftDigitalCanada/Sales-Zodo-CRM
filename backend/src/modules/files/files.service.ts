@@ -8,6 +8,7 @@ import { eventBus } from '../../common/events/event-bus';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { resolveTenantUploadPath } from './file-storage-path';
 
 // Default storage limit: 10GB per tenant
 const DEFAULT_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
@@ -55,46 +56,67 @@ export class FilesService {
         file: Express.Multer.File,
         opts?: { folderId?: string; projectId?: string; clientId?: string; leadId?: string; quoteId?: string; uploadedById?: string | null },
     ) {
-        await this.validateUploadLinks(tenantId, opts);
+        let registered = false;
+        try {
+            await this.validateUploadLinks(tenantId, opts);
 
-        // Compute checksum
-        const fileBuffer = fs.readFileSync(file.path);
-        const checksum = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+            const storagePath = resolveTenantUploadPath(file.path, tenantId);
+            const fileBuffer = fs.readFileSync(storagePath);
+            const checksum = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
-        const data: UploadFileDto = {
-            name: file.originalname,
-            originalName: file.originalname,
-            mimeType: file.mimetype,
-            size: file.size,
-            path: file.path,
-            extension: path.extname(file.originalname).toLowerCase() || null,
-            folderId: opts?.folderId || null,
-            projectId: opts?.projectId || null,
-            clientId: opts?.clientId || null,
-            leadId: opts?.leadId || null,
-            quoteId: opts?.quoteId || null,
-            uploadedById: opts?.uploadedById || null,
-            checksum,
-        };
+            const data: UploadFileDto = {
+                name: file.originalname,
+                originalName: file.originalname,
+                mimeType: file.mimetype,
+                size: file.size,
+                path: storagePath,
+                extension: path.extname(file.originalname).toLowerCase() || null,
+                folderId: opts?.folderId || null,
+                projectId: opts?.projectId || null,
+                clientId: opts?.clientId || null,
+                leadId: opts?.leadId || null,
+                quoteId: opts?.quoteId || null,
+                uploadedById: opts?.uploadedById || null,
+                checksum,
+            };
 
-        const saved = await filesRepository.create(tenantId, data);
-        const dto = toFileResponseDto(saved);
+            const saved = await filesRepository.create(tenantId, data);
+            registered = true;
+            const dto = toFileResponseDto(saved);
 
-        activityLogger.log({
-            tenantId, entityType: 'File', entityId: dto.id,
-            action: 'CREATE', module: 'files',
-            description: `Uploaded file "${dto.name}" (${formatBytes(dto.size)})`,
-            metadata: { fileName: dto.name, mimeType: dto.mimeType, size: dto.size, checksum },
-        });
+            activityLogger.log({
+                tenantId, entityType: 'File', entityId: dto.id,
+                action: 'CREATE', module: 'files',
+                description: `Uploaded file "${dto.name}" (${formatBytes(dto.size)})`,
+                metadata: { fileName: dto.name, mimeType: dto.mimeType, size: dto.size, checksum },
+            });
 
-        eventBus.emit('file.uploaded', { tenantId, fileId: dto.id, fileName: dto.name, mimeType: dto.mimeType });
-        return dto;
+            eventBus.emit('file.uploaded', { tenantId, fileId: dto.id, fileName: dto.name, mimeType: dto.mimeType });
+            return dto;
+        } catch (error) {
+            if (!registered) {
+                try {
+                    const failedUploadPath = resolveTenantUploadPath(file.path, tenantId);
+                    if (fs.existsSync(failedUploadPath)) fs.unlinkSync(failedUploadPath);
+                } catch {
+                    // Never touch paths that fail tenant containment checks.
+                }
+            }
+            throw error;
+        }
     }
 
-    // Legacy create (metadata-only for backwards compat)
+    // Internal-only registration for files written by trusted server flows.
     async create(tenantId: string, data: UploadFileDto) {
         await this.validateUploadLinks(tenantId, data);
-        const file = await filesRepository.create(tenantId, data);
+        const isVirtualDirectory = data.mimeType === 'application/x-directory';
+        const storagePath = isVirtualDirectory ? data.path : resolveTenantUploadPath(data.path, tenantId);
+
+        if (!isVirtualDirectory && !fs.existsSync(storagePath)) {
+            throw new NotFoundError('Generated file no longer exists on disk', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+
+        const file = await filesRepository.create(tenantId, { ...data, path: storagePath });
         return toFileResponseDto(file);
     }
 
@@ -134,8 +156,10 @@ export class FilesService {
         const file = await filesRepository.findById(id, tenantId);
         if (!file) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
+        const filePath = resolveTenantUploadPath(file.path, tenantId);
+
         // Validate file exists on disk
-        if (!fs.existsSync(file.path)) {
+        if (!fs.existsSync(filePath)) {
             throw new NotFoundError('File no longer exists on disk', ErrorCodes.RESOURCE_NOT_FOUND);
         }
 
@@ -145,7 +169,7 @@ export class FilesService {
             description: `Downloaded file "${file.name}"`,
         });
 
-        return { filePath: file.path, fileName: file.originalName, mimeType: file.mimeType };
+        return { filePath, fileName: file.originalName, mimeType: file.mimeType };
     }
 
     // ── DOWNLOAD BY SHARE LINK ──
@@ -162,11 +186,12 @@ export class FilesService {
             throw new ForbiddenError('Share link has expired');
         }
 
-        if (!fs.existsSync(file.path)) {
+        const filePath = resolveTenantUploadPath(file.path, file.tenantId);
+        if (!fs.existsSync(filePath)) {
             throw new NotFoundError('File no longer exists', ErrorCodes.RESOURCE_NOT_FOUND);
         }
 
-        return { filePath: file.path, fileName: file.originalName, mimeType: file.mimeType };
+        return { filePath, fileName: file.originalName, mimeType: file.mimeType };
     }
 
     // ── UPDATE ──
@@ -210,14 +235,18 @@ export class FilesService {
         const existing = await filesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        // Copy file on disk
-        const ext = path.extname(existing.path);
-        const newDir = path.dirname(existing.path);
-        const newPath = path.join(newDir, `${crypto.randomUUID()}${ext}`);
+        await this.validateUploadLinks(tenantId, { folderId: opts?.folderId });
 
-        if (fs.existsSync(existing.path)) {
-            fs.copyFileSync(existing.path, newPath);
+        const sourcePath = resolveTenantUploadPath(existing.path, tenantId);
+        if (!fs.existsSync(sourcePath)) {
+            throw new NotFoundError('File no longer exists on disk', ErrorCodes.RESOURCE_NOT_FOUND);
         }
+
+        // Copy file on disk
+        const ext = path.extname(sourcePath);
+        const newDir = path.dirname(sourcePath);
+        const newPath = resolveTenantUploadPath(path.join(newDir, `${crypto.randomUUID()}${ext}`), tenantId);
+        fs.copyFileSync(sourcePath, newPath);
 
         const copyData: UploadFileDto = {
             name: opts?.name || `Copy of ${existing.name}`,
@@ -238,12 +267,13 @@ export class FilesService {
     async createShareLink(id: string, tenantId: string, expiresInHours?: number) {
         const file = await filesRepository.createShareLink(id, tenantId, expiresInHours);
         const dto = toFileResponseDto(file);
+        dto.shareLink = (file as any).shareToken || null;
 
         activityLogger.log({
             tenantId, entityType: 'File', entityId: id,
             action: 'UPDATE', module: 'files',
             description: `Created share link for "${dto.name}"`,
-            metadata: { shareLink: dto.shareLink, expiresInHours },
+            metadata: { expiresAt: dto.shareExpiresAt, expiresInHours },
         });
         return dto;
     }
@@ -283,11 +313,14 @@ export class FilesService {
         const existing = await filesRepository.findByIdIncludingDeleted(id, tenantId);
         if (!existing) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        // Delete from disk
-        try {
-            if (fs.existsSync(existing.path)) fs.unlinkSync(existing.path);
-        } catch (e) {
-            console.warn(`Could not delete file from disk: ${existing.path}`, e);
+        if (existing.mimeType !== 'application/x-directory') {
+            const filePath = resolveTenantUploadPath(existing.path, tenantId);
+
+            try {
+                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+            } catch (e) {
+                console.warn(`Could not delete file from disk: ${filePath}`, e);
+            }
         }
 
         activityLogger.log({

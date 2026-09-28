@@ -7,11 +7,18 @@ import { slugify } from '../../common/utils/slugify';
 import { leadsService } from '../leads/leads.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { logger } from '../../common/utils/logger';
+import { tenantMailerService } from '../../common/services/tenant-mailer.service';
+import { config } from '../../config';
 import { CreateFormDto, FORM_CRM_MAPPINGS, FormBuilderFieldDto, FormQueryDto, SubmissionQueryDto, toFormResponse, toSubmissionResponse, UpdateFormDto } from './forms.dto';
 import { formsRepository } from './forms.repository';
+import {
+  getTenantLeadCaptureState,
+  tenantCanCaptureLeads,
+} from '../lead-sources/tenant-lead-capture-access';
 
 const HONEYPOT_VERDICT = 'HONEYPOT';
 const RATE_LIMIT_VERDICT = 'RATE_LIMITED';
+const CAPTCHA_VERDICT = 'CAPTCHA_FAILED';
 const OK_VERDICT = 'OK';
 const PUBLIC_ORIGIN = process.env.FRONTEND_URL || process.env.APP_URL || 'https://sales.zodo.ca';
 const API_ORIGIN = process.env.API_BASE_URL || 'https://salesapi.zodo.ca';
@@ -61,7 +68,7 @@ export class FormsService {
     for (const key of [
       'name', 'description', 'leadSourceId', 'thankYouMessage', 'redirectUrl', 'settings',
       'spamProtection', 'notificationEmails', 'assignmentRules', 'duplicateHandling',
-      'submissionLimit', 'status',
+      'submissionLimit',
     ]) {
       if ((data as any)[key] !== undefined) updateData[key] = (data as any)[key];
     }
@@ -98,6 +105,7 @@ export class FormsService {
     if (!Array.isArray(existing.fields) || !existing.fields.length) {
       throw new BadRequestError('Add at least one form field before publishing.', ErrorCodes.VALIDATION_FAILED);
     }
+    this.validatePublishableFields(this.normalizeFields(existing.fields as any));
     const form = await formsRepository.update(id, tenantId, { status: 'PUBLISHED' } as any);
     await this.log(tenantId, employeeId, 'UPDATE', form.id, `Published form "${form.name}"`);
     return toFormResponse(form);
@@ -130,18 +138,44 @@ export class FormsService {
     return { viewCount: updated.viewCount };
   }
 
-  async submitPublic(publicId: string, input: { data: Record<string, unknown>; tracking?: TrackingInput; honeypot?: string }, meta: { ip?: string; userAgent?: string; referrerUrl?: string; landingPageUrl?: string }) {
+  async submitPublic(
+    publicId: string,
+    input: { data: Record<string, unknown>; tracking?: TrackingInput; honeypot?: string; captchaToken?: string },
+    meta: { ip?: string; userAgent?: string; referrerUrl?: string; landingPageUrl?: string }
+  ) {
     const form = await this.getPublicFormRecord(publicId);
     const fields = this.normalizeFields((form.fields || []) as any);
-    const submittedData = this.sanitizeSubmittedData(input.data || {});
+    const submittedData = this.sanitizeSubmittedData(input.data || {}, fields);
     const tracking = this.normalizeTracking(input.tracking || {}, meta);
     const ipAddressHash = meta.ip ? this.hashIp(meta.ip) : null;
 
     if (input.honeypot) {
       return this.createSpamSubmission(form, submittedData, tracking, meta, ipAddressHash, HONEYPOT_VERDICT);
     }
-    await this.enforceRateLimit(form.id, ipAddressHash);
-    this.validateRequiredFields(fields, submittedData);
+    const captcha = await this.verifyCaptcha(form.spamProtection, input.captchaToken, meta.ip);
+    if (!captcha.accepted) {
+      return this.createSpamSubmission(
+        form,
+        submittedData,
+        tracking,
+        meta,
+        ipAddressHash,
+        CAPTCHA_VERDICT,
+        captcha.spamScore
+      );
+    }
+    if (await this.isRateLimited(form.id, ipAddressHash)) {
+      await this.createSpamSubmission(
+        form,
+        submittedData,
+        tracking,
+        meta,
+        ipAddressHash,
+        RATE_LIMIT_VERDICT
+      );
+      throw new ForbiddenError('Too many submissions. Please try again later.', ErrorCodes.AUTH_OTP_RATE_LIMITED);
+    }
+    this.validateSubmissionFields(fields, submittedData);
 
     const { mappedLeadData, unmappedData } = this.mapSubmission(fields, submittedData);
     const submission = await prisma.formBuilderSubmission.create({
@@ -161,7 +195,33 @@ export class FormsService {
       },
     });
 
-    const leadResult = await this.createLeadFromSubmission(form, submission.id, mappedLeadData, unmappedData, tracking);
+    let leadResult: { status: 'LEAD_CREATED' | 'DUPLICATE'; leadId: string };
+    try {
+      leadResult = await this.createLeadFromSubmission(form, submission.id, mappedLeadData, unmappedData, tracking);
+    } catch (error) {
+      try {
+        await prisma.formBuilderSubmission.update({
+          where: { id: submission.id },
+          data: { status: 'FAILED' },
+        });
+      } catch (recoveryError) {
+        logger.error('[Forms] Failed to mark submission as failed', {
+          formId: form.id,
+          submissionId: submission.id,
+          error: recoveryError instanceof Error ? recoveryError.message : String(recoveryError),
+        });
+      }
+      try {
+        await this.updateCounters(form.id, form.tenantId);
+      } catch (recoveryError) {
+        logger.error('[Forms] Failed to refresh counters after submission failure', {
+          formId: form.id,
+          submissionId: submission.id,
+          error: recoveryError instanceof Error ? recoveryError.message : String(recoveryError),
+        });
+      }
+      throw error;
+    }
     const updatedSubmission = await prisma.formBuilderSubmission.update({
       where: { id: submission.id },
       data: {
@@ -299,6 +359,11 @@ export class FormsService {
     if (!form || form.deletedAt || form.status !== 'PUBLISHED') {
       throw new NotFoundError('Form not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    const tenant = await getTenantLeadCaptureState(form.tenantId);
+    if (!tenantCanCaptureLeads(tenant)) {
+      // Keep public form existence and tenant state private.
+      throw new NotFoundError('Form not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
     if (form.submissionLimit !== null && form.submissionCount >= form.submissionLimit) {
       throw new ForbiddenError('This form is no longer accepting submissions.', ErrorCodes.TENANT_ACCESS_DENIED);
     }
@@ -306,14 +371,36 @@ export class FormsService {
   }
 
   private toPublicForm(form: any) {
+    const settings = form.settings && typeof form.settings === 'object' && !Array.isArray(form.settings)
+      ? form.settings as Record<string, unknown>
+      : {};
+    const submitButtonText = this.asString(settings.submitButtonText).slice(0, 80);
+    const theme = this.asString(settings.theme).toUpperCase();
+
     return {
       publicId: form.publicId,
       name: form.name,
       description: form.description,
       thankYouMessage: form.thankYouMessage,
       redirectUrl: form.redirectUrl,
-      fields: (form.fields || []).filter((field: any) => field.type !== 'hidden' || field.defaultValue !== undefined),
-      settings: form.settings || {},
+      fields: this.normalizeFields((form.fields || []) as FormBuilderFieldDto[])
+        .filter((field) => field.type !== 'hidden')
+        .map((field) => ({
+          id: field.id,
+          type: field.type,
+          label: field.label,
+          internalName: field.internalName,
+          placeholder: field.placeholder,
+          helpText: field.helpText,
+          required: field.required,
+          validationRules: field.validationRules,
+          width: field.width,
+          options: field.options,
+        })),
+      settings: {
+        ...(submitButtonText ? { submitButtonText } : {}),
+        ...(['LIGHT', 'DARK', 'AUTO'].includes(theme) ? { theme } : {}),
+      },
     };
   }
 
@@ -342,20 +429,31 @@ export class FormsService {
     return [
       { id: 'full-name', type: 'text', label: 'Full Name', internalName: 'full_name', required: true, crmMapping: 'fullName', width: 'FULL', order: 0 },
       { id: 'email', type: 'email', label: 'Email', internalName: 'email', required: true, crmMapping: 'email', width: 'HALF', order: 1 },
-      { id: 'phone', type: 'phone', label: 'Phone', internalName: 'phone', required: false, crmMapping: 'phone', width: 'HALF', order: 2 },
-      { id: 'company', type: 'text', label: 'Company', internalName: 'company', required: false, crmMapping: 'companyName', width: 'FULL', order: 3 },
+      { id: 'phone', type: 'phone', label: 'Phone', internalName: 'phone', required: true, crmMapping: 'phone', width: 'HALF', order: 2 },
+      { id: 'company', type: 'text', label: 'Company', internalName: 'company', required: true, crmMapping: 'companyName', width: 'FULL', order: 3 },
       { id: 'message', type: 'textarea', label: 'Message', internalName: 'message', required: false, crmMapping: 'notes', width: 'FULL', order: 4 },
     ];
   }
 
-  private sanitizeSubmittedData(input: Record<string, unknown>) {
+  private sanitizeSubmittedData(input: Record<string, unknown>, fields: FormBuilderFieldDto[]) {
     const output: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(input)) {
-      if (key.length > 120) continue;
-      if (typeof value === 'string') output[key] = value.slice(0, 5000);
-      else if (Array.isArray(value)) output[key] = value.slice(0, 100);
-      else if (typeof value === 'number' || typeof value === 'boolean' || value === null) output[key] = value;
-      else output[key] = String(value ?? '').slice(0, 5000);
+    for (const field of fields) {
+      if (['section_heading', 'divider'].includes(field.type)) continue;
+      const value = field.type === 'hidden'
+        ? field.defaultValue
+        : input[field.internalName] ?? input[field.id];
+      if (value === undefined) continue;
+
+      if (typeof value === 'string') output[field.internalName] = value.slice(0, 5000);
+      else if (Array.isArray(value)) {
+        output[field.internalName] = value
+          .slice(0, 100)
+          .map((item) => String(item ?? '').slice(0, 500));
+      } else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+        output[field.internalName] = value;
+      } else {
+        output[field.internalName] = String(value ?? '').slice(0, 5000);
+      }
     }
     return output;
   }
@@ -371,6 +469,137 @@ export class FormsService {
     if (missing.length) {
       throw new BadRequestError(`Missing required fields: ${missing.join(', ')}`, ErrorCodes.VALIDATION_FAILED);
     }
+  }
+
+  private validatePublishableFields(fields: FormBuilderFieldDto[]) {
+    const interactiveFields = fields.filter((field) => !['section_heading', 'divider'].includes(field.type));
+    if (interactiveFields.some((field) => field.type === 'file_upload')) {
+      throw new BadRequestError(
+        'File upload fields cannot be published until secure public file storage is configured.',
+        ErrorCodes.VALIDATION_FAILED
+      );
+    }
+
+    const mappedWithValue = (mapping: string) => interactiveFields.some((field) => (
+      field.crmMapping === mapping
+      && (field.required || (field.type === 'hidden' && this.hasValue(field.defaultValue)))
+    ));
+    const hasName = mappedWithValue('fullName')
+      || (mappedWithValue('firstName') && mappedWithValue('lastName'));
+    const missingMappings = [
+      ...(!hasName ? ['full name (or first and last name)'] : []),
+      ...(!mappedWithValue('email') ? ['email'] : []),
+      ...(!mappedWithValue('phone') ? ['phone'] : []),
+      ...(!mappedWithValue('companyName') ? ['company'] : []),
+    ];
+    if (missingMappings.length) {
+      throw new BadRequestError(
+        `Before publishing, add required CRM mappings for: ${missingMappings.join(', ')}.`,
+        ErrorCodes.VALIDATION_FAILED
+      );
+    }
+
+    for (const field of interactiveFields) {
+      if (!['dropdown', 'radio', 'checkbox_group', 'multi_select'].includes(field.type)) continue;
+      const values = (field.options || []).map((option) => this.asString(option.value).toLowerCase()).filter(Boolean);
+      if (!values.length || new Set(values).size !== values.length) {
+        throw new BadRequestError(
+          `Field "${field.label}" must have unique, non-empty choices before publishing.`,
+          ErrorCodes.VALIDATION_FAILED
+        );
+      }
+    }
+  }
+
+  private validateSubmissionFields(fields: FormBuilderFieldDto[], data: Record<string, unknown>) {
+    this.validateRequiredFields(fields, data);
+
+    for (const field of fields) {
+      if (['section_heading', 'divider'].includes(field.type)) continue;
+      const value = data[field.internalName];
+      if (!this.hasValue(value)) continue;
+
+      const fail = (message: string): never => {
+        throw new BadRequestError(`${field.label}: ${message}`, ErrorCodes.VALIDATION_FAILED);
+      };
+      const rules = field.validationRules && typeof field.validationRules === 'object'
+        ? field.validationRules
+        : {};
+
+      if (['dropdown', 'radio'].includes(field.type)) {
+        const allowed = new Set((field.options || []).map((option) => option.value));
+        if (typeof value !== 'string' || !allowed.has(value)) fail('select a valid option');
+        continue;
+      }
+
+      if (['checkbox_group', 'multi_select'].includes(field.type)) {
+        const allowed = new Set((field.options || []).map((option) => option.value));
+        if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || !allowed.has(item))) {
+          fail('contains an invalid option');
+        }
+        continue;
+      }
+
+      if (field.type === 'number') {
+        const parsed = typeof value === 'number' ? value : Number(value);
+        if (!Number.isFinite(parsed)) fail('enter a valid number');
+        if (typeof rules.min === 'number' && parsed < rules.min) fail(`must be at least ${rules.min}`);
+        if (typeof rules.max === 'number' && parsed > rules.max) fail(`must be at most ${rules.max}`);
+        data[field.internalName] = parsed;
+        continue;
+      }
+
+      const stringValue = this.asString(value);
+      if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stringValue)) {
+        fail('enter a valid email address');
+      }
+      if (field.type === 'phone') {
+        const digits = stringValue.replace(/\D/g, '');
+        if (digits.length < 7 || digits.length > 15 || !/^[+()\-\s.\d]+$/.test(stringValue)) {
+          fail('enter a valid phone number');
+        }
+      }
+      if (field.type === 'url') {
+        try {
+          const parsed = new URL(stringValue);
+          if (!['http:', 'https:'].includes(parsed.protocol)) fail('enter a valid HTTP or HTTPS URL');
+        } catch {
+          fail('enter a valid HTTP or HTTPS URL');
+        }
+      }
+      if (field.type === 'date') {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(stringValue);
+        const date = match ? new Date(`${stringValue}T00:00:00.000Z`) : null;
+        if (
+          !match
+          || !date
+          || !Number.isFinite(date.getTime())
+          || date.getUTCFullYear() !== Number(match[1])
+          || date.getUTCMonth() + 1 !== Number(match[2])
+          || date.getUTCDate() !== Number(match[3])
+        ) {
+          fail('enter a valid date');
+        }
+      }
+      if (field.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(stringValue)) {
+        fail('enter a valid time');
+      }
+
+      if (typeof rules.minLength === 'number' && stringValue.length < rules.minLength) {
+        fail(`must be at least ${rules.minLength} characters`);
+      }
+      const maxLength = typeof rules.maxLength === 'number'
+        ? Math.min(Math.max(Math.floor(rules.maxLength), 1), 5000)
+        : 5000;
+      if (stringValue.length > maxLength) fail(`must be at most ${maxLength} characters`);
+    }
+  }
+
+  private hasValue(value: unknown) {
+    return value !== undefined
+      && value !== null
+      && value !== ''
+      && (!Array.isArray(value) || value.length > 0);
   }
 
   private mapSubmission(fields: FormBuilderFieldDto[], data: Record<string, unknown>) {
@@ -392,7 +621,10 @@ export class FormsService {
       if (form.duplicateHandling === 'IGNORE') return { status: 'DUPLICATE' as const, leadId: duplicate.id };
       if (form.duplicateHandling === 'UPDATE_EXISTING') {
         const notes = [duplicate.notes, this.buildSubmissionNote(submissionId, mapped, unmapped)].filter(Boolean).join('\n\n');
-        await prisma.lead.update({ where: { id: duplicate.id }, data: { notes } });
+        await prisma.lead.update({
+          where: { id_tenantId: { id: duplicate.id, tenantId: form.tenantId } },
+          data: { notes },
+        });
         return { status: 'DUPLICATE' as const, leadId: duplicate.id };
       }
       if (form.duplicateHandling === 'FLAG_DUPLICATE') {
@@ -401,12 +633,21 @@ export class FormsService {
     }
 
     const names = this.extractNames(mapped);
+    const email = this.asString(mapped.email);
+    const phone = this.asString(mapped.phone);
+    const companyName = this.asString(mapped.companyName);
+    if (!names.firstName || !names.lastName || !email || !phone || !companyName) {
+      throw new BadRequestError(
+        'Form mapping must provide first name, last name, email, phone, and company before a lead can be created.',
+        ErrorCodes.VALIDATION_FAILED
+      );
+    }
     const createPayload: any = {
       firstName: names.firstName,
       lastName: names.lastName,
-      email: this.asString(mapped.email) || undefined,
-      phone: this.asString(mapped.phone) || undefined,
-      companyName: this.asString(mapped.companyName) || undefined,
+      email,
+      phone,
+      companyName,
       website: this.asString(mapped.website) || undefined,
       location: this.asString(mapped.address) || undefined,
       notes: this.buildSubmissionNote(submissionId, mapped, unmapped),
@@ -418,23 +659,39 @@ export class FormsService {
       landingPageURL: this.asString(tracking.landingPageUrl) || undefined,
     };
     const lead = await leadsService.create(form.tenantId, createPayload, undefined, undefined, { skipDuplicateCheck: true });
+    if (duplicate && form.duplicateHandling === 'FLAG_DUPLICATE') {
+      await prisma.lead.update({
+        where: { id_tenantId: { id: lead.id, tenantId: form.tenantId } },
+        data: {
+          duplicateOfLeadId: duplicate.id,
+          closureReason: `Potential duplicate of lead ${duplicate.leadNumber || duplicate.id}`,
+        },
+      });
+      return { status: 'DUPLICATE' as const, leadId: lead.id };
+    }
     return { status: 'LEAD_CREATED' as const, leadId: lead.id };
   }
 
   private async findDuplicateLead(tenantId: string, mapped: Record<string, unknown>) {
-    const email = this.asString(mapped.email);
-    const phone = this.asString(mapped.phone);
+    const email = this.asString(mapped.email).toLowerCase();
+    const phone = this.normalizePhone(mapped.phone);
     if (!email && !phone) return null;
-    return prisma.lead.findFirst({
+    const candidates = await prisma.lead.findMany({
       where: {
         tenantId,
+        status: { not: 'DUPLICATE' },
         OR: [
           ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
-          ...(phone ? [{ phone }] : []),
+          ...(phone ? [{ phone: { not: null } }] : []),
         ],
       },
-      select: { id: true, leadNumber: true, notes: true },
+      select: { id: true, leadNumber: true, notes: true, email: true, phone: true },
+      take: 50,
     });
+    return candidates.find((candidate: any) => (
+      (email && this.asString(candidate.email).toLowerCase() === email)
+      || (phone && this.normalizePhone(candidate.phone) === phone)
+    )) || null;
   }
 
   private extractNames(mapped: Record<string, unknown>) {
@@ -446,8 +703,7 @@ export class FormsService {
       firstName ||= first;
       lastName ||= rest.join(' ');
     }
-    if (!firstName && mapped.email) firstName = this.asString(mapped.email).split('@')[0];
-    return { firstName: firstName || 'Unknown', lastName: lastName || 'Lead' };
+    return { firstName, lastName };
   }
 
   private buildSubmissionNote(submissionId: string, mapped: Record<string, unknown>, unmapped: Record<string, unknown>) {
@@ -458,7 +714,15 @@ export class FormsService {
     ].filter(Boolean).join('\n');
   }
 
-  private async createSpamSubmission(form: any, data: Record<string, unknown>, tracking: Record<string, unknown>, meta: any, ipAddressHash: string | null, verdict: string) {
+  private async createSpamSubmission(
+    form: any,
+    data: Record<string, unknown>,
+    tracking: Record<string, unknown>,
+    meta: any,
+    ipAddressHash: string | null,
+    verdict: string,
+    spamScore: number = 100
+  ) {
     const submission = await prisma.formBuilderSubmission.create({
       data: {
         tenantId: form.tenantId,
@@ -466,7 +730,7 @@ export class FormsService {
         status: 'FAILED',
         submittedData: data as Prisma.InputJsonValue,
         tracking: tracking as Prisma.InputJsonValue,
-        spamScore: new Prisma.Decimal(100),
+        spamScore: new Prisma.Decimal(Math.max(0, Math.min(100, spamScore)).toFixed(2)),
         spamVerdict: verdict,
         ipAddressHash,
         userAgent: meta.userAgent || null,
@@ -478,8 +742,8 @@ export class FormsService {
     return { success: false, status: submission.status, message: 'Submission rejected.' };
   }
 
-  private async enforceRateLimit(formId: string, ipAddressHash: string | null) {
-    if (!ipAddressHash) return;
+  private async isRateLimited(formId: string, ipAddressHash: string | null) {
+    if (!ipAddressHash) return false;
     const recent = await prisma.formBuilderSubmission.count({
       where: {
         formId,
@@ -487,8 +751,77 @@ export class FormsService {
         createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
       },
     });
-    if (recent >= 5) {
-      throw new ForbiddenError('Too many submissions. Please try again later.', ErrorCodes.AUTH_OTP_RATE_LIMITED);
+    return recent >= 5;
+  }
+
+  private async verifyCaptcha(
+    value: unknown,
+    token: string | undefined,
+    remoteIp?: string
+  ): Promise<{ accepted: boolean; spamScore: number }> {
+    const settings = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const configuredProvider = this.asString(settings.provider || settings.captchaProvider).toLowerCase();
+    const provider = configuredProvider
+      || (settings.turnstileEnabled === true ? 'turnstile' : '')
+      || (settings.recaptchaEnabled === true ? 'recaptcha' : '');
+    const enabled = settings.enabled === true
+      || settings.captchaEnabled === true
+      || settings.turnstileEnabled === true
+      || settings.recaptchaEnabled === true;
+
+    if (!enabled || !provider) {
+      return { accepted: true, spamScore: 0 };
+    }
+
+    const isTurnstile = provider === 'turnstile' || provider === 'cloudflare_turnstile';
+    const isRecaptcha = provider === 'recaptcha' || provider === 'google_recaptcha';
+    const secret = isTurnstile
+      ? config.spamProtection.turnstileSecretKey
+      : isRecaptcha
+        ? config.spamProtection.recaptchaSecretKey
+        : undefined;
+
+    // A form cannot accidentally enable a provider whose server-side secret is
+    // not configured. This keeps existing forms operational until deployment
+    // configuration is complete.
+    if (!secret) {
+      return { accepted: true, spamScore: 0 };
+    }
+    if (!token) {
+      return { accepted: false, spamScore: 100 };
+    }
+
+    const endpoint = isTurnstile
+      ? 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+      : 'https://www.google.com/recaptcha/api/siteverify';
+    const body = new URLSearchParams({ secret, response: token });
+    if (remoteIp) body.set('remoteip', remoteIp);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!response.ok) {
+        return { accepted: false, spamScore: 100 };
+      }
+      const result = await response.json() as { success?: boolean; score?: number };
+      const providerScore = typeof result.score === 'number' ? result.score : result.success ? 1 : 0;
+      const minimumScore = typeof settings.minimumScore === 'number'
+        ? Math.max(0, Math.min(1, settings.minimumScore))
+        : 0.5;
+      return {
+        accepted: result.success === true && (isTurnstile || providerScore >= minimumScore),
+        spamScore: (1 - providerScore) * 100,
+      };
+    } catch (error) {
+      logger.warn('[Forms] Captcha verification failed', {
+        provider,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { accepted: false, spamScore: 100 };
     }
   }
 
@@ -506,13 +839,19 @@ export class FormsService {
   }
 
   private hashIp(ip: string) {
-    return crypto.createHash('sha256').update(`${ip}:${process.env.JWT_SECRET || 'sales-crm'}`).digest('hex');
+    return crypto.createHmac('sha256', config.settings.encryptionKey).update(ip).digest('hex');
   }
 
   private async updateCounters(formId: string, tenantId: string) {
-    const [total, leadCreated, form] = await Promise.all([
-      prisma.formBuilderSubmission.count({ where: { formId, tenantId, deletedAt: null } }),
-      prisma.formBuilderSubmission.count({ where: { formId, tenantId, deletedAt: null, status: 'LEAD_CREATED' } }),
+    const [total, form] = await Promise.all([
+      prisma.formBuilderSubmission.count({
+        where: {
+          formId,
+          tenantId,
+          deletedAt: null,
+          status: { in: ['RECEIVED', 'LEAD_CREATED', 'DUPLICATE'] },
+        },
+      }),
       prisma.formBuilderForm.findFirst({ where: { id: formId, tenantId }, select: { viewCount: true } }),
     ]);
     const conversionRate = form?.viewCount ? (total / form.viewCount) * 100 : 0;
@@ -541,21 +880,82 @@ export class FormsService {
   }
 
   private async sendNotifications(form: any, submission: any) {
-    const emails = Array.isArray(form.notificationEmails) ? form.notificationEmails : [];
+    const emails: string[] = Array.isArray(form.notificationEmails)
+      ? Array.from(new Set<string>((form.notificationEmails as unknown[]).filter(
+          (email: unknown): email is string => typeof email === 'string'
+        )))
+      : [];
     if (!emails.length) return;
-    logger.info('[Forms] Submission notification queued', { formId: form.id, submissionId: submission.id, recipients: emails.length });
+
+    const leadName = submission.lead
+      ? `${submission.lead.firstName || ''} ${submission.lead.lastName || ''}`.trim()
+      : 'New lead';
+    const subject = `New form submission: ${form.name}`;
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;color:#0f172a">
+        <h2>${this.escapeHtml(subject)}</h2>
+        <p>A new submission was received and processed by your Sales CRM.</p>
+        <table style="width:100%;border-collapse:collapse">
+          <tr><td style="padding:8px 0;color:#64748b">Lead</td><td style="padding:8px 0">${this.escapeHtml(leadName)}</td></tr>
+          <tr><td style="padding:8px 0;color:#64748b">Email</td><td style="padding:8px 0">${this.escapeHtml(submission.lead?.email || 'Not provided')}</td></tr>
+          <tr><td style="padding:8px 0;color:#64748b">Phone</td><td style="padding:8px 0">${this.escapeHtml(submission.lead?.phone || 'Not provided')}</td></tr>
+          <tr><td style="padding:8px 0;color:#64748b">Status</td><td style="padding:8px 0">${this.escapeHtml(submission.status)}</td></tr>
+          <tr><td style="padding:8px 0;color:#64748b">Submission ID</td><td style="padding:8px 0">${this.escapeHtml(submission.id)}</td></tr>
+        </table>
+      </div>`;
+
+    const deliveries = await Promise.allSettled(emails.map((email) => tenantMailerService.sendTenantEmail({
+      tenantId: form.tenantId,
+      to: email,
+      subject,
+      html,
+      text: `${subject}\nLead: ${leadName}\nStatus: ${submission.status}\nSubmission ID: ${submission.id}`,
+      relatedEntityType: 'FormBuilderSubmission',
+      relatedEntityId: submission.id,
+    })));
+
+    const failed = deliveries.filter((result) => (
+      result.status === 'rejected' || (result.status === 'fulfilled' && !result.value.sent)
+    )).length;
+    if (failed > 0) {
+      logger.warn('[Forms] Submission notification delivery incomplete', {
+        formId: form.id,
+        submissionId: submission.id,
+        failed,
+        recipients: emails.length,
+      });
+    }
+  }
+
+  private escapeHtml(value: unknown): string {
+    return String(value ?? '').replace(/[&<>'"]/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;',
+    })[character] || character);
   }
 
   private async log(tenantId: string, employeeId: string | undefined, action: string, entityId: string, description: string) {
-    await activityLogger.log({
-      tenantId,
-      userId: employeeId,
-      action,
-      module: 'forms',
-      entityType: 'FormBuilderForm',
-      entityId,
-      description,
-    } as any).catch(() => undefined);
+    try {
+      await activityLogger.log({
+        tenantId,
+        userId: employeeId,
+        action,
+        module: 'forms',
+        entityType: 'FormBuilderForm',
+        entityId,
+        description,
+      } as any);
+    } catch (error) {
+      logger.warn('[Forms] Activity log write failed', {
+        tenantId,
+        action,
+        entityId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private asString(value: unknown): string {
@@ -566,6 +966,11 @@ export class FormsService {
     if (value === null || value === undefined || value === '') return undefined;
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  private normalizePhone(value: unknown): string {
+    const digits = this.asString(value).replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
   }
 }
 

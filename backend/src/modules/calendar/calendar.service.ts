@@ -1,6 +1,6 @@
 import { calendarRepository } from './calendar.repository';
-import { CreateCalendarEventDto, UpdateCalendarEventDto, CalendarEventQueryDto, toCalendarEventResponseDto } from './calendar.dto';
-import { NotFoundError } from '../../common/errors/HttpErrors';
+import { CreateCalendarEventDto, UpdateCalendarEventDto, CalendarEventQueryDto, CalendarVisibilityContext, toCalendarEventResponseDto } from './calendar.dto';
+import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
@@ -171,8 +171,87 @@ function formatEventDateTime(
 }
 
 export class CalendarService {
+    private validateTiming(
+        data: CreateCalendarEventDto | UpdateCalendarEventDto,
+        existing?: { startTime: Date | string; endTime: Date | string },
+    ): void {
+        const startTime = data.startTime ?? existing?.startTime;
+        const endTime = data.endTime ?? existing?.endTime;
+        if (!startTime || !endTime) return;
+
+        const start = new Date(startTime);
+        const end = new Date(endTime);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end.getTime() <= start.getTime()) {
+            throw new BadRequestError('End time must be after start time', ErrorCodes.VALIDATION_FAILED);
+        }
+    }
+
+    private normalizeRelationships<T extends CreateCalendarEventDto | UpdateCalendarEventDto>(data: T): T {
+        if (data.attendeeIds === undefined) return data;
+
+        return {
+            ...data,
+            attendeeIds: [...new Set(data.attendeeIds.filter(Boolean))],
+        };
+    }
+
+    private async validateRelationships(
+        tenantId: string,
+        data: CreateCalendarEventDto | UpdateCalendarEventDto
+    ): Promise<void> {
+        if (data.attendeeIds?.length) {
+            const attendees = await prisma.employee.findMany({
+                where: { tenantId, id: { in: data.attendeeIds } },
+                select: { id: true },
+            });
+            if (attendees.length !== data.attendeeIds.length) {
+                throw new BadRequestError('One or more calendar attendees do not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+            }
+        }
+
+        if (data.clientId) {
+            const client = await prisma.client.findFirst({
+                where: { id: data.clientId, tenantId },
+                select: { id: true },
+            });
+            if (!client) {
+                throw new BadRequestError('Linked organization does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+            }
+        }
+
+        if (data.leadId) {
+            const lead = await prisma.lead.findFirst({
+                where: { id: data.leadId, tenantId },
+                select: { id: true },
+            });
+            if (!lead) {
+                throw new BadRequestError('Linked lead does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+            }
+        }
+    }
+
+    private async resolveCreatorEmployeeId(tenantId: string, actorId?: string): Promise<string | undefined> {
+        if (!actorId) return undefined;
+
+        const creator = await prisma.employee.findFirst({
+            where: {
+                tenantId,
+                OR: [{ id: actorId }, { userId: actorId }],
+            },
+            select: { id: true },
+        });
+        if (!creator) {
+            throw new BadRequestError('Calendar event creator does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        return creator.id;
+    }
+
     async create(tenantId: string, data: CreateCalendarEventDto, createdById?: string) {
-        const event = await calendarRepository.create(tenantId, data, createdById);
+        const normalizedData = this.normalizeRelationships(data);
+        this.validateTiming(normalizedData);
+        const creatorEmployeeId = await this.resolveCreatorEmployeeId(tenantId, createdById);
+        await this.validateRelationships(tenantId, normalizedData);
+        const event = await calendarRepository.create(tenantId, normalizedData, creatorEmployeeId);
         const dto = toCalendarEventResponseDto(event);
 
         activityLogger.log({
@@ -210,6 +289,7 @@ export class CalendarService {
     }
 
     private async sendMeetingNotifications(tenantId: string, event: any) {
+        if (event.eventType !== 'MEETING') return;
         const leadId = event.leadId;
         if (!leadId) return;
 
@@ -350,14 +430,14 @@ export class CalendarService {
         await Promise.allSettled(tasks);
     }
 
-    async getById(id: string, tenantId: string) {
-        const event = await calendarRepository.findById(id, tenantId);
+    async getById(id: string, tenantId: string, visibility?: CalendarVisibilityContext) {
+        const event = await calendarRepository.findById(id, tenantId, visibility);
         if (!event) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
         return toCalendarEventResponseDto(event);
     }
 
-    async getMany(tenantId: string, query: CalendarEventQueryDto) {
-        const { data, total } = await calendarRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: CalendarEventQueryDto, visibility?: CalendarVisibilityContext) {
+        const { data, total } = await calendarRepository.findMany(tenantId, query, visibility);
         const page = query.page || 1, limit = query.limit || 50;
         return {
             data: data.map(toCalendarEventResponseDto),
@@ -365,21 +445,24 @@ export class CalendarService {
         };
     }
 
-    async update(id: string, tenantId: string, data: UpdateCalendarEventDto) {
-        const existing = await calendarRepository.findById(id, tenantId);
+    async update(id: string, tenantId: string, data: UpdateCalendarEventDto, visibility?: CalendarVisibilityContext) {
+        const existing = await calendarRepository.findById(id, tenantId, visibility);
         if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        const normalizedData = this.normalizeRelationships(data);
+        this.validateTiming(normalizedData, existing);
+        await this.validateRelationships(tenantId, normalizedData);
         const previousAttendeeIds = new Set((existing as any).attendees?.map((attendee: any) => attendee.employeeId) || []);
-        const event = await calendarRepository.update(id, tenantId, data);
+        const event = await calendarRepository.update(id, tenantId, normalizedData, visibility);
         const dto = toCalendarEventResponseDto(event);
 
         activityLogger.log({
             tenantId, entityType: 'CalendarEvent', entityId: dto.id,
             action: 'UPDATE', module: 'calendar',
             description: `Updated calendar event "${(event as any).title || dto.id}"`,
-            metadata: { updatedFields: Object.keys(data) },
+            metadata: { updatedFields: Object.keys(normalizedData) },
         });
 
-        if (data.attendeeIds) {
+        if (normalizedData.attendeeIds) {
             const newlyAssignedEmployeeIds = ((event as any).attendees || [])
                 .map((attendee: any) => attendee.employeeId)
                 .filter((employeeId: string) => !previousAttendeeIds.has(employeeId));
@@ -394,8 +477,8 @@ export class CalendarService {
         return dto;
     }
 
-    async delete(id: string, tenantId: string) {
-        const existing = await calendarRepository.findById(id, tenantId);
+    async delete(id: string, tenantId: string, visibility?: CalendarVisibilityContext) {
+        const existing = await calendarRepository.findById(id, tenantId, visibility);
         if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
         activityLogger.log({
@@ -404,14 +487,19 @@ export class CalendarService {
             description: `Deleted calendar event "${(existing as any).title || id}"`,
         });
 
-        await calendarRepository.delete(id, tenantId);
+        await calendarRepository.delete(id, tenantId, visibility);
     }
 
-    async updateStatus(id: string, tenantId: string, status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED') {
-        const existing = await calendarRepository.findById(id, tenantId);
+    async updateStatus(
+        id: string,
+        tenantId: string,
+        status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED',
+        visibility?: CalendarVisibilityContext
+    ) {
+        const existing = await calendarRepository.findById(id, tenantId, visibility);
         if (!existing) throw new NotFoundError('Calendar event not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-        const event = await calendarRepository.updateStatus(id, tenantId, status);
+        const event = await calendarRepository.updateStatus(id, tenantId, status, visibility);
         const dto = toCalendarEventResponseDto(event);
 
         activityLogger.log({

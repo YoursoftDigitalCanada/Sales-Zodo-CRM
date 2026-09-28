@@ -7,6 +7,8 @@ import {
   getDefaultAuthorizedRoute,
 } from "@/lib/access-control";
 import type { PermissionAction } from "@/lib/access-control";
+import { getStoredTenant } from "@/features/auth/lib/auth-storage";
+import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
 import type { PropsWithChildren } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
@@ -15,6 +17,7 @@ export function AccessGuard({
   permission,
   anyOf,
   permissionModule,
+  tenantModules,
   action = "view",
   fallbackTo,
   children,
@@ -23,6 +26,7 @@ export function AccessGuard({
   permission?: string;
   anyOf?: string[];
   permissionModule?: string;
+  tenantModules?: readonly string[];
   action?: PermissionAction;
   fallbackTo?: string;
 }>) {
@@ -32,6 +36,7 @@ export function AccessGuard({
 
   const hasFeatureAccess = requiredFeatures.length === 0
     || requiredFeatures.some((feature) => enabled.has(feature));
+  const hasTenantAccess = hasTenantModuleAccess(tenantModules, getStoredTenant()?.enabledModules);
 
   const hasPermissionAccess = permission
     ? canAccessPermission(permission)
@@ -41,7 +46,7 @@ export function AccessGuard({
         ? canPerformAction(permissionModule, action)
         : true;
 
-  if (!hasFeatureAccess || !hasPermissionAccess) {
+  if (!hasFeatureAccess || !hasPermissionAccess || !hasTenantAccess) {
     const nextFallback = fallbackTo || getDefaultAuthorizedRoute();
     return <Navigate to={nextFallback} replace state={{ from: location.pathname }} />;
   }

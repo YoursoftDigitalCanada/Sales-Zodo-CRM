@@ -122,6 +122,7 @@ interface AnalyticsPageProps {
 }
 
 export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPageProps) {
+  const forecastOnly = initialTab === "forecast";
   const [range, setRange] = useState("30d");
   const [rep, setRep] = useState("all");
   const [source, setSource] = useState("all");
@@ -139,8 +140,22 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
   }), [range, rep, source, stage, plan, accountStatus]);
 
   const analytics = useQuery({
-    queryKey: ["sales-analytics", filters],
+    queryKey: ["sales-analytics", forecastOnly ? "forecast-only" : "workspace", filters],
     queryFn: async () => {
+      if (forecastOnly) {
+        const forecast = await getSalesForecast(filters);
+        return {
+          summary: {},
+          leads: {},
+          deals: {},
+          revenue: {},
+          subscriptions: {},
+          reps: [],
+          sources: [],
+          forecast,
+        };
+      }
+
       const [summary, leads, deals, revenue, subscriptions, reps, sources, forecast] = await Promise.all([
         getSalesAnalyticsSummary(filters),
         getSalesLeadAnalytics(filters),
@@ -155,15 +170,15 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
     },
   });
 
-  const data = analytics.data || {};
-  const summary = data.summary || {};
-  const leads = data.leads || {};
-  const deals = data.deals || {};
-  const revenue = data.revenue || {};
-  const subscriptions = data.subscriptions || {};
-  const reps = data.reps || [];
-  const sources = data.sources || [];
-  const forecast = data.forecast || {};
+  const data = analytics.data;
+  const summary = data?.summary || {};
+  const leads = data?.leads || {};
+  const deals = data?.deals || {};
+  const revenue = data?.revenue || {};
+  const subscriptions = data?.subscriptions || {};
+  const reps = data?.reps || [];
+  const sources = data?.sources || [];
+  const forecast = data?.forecast || {};
 
   const insights = [
     ...(deals.staleDeals?.length ? [{ label: `${deals.staleDeals.length} stale deals have had no activity for 7+ days`, tone: "warning" }] : []),
@@ -182,19 +197,23 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0891B2]/10 text-[#0891B2]"><BarChart3 size={20} /></div>
               <div>
-                <h1 className="text-2xl font-semibold text-[#0F172A]">Analytics & Forecast</h1>
-                <p className="text-sm text-[#64748B]">Lead volume, pipeline health, revenue, subscriptions, rep performance, and forecast.</p>
+                <h1 className="text-2xl font-semibold text-[#0F172A]">{forecastOnly ? "Sales Forecast" : "Analytics & Forecast"}</h1>
+                <p className="text-sm text-[#64748B]">
+                  {forecastOnly
+                    ? "Weighted pipeline, expected revenue, and deals approaching their close date."
+                    : "Lead volume, pipeline health, revenue, subscriptions, rep performance, and forecast."}
+                </p>
               </div>
             </div>
             <Button onClick={() => analytics.refetch()} variant="outline" className="gap-2"><RefreshCw size={16} />Refresh</Button>
           </div>
-          <div className="mt-5 grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <div className={`mt-5 grid gap-3 ${forecastOnly ? "md:grid-cols-2" : "md:grid-cols-3 xl:grid-cols-6"}`}>
             <Select value={range} onValueChange={setRange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="7d">Last 7 days</SelectItem><SelectItem value="30d">Last 30 days</SelectItem><SelectItem value="90d">Last 90 days</SelectItem><SelectItem value="12m">Last 12 months</SelectItem><SelectItem value="ytd">Year to date</SelectItem></SelectContent></Select>
-            <Select value={rep} onValueChange={setRep}><SelectTrigger><SelectValue placeholder="Rep" /></SelectTrigger><SelectContent><SelectItem value="all">All reps</SelectItem>{reps.map((item: any) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>
-            <Select value={source} onValueChange={setSource}><SelectTrigger><SelectValue placeholder="Source" /></SelectTrigger><SelectContent><SelectItem value="all">All sources</SelectItem>{sources.filter((item: any) => item.sourceId).map((item: any) => <SelectItem key={item.sourceId} value={item.sourceId}>{item.sourceName}</SelectItem>)}</SelectContent></Select>
+            {!forecastOnly && <Select value={rep} onValueChange={setRep}><SelectTrigger><SelectValue placeholder="Rep" /></SelectTrigger><SelectContent><SelectItem value="all">All reps</SelectItem>{reps.map((item: any) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>}
+            {!forecastOnly && <Select value={source} onValueChange={setSource}><SelectTrigger><SelectValue placeholder="Source" /></SelectTrigger><SelectContent><SelectItem value="all">All sources</SelectItem>{sources.filter((item: any) => item.sourceId).map((item: any) => <SelectItem key={item.sourceId} value={item.sourceId}>{item.sourceName}</SelectItem>)}</SelectContent></Select>}
             <Select value={stage} onValueChange={setStage}><SelectTrigger><SelectValue placeholder="Stage" /></SelectTrigger><SelectContent><SelectItem value="all">All stages</SelectItem>{STAGES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
-            <Select value={plan} onValueChange={setPlan}><SelectTrigger><SelectValue placeholder="Plan" /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{PLANS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
-            <Select value={accountStatus} onValueChange={setAccountStatus}><SelectTrigger><SelectValue placeholder="Account status" /></SelectTrigger><SelectContent><SelectItem value="all">All accounts</SelectItem>{ACCOUNT_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+            {!forecastOnly && <Select value={plan} onValueChange={setPlan}><SelectTrigger><SelectValue placeholder="Plan" /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{PLANS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>}
+            {!forecastOnly && <Select value={accountStatus} onValueChange={setAccountStatus}><SelectTrigger><SelectValue placeholder="Account status" /></SelectTrigger><SelectContent><SelectItem value="all">All accounts</SelectItem>{ACCOUNT_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>}
           </div>
         </div>
       </header>
@@ -203,7 +222,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
         {analytics.isLoading ? <EmptyState label="Loading sales analytics..." /> : analytics.isError ? <EmptyState label="Unable to load analytics. Please refresh or check API access." /> : (
           <Tabs defaultValue={initialTab} className="space-y-6">
             <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-white p-1">
-              {["Overview", "Leads", "Pipeline", "Revenue", "Subscriptions", "Reps", "Sources", "Forecast"].map((tab) => (
+              {(forecastOnly ? ["Forecast"] : ["Overview", "Leads", "Pipeline", "Revenue", "Subscriptions", "Reps", "Sources", "Forecast"]).map((tab) => (
                 <TabsTrigger key={tab} value={tab.toLowerCase()}>{tab}</TabsTrigger>
               ))}
             </TabsList>

@@ -258,6 +258,16 @@ export async function getProjectById(id: string | number): Promise<ProjectEntity
   return extractApiData<ProjectEntity>(response.data);
 }
 
+export async function getDeals(params?: Record<string, unknown>): Promise<ProjectEntity[]> {
+  const response = await api.get("/projects/pipeline/deals", { params: { limit: 100, ...params } });
+  return extractApiArray<ProjectEntity>(response.data);
+}
+
+export async function getDealById(id: string | number): Promise<ProjectEntity> {
+  const response = await api.get(`/projects/${id}/deal-detail`);
+  return extractApiData<ProjectEntity>(response.data);
+}
+
 export async function deleteProjectById(projectId: string | number): Promise<void> {
   await api.delete(`/projects/${projectId}`);
 }
@@ -303,7 +313,7 @@ export async function getDealsByStage(params?: Record<string, unknown>): Promise
 }
 
 export async function createProjectFromQuote(quoteId: string): Promise<ProjectEntity> {
-  const response = await api.post(`/projects/from-quote/${quoteId}`);
+  const response = await api.post(`/projects/pipeline/deals/from-proposal/${quoteId}`);
   return extractApiData<ProjectEntity>(response.data);
 }
 
@@ -439,10 +449,11 @@ export async function getProjectManagers(): Promise<ProjectUserOption[]> {
     const rows = extractApiArray<Record<string, unknown>>(response.data);
     if (rows.length > 0) {
       return rows
+        .filter((row) => safeString(row.membershipStatus) !== "suspended")
         .map((row) => {
           const roleRecord = row.role as Record<string, unknown> | undefined;
           return {
-            id: safeString(row.id),
+            id: safeString(row.employeeId),
             name: [safeString(row.firstName), safeString(row.lastName)].filter(Boolean).join(" ").trim() || safeString(row.email) || "User",
             email: safeString(row.email) || null,
             role: safeString(roleRecord?.name ?? row.role),
@@ -456,12 +467,13 @@ export async function getProjectManagers(): Promise<ProjectUserOption[]> {
 
   const response = await api.get("/employees", { params: { page: 1, limit: 200 } });
   return extractApiArray<Record<string, unknown>>(response.data)
+    .filter((row) => row.isActive !== false)
     .map((row) => {
       const user = (row.user as Record<string, unknown> | undefined) || {};
       const position = safeString(row.position);
       const roleName = safeString((row.role as Record<string, unknown> | undefined)?.name);
       return {
-        id: safeString(user.id ?? row.userId ?? row.id),
+        id: safeString(row.id),
         name: [safeString(user.firstName), safeString(user.lastName)].filter(Boolean).join(" ").trim() || safeString(user.email) || "Employee",
         email: safeString(user.email) || null,
         role: position || roleName || null,
@@ -475,10 +487,11 @@ export async function getSalesReps(): Promise<ProjectUserOption[]> {
   try {
     const response = await api.get("/users", { params: { role: "SALES_REP", page: 1, limit: 100 } });
     return extractApiArray<Record<string, unknown>>(response.data)
+      .filter((row) => safeString(row.membershipStatus) !== "suspended")
       .map((row) => {
         const roleRecord = row.role as Record<string, unknown> | undefined;
         return {
-          id: safeString(row.id),
+          id: safeString(row.employeeId),
           name: [safeString(row.firstName), safeString(row.lastName)].filter(Boolean).join(" ").trim() || safeString(row.email) || "User",
           email: safeString(row.email) || null,
           role: safeString(roleRecord?.name ?? row.role),
@@ -488,12 +501,13 @@ export async function getSalesReps(): Promise<ProjectUserOption[]> {
   } catch {
     const response = await api.get("/employees", { params: { page: 1, limit: 200 } });
     return extractApiArray<Record<string, unknown>>(response.data)
+      .filter((row) => row.isActive !== false)
       .map((row) => {
         const user = (row.user as Record<string, unknown> | undefined) || {};
         const position = safeString(row.position);
         const roleName = safeString((row.role as Record<string, unknown> | undefined)?.name);
         return {
-          id: safeString(user.id ?? row.userId ?? row.id),
+          id: safeString(row.id),
           name: [safeString(user.firstName), safeString(user.lastName)].filter(Boolean).join(" ").trim() || safeString(user.email) || "Employee",
           email: safeString(user.email) || null,
           role: position || roleName || null,

@@ -135,6 +135,7 @@ import {
   permanentDeleteFile as apiPermanentDeleteFile,
   permanentDeleteFolder as apiPermanentDeleteFolder,
   createShareLink as apiCreateShareLink,
+  getFileShareUrl,
   getPreviewType,
   getPreviewUrl,
   fetchFileBlob,
@@ -165,6 +166,7 @@ interface FileItem {
   starred: boolean;
   tags: string[];
   path: string;
+  shareUrl?: string;
   thumbnail?: string;
   color?: string;
   filesCount?: number;
@@ -668,7 +670,6 @@ const FolderCard = ({
   onSelect,
   onOpen,
   onStar,
-  onShare,
   onRename,
   onRestore,
   onDelete,
@@ -681,7 +682,6 @@ const FolderCard = ({
   onSelect: () => void;
   onOpen: () => void;
   onStar: () => void;
-  onShare: () => void;
   onRename: () => void;
   onRestore?: () => void;
   onDelete: () => void;
@@ -765,9 +765,6 @@ const FolderCard = ({
                   <DropdownMenuItem onClick={onOpen} className="rounded-md">
                     <FolderOpen size={14} className="mr-2" /> Open
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onShare} className="rounded-md">
-                    <Share2 size={14} className="mr-2" /> Share
-                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={onRename} className="rounded-md">
                     <Pencil size={14} className="mr-2" /> Rename
                   </DropdownMenuItem>
@@ -839,9 +836,6 @@ const FolderCard = ({
               <>
                 <DropdownMenuItem onClick={onOpen} className="rounded-md">
                   <FolderOpen size={14} className="mr-2" /> Open
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onShare} className="rounded-md">
-                  <Share2 size={14} className="mr-2" /> Share
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onRename} className="rounded-md">
                   <Pencil size={14} className="mr-2" /> Rename
@@ -1365,8 +1359,8 @@ const CreateFolderDialog = ({
                   )}
                   style={{
                     backgroundColor: `${color.color}20`,
-                    ringColor: color.color,
-                  }}
+                    "--tw-ring-color": color.color,
+                  } as React.CSSProperties}
                 >
                   <Folder size={20} style={{ color: color.color }} />
                 </button>
@@ -1411,8 +1405,9 @@ const ShareDialog = ({
   const [accessType, setAccessType] = useState("view");
 
   const handleCopy = async () => {
-    const link = `https://crm.yoursoft.ca/files/${item?.id}`;
-    await navigator.clipboard.writeText(link);
+    if (!item?.shareUrl) return;
+
+    await navigator.clipboard.writeText(item.shareUrl);
     setCopied(true);
     toast({
       title: "Link Copied!",
@@ -1443,13 +1438,14 @@ const ShareDialog = ({
               <div className="flex-1 relative">
                 <Link2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
                 <Input
-                  value={`https://crm.yoursoft.ca/files/${item.id}`}
+                  value={item.shareUrl || ""}
                   readOnly
                   className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]"
                 />
               </div>
               <Button
                 onClick={handleCopy}
+                disabled={!item.shareUrl}
                 className={cn(
                   "rounded-md h-11 px-4",
                   copied
@@ -1889,7 +1885,8 @@ const FileManagerPage = () => {
     shared: f.isShared,
     starred: f.isStarred,
     tags: f.tags?.map(t => t.name) || [],
-    path: f.path,
+    path: `/${f.name}`,
+    shareUrl: f.shareLink ? getFileShareUrl(f.shareLink) : undefined,
   });
 
   const folderToItem = (f: FolderResponse): FileItem => ({
@@ -1974,7 +1971,7 @@ const FileManagerPage = () => {
 
   // Filtered and sorted items (client-side filtering on top of server-side)
   const filteredFolders = useMemo(() => {
-    let result = [...folders];
+    const result = [...folders];
     return result.sort((a, b) => {
       const modifier = sortOrder === "asc" ? 1 : -1;
       if (sortBy === "name") return a.name.localeCompare(b.name) * modifier;
@@ -1984,7 +1981,7 @@ const FileManagerPage = () => {
   }, [folders, sortBy, sortOrder]);
 
   const filteredFiles = useMemo(() => {
-    let result = [...files];
+    const result = [...files];
     return result.sort((a, b) => {
       const modifier = sortOrder === "asc" ? 1 : -1;
       if (sortBy === "name") return a.name.localeCompare(b.name) * modifier;
@@ -2113,15 +2110,34 @@ const FileManagerPage = () => {
   };
 
   const handleShare = async (item: FileItem) => {
-    if (item.type === "file") {
-      try {
-        await apiCreateShareLink(item.id);
-      } catch (err) {
-        // ignore — sharing dialog handles display
-      }
+    if (item.type !== "file") {
+      return;
     }
-    setShareItem(item);
-    setShowShareDialog(true);
+
+    if (item.shareUrl) {
+      setShareItem(item);
+      setShowShareDialog(true);
+      return;
+    }
+
+    try {
+      const sharedFile = await apiCreateShareLink(item.id);
+      if (!sharedFile.shareLink) {
+        throw new Error("Share link missing from API response");
+      }
+
+      const sharedItem = fileToItem(sharedFile);
+      setFiles((current) => current.map((file) => file.id === sharedItem.id ? sharedItem : file));
+      setShareItem(sharedItem);
+      setShowShareDialog(true);
+    } catch (err) {
+      console.error("Failed to create file share link", err);
+      toast({
+        title: "Unable to share file",
+        description: "The share link could not be created. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleDeleteConfirm = (item: FileItem) => {
@@ -2856,7 +2872,6 @@ const FileManagerPage = () => {
                           onSelect={() => handleSelectItem(folder.id)}
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
-                          onShare={() => handleShare(folder)}
                           onRename={() => {
                             toast({ title: "Rename", description: "Rename dialog would open" });
                           }}
@@ -2878,7 +2893,6 @@ const FileManagerPage = () => {
                           onSelect={() => handleSelectItem(folder.id)}
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
-                          onShare={() => handleShare(folder)}
                           onRename={() => {
                             toast({ title: "Rename", description: "Rename dialog would open" });
                           }}

@@ -26,8 +26,7 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
 import { prisma } from '../../config/database';
-import { hashPassword } from '../../common/utils/password';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { usersService } from '../users/users.service';
 import type { MembershipMutationActor } from '../users/users.dto';
 
@@ -522,12 +521,11 @@ export class EmployeesService {
     }
 
     /**
-     * Create portal access for an employee (User + Employee in same tenant).
-     * CRM admin calls this to give crew members login credentials.
+     * Create CRM access for an employee and send a set-password invitation.
+     * Administrators never choose or handle another user's password.
      */
     async createPortalAccess(tenantId: string, data: {
         email: string;
-        password: string;
         firstName: string;
         lastName: string;
         phone?: string | null;
@@ -550,12 +548,7 @@ export class EmployeesService {
             relationship?: string | null;
             phone?: string | null;
         } | null;
-    }) {
-        // Validate email domain
-        if (!data.email.endsWith('@zodo.ca')) {
-            throw new BadRequestError('Portal email must end with @zodo.ca');
-        }
-
+    }, actor?: MembershipMutationActor) {
         // Check if user already exists
         const existingUser = await prisma.user.findUnique({
             where: { email: data.email.toLowerCase() },
@@ -568,76 +561,73 @@ export class EmployeesService {
             );
         }
 
-        // Find Staff role for this tenant (lowest permission level for crew)
+        // Find the tenant's least-privileged default team role.
         const staffRole = await prisma.role.findFirst({
-            where: { tenantId, name: 'Staff' },
+            where: {
+                tenantId,
+                name: { equals: 'Staff', mode: 'insensitive' },
+            },
+        }) || await prisma.role.findFirst({
+            where: {
+                tenantId,
+                isSystemRole: false,
+                isDefault: true,
+            },
+            orderBy: { createdAt: 'asc' },
         });
 
         if (!staffRole) {
-            throw new BadRequestError('Staff role not found for this tenant. Please contact support.');
+            throw new BadRequestError('A default team role is not configured for this organization.');
         }
 
-        const passwordHash = await hashPassword(data.password);
+        const invitation = await usersService.invite({
+            email: data.email.toLowerCase(),
+            firstName: data.firstName,
+            lastName: data.lastName,
+            phone: data.phone || null,
+            department: data.department || null,
+            position: data.position || 'Team Member',
+            roleId: staffRole.id,
+            sendInviteEmail: true,
+        }, tenantId, actor);
 
-        // Create User + Employee in a transaction
-        const result = await prisma.$transaction(async (tx) => {
-            const user = await tx.user.create({
-                data: {
-                    email: data.email.toLowerCase(),
-                    passwordHash,
-                    firstName: data.firstName,
-                    lastName: data.lastName,
-                    phone: data.phone || null,
-                    status: 'ACTIVE',
-                    emailVerified: true,
-                    tenant: { connect: { id: tenantId } },
-                },
-            });
+        if (!invitation.user.employeeId) {
+            throw new BadRequestError('The invited user was not linked to an employee profile.');
+        }
 
-            const employee = await tx.employee.create({
-                data: {
-                    user: { connect: { id: user.id } },
-                    tenant: { connect: { id: tenantId } },
-                    role: { connect: { id: staffRole.id } },
-                    position: data.position || 'Crew Member',
-                    department: data.department || null,
-                    hireDate: data.hireDate ? new Date(data.hireDate) : null,
-                    employmentStatus: data.employmentStatus || 'active',
-                    employmentType: data.employmentType || 'full-time',
-                    salary: data.salary ?? null,
-                    profileData: buildEmployeeProfileData({
-                        skills: data.skills,
-                        address: data.address,
-                        emergencyContact: data.emergencyContact,
-                    }),
-                    isActive: data.employmentStatus !== 'inactive',
-                },
-                include: {
-                    user: { select: { email: true, firstName: true, lastName: true } },
-                    role: { select: { name: true } },
-                },
-            });
-
-            return { user, employee };
+        const employee = await employeesRepository.update(invitation.user.employeeId, tenantId, {
+            position: data.position || 'Team Member',
+            department: data.department || null,
+            hireDate: data.hireDate || null,
+            salary: data.salary ?? null,
+            employmentStatus: data.employmentStatus || 'active',
+            employmentType: data.employmentType || 'full-time',
+            skills: data.skills || [],
+            address: data.address || null,
+            emergencyContact: data.emergencyContact || null,
+            isActive: data.employmentStatus !== 'inactive',
         });
 
         activityLogger.log({
-            tenantId, entityType: 'Employee', entityId: result.employee.id,
+            tenantId, entityType: 'Employee', entityId: employee.id,
             action: 'CREATE', module: 'employees',
-            description: `Created crew portal access for ${data.firstName} ${data.lastName} (${data.email})`,
-            metadata: { portalEmail: data.email },
+            description: `Invited ${data.firstName} ${data.lastName} to the CRM (${data.email})`,
+            metadata: { inviteEmail: data.email, inviteEmailSent: invitation.inviteEmailSent },
         });
 
         return {
             success: true,
-            message: `Portal access created for ${data.email}`,
+            message: invitation.inviteEmailSent
+                ? `CRM invitation sent to ${data.email}`
+                : `CRM access was created for ${data.email}, but the invitation email could not be delivered`,
+            inviteEmailSent: invitation.inviteEmailSent,
             employee: {
-                id: result.employee.id,
-                userId: result.user.id,
-                email: result.user.email,
-                firstName: result.user.firstName,
-                lastName: result.user.lastName,
-                role: result.employee.role?.name,
+                id: employee.id,
+                userId: invitation.user.id,
+                email: invitation.user.email,
+                firstName: invitation.user.firstName,
+                lastName: invitation.user.lastName,
+                role: employee.role?.name,
             },
         };
     }
@@ -947,18 +937,18 @@ export class EmployeesService {
         const accessRows = await prisma.userAccess.findMany({
             where: { employeeId, tenantId },
             include: {
-                client: { select: { id: true, clientName: true } },
-                project: { select: { id: true, name: true } },
+                client: { select: { id: true, clientName: true, tenantId: true } },
+                project: { select: { id: true, name: true, tenantId: true } },
             },
         });
 
         return {
             employeeId,
             clients: accessRows
-                .filter((r) => r.clientId)
+                .filter((r) => r.clientId && r.client?.tenantId === tenantId)
                 .map((r) => ({ id: r.client!.id, name: r.client!.clientName })),
             projects: accessRows
-                .filter((r) => r.projectId)
+                .filter((r) => r.projectId && r.project?.tenantId === tenantId)
                 .map((r) => ({ id: r.project!.id, name: r.project!.name })),
         };
     }
@@ -973,8 +963,36 @@ export class EmployeesService {
         const existing = await employeesRepository.findById(employeeId, tenantId);
         if (!existing) throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
 
-        const clientIds = data.clientIds || [];
-        const projectIds = data.projectIds || [];
+        const clientIds = Array.from(new Set(data.clientIds || []));
+        const projectIds = Array.from(new Set(data.projectIds || []));
+
+        const [tenantClients, tenantProjects] = await Promise.all([
+            clientIds.length > 0
+                ? prisma.client.findMany({
+                    where: { id: { in: clientIds }, tenantId },
+                    select: { id: true },
+                })
+                : Promise.resolve([]),
+            projectIds.length > 0
+                ? prisma.project.findMany({
+                    where: { id: { in: projectIds }, tenantId },
+                    select: { id: true },
+                })
+                : Promise.resolve([]),
+        ]);
+
+        if (tenantClients.length !== clientIds.length) {
+            throw new BadRequestError(
+                'One or more client access records do not belong to this organization',
+                ErrorCodes.INVALID_INPUT,
+            );
+        }
+        if (tenantProjects.length !== projectIds.length) {
+            throw new BadRequestError(
+                'One or more project access records do not belong to this organization',
+                ErrorCodes.INVALID_INPUT,
+            );
+        }
 
         await prisma.$transaction(async (tx) => {
             // Delete all existing access rows

@@ -210,7 +210,8 @@ export class TasksService {
         const dto = toTaskResponseDto(task);
 
         // Domain event: task completed
-        if (status === 'DONE' || status === 'COMPLETED') {
+        const wasCompleted = oldStatus === 'DONE' || oldStatus === 'COMPLETED';
+        if (!wasCompleted && (status === 'DONE' || status === 'COMPLETED')) {
             eventBus.emit('task.completed', {
                 tenantId,
                 taskId: id,

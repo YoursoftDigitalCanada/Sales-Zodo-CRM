@@ -9,6 +9,15 @@ const categoryEnum = z.enum(['DIGITAL', 'MANUAL']);
 const integrationStatusEnum = z.enum(['DISCONNECTED', 'CONNECTING', 'CONNECTED', 'ERROR', 'EXPIRED']);
 const assignmentMethodEnum = z.enum(['MANUAL_ASSIGN', 'ROUND_ROBIN', 'TERRITORY', 'LOAD_BALANCE', 'FIRST_AVAILABLE']);
 const statusEnum = z.enum(['ACTIVE', 'INACTIVE', 'PAUSED', 'ARCHIVED']);
+const httpsEndpointSchema = z.string().url().superRefine((value, context) => {
+  try {
+    if (new URL(value).protocol !== 'https:') {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'API endpoint must use HTTPS' });
+    }
+  } catch {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid API endpoint' });
+  }
+});
 
 // ── Create ──────────────────────────────────────────────────────────
 export const createLeadSourceSchema = z.object({
@@ -26,7 +35,7 @@ export const createLeadSourceSchema = z.object({
     // Integration
     integrationStatus: integrationStatusEnum.optional().default('DISCONNECTED'),
     integrationConfig: z.any().optional().nullable(),
-    apiEndpoint: z.string().url().optional().nullable(),
+    apiEndpoint: httpsEndpointSchema.optional().nullable(),
 
     // Cost
     costPerLead: z.number().min(0).optional().nullable(),
@@ -70,7 +79,7 @@ export const updateLeadSourceSchema = z.object({
 
     integrationStatus: integrationStatusEnum.optional(),
     integrationConfig: z.any().optional().nullable(),
-    apiEndpoint: z.string().url().optional().nullable(),
+    apiEndpoint: httpsEndpointSchema.optional().nullable(),
 
     costPerLead: z.number().min(0).optional().nullable(),
     monthlyBudget: z.number().min(0).optional().nullable(),
@@ -98,16 +107,14 @@ export const updateLeadSourceSchema = z.object({
 // ── Query ───────────────────────────────────────────────────────────
 export const leadSourceQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 1)),
-    limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 20)),
-    search: z.string().optional(),
-    isActive: z.string().optional().transform((val) =>
-      val === 'true' ? true : val === 'false' ? false : undefined
-    ),
-    sourceType: z.string().optional(),
-    category: z.string().optional(),
-    status: z.string().optional(),
-    integrationStatus: z.string().optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    search: z.string().trim().max(160).optional(),
+    isActive: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
+    sourceType: sourceTypeEnum.optional(),
+    category: categoryEnum.optional(),
+    status: statusEnum.optional(),
+    integrationStatus: integrationStatusEnum.optional(),
   }),
 });
 
@@ -121,10 +128,10 @@ export const leadSourceIdSchema = z.object({
 // ── Log Query ───────────────────────────────────────────────────────
 export const leadSourceLogQuerySchema = z.object({
   query: z.object({
-    page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 1)),
-    limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : 20)),
-    eventType: z.string().optional(),
-    status: z.string().optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+    eventType: z.string().trim().max(100).optional(),
+    status: z.string().trim().max(100).optional(),
   }),
 });
 

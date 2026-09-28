@@ -270,7 +270,7 @@ export function requireOwnershipOrPermission(
       const employeeId = req.user?.employeeId;
 
       // Check if user has the permission
-      if (hasPermissionWithAliases(permissions, permissionCode)) {
+      if (hasPermissionWithAliases(permissions, permissionCode) || isOwnerOrAdmin(req)) {
         return next();
       }
 

@@ -27,4 +27,28 @@ describe('CsvParserService', () => {
       }),
     ]);
   });
+
+  it('QA-20260928-agent5 parses unambiguous day-first dates without changing ambiguous bank dates', () => {
+    const csv = [
+      'Date,Description,Amount',
+      '31/05/2026,Month end deposit,100.00',
+      '1/3/2025,Ambiguous bank date,50.00',
+    ].join('\n');
+
+    const parsed = csvParserService.parse(csv, 'QA-20260928-agent5-bank.csv');
+
+    expect(parsed.normalized.map((row) => row.date)).toEqual(['2026-05-31', '2025-01-03']);
+  });
+
+  it('QA-20260928-agent5 rejects impossible calendar dates instead of rolling them forward', () => {
+    const csv = [
+      'Date,Description,Amount',
+      '2026-02-31,Impossible ISO date,100.00',
+      '02/31/2026,Impossible bank date,50.00',
+    ].join('\n');
+
+    const parsed = csvParserService.parse(csv, 'QA-20260928-agent5-invalid-dates.csv');
+
+    expect(parsed.normalized).toEqual([]);
+  });
 });

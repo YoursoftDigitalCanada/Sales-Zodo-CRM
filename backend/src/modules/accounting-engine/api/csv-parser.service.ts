@@ -190,27 +190,33 @@ class CsvParserService {
     // YYYY-MM-DD
     const isoMatch = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (isoMatch) {
-      const d = new Date(`${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}T00:00:00Z`);
-      return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+      return this.calendarDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
     }
 
-    // MM/DD/YYYY or MM/DD/YY or DD/MM/YYYY
+    // Unambiguous DD/MM is accepted; ambiguous numeric dates keep the
+    // North-American MM/DD convention used by Canadian bank exports.
     const slashMatch = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
     if (slashMatch) {
       let [, p1, p2, p3] = slashMatch;
       let year = parseInt(p3);
       if (year < 100) year += year < 50 ? 2000 : 1900;
-      const month = parseInt(p1);
-      const day = parseInt(p2);
-      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        const d = new Date(Date.UTC(year, month - 1, day));
-        return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
-      }
+      const first = parseInt(p1);
+      const second = parseInt(p2);
+      const month = first > 12 ? second : first;
+      const day = first > 12 ? first : second;
+      return this.calendarDate(year, month, day);
     }
 
     // Fallback: try native Date
     const fallback = new Date(cleaned);
     return isNaN(fallback.getTime()) ? null : fallback.toISOString().slice(0, 10);
+  }
+
+  private calendarDate(year: number, month: number, day: number): string | null {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return date.toISOString().slice(0, 10);
   }
 
   private parseMoney(value: any): number {

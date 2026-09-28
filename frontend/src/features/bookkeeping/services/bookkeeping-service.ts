@@ -15,6 +15,13 @@ function unwrapList<T = BookkeepingRecord>(response: any): BookkeepingList<T> {
   return { data: response.data?.data || [], meta: response.data?.meta };
 }
 
+export function compactBookkeepingParams(params?: Record<string, unknown>) {
+  if (!params) return undefined;
+  return Object.fromEntries(Object.entries(params).filter(([, value]) => (
+    value !== undefined && value !== null && (typeof value !== "string" || value.trim() !== "")
+  )));
+}
+
 export async function setupBookkeeping() {
   return unwrap<BookkeepingRecord>((await api.post("/bookkeeping/setup")));
 }
@@ -24,11 +31,11 @@ export async function syncBookkeeping() {
 }
 
 export async function getBookkeepingDashboard(params?: Record<string, unknown>) {
-  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/dashboard", { params })));
+  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/dashboard", { params: compactBookkeepingParams(params) })));
 }
 
 export async function getAccounts(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/accounts", { params })));
+  return unwrapList((await api.get("/bookkeeping/accounts", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createAccount(data: BookkeepingRecord) {
@@ -44,7 +51,7 @@ export async function deleteAccount(id: string) {
 }
 
 export async function getCategories(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/categories", { params })));
+  return unwrapList((await api.get("/bookkeeping/categories", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createCategory(data: BookkeepingRecord) {
@@ -60,7 +67,7 @@ export async function deleteCategory(id: string) {
 }
 
 export async function getVendors(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/vendors", { params })));
+  return unwrapList((await api.get("/bookkeeping/vendors", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createVendor(data: BookkeepingRecord) {
@@ -76,7 +83,7 @@ export async function deleteVendor(id: string) {
 }
 
 export async function getTransactions(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/transactions", { params })));
+  return unwrapList((await api.get("/bookkeeping/transactions", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createTransaction(data: BookkeepingRecord) {
@@ -112,7 +119,7 @@ export async function unreconcileTransaction(id: string) {
 }
 
 export async function getTransfers(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/transfers", { params })));
+  return unwrapList((await api.get("/bookkeeping/transfers", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createTransfer(data: BookkeepingRecord) {
@@ -120,7 +127,7 @@ export async function createTransfer(data: BookkeepingRecord) {
 }
 
 export async function getJournalEntries(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/journal-entries", { params })));
+  return unwrapList((await api.get("/bookkeeping/journal-entries", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createJournalEntry(data: BookkeepingRecord) {
@@ -136,7 +143,7 @@ export async function voidJournalEntry(id: string) {
 }
 
 export async function getReconciliations(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/reconciliations", { params })));
+  return unwrapList((await api.get("/bookkeeping/reconciliations", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createReconciliation(data: BookkeepingRecord) {
@@ -152,7 +159,7 @@ export async function deleteReconciliation(id: string) {
 }
 
 export async function getRecurringRules(params?: Record<string, unknown>) {
-  return unwrapList((await api.get("/bookkeeping/recurring-rules", { params })));
+  return unwrapList((await api.get("/bookkeeping/recurring-rules", { params: compactBookkeepingParams(params) })));
 }
 
 export async function createRecurringRule(data: BookkeepingRecord) {
@@ -172,23 +179,23 @@ export async function runDueRecurringRules() {
 }
 
 export async function getProfitLoss(params?: Record<string, unknown>) {
-  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/profit-loss", { params })));
+  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/profit-loss", { params: compactBookkeepingParams(params) })));
 }
 
 export async function getCashFlow(params?: Record<string, unknown>) {
-  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/cash-flow", { params })));
+  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/cash-flow", { params: compactBookkeepingParams(params) })));
 }
 
 export async function getTaxSummary(params?: Record<string, unknown>) {
-  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/tax-summary", { params })));
+  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/tax-summary", { params: compactBookkeepingParams(params) })));
 }
 
 export async function getBalanceSheet(params?: Record<string, unknown>) {
-  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/balance-sheet", { params })));
+  return unwrap<BookkeepingRecord>((await api.get("/bookkeeping/reports/balance-sheet", { params: compactBookkeepingParams(params) })));
 }
 
 export async function getTransactionTimeline(id: string) {
-  return unwrapList((await api.get(`/v1/bookkeeping/transactions/${id}/timeline`)));
+  return unwrapList((await api.get(`/bookkeeping/transactions/${id}/timeline`)));
 }
 
 export async function askAiAccountant(query: string) {
@@ -200,7 +207,7 @@ export async function createImportSession(name: string) {
 }
 
 export async function getImportSessions(params?: Record<string, unknown>) {
-  const response = await api.get("/bookkeeping/import-sessions", { params });
+  const response = await api.get("/bookkeeping/import-sessions", { params: compactBookkeepingParams(params) });
   const payload = unwrap<any>(response);
   return payload?.data ? payload as BookkeepingList : { data: payload || [] };
 }
@@ -227,7 +234,7 @@ export async function finalizeImportSession(sessionId: string) {
 }
 
 export async function getRawImportTransactions(sessionId: string, params?: Record<string, unknown>) {
-  const response = await api.get(`/bookkeeping/import-sessions/${sessionId}/raw-transactions`, { params });
+  const response = await api.get(`/bookkeeping/import-sessions/${sessionId}/raw-transactions`, { params: compactBookkeepingParams(params) });
   const payload = unwrap<any>(response);
   return payload?.data ? payload as BookkeepingList : { data: payload || [] };
 }
@@ -245,7 +252,7 @@ export async function downloadStatementExport(
   params: Record<string, unknown>,
 ) {
   const response = await api.get(`/bookkeeping/import-sessions/${sessionId}/export`, {
-    params: { ...params, format },
+    params: compactBookkeepingParams({ ...params, format }),
     responseType: "blob",
   });
   const disposition = String(response.headers?.["content-disposition"] || "");
@@ -255,11 +262,11 @@ export async function downloadStatementExport(
 }
 
 export function exportUrl(path: "transactions-export" | "profit-loss-export", params?: Record<string, string>) {
-  const search = new URLSearchParams(params || {}).toString();
+  const search = new URLSearchParams(compactBookkeepingParams(params) as Record<string, string> || {}).toString();
   return `/bookkeeping/reports/${path}${search ? `?${search}` : ""}`;
 }
 
 export async function downloadBookkeepingCsv(path: "transactions-export" | "profit-loss-export", params?: Record<string, unknown>) {
-  const response = await api.get(`/bookkeeping/reports/${path}`, { params, responseType: "blob" });
+  const response = await api.get(`/bookkeeping/reports/${path}`, { params: compactBookkeepingParams(params), responseType: "blob" });
   return response.data as Blob;
 }

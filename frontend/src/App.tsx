@@ -1,6 +1,6 @@
 // src/App.tsx
 
-import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -16,13 +16,22 @@ import { ThemeProvider, useTheme } from "next-themes";
 import { Calculator } from "lucide-react";
 import { CopilotContextProvider } from "@/contexts/CopilotContext";
 import { Sidebar, SidebarSuppressionContext } from "@/components/Sidebar";
-import { getAccessToken, getStoredTenant, updateStoredAccessContext } from "@/features/auth/lib/auth-storage";
+import {
+  AUTH_ACCESS_UPDATED_EVENT,
+  AUTH_STORAGE_KEYS,
+  getAccessToken,
+  getStoredTenant,
+  updateStoredAccessContext,
+} from "@/features/auth/lib/auth-storage";
 import { getCurrentAccessContext } from "@/features/auth/services/access-context-service";
 import { WorkspaceBrandingProvider, useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { getGeneralSettings } from "@/features/settings/services/settings-service";
 import { canPerformAction } from "@/lib/access-control";
 import { isOnboardingRequired } from "@/lib/enabled-features";
-import { isRoofingPublicMarketingEnabled } from "@/lib/public-product-config";
+import {
+  isRoofingProductVariant,
+  isRoofingPublicMarketingEnabled,
+} from "@/lib/public-product-config";
 import { toast } from "@/hooks/use-toast";
 import useIsMobile from "@/hooks/useIsMobile";
 import { publicRoutes } from "../../corporate-site/public-routes.mjs";
@@ -46,149 +55,171 @@ import Layout from "./components/Layout";
 import { FeatureGuard } from "@/components/FeatureGuard";
 import { AccessGuard } from "@/components/AccessGuard";
 
-// Page Imports
-import LandingPage from "./pages/LandingPage";
-import ProductPage from "./pages/ProductPage";
-import ProductAiRoofEstimatorPage from "./pages/ProductAiRoofEstimatorPage";
-import ProductJobManagementPage from "./pages/ProductJobManagementPage";
-import ProductCustomerCrmPage from "./pages/ProductCustomerCrmPage";
-import ProductProposalsPage from "./pages/ProductProposalsPage";
-import ProductInvoicingPage from "./pages/ProductInvoicingPage";
-import ProductMobileAppPage from "./pages/ProductMobileAppPage";
-import SolutionsPage from "./pages/SolutionsPage";
-import SolutionResidentialRoofersPage from "./pages/SolutionResidentialRoofersPage";
-import SolutionCommercialRoofingPage from "./pages/SolutionCommercialRoofingPage";
-import SolutionStormRestorationPage from "./pages/SolutionStormRestorationPage";
-import SolutionMultiLocationPage from "./pages/SolutionMultiLocationPage";
-import AIEstimatorPage from "./pages/AIEstimatorPage";
-import PricingPage from "./pages/PricingPage";
-import ContactPage from "./pages/ContactPage";
-import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
-import TermsOfServicePage from "./pages/TermsOfServicePage";
-import SecurityInfoPage from "./pages/SecurityInfoPage";
-import CompareJobNimbusPage from "./pages/CompareJobNimbusPage";
-import CompareAccuLynxPage from "./pages/CompareAccuLynxPage";
-import CompareRoofrPage from "./pages/CompareRoofrPage";
-import CompareJobProgressPage from "./pages/CompareJobProgressPage";
-import CompareLeapPage from "./pages/CompareLeapPage";
-import PublicQuoteView from "./pages/PublicQuoteView";
-import Onboarding from "./pages/Onboarding";
-import TasksPage from "./pages/Tasks";
-import AllLeads from "./pages/Leads/AllLeads";
-import Pipeline from "./pages/Leads/Pipeline";
-import LeadDetailPage from "./pages/Leads/LeadDetailPage";
-import ClientGroupPage from "./pages/ClientGroups";
-import LeadSources from "./pages/LeadSources/LeadSources";
-import LeadSourceDetail from "./pages/LeadSources/LeadSourceDetail";
-import FormBuilderPage from "./pages/Forms/FormBuilderPage";
-import PublicFormPage from "./pages/Forms/PublicFormPage";
-import CalendarPage from "./pages/Calendar";
-import CRMPage from "./pages/CRMPage";
-import ClientDetailPage from "./pages/ClientDetail";
-import InvoiceList from "./components/invoices/InvoiceList";
-import CreateInvoice from "./components/invoices/CreateInvoice";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
-import DealsPage from "./pages/Deals";
-import ProjectDetailPage from "./pages/ProjectDetail";
-import AddProjectPage from "./pages/AddProject";
-import ClientListPage from "./pages/ClientList";
-import OrganizationsPage from "./pages/Organizations";
-import ClientContactListPage from "./pages/ClientContactList";
-import KanbanPage from "./pages/Kanban";
-import AddClientPage from "./pages/AddClient";
-import LetterBoxPage from "./pages/LetterBoxPage";
-import FileManagerPage from "./pages/FileManager";
-import LoginPage from "./pages/Login";
-import ResetPasswordPage from "./pages/ResetPassword";
-import SignupPage from "./pages/Signup";
-// DRAFT — re-enable next year
-// import BookingPagesPage from "@/pages/BookingPages";
-// import BookingsPage from "@/pages/Bookings";
-import UsersPage from "@/pages/Users";
-import InvoicePage from "./pages/Invoice";
-import InvoiceDetailPage from "./pages/InvoiceDetail";
-import SubscriptionsPage from "./pages/Subscriptions";
-import PricingPlansPage from "./pages/PricingPlans";
-import PaymentsPage from "./pages/Payments";
-import BookkeepingPage from "./pages/Bookkeeping";
-import AutomationPage from "./pages/Automation";
-import ContractsPage from "./pages/Contracts";
-
-// import EcommercePage from "./pages/Ecommerce";
-// import ServicesPage from "./pages/ServicesPage";
-
-// ✅ Chat Page Import
-import ChatPage from "./pages/Chat";
-
-// ✅ Time Tracking Page Import
-import TimeTrackingPage from "./pages/TimeTracking";
-import InspectionListPage from "./pages/Inspections/InspectionList";
-import InspectionFormPage from "./pages/Inspections/InspectionForm";
-import InspectionDetailPage from "./pages/Inspections/InspectionDetail";
-import ServicesPage from "./pages/ServicesPage";
-
-// ✅ NEW: Employee Management Pages
-import AllEmployeesPage from "./pages/employees/AllEmployees";
-import DepartmentsPage from "./pages/employees/Departments";
-import AttendancePage from "./pages/employees/Attendance";
-import LeaveRequestsPage from "./pages/employees/LeaveRequests";
-
-// AI Modules
-import RoofEstimator from "./pages/RoofEstimator";
-import RoofEstimatorWizard from "./pages/RoofEstimatorWizard";
-import RoofEstimatorPolygonEditor from "./pages/RoofEstimatorPolygonEditor";
-import ConstructionEstimator from "./pages/ConstructionEstimator";
-import AISalesAssistantPage from "./pages/ai/AISalesAssistant";
-import AIEmailGeneratorPage from "./pages/ai/AIEmailGenerator";
-import AILeadScoringPage from "./pages/ai/AILeadScoring";
-import AIDealInsightsPage from "./pages/ai/AIDealInsights";
-
-// Help Center
-import HelpCenterPage from "./pages/HelpCenter";
-
-// Integrations
-import IntegrationsPage from "./pages/integrations/IntegrationsPage";
-
-// Settings
-import SettingsPage from "./pages/settings/SettingsPage";
-
-// Analytics
-import AnalyticsPage from "./pages/analytics/AnalyticsPage";
-import WebsiteAnalyticsPage from "./pages/WebsiteAnalytics";
-import SharedRecordingPage from "./pages/SharedRecording";
-
-// Reports
-import ReportsPage from "./pages/reports/ReportsPage";
-
-// Quotes
-import QuotesPage from "./pages/Quotes";
-import ProfilePage from "./pages/Profile";
-
-// Notifications
-import NotificationsPage from "./pages/Notifications";
-import NotesPage from "./pages/crm/NotesPage";
-import DataImportPage from "./pages/crm/DataImportPage";
-import CallsPage from "./pages/Calls";
-import SequencesPage from "./pages/Sequences";
-import EmailTemplatesPage from "./pages/EmailTemplates";
-
-// Support
-import SupportPage from "./pages/Support";
-
-// Documents
-import DocumentsPage from "./pages/Documents";
-
-// Roles
-import RolesPage from "./pages/roles/RolesPage";
+// Route modules are lazy so finance, analytics, PDF, and legacy gated screens
+// do not inflate the initial authenticated bundle.
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
+const ProductAiRoofEstimatorPage = lazy(() => import("./pages/ProductAiRoofEstimatorPage"));
+const ProductJobManagementPage = lazy(() => import("./pages/ProductJobManagementPage"));
+const ProductCustomerCrmPage = lazy(() => import("./pages/ProductCustomerCrmPage"));
+const ProductProposalsPage = lazy(() => import("./pages/ProductProposalsPage"));
+const ProductInvoicingPage = lazy(() => import("./pages/ProductInvoicingPage"));
+const ProductMobileAppPage = lazy(() => import("./pages/ProductMobileAppPage"));
+const SolutionsPage = lazy(() => import("./pages/SolutionsPage"));
+const SolutionResidentialRoofersPage = lazy(() => import("./pages/SolutionResidentialRoofersPage"));
+const SolutionCommercialRoofingPage = lazy(() => import("./pages/SolutionCommercialRoofingPage"));
+const SolutionStormRestorationPage = lazy(() => import("./pages/SolutionStormRestorationPage"));
+const SolutionMultiLocationPage = lazy(() => import("./pages/SolutionMultiLocationPage"));
+const AIEstimatorPage = lazy(() => import("./pages/AIEstimatorPage"));
+const PricingPage = lazy(() => import("./pages/PricingPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
+const TermsOfServicePage = lazy(() => import("./pages/TermsOfServicePage"));
+const SecurityInfoPage = lazy(() => import("./pages/SecurityInfoPage"));
+const CompareJobNimbusPage = lazy(() => import("./pages/CompareJobNimbusPage"));
+const CompareAccuLynxPage = lazy(() => import("./pages/CompareAccuLynxPage"));
+const CompareRoofrPage = lazy(() => import("./pages/CompareRoofrPage"));
+const CompareJobProgressPage = lazy(() => import("./pages/CompareJobProgressPage"));
+const CompareLeapPage = lazy(() => import("./pages/CompareLeapPage"));
+const PublicQuoteView = lazy(() => import("./pages/PublicQuoteView"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const TasksPage = lazy(() => import("./pages/Tasks"));
+const AllLeads = lazy(() => import("./pages/Leads/AllLeads"));
+const Pipeline = lazy(() => import("./pages/Leads/Pipeline"));
+const LeadDetailPage = lazy(() => import("./pages/Leads/LeadDetailPage"));
+const ClientGroupPage = lazy(() => import("./pages/ClientGroups"));
+const LeadSources = lazy(() => import("./pages/LeadSources/LeadSources"));
+const LeadSourceDetail = lazy(() => import("./pages/LeadSources/LeadSourceDetail"));
+const FormBuilderPage = lazy(() => import("./pages/Forms/FormBuilderPage"));
+const PublicFormPage = lazy(() => import("./pages/Forms/PublicFormPage"));
+const CalendarPage = lazy(() => import("./pages/Calendar"));
+const CRMPage = lazy(() => import("./pages/CRMPage"));
+const ClientDetailPage = lazy(() => import("./pages/ClientDetail"));
+const InvoiceList = lazy(() => import("./components/invoices/InvoiceList"));
+const CreateInvoice = lazy(() => import("./components/invoices/CreateInvoice"));
+const Index = lazy(() => import("./pages/Index"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const DealsPage = lazy(() => import("./pages/Deals"));
+const ProjectDetailPage = lazy(() => import("./pages/ProjectDetail"));
+const AddProjectPage = lazy(() => import("./pages/AddProject"));
+const ClientListPage = lazy(() => import("./pages/ClientList"));
+const OrganizationsPage = lazy(() => import("./pages/Organizations"));
+const ClientContactListPage = lazy(() => import("./pages/ClientContactList"));
+const KanbanPage = lazy(() => import("./pages/Kanban"));
+const AddClientPage = lazy(() => import("./pages/AddClient"));
+const LetterBoxPage = lazy(() => import("./pages/LetterBoxPage"));
+const FileManagerPage = lazy(() => import("./pages/FileManager"));
+const LoginPage = lazy(() => import("./pages/Login"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPassword"));
+const SignupPage = lazy(() => import("./pages/Signup"));
+const UsersPage = lazy(() => import("./pages/Users"));
+const InvoicePage = lazy(() => import("./pages/Invoice"));
+const InvoiceDetailPage = lazy(() => import("./pages/InvoiceDetail"));
+const SubscriptionsPage = lazy(() => import("./pages/Subscriptions"));
+const PricingPlansPage = lazy(() => import("./pages/PricingPlans"));
+const PaymentsPage = lazy(() => import("./pages/Payments"));
+const BookkeepingPage = lazy(() => import("./pages/Bookkeeping"));
+const AutomationPage = lazy(() => import("./pages/Automation"));
+const ContractsPage = lazy(() => import("./pages/Contracts"));
+const ChatPage = lazy(() => import("./pages/Chat"));
+const TimeTrackingPage = lazy(() => import("./pages/TimeTracking"));
+const InspectionListPage = lazy(() => import("./pages/Inspections/InspectionList"));
+const InspectionFormPage = lazy(() => import("./pages/Inspections/InspectionForm"));
+const InspectionDetailPage = lazy(() => import("./pages/Inspections/InspectionDetail"));
+const ServicesPage = lazy(() => import("./pages/ServicesPage"));
+const AllEmployeesPage = lazy(() => import("./pages/employees/AllEmployees"));
+const DepartmentsPage = lazy(() => import("./pages/employees/Departments"));
+const AttendancePage = lazy(() => import("./pages/employees/Attendance"));
+const LeaveRequestsPage = lazy(() => import("./pages/employees/LeaveRequests"));
+const RoofEstimator = lazy(() => import("./pages/RoofEstimator"));
+const RoofEstimatorWizard = lazy(() => import("./pages/RoofEstimatorWizard"));
+const RoofEstimatorPolygonEditor = lazy(() => import("./pages/RoofEstimatorPolygonEditor"));
+const ConstructionEstimator = lazy(() => import("./pages/ConstructionEstimator"));
+const AISalesAssistantPage = lazy(() => import("./pages/ai/AISalesAssistant"));
+const AIEmailGeneratorPage = lazy(() => import("./pages/ai/AIEmailGenerator"));
+const AILeadScoringPage = lazy(() => import("./pages/ai/AILeadScoring"));
+const AIDealInsightsPage = lazy(() => import("./pages/ai/AIDealInsights"));
+const HelpCenterPage = lazy(() => import("./pages/HelpCenter"));
+const IntegrationsPage = lazy(() => import("./pages/integrations/IntegrationsPage"));
+const SettingsPage = lazy(() => import("./pages/settings/SettingsPage"));
+const AnalyticsPage = lazy(() => import("./pages/analytics/AnalyticsPage"));
+const WebsiteAnalyticsPage = lazy(() => import("./pages/WebsiteAnalytics"));
+const SharedRecordingPage = lazy(() => import("./pages/SharedRecording"));
+const ReportsPage = lazy(() => import("./pages/reports/ReportsPage"));
+const QuotesPage = lazy(() => import("./pages/Quotes"));
+const ProfilePage = lazy(() => import("./pages/Profile"));
+const NotificationsPage = lazy(() => import("./pages/Notifications"));
+const NotesPage = lazy(() => import("./pages/crm/NotesPage"));
+const DataImportPage = lazy(() => import("./pages/crm/DataImportPage"));
+const CallsPage = lazy(() => import("./pages/Calls"));
+const SequencesPage = lazy(() => import("./pages/Sequences"));
+const EmailTemplatesPage = lazy(() => import("./pages/EmailTemplates"));
+const SupportPage = lazy(() => import("./pages/Support"));
+const DocumentsPage = lazy(() => import("./pages/Documents"));
+const RolesPage = lazy(() => import("./pages/roles/RolesPage"));
 
 const queryClient = new QueryClient();
+
+function readAuthCacheScope(): string {
+  const tenantId = getStoredTenant()?.id || "";
+  try {
+    const user = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEYS.user) || "null") as { id?: string } | null;
+    return `${tenantId}:${user?.id || ""}`;
+  } catch {
+    return tenantId;
+  }
+}
+
+const AuthScopedQueryCache = () => {
+  useEffect(() => {
+    let currentScope = readAuthCacheScope();
+    const handleAccessUpdate = () => {
+      const nextScope = readAuthCacheScope();
+      if (nextScope !== currentScope) {
+        queryClient.clear();
+        currentScope = nextScope;
+      }
+    };
+
+    window.addEventListener(AUTH_ACCESS_UPDATED_EVENT, handleAccessUpdate);
+    return () => window.removeEventListener(AUTH_ACCESS_UPDATED_EVENT, handleAccessUpdate);
+  }, []);
+
+  return null;
+};
+
+const RouteLoadingFallback = () => (
+  <div
+    className="flex min-h-[240px] items-center justify-center p-6"
+    role="status"
+    aria-live="polite"
+  >
+    <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-cyan-600" />
+    <span className="sr-only">Loading page</span>
+  </div>
+);
 
 const LegacyExpenseRedirect = () => {
   const { id } = useParams();
   const query = new URLSearchParams({ tab: "transactions" });
   if (id) query.set("expenseId", id);
   return <Navigate to={`/bookkeeping?${query.toString()}`} replace />;
+};
+
+const LegacyProjectRedirect = () => {
+  const { id } = useParams();
+  return <Navigate to={id ? `/deals?dealId=${encodeURIComponent(id)}` : "/deals"} replace />;
+};
+
+const LegacyProposalRedirect = () => {
+  const location = useLocation();
+  const token = new URLSearchParams(location.search).get("token")?.trim();
+  return (
+    <Navigate
+      to={token ? `/proposal/sign/${encodeURIComponent(token)}` : "/proposal/sign/invalid"}
+      replace
+    />
+  );
 };
 
 const WorkspaceThemeSync = () => {
@@ -259,6 +290,9 @@ const EMAIL_ROUTE_PERMISSIONS = ["emails.view", "emails.send"];
 const publicRoofingRoute = (element: ReactElement) =>
   isRoofingPublicMarketingEnabled ? element : <Navigate to="/product" replace />;
 
+const roofingCrmRoute = (element: ReactElement) =>
+  isRoofingProductVariant ? element : <Navigate to="/dashboard" replace />;
+
 const resolveCreateRoute = (pathname: string): {
   path: string;
   permissionModule?: string;
@@ -310,7 +344,16 @@ const isPublicPath = (pathname: string): boolean => {
   if (pathname.startsWith("/proposal/sign/")) {
     return true;
   }
+  if (pathname.startsWith("/proposal-view/")) {
+    return true;
+  }
   if (pathname.startsWith("/estimate/sign/")) {
+    return true;
+  }
+  if (pathname.startsWith("/forms/")) {
+    return true;
+  }
+  if (pathname.startsWith("/shared-recording/")) {
     return true;
   }
   return false;
@@ -334,8 +377,10 @@ const AppRoutes = () => {
     [location.pathname],
   );
   const storedTenantName = getStoredTenant()?.name?.trim();
-  const companyName = branding?.companyName?.trim() || storedTenantName || "Sales CRM";
-  const companyLogoUrl = branding?.logoUrl || null;
+  const companyName = showPersistentSidebar
+    ? branding?.companyName?.trim() || storedTenantName || "Sales CRM"
+    : "Zodo";
+  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || null : null;
 
   useEffect(() => {
     // React links leaving the CRM must load the isolated public document, not the old marketing component.
@@ -566,6 +611,10 @@ const AppRoutes = () => {
   }, []);
 
   useEffect(() => {
+    if (!showPersistentSidebar) {
+      return;
+    }
+
     const handleKeyDown = (event: KeyboardEvent) => {
       const modifier = event.metaKey || event.ctrlKey;
       if (!modifier) {
@@ -642,6 +691,7 @@ const AppRoutes = () => {
     handleOpenAiAssistant,
     handleOpenHelp,
     handleSaveShortcut,
+    showPersistentSidebar,
     toggleAppSidebar,
   ]);
 
@@ -653,7 +703,8 @@ const AppRoutes = () => {
 
   const routesContent = (
     <SidebarSuppressionContext.Provider value={showPersistentSidebar}>
-      <Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
         {/* ========== PUBLIC ROUTES ========== */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/product" element={<ProductPage />} />
@@ -686,6 +737,7 @@ const AppRoutes = () => {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/quote/:token" element={<PublicQuoteView />} />
         <Route path="/proposal/sign/:token" element={<PublicQuoteView />} />
+        <Route path="/proposal-view/:proposalId" element={<LegacyProposalRedirect />} />
         <Route path="/estimate/sign/:token" element={publicRoofingRoute(<PublicQuoteView />)} />
         <Route path="/forms/:publicId" element={<PublicFormPage />} />
         <Route path="/shared-recording/:token" element={<SharedRecordingPage />} />
@@ -719,19 +771,19 @@ const AppRoutes = () => {
         <Route path="/expenses" element={<Navigate to="/bookkeeping?tab=transactions" replace />} />
         <Route path="/expenses/:id" element={<LegacyExpenseRedirect />} />
         <Route path="/bookkeeping" element={<AccessGuard featureId="finance" permissionModule="bookkeeping" action="view"><BookkeepingPage /></AccessGuard>} />
-        <Route path="/automation" element={<AccessGuard permissionModule="automation" action="view"><AutomationPage /></AccessGuard>} />
+        <Route path="/automation" element={<AccessGuard featureId="aiAssistant" permissionModule="automation" action="view"><AutomationPage /></AccessGuard>} />
         <Route path="/accounts" element={<AccessGuard featureId="clients" permissionModule="clients" action="view"><OrganizationsPage /></AccessGuard>} />
         <Route path="/organizations" element={<AccessGuard featureId="clients" permissionModule="clients" action="view"><OrganizationsPage /></AccessGuard>} />
         <Route path="/notes" element={<AccessGuard featureId="projects" permissionModule="projects" action="view"><NotesPage /></AccessGuard>} />
-        <Route path="/calls" element={<AccessGuard featureId="tasks" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
-        <Route path="/call-logs" element={<AccessGuard featureId="tasks" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
+        <Route path="/calls" element={<AccessGuard featureId="letterbox" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
+        <Route path="/call-logs" element={<AccessGuard featureId="letterbox" permissionModule="calls" action="view"><CallsPage /></AccessGuard>} />
         <Route path="/sequences" element={<AccessGuard featureId="letterbox" permissionModule="sequences" action="view"><SequencesPage /></AccessGuard>} />
         <Route path="/email-templates" element={<AccessGuard featureId="letterbox" permissionModule="email_templates" action="view"><EmailTemplatesPage /></AccessGuard>} />
         <Route path="/data-import" element={<AccessGuard featureId="leads" permissionModule="leads" action="import"><DataImportPage /></AccessGuard>} />
         <Route path="/mail" element={<AccessGuard featureId="letterbox" anyOf={EMAIL_ROUTE_PERMISSIONS}><LetterBoxPage /></AccessGuard>} />
         <Route path="/letterbox" element={<Navigate to="/mail" replace />} />
         <Route path="/ai/sales-assistant" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><AISalesAssistantPage /></AccessGuard>} />
-        <Route path="/ai/email-generator" element={<AccessGuard featureId="letterbox" permissionModule="email_generator" action="view"><AIEmailGeneratorPage /></AccessGuard>} />
+        <Route path="/ai/email-generator" element={<AccessGuard featureId="aiAssistant" permissionModule="email_generator" action="view"><AIEmailGeneratorPage /></AccessGuard>} />
         <Route path="/ai/lead-scoring" element={<AccessGuard featureId="aiAssistant" permissionModule="lead_scoring" action="view"><AILeadScoringPage /></AccessGuard>} />
         <Route path="/ai/deal-insights" element={<AccessGuard featureId="aiAssistant" permissionModule="deal_insights" action="view"><AIDealInsightsPage /></AccessGuard>} />
         <Route path="/forecast" element={<AccessGuard featureId="analytics" permissionModule="forecast" action="view"><AnalyticsPage initialTab="forecast" /></AccessGuard>} />
@@ -764,8 +816,8 @@ const AppRoutes = () => {
         <Route path="/leads/sources/forms/new" element={<AccessGuard featureId="leads" permissionModule="forms" action="create"><FormBuilderPage /></AccessGuard>} />
         <Route path="/leads/sources/forms/:id" element={<AccessGuard featureId="leads" permissionModule="forms" action="view"><FormBuilderPage /></AccessGuard>} />
         <Route path="/leads/sources/forms/:id/edit" element={<AccessGuard featureId="leads" permissionModule="forms" action="update"><FormBuilderPage /></AccessGuard>} />
-        <Route path="/leads/sources/forms/:id/submissions" element={<AccessGuard featureId="leads" permissionModule="forms" action="view"><FormBuilderPage /></AccessGuard>} />
-        <Route path="/leads/sources/forms/:id/analytics" element={<AccessGuard featureId="leads" permissionModule="forms" action="view"><FormBuilderPage /></AccessGuard>} />
+        <Route path="/leads/sources/forms/:id/submissions" element={<AccessGuard featureId="leads" permission="forms.submissions.view"><AccessGuard permissionModule="forms" action="view"><FormBuilderPage /></AccessGuard></AccessGuard>} />
+        <Route path="/leads/sources/forms/:id/analytics" element={<AccessGuard featureId="leads" permission="forms.analytics.view"><AccessGuard permissionModule="forms" action="view"><FormBuilderPage /></AccessGuard></AccessGuard>} />
         <Route
           path="/lead-sources/:id"
           element={
@@ -783,9 +835,9 @@ const AppRoutes = () => {
           }
         />
 
-        <Route path="/inspections" element={<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionListPage /></AccessGuard>} />
-        <Route path="/inspections/new" element={<AccessGuard featureId="leads" permissionModule="leads" action="update"><InspectionFormPage /></AccessGuard>} />
-        <Route path="/inspections/:id" element={<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionDetailPage /></AccessGuard>} />
+        <Route path="/inspections" element={roofingCrmRoute(<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionListPage /></AccessGuard>)} />
+        <Route path="/inspections/new" element={roofingCrmRoute(<AccessGuard featureId="leads" permissionModule="leads" action="create"><InspectionFormPage /></AccessGuard>)} />
+        <Route path="/inspections/:id" element={roofingCrmRoute(<AccessGuard featureId="leads" permissionModule="leads" action="view"><InspectionDetailPage /></AccessGuard>)} />
 
         {/* ========== CLIENT ROUTES ========== */}
         <Route
@@ -848,8 +900,8 @@ const AppRoutes = () => {
 
         <Route path="/projects" element={<Navigate to="/deals" replace />} />
         <Route path="/projects/add" element={<Navigate to="/deals?create=1" replace />} />
-        <Route path="/projects/:id" element={<AccessGuard featureId="projects" permissionModule="projects" action="view"><ProjectDetailPage /></AccessGuard>} />
-        <Route path="/projects/:id/edit" element={<AccessGuard featureId="projects" permissionModule="projects" action="update"><AddProjectPage /></AccessGuard>} />
+        <Route path="/projects/:id" element={<AccessGuard featureId="projects" permissionModule="projects" action="view">{isRoofingProductVariant ? <ProjectDetailPage /> : <LegacyProjectRedirect />}</AccessGuard>} />
+        <Route path="/projects/:id/edit" element={<AccessGuard featureId="projects" permissionModule="projects" action="update">{isRoofingProductVariant ? <AddProjectPage /> : <LegacyProjectRedirect />}</AccessGuard>} />
         <Route path="/kanban" element={<Navigate to="/pipeline" replace />} />
 
         {/* ✅ Time Tracking Route */}
@@ -889,7 +941,7 @@ const AppRoutes = () => {
         <Route
           path="/notifications"
           element={
-            <AccessGuard featureId="letterbox" permissionModule="notifications" action="view">
+            <AccessGuard permissionModule="notifications" action="view">
               <NotificationsPage />
             </AccessGuard>
           }
@@ -1061,14 +1113,6 @@ const AppRoutes = () => {
 
         {/* ========== COMMUNICATION ROUTES ========== */}
         <Route
-          path="/letterbox"
-          element={
-            <AccessGuard featureId="letterbox" anyOf={EMAIL_ROUTE_PERMISSIONS}>
-              <LetterBoxPage />
-            </AccessGuard>
-          }
-        />
-        <Route
           path="/filemanager"
           element={
             <AccessGuard featureId="files" permissionModule="files" action="view">
@@ -1097,7 +1141,7 @@ const AppRoutes = () => {
         />
 
         {/* ========== SETTINGS ROUTES ========== */}
-        <Route path="/reports" element={<AccessGuard featureId="reports" permissionModule="reports" action="view"><ReportsPage /></AccessGuard>} />
+        <Route path="/reports" element={<AccessGuard featureId="reports" permissionModule="reports" tenantModules={["reports"]} action="view"><ReportsPage /></AccessGuard>} />
         <Route path="/settings" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/profile" element={<Navigate to="/profile" replace />} />
         <Route path="/settings/general" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
@@ -1115,51 +1159,51 @@ const AppRoutes = () => {
         {/* ========== AI MODULES ========== */}
         <Route
           path="/roof-estimator"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="view">
               <RoofEstimator />
             </AccessGuard>
-          }
+          )}
         />
         <Route
           path="/roof-estimator/new"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="create">
               <RoofEstimatorWizard />
             </AccessGuard>
-          }
+          )}
         />
         <Route
           path="/roof-estimator/:id/edit"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="update">
               <RoofEstimatorWizard />
             </AccessGuard>
-          }
+          )}
         />
         <Route
           path="/roof-estimator/editor"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="create">
               <RoofEstimatorPolygonEditor />
             </AccessGuard>
-          }
+          )}
         />
         <Route
           path="/construction-estimator"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="create">
               <ConstructionEstimator />
             </AccessGuard>
-          }
+          )}
         />
         <Route
           path="/construction-estimator/:id"
-          element={
+          element={roofingCrmRoute(
             <AccessGuard featureId="roofEstimator" permissionModule="roof-estimator" action="view">
               <ConstructionEstimator />
             </AccessGuard>
-          }
+          )}
         />
 
         {/* ========== HELP CENTER ========== */}
@@ -1182,7 +1226,7 @@ const AppRoutes = () => {
         <Route
           path="/reports/sales"
           element={
-            <AccessGuard featureId="reports" permissionModule="reports" action="view">
+            <AccessGuard featureId="reports" permissionModule="reports" tenantModules={["reports"]} action="view">
               <ReportsPage />
             </AccessGuard>
           }
@@ -1190,7 +1234,7 @@ const AppRoutes = () => {
         <Route
           path="/reports/revenue"
           element={
-            <AccessGuard featureId="reports" permissionModule="reports" action="view">
+            <AccessGuard featureId="reports" permissionModule="reports" tenantModules={["reports"]} action="view">
               <ReportsPage />
             </AccessGuard>
           }
@@ -1202,7 +1246,7 @@ const AppRoutes = () => {
         <Route
           path="/reports/custom"
           element={
-            <AccessGuard featureId="reports" permissionModule="reports" action="view">
+            <AccessGuard featureId="reports" permissionModule="reports" tenantModules={["reports"]} action="view">
               <ReportsPage />
             </AccessGuard>
           }
@@ -1219,8 +1263,9 @@ const AppRoutes = () => {
         />
 
         {/* ========== 404 CATCH-ALL ========== */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </SidebarSuppressionContext.Provider>
   );
 
@@ -1271,26 +1316,31 @@ const AppRoutes = () => {
       ) : (
         routesContent
       )}
-      <GlobalCommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-        onCreate={() => void handleCreateShortcut()}
-        onExport={() => void handleExportShortcut()}
-        onImport={() => void handleImportShortcut()}
-        onOpenHelp={handleOpenHelp}
-        onOpenAi={handleOpenAiAssistant}
-        onOpenCalculator={() => openCalculator()}
-        onToggleSidebar={toggleAppSidebar}
-      />
-      <SessionTakeoverGuard />
-      <GlobalAiFloatingButton />
-      {showPersistentSidebar ? <GlobalFloatingCalculator /> : null}
+      {showPersistentSidebar ? (
+        <>
+          <GlobalCommandPalette
+            open={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
+            onCreate={() => void handleCreateShortcut()}
+            onExport={() => void handleExportShortcut()}
+            onImport={() => void handleImportShortcut()}
+            onOpenHelp={handleOpenHelp}
+            onOpenAi={handleOpenAiAssistant}
+            onOpenCalculator={() => openCalculator()}
+            onToggleSidebar={toggleAppSidebar}
+          />
+          <SessionTakeoverGuard />
+          <GlobalAiFloatingButton />
+          <GlobalFloatingCalculator />
+        </>
+      ) : null}
     </>
   );
 };
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <AuthScopedQueryCache />
     <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey={WORKSPACE_THEME_STORAGE_KEY}>
       <TooltipProvider>
         <Toaster />

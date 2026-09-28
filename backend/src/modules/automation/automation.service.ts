@@ -70,10 +70,8 @@ import { proposalReminderService } from '../proposals/proposal-reminder.service'
 import { quoteSignatureReminderService } from '../quotes/quote-signature-reminder.service';
 import { seedProjectStages } from '../projects/seed-project-stages';
 import { salesAutomationService } from './sales-automation.service';
-import { isLegacyRoofingAutomationEnabled } from './legacy-automation.guard';
+import { isLegacyRoofingAutomationEnabled, isLegacyRoofingDeploymentEnabled } from './legacy-automation.guard';
 import { automationIdempotencyService } from './automation-idempotency.service';
-
-const ENABLE_LEGACY_ROOFING_WORKFLOWS = process.env.ENABLE_LEGACY_ROOFING_WORKFLOWS === 'true';
 
 // ── Extensible Hook Types ────────────────────────────────────────────────
 
@@ -113,6 +111,8 @@ export interface AutomationHook<E extends CRMEventName = CRMEventName> {
 export class AutomationService {
     private hooks: AutomationHook[] = [];
     private renewalMonitorStarted = false;
+    private renewalMonitor: ReturnType<typeof setInterval> | null = null;
+    private initialized = false;
 
     // ── Public API ─────────────────────────────────────────────────────
 
@@ -121,6 +121,10 @@ export class AutomationService {
      * Called once at application startup.
      */
     initialize(): void {
+        if (this.initialized) return;
+        this.initialized = true;
+        const legacyRoofingDeployment = isLegacyRoofingDeploymentEnabled();
+
         // === Existing notification handlers (preserved) ===
         this.registerBuiltInNotifications();
 
@@ -131,38 +135,48 @@ export class AutomationService {
         this.activateHooks();
 
         // === Workflow automation services ===
-        if (ENABLE_LEGACY_ROOFING_WORKFLOWS) {
+        if (legacyRoofingDeployment) {
             estimationWorkflowService.initialize();
             dealConversionService.initialize();
-        }
-        proposalAutomationService.initialize();
-        stage3WorkflowService.initialize();
-        if (ENABLE_LEGACY_ROOFING_WORKFLOWS) {
+            proposalAutomationService.initialize();
+            stage3WorkflowService.initialize();
             stage4SendWorkflowService.initialize();
             proposalReminderService.initialize();
+            quoteSignatureReminderService.initialize();
         } else {
-            logger.info('[Automation] Legacy roofing proposal workflows disabled for this deployment');
+            logger.info('[Automation] Legacy roofing proposal and quote workflows disabled for this deployment');
         }
-        quoteSignatureReminderService.initialize();
+        eventBus.on('deal.stageChanged', (event) => projectsService.processDealStageChange(event), 'projects.deal-stage-workflow');
+        eventBus.on('deal.won', (event) => projectsService.processDealWon(event), 'projects.deal-won-stage-workflow');
         salesAutomationService.initialize();
         // Sales CRM uses deal/subscription billing automation instead of legacy roofing project execution workflows.
 
-        // Seed default Kanban stages
-        seedProjectStages().catch((err) => logger.error('[Automation] Stage seeder failed', { err: err.message }));
+        // These execution stages include legacy inspection/construction concepts and
+        // must never be introduced by a Sales CRM deployment.
+        if (legacyRoofingDeployment) {
+            seedProjectStages().catch((err) => logger.error('[Automation] Legacy stage seeder failed', { err: err.message }));
+        }
         this.startCustomerRenewalMonitor();
 
         logger.info('[Automation] Initialized', {
             builtInRules: this.getBuiltInRuleNames(),
             externalHooks: this.hooks.map(h => `${h.event} → ${h.name}`),
             workflowServices: [
-                'EstimationWorkflow',
-                'ProposalAutomation',
-                'DealConversion',
-                'Stage3Workflow',
-                ...(ENABLE_LEGACY_ROOFING_WORKFLOWS ? ['Stage4SendWorkflow', 'ProposalReminder'] : []),
+                ...(legacyRoofingDeployment
+                    ? ['EstimationWorkflow', 'ProposalAutomation', 'DealConversion', 'Stage3Workflow', 'Stage4SendWorkflow', 'ProposalReminder', 'QuoteSignatureReminder']
+                    : []),
                 'SalesAutomation',
             ],
         });
+    }
+
+    stop(): void {
+        if (this.renewalMonitor) {
+            clearInterval(this.renewalMonitor);
+            this.renewalMonitor = null;
+        }
+        salesAutomationService.stopScheduler();
+        this.renewalMonitorStarted = false;
     }
 
     private startCustomerRenewalMonitor(): void {
@@ -176,7 +190,7 @@ export class AutomationService {
         };
 
         run();
-        setInterval(run, 24 * 60 * 60 * 1000);
+        this.renewalMonitor = setInterval(run, 24 * 60 * 60 * 1000);
     }
 
     private async processUpcomingCustomerRenewals(): Promise<void> {
@@ -641,27 +655,30 @@ export class AutomationService {
 
         // ── Lead Converted ──
         eventBus.on('lead.converted', async (event: LeadConvertedEvent) => {
+            if (!(await this.shouldRunLegacyRoofingAutomation(event.tenantId, 'lead.converted'))) return;
             if (event.ownerUserId) {
-                await notificationsService.create({
+                const ownerUserId = event.ownerUserId;
+                await this.runOnce(event.tenantId, 'lead.converted', 'Lead', event.leadId, `owner-notification:${ownerUserId}`, () => notificationsService.create({
                     title: '🎉 Lead Converted to Organization',
                     message: `"${event.leadName}" has been converted to a ${event.clientType} organization by a team member.`,
                     type: 'SUCCESS',
-                    userId: event.ownerUserId,
+                    userId: ownerUserId,
                     tenantId: event.tenantId,
                     actionUrl: `/client-list/${event.clientId}`,
                     actionLabel: 'View Organization',
-                });
+                }));
             }
             if (event.convertedByUserId && event.convertedByUserId !== event.ownerUserId) {
-                await notificationsService.create({
+                const convertedByUserId = event.convertedByUserId;
+                await this.runOnce(event.tenantId, 'lead.converted', 'Lead', event.leadId, `converter-notification:${convertedByUserId}`, () => notificationsService.create({
                     title: '✅ Conversion Complete',
                     message: `"${event.leadName}" is now an organization. You can start creating deals and invoices.`,
                     type: 'SUCCESS',
-                    userId: event.convertedByUserId,
+                    userId: convertedByUserId,
                     tenantId: event.tenantId,
                     actionUrl: `/client-list/${event.clientId}`,
                     actionLabel: 'View Organization',
-                });
+                }));
             }
             logger.debug('[Automation] lead.converted → notifications sent', {
                 leadId: event.leadId,
@@ -694,7 +711,7 @@ export class AutomationService {
                 } else {
                     // Fetch lead data for project creation
                     const lead = await prisma.lead.findUnique({
-                        where: { id: event.leadId },
+                        where: { id: event.leadId, tenantId: event.tenantId },
                         select: {
                             firstName: true,
                             lastName: true,
@@ -804,6 +821,7 @@ export class AutomationService {
 
         // ── Lead Status Changed (QUALIFIED / WON / LOST) ──
         eventBus.on('lead.statusChanged', async (event: LeadStatusChangedEvent) => {
+            if (!(await this.shouldRunLegacyRoofingAutomation(event.tenantId, 'lead.statusChanged'))) return;
             const ctx = { leadId: event.leadId, tenantId: event.tenantId, newStatus: event.newStatus };
             const label = event.companyName
                 ? `${event.leadName} (${event.companyName})`
@@ -945,15 +963,16 @@ export class AutomationService {
         // ── Client Created ──
         eventBus.on('client.created', async (event: ClientCreatedEvent) => {
             if (event.ownerUserId) {
-                await notificationsService.create({
+                const ownerUserId = event.ownerUserId;
+                await this.runOnce(event.tenantId, 'client.created', 'Client', event.clientId, `owner-notification:${ownerUserId}`, () => notificationsService.create({
                     title: '🏢 New Organization Created',
                     message: `A new ${event.clientType} organization "${event.clientName}" has been created.`,
                     type: 'INFO',
-                    userId: event.ownerUserId,
+                    userId: ownerUserId,
                     tenantId: event.tenantId,
                     actionUrl: `/client-list/${event.clientId}`,
                     actionLabel: 'View Organization',
-                });
+                }));
                 logger.debug('[Automation] client.created → notification sent', { clientId: event.clientId });
             }
 
@@ -1132,7 +1151,7 @@ export class AutomationService {
 
                 let clientName = '';
                 if (event.clientId) {
-                    const client = await prisma.client.findUnique({ where: { id: event.clientId }, select: { clientName: true } });
+                    const client = await prisma.client.findUnique({ where: { id: event.clientId, tenantId: event.tenantId }, select: { clientName: true } });
                     clientName = client?.clientName || '';
                 }
 
@@ -1189,31 +1208,32 @@ export class AutomationService {
                 try {
                     // Notify invoice owner
                     if (event.ownerUserId) {
-                        await notificationsService.create({
+                        const ownerUserId = event.ownerUserId;
+                        await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, `overdue-owner-notification:${ownerUserId}`, () => notificationsService.create({
                             title: '⚠️ Invoice Overdue',
                             message: `Invoice #${event.invoiceNumber} is now overdue. Follow up with the client immediately.`,
                             type: 'WARNING',
-                            userId: event.ownerUserId,
+                            userId: ownerUserId,
                             tenantId: event.tenantId,
                             actionUrl: `/invoices/${event.invoiceId}`,
                             actionLabel: 'View Invoice',
-                        });
+                        }));
                     }
 
                     // Create follow-up task
-                    await tasksService.create(event.tenantId, {
+                    await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, 'overdue-followup-task', () => tasksService.create(event.tenantId, {
                         title: `⚠️ Follow up: Overdue invoice #${event.invoiceNumber}`,
                         description: `Invoice #${event.invoiceNumber} is overdue.\n\nActions needed:\n• Contact client about payment status\n• Check if invoice was received\n• Discuss payment plan if needed\n• Escalate to management if unresolved`,
                         priority: 'URGENT',
                         clientId: event.clientId || undefined,
                         dueDate: new Date().toISOString(),
-                    });
+                    }));
 
                     // Schedule reminder
                     const reminderDate = this.getNextBusinessDay();
                     const endDate = new Date(reminderDate);
                     endDate.setMinutes(endDate.getMinutes() + 15);
-                    await calendarService.create(event.tenantId, {
+                    await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, 'overdue-collection-calendar', () => calendarService.create(event.tenantId, {
                         title: `📞 Collection call: Invoice #${event.invoiceNumber}`,
                         description: `Overdue invoice follow-up. Contact client to discuss payment.`,
                         eventType: 'REMINDER',
@@ -1221,7 +1241,7 @@ export class AutomationService {
                         endTime: endDate.toISOString(),
                         priority: 'HIGH',
                         category: 'PAYMENT',
-                    }, event.ownerUserId ? undefined : undefined);
+                    }, event.ownerUserId ? undefined : undefined));
 
                     logger.info('[Automation] invoice.statusChanged (OVERDUE) → task + reminder created', ctx);
                 } catch (err) {
@@ -1243,7 +1263,7 @@ export class AutomationService {
 
             try {
                 const invoice = await prisma.invoice.findUnique({
-                    where: { id: event.invoiceId },
+                    where: { id: event.invoiceId, tenantId: event.tenantId },
                     select: {
                         total: true, amountPaid: true, currency: true,
                         client: { select: { clientName: true, id: true } },
@@ -1266,7 +1286,7 @@ export class AutomationService {
             // Step 2: Project budget tracking (if project linked)
             if (projectId) {
                 try {
-                    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { budget: true, name: true } });
+                    const project = await prisma.project.findUnique({ where: { id: projectId, tenantId: event.tenantId }, select: { budget: true, name: true } });
                     if (project) {
                         activityLogger.log({
                             tenantId: event.tenantId,
@@ -1316,13 +1336,13 @@ export class AutomationService {
                     followUpDate.setDate(followUpDate.getDate() + 1);
                 }
 
-                await tasksService.create(event.tenantId, {
+                await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, 'paid-thank-you-task', () => tasksService.create(event.tenantId, {
                     title: `🙏 Send thank-you — ${clientName || `Invoice #${event.invoiceNumber}`}`,
                     description: `Payment of $${invoiceTotal.toLocaleString()} received for invoice #${event.invoiceNumber}.\n\nFollow-up actions:\n• Send payment confirmation/receipt\n• Thank client for prompt payment\n• Ask about upcoming project needs\n• Update client relationship notes`,
                     priority: 'LOW',
                     clientId: clientId || undefined,
                     dueDate: followUpDate.toISOString(),
-                });
+                }));
                 logger.info('[Automation] Step 5 ✓ Thank-you task created', ctx);
             } catch (err) {
                 logger.error('[Automation] Step 5 ✗ Thank-you task failed', { ...ctx, err });
@@ -1331,15 +1351,16 @@ export class AutomationService {
             // Step 6: Notifications — owner + admin team
             try {
                 if (event.ownerUserId) {
-                    await notificationsService.create({
+                    const ownerUserId = event.ownerUserId;
+                    await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, `paid-owner-notification:${ownerUserId}`, () => notificationsService.create({
                         title: '💰 Payment Received!',
                         message: `Invoice #${event.invoiceNumber} for ${clientName || 'client'} ($${invoiceTotal.toLocaleString()}) has been paid!\n\nAuto-actions completed:\n• Revenue logged in analytics\n• Client timeline updated\n• Thank-you follow-up task created`,
                         type: 'SUCCESS',
-                        userId: event.ownerUserId,
+                        userId: ownerUserId,
                         tenantId: event.tenantId,
                         actionUrl: `/invoices/${event.invoiceId}`,
                         actionLabel: 'View Invoice',
-                    });
+                    }));
                 }
 
                 // Admin team notification
@@ -1353,7 +1374,7 @@ export class AutomationService {
 
                 for (const admin of admins) {
                     if (admin.userId === event.ownerUserId) continue;
-                    await notificationsService.create({
+                    await this.runOnce(event.tenantId, 'invoice.statusChanged', 'Invoice', event.invoiceId, `paid-admin-notification:${admin.userId}`, () => notificationsService.create({
                         title: '💵 New Payment Received',
                         message: `$${invoiceTotal.toLocaleString()} received from ${clientName || 'client'} (Invoice #${event.invoiceNumber}).`,
                         type: 'INFO',
@@ -1361,7 +1382,7 @@ export class AutomationService {
                         tenantId: event.tenantId,
                         actionUrl: `/invoices/${event.invoiceId}`,
                         actionLabel: 'View Invoice',
-                    });
+                    }));
                 }
                 logger.info('[Automation] Step 6 ✓ Notifications sent', ctx);
             } catch (err) {
@@ -1575,6 +1596,7 @@ export class AutomationService {
         // Each step is error-isolated.
         // ══════════════════════════════════════════════════════════════════
         eventBus.on('payment.received', async (event: PaymentReceivedEvent) => {
+            if (!(await this.shouldRunLegacyRoofingAutomation(event.tenantId, 'payment.received'))) return;
             const paymentAmount = event.amount ? `$${event.amount}` : 'amount pending';
             const ctx = { invoiceId: event.invoiceId, invoiceNumber: event.invoiceNumber, tenantId: event.tenantId, amount: paymentAmount };
             logger.info('[Automation] payment.received received (webhook-driven)', ctx);
@@ -1584,7 +1606,7 @@ export class AutomationService {
             // Step 1: Fetch client context + reinforce lifecycle
             if (event.clientId) {
                 try {
-                    const client = await prisma.client.findUnique({ where: { id: event.clientId }, select: { clientName: true } });
+                    const client = await prisma.client.findUnique({ where: { id: event.clientId, tenantId: event.tenantId }, select: { clientName: true } });
                     clientName = client?.clientName || '';
                     await clientLifecycleService.reinforceEngagement(event.clientId, event.tenantId);
                     logger.info('[Automation] Step 1 ✓ Client lifecycle reinforced', { ...ctx, clientName });
@@ -1688,10 +1710,11 @@ export class AutomationService {
             } catch (_) { /* non-critical */ }
 
             logger.info('[Automation] ▸ WEBHOOK PAYMENT COMPLETE — all modules processed', { ...ctx, clientName });
-        });
+        }, 'legacy-automation.payment-received');
 
         // ── Expense Created → Manager notification ──
         eventBus.on('expense.created', async (event: ExpenseCreatedEvent) => {
+            if (!(await this.shouldRunLegacyRoofingAutomation(event.tenantId, 'expense.created'))) return;
             logger.debug('[Automation] expense.created received', { expenseId: event.expenseId });
 
             // Notify admins about new expense requiring approval
@@ -1718,7 +1741,7 @@ export class AutomationService {
             } catch (err) {
                 logger.error('[Automation] expense.created → notification failed', { err });
             }
-        });
+        }, 'legacy-automation.expense-created');
 
         // ── Expense Approved → Submitter notification ──
         eventBus.on('expense.approved', async (event: ExpenseApprovedEvent) => {
@@ -1990,7 +2013,7 @@ export class AutomationService {
 
             try {
                 const project = await prisma.project.findUnique({
-                    where: { id: event.projectId },
+                    where: { id: event.projectId, tenantId: event.tenantId },
                     select: {
                         budget: true, clientId: true, client: { select: { clientName: true } },
                         members: { select: { employeeId: true, role: true } },
@@ -2119,7 +2142,7 @@ export class AutomationService {
                 // Notify project lead if different from admins
                 if (projectCreatorId) {
                     const creator = await prisma.employee.findUnique({
-                        where: { id: projectCreatorId },
+                        where: { id: projectCreatorId, tenantId: event.tenantId },
                         select: { userId: true },
                     });
                     if (creator?.userId && !adminEmployees.some(a => a.userId === creator.userId)) {
@@ -2473,7 +2496,7 @@ export class AutomationService {
             } else if (clientId) {
                 // Existing client — fetch the name
                 try {
-                    const client = await prisma.client.findUnique({ where: { id: clientId }, select: { clientName: true } });
+                    const client = await prisma.client.findUnique({ where: { id: clientId, tenantId: event.tenantId }, select: { clientName: true } });
                     clientName = client?.clientName || '';
                 } catch (_) { /* non-critical */ }
             }
@@ -2595,7 +2618,7 @@ export class AutomationService {
                 // Notify the quote creator
                 if (event.createdById) {
                     const employee = await prisma.employee.findUnique({
-                        where: { id: event.createdById },
+                        where: { id: event.createdById, tenantId: event.tenantId },
                         select: { userId: true },
                     });
                     if (employee?.userId) {
@@ -2854,7 +2877,7 @@ export class AutomationService {
         let clientName = '';
         if (clientId) {
             const client = await prisma.client.findUnique({
-                where: { id: clientId },
+                where: { id: clientId, tenantId },
                 select: { clientName: true },
             });
             clientName = client?.clientName || '';

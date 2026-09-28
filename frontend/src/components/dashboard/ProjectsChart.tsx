@@ -181,7 +181,7 @@ export function ProjectsChart() {
   const avgMonthly = filledMonths > 0 ? Math.round(totalProjects / filledMonths) : 0;
 
   const summaryStats = [
-    { label: 'Total Projects', value: totalProjects.toLocaleString(), trend: 0, color: 'teal' },
+    { label: 'Total Deals', value: totalProjects.toLocaleString(), trend: 0, color: 'teal' },
     { label: 'Completion Rate', value: `${completionRate}%`, trend: 0, color: 'gold' },
     { label: 'Monthly Avg', value: avgMonthly.toLocaleString(), trend: 0, color: 'navy' },
   ];
@@ -207,7 +207,7 @@ export function ProjectsChart() {
             <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
-            {activeLines.includes('projects') && <Bar dataKey="projects" fill={chartColors.projects} radius={[4, 4, 0, 0]} name="Projects" />}
+            {activeLines.includes('projects') && <Bar dataKey="projects" fill={chartColors.projects} radius={[4, 4, 0, 0]} name="Deals" />}
             {activeLines.includes('completed') && <Bar dataKey="completed" fill={chartColors.completed} radius={[4, 4, 0, 0]} name="Completed" />}
             {activeLines.includes('pending') && <Bar dataKey="pending" fill={chartColors.pending} radius={[4, 4, 0, 0]} name="Pending" />}
           </BarChart>
@@ -221,7 +221,7 @@ export function ProjectsChart() {
             <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
-            {activeLines.includes('projects') && <Line type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} dot={{ fill: chartColors.projects, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.projects }} name="Projects" />}
+            {activeLines.includes('projects') && <Line type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} dot={{ fill: chartColors.projects, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.projects }} name="Deals" />}
             {activeLines.includes('completed') && <Line type="monotone" dataKey="completed" stroke={chartColors.completed} strokeWidth={3} dot={{ fill: chartColors.completed, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.completed }} name="Completed" />}
             {activeLines.includes('pending') && <Line type="monotone" dataKey="pending" stroke={chartColors.pending} strokeWidth={3} dot={{ fill: chartColors.pending, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.pending }} name="Pending" />}
           </LineChart>
@@ -249,7 +249,7 @@ export function ProjectsChart() {
             <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
-            {activeLines.includes('projects') && <Area type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} fill="url(#colorProjects)" name="Projects" />}
+            {activeLines.includes('projects') && <Area type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} fill="url(#colorProjects)" name="Deals" />}
             {activeLines.includes('completed') && <Area type="monotone" dataKey="completed" stroke={chartColors.completed} strokeWidth={3} fill="url(#colorCompleted)" name="Completed" />}
             {activeLines.includes('pending') && <Area type="monotone" dataKey="pending" stroke={chartColors.pending} strokeWidth={3} fill="url(#colorPending)" name="Pending" />}
           </AreaChart>
@@ -270,8 +270,8 @@ export function ProjectsChart() {
               <BarChart3 size={22} className="text-[#0F172A]" />
             </motion.div>
             <div>
-              <h3 className="text-xl font-bold text-[#0F172A]">Projects Overview</h3>
-              <p className="text-sm text-[#475569]">Track your project performance</p>
+              <h3 className="text-xl font-bold text-[#0F172A]">Deals Overview</h3>
+              <p className="text-sm text-[#475569]">Track pipeline performance</p>
             </div>
           </div>
 

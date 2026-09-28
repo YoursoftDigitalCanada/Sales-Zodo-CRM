@@ -34,8 +34,8 @@ describe('legacy roofing route guard', () => {
     delete process.env.VITE_PUBLIC_PRODUCT_VARIANT;
   });
 
-  it('maps inspections to the Sales CRM leads module', () => {
-    expect(ROUTE_MODULE_MAP.inspections).toEqual(['leads']);
+  it('maps inspections to the explicit roofing module', () => {
+    expect(ROUTE_MODULE_MAP.inspections).toEqual(['roofing-automation']);
   });
 
   it('legacy-only routes still fail closed in a Sales CRM deployment', () => {

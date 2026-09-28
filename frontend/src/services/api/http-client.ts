@@ -16,8 +16,6 @@ apiClient.interceptors.request.use(
       config.url = normalizeApiEndpoint(config.url);
     }
 
-    config.headers = config.headers || {};
-
     const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

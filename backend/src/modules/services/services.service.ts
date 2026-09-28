@@ -6,6 +6,10 @@ import { eventBus } from '../../common/events/event-bus';
 import { activityLogger } from '../../common/services/activity-logger.service';
 
 export class ServicesService {
+    async getSummary(tenantId: string) {
+        return servicesRepository.getSummary(tenantId);
+    }
+
     async create(tenantId: string, data: CreateServiceDto) {
         const service = await servicesRepository.create(tenantId, data);
         const dto = toServiceResponseDto(service);

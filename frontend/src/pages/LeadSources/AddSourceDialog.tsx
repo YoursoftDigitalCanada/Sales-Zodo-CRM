@@ -28,6 +28,7 @@ import SocialMediaConfig from "./config/SocialMediaConfig";
 import EmailCampaignConfig from "./config/EmailCampaignConfig";
 import { buildLeadSourcePayload } from "./config/payload-utils";
 import { getEmployees } from "@/features/users";
+import { useHasPermission } from "@/hooks/usePermissionAccess";
 
 interface SourceTypeOption {
     type: string; name: string; category: string; icon: string; color: string; description: string; method: string;
@@ -41,6 +42,7 @@ const typesWithConfig = ["REFERRAL", "TRADE_SHOW", "WEBSITE", "GOOGLE_ADS", "SOC
 
 const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
     const { toast } = useToast();
+    const canCreateSource = useHasPermission("lead-sources.create");
     const [step, setStep] = useState(1);
     const [sourceTypes, setSourceTypes] = useState<SourceTypeOption[]>([]);
     const [selectedType, setSelectedType] = useState<SourceTypeOption | null>(null);
@@ -59,7 +61,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
     const totalSteps = 5;
 
     useEffect(() => {
-        if (isOpen) {
+        if (isOpen && canCreateSource) {
             setStep(1);
             setSelectedType(null);
             setFormData({
@@ -77,9 +79,16 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                 })));
             }).catch(() => setEmployees([]));
         }
-    }, [isOpen]);
+    }, [canCreateSource, isOpen]);
+
+    useEffect(() => {
+        if (isOpen && !canCreateSource) {
+            onClose();
+        }
+    }, [canCreateSource, isOpen, onClose]);
 
     const handleSelectType = (type: SourceTypeOption) => {
+        if (!canCreateSource) return;
         setSelectedType(type);
         setFormData((prev: any) => ({
             ...prev,
@@ -89,7 +98,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
     };
 
     const handleSubmit = async () => {
-        if (!selectedType) return;
+        if (!canCreateSource || !selectedType) return;
         setSaving(true);
         try {
             const connectionPayload = buildLeadSourcePayload({
@@ -143,6 +152,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
     };
 
     const canProceed = () => {
+        if (!canCreateSource) return false;
         if (step === 1) return !!selectedType;
         if (step === 2) return formData.name.trim().length > 0;
         return true;
@@ -151,7 +161,12 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
     const stepLabels = ["Select Source Type", "Configure Source", "Assignment Rules", "Automation", "Review & Create"];
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog
+            open={isOpen && canCreateSource}
+            onOpenChange={(open) => {
+                if (!open) onClose();
+            }}
+        >
             <DialogContent className="sm:max-w-[720px] p-0 rounded-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
                 {/* Header */}
                 <div className="p-6 pb-4 border-b border-[rgba(15,23,42,0.06)] bg-gradient-to-r from-[#F0EEFF] to-white sticky top-0 z-10">

@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { act } from "react-dom/test-utils";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import CallsPage from "./Calls";
+
+const { getCalls, getLeads, getLeadById, getDeals, getAIContacts, toast } = vi.hoisted(() => ({
+  getCalls: vi.fn(), getLeads: vi.fn(), getLeadById: vi.fn(), getDeals: vi.fn(), getAIContacts: vi.fn(), toast: vi.fn(),
+}));
+vi.mock("@/features/engagement/services/engagement-service", () => ({ getCalls, logCall: vi.fn(), updateCall: vi.fn(), deleteCall: vi.fn() }));
+vi.mock("@/features/leads/services/leads-service", () => ({ getLeads, getLeadById }));
+vi.mock("@/features/projects/services/projects-service", () => ({ getDeals, getDealById: vi.fn() }));
+vi.mock("@/features/sales-ai", () => ({ getAIContacts }));
+vi.mock("@/hooks/usePermissionAccess", () => ({ useCanPerformAction: () => true }));
+vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast }) }));
+
+describe("call deep links", () => {
+  let root: Root;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    getCalls.mockResolvedValue([]);
+    getLeads.mockResolvedValue([]);
+    getLeadById.mockResolvedValue({ id: "lead-101", firstName: "Linked", lastName: "Lead" });
+    getDeals.mockResolvedValue([]);
+    getAIContacts.mockResolvedValue([]);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("opens a linked lead outside the first options page", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/calls?targetType=Lead&targetId=lead-101"]}><CallsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    ));
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Record the call outcome"));
+    expect(getLeadById).toHaveBeenCalledWith("lead-101");
+    expect(getLeads).toHaveBeenCalledWith({ limit: 100 });
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Linked CRM record could not be verified" }));
+  });
+});

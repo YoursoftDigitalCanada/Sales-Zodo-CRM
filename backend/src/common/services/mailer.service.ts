@@ -25,22 +25,15 @@ class MailerService {
 
     private _createTransport(host: string, port: number, user: string, pass: string) {
         if (!nodemailer) return;
-        this.ready = false;
         this.transporter = nodemailer.createTransport({
             host,
             port,
             secure: port === 465,
             auth: { user, pass },
         });
-        this.transporter.verify()
-            .then(() => {
-                this.ready = true;
-                console.log('✅ Mailer ready —', user);
-            })
-            .catch((err: any) => {
-                this.ready = false;
-                console.warn('⚠️ Mailer not available:', err.message);
-            });
+        // Creating a transport is local and side-effect free. Connectivity is
+        // checked explicitly by the settings test endpoint or during delivery.
+        this.ready = true;
     }
 
     private formatErrorMessage(error: any): string {

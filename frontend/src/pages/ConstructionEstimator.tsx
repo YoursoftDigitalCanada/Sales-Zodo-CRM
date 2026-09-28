@@ -219,7 +219,9 @@ export default function ConstructionEstimator() {
         if (d.lat && d.lng && apiKey) {
           setSatUrl(`https://maps.googleapis.com/maps/api/staticmap?center=${d.lat},${d.lng}&zoom=20&size=640x400&maptype=satellite&key=${apiKey}`);
         }
-      } catch {}
+      } catch (error) {
+        console.warn("Unable to load the selected address details", error);
+      }
     }
   };
 

@@ -106,11 +106,11 @@ export function ProjectsTable() {
               <FolderKanban size={18} className="text-[#6637F4]" />
             </div>
             <div>
-              <h3 className="font-semibold text-[#0F172A]">Projects Status</h3>
-              <p className="text-xs text-[#475569]">Track your ongoing work</p>
+              <h3 className="font-semibold text-[#0F172A]">Deal Status</h3>
+              <p className="text-xs text-[#475569]">Track active sales opportunities</p>
             </div>
           </div>
-          <button onClick={() => navigate("/projects")} className="flex items-center gap-1 text-sm text-[#6637F4] font-medium hover:underline group">
+          <button onClick={() => navigate("/deals")} className="flex items-center gap-1 text-sm text-[#6637F4] font-medium hover:underline group">
             View All
             <ArrowUpRight size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
           </button>
@@ -122,7 +122,7 @@ export function ProjectsTable() {
         <table className="w-full">
           <thead>
             <tr className="bg-white/5/50">
-              <th className="text-left py-3 px-6 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Project</th>
+              <th className="text-left py-3 px-6 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Deal</th>
               <th className="text-left py-3 px-6 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Team</th>
               <th className="text-left py-3 px-6 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Due Date</th>
               <th className="text-left py-3 px-6 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Status</th>
@@ -138,7 +138,7 @@ export function ProjectsTable() {
               </tr>
             ) : projects.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-sm text-[#94A3B8]">No projects yet</td>
+                <td colSpan={5} className="py-12 text-center text-sm text-[#94A3B8]">No deals yet</td>
               </tr>
             ) : (
               projects.map((project, index) => (
@@ -148,7 +148,7 @@ export function ProjectsTable() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.05 * index }}
                   className="hover:bg-white/5/50 transition-colors group cursor-pointer"
-                  onClick={() => navigate(`/projects/${project.id}`)}
+                  onClick={() => navigate(`/deals?dealId=${encodeURIComponent(project.id)}`)}
                 >
                   <td className="py-4 px-6">
                     <span className="font-medium text-[#0F172A] group-hover:text-[#6637F4] transition-colors">{project.name}</span>

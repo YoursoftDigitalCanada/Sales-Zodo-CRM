@@ -186,18 +186,24 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                         <Eye className="mr-2 h-4 w-4" />
                         View Employees
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onEdit?.(department)}>
-                        <Edit className="mr-2 h-4 w-4" />
-                        Edit Department
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onDelete?.(department)}
-                        className="text-red-600"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
+                      {onEdit ? (
+                        <DropdownMenuItem onClick={() => onEdit(department)}>
+                          <Edit className="mr-2 h-4 w-4" />
+                          Edit Department
+                        </DropdownMenuItem>
+                      ) : null}
+                      {onDelete ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => onDelete(department)}
+                            className="text-red-600"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -315,18 +321,24 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                         <Eye className="mr-2 h-4 w-4" />
                         View Employees
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => onEdit?.(department)}>
-                        <Edit className="mr-2 h-4 w-4" />
-                        Edit
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onDelete?.(department)}
-                        className="text-red-600"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
+                      {onEdit ? (
+                        <DropdownMenuItem onClick={() => onEdit(department)}>
+                          <Edit className="mr-2 h-4 w-4" />
+                          Edit
+                        </DropdownMenuItem>
+                      ) : null}
+                      {onDelete ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => onDelete(department)}
+                            className="text-red-600"
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>

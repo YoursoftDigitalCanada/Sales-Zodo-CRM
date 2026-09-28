@@ -98,9 +98,5 @@ export const defaultIntegrationConfig: Record<string, any> = {
     },
     EMAIL_CAMPAIGN: {
         platform: "other",
-        lead_triggers: ["form_submit"],
-        track_link_clicks: false,
-        link_identifier: "",
-        track_campaigns: true,
     },
 };

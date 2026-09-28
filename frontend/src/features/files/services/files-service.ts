@@ -10,7 +10,6 @@ export interface FileResponse {
     originalName: string;
     mimeType: string;
     size: number;
-    path: string;
     extension: string | null;
     folderId: string | null;
     folder: { id: string; name: string } | null;
@@ -211,6 +210,14 @@ export function getPreviewUrl(id: string): string {
     return `${api.defaults.baseURL}/files/${id}/preview`;
 }
 
+export function getFileShareUrl(shareLink: string): string {
+    const tokenOrUrl = shareLink.trim();
+    if (/^https?:\/\//i.test(tokenOrUrl)) {
+        return tokenOrUrl;
+    }
+    return `${api.defaults.baseURL}/public/files/${encodeURIComponent(tokenOrUrl)}/download`;
+}
+
 // File types that can be previewed in-browser
 const PREVIEWABLE_EXTENSIONS = new Set([
     'pdf', 'jpg', 'jpeg', 'jfif', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff',
@@ -255,7 +262,8 @@ export function getPreviewType(file: { extension?: string | null; mimeType?: str
 
 export async function fetchFileBlob(id: string): Promise<string> {
     const res = await api.get(`/files/${id}/preview`, { responseType: "blob" });
-    const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' });
+    const contentType = res.headers['content-type'];
+    const blob = new Blob([res.data], { type: typeof contentType === 'string' ? contentType : 'application/octet-stream' });
     return window.URL.createObjectURL(blob);
 }
 

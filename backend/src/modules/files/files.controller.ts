@@ -2,28 +2,26 @@ import { Request, Response, NextFunction } from 'express';
 import { filesService } from './files.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
-import path from 'path';
+import { BadRequestError } from '../../common/errors/HttpErrors';
 
 export class FilesController {
     // ── UPLOAD (with multer) ──
     async upload(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const multerFile = (req as any).file as Express.Multer.File | undefined;
-            if (multerFile) {
-                // Real file upload via multer
-                const file = await filesService.upload(req.context.tenantId, multerFile, {
-                    folderId: req.body.folderId || null,
-                    projectId: req.body.projectId || null,
-                    clientId: req.body.clientId || null,
-                    leadId: req.body.leadId || null,
-                    quoteId: req.body.quoteId || null,
-                });
-                sendCreated(res, file, 'File uploaded');
-            } else {
-                // Metadata-only create (backwards compat)
-                const file = await filesService.create(req.context.tenantId, sanitizeBody(req.body));
-                sendCreated(res, file, 'File created');
+            if (!multerFile) {
+                throw new BadRequestError('A file upload is required');
             }
+
+            const file = await filesService.upload(req.context.tenantId, multerFile, {
+                folderId: req.body.folderId || null,
+                projectId: req.body.projectId || null,
+                clientId: req.body.clientId || null,
+                leadId: req.body.leadId || null,
+                quoteId: req.body.quoteId || null,
+                uploadedById: req.user?.userId || null,
+            });
+            sendCreated(res, file, 'File uploaded');
         } catch (e) { next(e); }
     }
 
@@ -65,7 +63,7 @@ export class FilesController {
             const { filePath, fileName, mimeType } = await filesService.download(req.params.id, req.context.tenantId);
             res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
-            res.sendFile(path.resolve(filePath));
+            res.sendFile(filePath);
         } catch (e) { next(e); }
     }
 
@@ -76,7 +74,7 @@ export class FilesController {
             res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
             res.setHeader('Cache-Control', 'private, max-age=3600');
-            res.sendFile(path.resolve(filePath));
+            res.sendFile(filePath);
         } catch (e) { next(e); }
     }
 
@@ -86,7 +84,7 @@ export class FilesController {
             const { filePath, fileName, mimeType } = await filesService.downloadByShareLink(req.params.shareLink);
             res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
-            res.sendFile(path.resolve(filePath));
+            res.sendFile(filePath);
         } catch (e) { next(e); }
     }
 

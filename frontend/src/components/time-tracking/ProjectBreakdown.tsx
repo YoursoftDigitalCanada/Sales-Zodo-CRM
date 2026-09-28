@@ -31,7 +31,7 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
     >
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-[#0F172A]">Project Breakdown</h3>
+          <h3 className="text-lg font-semibold text-[#0F172A]">Deal Breakdown</h3>
           <p className="text-sm text-[#475569]">{formatHoursMinutes(totalTracked * 3600)} total</p>
         </div>
         <button className="text-sm text-[#0891B2] font-medium hover:underline">

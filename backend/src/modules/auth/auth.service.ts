@@ -1,4 +1,4 @@
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'crypto';
 import { authRepository } from './auth.repository';
 import {
   generateAccessToken,
@@ -117,8 +117,10 @@ export class AuthService {
       );
     }
 
-    // Get the first active employee (for now - could be extended to handle multiple tenants)
-    const employee = user.employees[0];
+    // Prefer the user's primary workspace when they belong to multiple tenants.
+    // The repository already limits this collection to active memberships.
+    const employee = user.employees.find((membership) => membership.tenantId === user.tenantId)
+      || user.employees[0];
 
     if (!employee) {
       throw new UnauthorizedError(
@@ -127,13 +129,7 @@ export class AuthService {
       );
     }
 
-    // Check tenant status
-    if (employee.tenant.status === 'SUSPENDED') {
-      throw new UnauthorizedError(
-        'Your organization has been suspended',
-        ErrorCodes.TENANT_SUSPENDED
-      );
-    }
+    this.assertTenantCanAuthenticate(employee.tenant.status);
 
     await settingsManager.assertIpAllowed(employee.tenantId, metadata.ipAddress);
 
@@ -465,9 +461,10 @@ export class AuthService {
       );
     }
 
-    // Verify the JWT
+    // Verify the JWT and bind it to the exact stored session and tenant.
+    let decoded: ReturnType<typeof verifyRefreshToken>;
     try {
-      verifyRefreshToken(refreshToken);
+      decoded = verifyRefreshToken(refreshToken);
     } catch (error) {
       throw new UnauthorizedError(
         'Invalid refresh token',
@@ -476,15 +473,38 @@ export class AuthService {
     }
 
     const user = storedToken.user;
-    const employee = user.employees[0];
+    if (
+      decoded.type !== 'refresh'
+      || decoded.userId !== storedToken.userId
+      || decoded.sessionId !== storedToken.id
+      || !decoded.tenantId
+    ) {
+      throw new UnauthorizedError(
+        'Invalid refresh token',
+        ErrorCodes.AUTH_REFRESH_TOKEN_INVALID
+      );
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw new UnauthorizedError(
+        'Your account is inactive or suspended',
+        ErrorCodes.AUTH_USER_INACTIVE
+      );
+    }
+
+    const employee = user.employees.find((membership) => (
+      membership.tenantId === decoded.tenantId
+      && (!decoded.employeeId || membership.id === decoded.employeeId)
+    ));
 
     if (!employee) {
       throw new UnauthorizedError(
-        'You are not associated with any organization',
+        'Your access to this organization has been revoked',
         ErrorCodes.TENANT_ACCESS_DENIED
       );
     }
 
+    this.assertTenantCanAuthenticate(employee.tenant.status);
     await settingsManager.assertIpAllowed(employee.tenantId, metadata.ipAddress);
 
     // Generate new tokens (token rotation — tenantId + role from DB)
@@ -604,7 +624,7 @@ export class AuthService {
 
     // Load data-level access
     const roleName = employee.role.name;
-    let dataAccess: { hasFullAccess: boolean; clientIds: string[]; projectIds: string[] } = {
+    const dataAccess: { hasFullAccess: boolean; clientIds: string[]; projectIds: string[] } = {
       hasFullAccess: employee.role.isSystemRole && (roleName === 'Owner' || roleName === 'Admin'),
       clientIds: [],
       projectIds: [],
@@ -698,13 +718,7 @@ export class AuthService {
       throw new NotFoundError('Employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
     }
 
-    // Check tenant status
-    if (employeeWithPermissions.tenant.status === 'SUSPENDED') {
-      throw new UnauthorizedError(
-        'This organization has been suspended',
-        ErrorCodes.TENANT_SUSPENDED
-      );
-    }
+    this.assertTenantCanAuthenticate(employeeWithPermissions.tenant.status);
 
     // Generate new tokens for the target tenant (role from DB)
     const tokens = await this.generateTokens(
@@ -836,27 +850,25 @@ export class AuthService {
     }
 
     const passwordHash = await hashPassword(newPassword);
+    const passwordChangedAt = new Date();
+    const shouldActivatePendingUser = user.status === 'PENDING_VERIFICATION';
+
     await prisma.$transaction([
       prisma.user.update({
         where: { id: user.id },
         data: {
           passwordHash,
-          passwordChangedAt: new Date(),
-          emailVerified: true,
-          emailVerifiedAt: user.emailVerifiedAt || new Date(),
-          status: 'ACTIVE',
-        },
-      }),
-      prisma.employee.updateMany({
-        where: { userId: user.id },
-        data: {
-          isActive: true,
-          employmentStatus: 'active',
+          passwordChangedAt,
+          ...(shouldActivatePendingUser ? {
+            emailVerified: true,
+            emailVerifiedAt: user.emailVerifiedAt || passwordChangedAt,
+            status: 'ACTIVE' as const,
+          } : {}),
         },
       }),
       prisma.refreshToken.updateMany({
         where: { userId: user.id, revokedAt: null },
-        data: { revokedAt: new Date(), revokedReason: 'PASSWORD_RESET' },
+        data: { revokedAt: passwordChangedAt, revokedReason: 'PASSWORD_RESET' },
       }),
     ]);
 
@@ -941,6 +953,22 @@ export class AuthService {
       .replace(/[\s_-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .substring(0, 50) + '-' + uuidv4().substring(0, 8);
+  }
+
+  private assertTenantCanAuthenticate(status: string): void {
+    if (status === 'SUSPENDED') {
+      throw new UnauthorizedError(
+        'Your organization has been suspended',
+        ErrorCodes.TENANT_SUSPENDED
+      );
+    }
+
+    if (status === 'CANCELLED') {
+      throw new UnauthorizedError(
+        'Your organization account has been cancelled',
+        ErrorCodes.TENANT_SUSPENDED
+      );
+    }
   }
 
   private splitFullName(name: string): { firstName: string; lastName: string } {

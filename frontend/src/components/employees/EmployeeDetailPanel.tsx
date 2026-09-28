@@ -54,6 +54,9 @@ interface EmployeeDetailPanelProps {
   onEdit?: (employee: Employee) => void;
   onDelete?: (employee: Employee) => void;
   onRefresh?: () => Promise<void> | void;
+  canUploadDocuments?: boolean;
+  canSendEmail?: boolean;
+  canScheduleMeeting?: boolean;
 }
 
 export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
@@ -63,6 +66,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   onEdit,
   onDelete,
   onRefresh,
+  canUploadDocuments = false,
+  canSendEmail = false,
+  canScheduleMeeting = false,
 }) => {
   const documentInputRef = useRef<HTMLInputElement | null>(null);
   const [isDocumentUploading, setIsDocumentUploading] = useState(false);
@@ -84,6 +90,11 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   const employeeName = `${employee.firstName} ${employee.lastName}`.trim();
 
   const handleSendEmail = () => {
+    if (!canSendEmail) {
+      toast.error('You do not have permission to send email.');
+      return;
+    }
+
     if (!employee.email) {
       toast.error('This employee does not have an email address.');
       return;
@@ -93,6 +104,11 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   };
 
   const openMeetingDialog = () => {
+    if (!canScheduleMeeting) {
+      toast.error('You do not have permission to schedule meetings.');
+      return;
+    }
+
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     setMeetingDate(tomorrow.toISOString().split('T')[0]);
@@ -108,6 +124,11 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
   const handleScheduleMeeting = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!canScheduleMeeting) {
+      toast.error('You do not have permission to schedule meetings.');
+      return;
+    }
+
     if (!meetingDate || !meetingTime) {
       return;
     }
@@ -141,6 +162,12 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   const handleUploadDocument = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) {
+      return;
+    }
+
+    if (!canUploadDocuments) {
+      toast.error('You do not have permission to update employee documents.');
+      event.target.value = '';
       return;
     }
 
@@ -233,23 +260,29 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     <p className="text-[#475569]">{employee.position}</p>
                     <p className="text-sm text-[#94A3B8]">{employee.employeeId}</p>
                   </div>
-                  <div className="flex gap-2">
-                    <Button 
-                      variant="outline" 
-                      size="icon"
-                      onClick={() => onEdit?.(employee)}
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button 
-                      variant="outline" 
-                      size="icon"
-                      className="text-red-600 hover:text-red-700"
-                      onClick={() => onDelete?.(employee)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
+                  {onEdit || onDelete ? (
+                    <div className="flex gap-2">
+                      {onEdit ? (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => onEdit(employee)}
+                        >
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                      ) : null}
+                      {onDelete ? (
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => onDelete(employee)}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="flex gap-2 mb-6">
@@ -433,24 +466,28 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                   </TabsContent>
 
                   <TabsContent value="documents" className="space-y-4">
-                    <input
-                      ref={documentInputRef}
-                      type="file"
-                      className="hidden"
-                      onChange={handleUploadDocument}
-                    />
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="gap-2"
-                        disabled={isDocumentUploading}
-                        onClick={() => documentInputRef.current?.click()}
-                      >
-                        {isDocumentUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                        Upload Document
-                      </Button>
-                    </div>
+                    {canUploadDocuments ? (
+                      <>
+                        <input
+                          ref={documentInputRef}
+                          type="file"
+                          className="hidden"
+                          onChange={handleUploadDocument}
+                        />
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="gap-2"
+                            disabled={isDocumentUploading}
+                            onClick={() => documentInputRef.current?.click()}
+                          >
+                            {isDocumentUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            Upload Document
+                          </Button>
+                        </div>
+                      </>
+                    ) : null}
                     {employee.documents.length > 0 ? (
                       employee.documents.map((doc) => (
                         <div
@@ -477,16 +514,18 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                       <div className="text-center py-8">
                         <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
                         <p className="text-[#475569]">No documents uploaded</p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="mt-4 gap-2"
-                          disabled={isDocumentUploading}
-                          onClick={() => documentInputRef.current?.click()}
-                        >
-                          {isDocumentUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                          Upload Document
-                        </Button>
+                        {canUploadDocuments ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="mt-4 gap-2"
+                            disabled={isDocumentUploading}
+                            onClick={() => documentInputRef.current?.click()}
+                          >
+                            {isDocumentUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            Upload Document
+                          </Button>
+                        ) : null}
                       </div>
                     )}
                   </TabsContent>
@@ -494,31 +533,40 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
               </div>
 
               {/* Footer Actions */}
-              <div className="border-t p-4 bg-white/5">
-                <div className="flex gap-3">
-                  <Button variant="outline" className="flex-1 gap-2" onClick={handleSendEmail}>
-                    <Mail className="w-4 h-4" />
-                    Send Email
-                  </Button>
-                  <Button
-                    type="button"
-                    className="flex-1 gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90"
-                    onClick={openMeetingDialog}
-                  >
-                    <Calendar className="w-4 h-4" />
-                    Schedule Meeting
-                  </Button>
+              {canSendEmail || canScheduleMeeting ? (
+                <div className="border-t p-4 bg-white/5">
+                  <div className="flex gap-3">
+                    {canSendEmail ? (
+                      <Button variant="outline" className="flex-1 gap-2" onClick={handleSendEmail}>
+                        <Mail className="w-4 h-4" />
+                        Send Email
+                      </Button>
+                    ) : null}
+                    {canScheduleMeeting ? (
+                      <Button
+                        type="button"
+                        className="flex-1 gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90"
+                        onClick={openMeetingDialog}
+                      >
+                        <Calendar className="w-4 h-4" />
+                        Schedule Meeting
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
+              ) : null}
             </div>
           </motion.div>
-          <ComposeEmailSheet
-            isOpen={showComposeEmail}
-            onClose={() => setShowComposeEmail(false)}
-            defaultRecipientEmail={employee.email}
-            defaultRecipientName={employeeName}
-            defaultSubject={`Regarding ${employeeName}`}
-          />
+          {canSendEmail ? (
+            <ComposeEmailSheet
+              isOpen={showComposeEmail}
+              onClose={() => setShowComposeEmail(false)}
+              defaultRecipientEmail={employee.email}
+              defaultRecipientName={employeeName}
+              defaultSubject={`Regarding ${employeeName}`}
+            />
+          ) : null}
+          {canScheduleMeeting ? (
           <Dialog open={showMeetingDialog} onOpenChange={setShowMeetingDialog}>
             <DialogContent className="sm:max-w-[520px] rounded-xl p-0 overflow-hidden">
               <div className="bg-gradient-to-r from-[#0891B2] to-[#1a1a2e] p-6 text-white">
@@ -704,6 +752,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
               </form>
             </DialogContent>
           </Dialog>
+          ) : null}
         </>
       )}
     </AnimatePresence>

@@ -27,7 +27,7 @@ export const serviceQuerySchema = z.object({
         page: z.coerce.number().int().min(1).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
         category: z.string().optional(),
-        isActive: z.coerce.boolean().optional(),
+        isActive: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
         search: z.string().optional(),
         sortBy: z.enum(['name', 'createdAt', 'basePrice']).default('name'),
         sortOrder: z.enum(['asc', 'desc']).default('asc'),

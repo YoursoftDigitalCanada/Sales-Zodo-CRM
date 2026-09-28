@@ -4,8 +4,6 @@ import { logger } from '../../../common/utils/logger';
 
 // ─── Queue Configuration ─────────────────────────────────────────────
 
-const connection = getRedisClient() as any;
-
 const defaultJobOptions = {
   attempts: 3,
   backoff: {
@@ -27,15 +25,18 @@ export class QueueManager {
   private static queues: Map<string, Queue> = new Map();
   private static workers: Map<string, Worker> = new Map();
   private static events: Map<string, QueueEvents> = new Map();
+  private static closing: Promise<void> | null = null;
+
+  private static connection(resourceName: string): any {
+    const connection = getRedisClient() as any;
+    if (!connection) logger.warn(`Redis not available, unable to initialize ${resourceName}`);
+    return connection;
+  }
 
   static getQueue(queueName: string): Queue {
-    if (!connection) {
-      logger.warn(`Redis not available, unable to initialize queue ${queueName}`);
-    }
-    
     if (!this.queues.has(queueName)) {
       const q = new Queue(queueName, {
-        connection,
+        connection: this.connection(`queue ${queueName}`),
         defaultJobOptions,
         prefix: 'queues:accounting',
       });
@@ -49,13 +50,9 @@ export class QueueManager {
     processor: (job: Job) => Promise<any>,
     options?: Partial<WorkerOptions>
   ): Worker {
-    if (!connection) {
-      logger.warn(`Redis not available, unable to start worker for ${queueName}`);
-    }
-
     if (!this.workers.has(queueName)) {
       const worker = new Worker(queueName, processor, {
-        connection,
+        connection: this.connection(`worker for ${queueName}`),
         concurrency: 5,
         prefix: 'queues:accounting',
         ...options,
@@ -72,6 +69,33 @@ export class QueueManager {
       this.workers.set(queueName, worker);
     }
     return this.workers.get(queueName)!;
+  }
+
+  static async closeAll(): Promise<void> {
+    if (this.closing) return this.closing;
+    this.closing = (async () => {
+      const workers = Array.from(this.workers.values());
+      const events = Array.from(this.events.values());
+      const queues = Array.from(this.queues.values());
+      this.workers.clear();
+      this.events.clear();
+      this.queues.clear();
+
+      const failures: unknown[] = [];
+      for (const resources of [workers, events, queues]) {
+        const results = await Promise.allSettled(resources.map((resource) => resource.close()));
+        results.forEach((result) => {
+          if (result.status === 'rejected') failures.push(result.reason);
+        });
+      }
+      if (failures.length > 0) throw new AggregateError(failures, 'Failed to close all accounting queue resources');
+    })();
+
+    try {
+      await this.closing;
+    } finally {
+      this.closing = null;
+    }
   }
 }
 
@@ -98,11 +122,26 @@ export const QUEUES = {
   PROJECTION: 'projection'
 } as const;
 
-export const importQueue = QueueManager.getQueue(QUEUES.IMPORT);
-export const merchantQueue = QueueManager.getQueue(QUEUES.MERCHANT_INTELLIGENCE);
-export const duplicateQueue = QueueManager.getQueue(QUEUES.DUPLICATE_INTELLIGENCE);
-export const transferQueue = QueueManager.getQueue(QUEUES.TRANSFER_INTELLIGENCE);
-export const aiQueue = QueueManager.getQueue(QUEUES.AI_BRAIN);
-export const validationQueue = QueueManager.getQueue(QUEUES.VALIDATION);
-export const postingQueue = QueueManager.getQueue(QUEUES.POSTING);
-export const projectionQueue = QueueManager.getQueue(QUEUES.PROJECTION);
+function lazyQueue(queueName: string): Queue {
+  return new Proxy({} as Queue, {
+    get(_target, property) {
+      if (property === 'then') return undefined;
+      const queue = QueueManager.getQueue(queueName) as any;
+      const value = queue[property];
+      return typeof value === 'function' ? value.bind(queue) : value;
+    },
+    set(_target, property, value) {
+      (QueueManager.getQueue(queueName) as any)[property] = value;
+      return true;
+    },
+  });
+}
+
+export const importQueue = lazyQueue(QUEUES.IMPORT);
+export const merchantQueue = lazyQueue(QUEUES.MERCHANT_INTELLIGENCE);
+export const duplicateQueue = lazyQueue(QUEUES.DUPLICATE_INTELLIGENCE);
+export const transferQueue = lazyQueue(QUEUES.TRANSFER_INTELLIGENCE);
+export const aiQueue = lazyQueue(QUEUES.AI_BRAIN);
+export const validationQueue = lazyQueue(QUEUES.VALIDATION);
+export const postingQueue = lazyQueue(QUEUES.POSTING);
+export const projectionQueue = lazyQueue(QUEUES.PROJECTION);

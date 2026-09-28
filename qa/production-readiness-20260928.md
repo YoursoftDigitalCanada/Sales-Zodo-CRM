@@ -1,5 +1,9 @@
 # Sales CRM Production Readiness QA
 
+## 2026-09-29 Checkpoint Publication
+
+The complete 545-path worktree, including 15 Prisma migrations, was committed as `c8533b2` and pushed to `codex/full-production-readiness-20260928`. This is a review checkpoint, not a production release. `main` and production remain unchanged. The local backend suite, backend build, frontend suite/build, disposable Prisma migration status, and schema diff passed. Production deployment remains blocked by the historical accounting and staging gates below and by missing `VPS_HOST`, `VPS_USER`, and `VPS_SSH_PRIVATE_KEY` Actions secrets required by the modified deploy workflow. Do not apply the historical reconciliation migration to production without a backup, populated-data review, and rollback rehearsal.
+
 ## 2026-09-29 Production Release Preflight
 
 **Deployment stopped before commit, push, migration, or restart.** The user authorized a production release, but this checkout is not a safe release artifact: it has 540 modified or untracked paths (374 tracked files with over 26,000 added lines), including 15 untracked Prisma migrations and changes to the deploy workflow. The current NO-GO gates below remain unresolved. No local change was promoted to `main`.

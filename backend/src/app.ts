@@ -13,6 +13,7 @@ import {
   requestTiming,
   requestLocalization,
   defaultRateLimiter,
+  protectedPreAuthRateLimiter,
   errorHandler,
   notFoundHandler,
 } from './common/middleware';
@@ -114,6 +115,7 @@ export function createApp(): Application {
 
   // Apply default rate limiter to all routes
   app.use(defaultRateLimiter);
+  app.use(protectedPreAuthRateLimiter);
 
   // =========================================================================
   // HEALTH CHECK (before auth)

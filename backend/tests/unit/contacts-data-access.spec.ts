@@ -146,7 +146,7 @@ describe('contacts data-access scoping', () => {
           expect.objectContaining({ OR: expect.any(Array) }),
         ],
       },
-      select: { id: true },
+      select: { id: true, clientId: true },
     });
     expect(contactCreate).not.toHaveBeenCalled();
   });

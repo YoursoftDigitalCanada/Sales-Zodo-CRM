@@ -102,10 +102,18 @@ import {
 import { prepareReplayEvents } from "@/features/website-analytics/utils/replay-events";
 import { getReplayUnavailableState } from "@/features/website-analytics/utils/replay-availability";
 import { getWebsiteTrackingState } from "@/features/website-analytics/utils/tracking-status";
+import { getWebsiteAnalyticsActionDateRange } from "@/features/website-analytics/utils/action-date-range";
 import { toast } from "@/hooks/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 type WebsiteAnalyticsWriteAction = "create" | "update" | "delete";
+type PrivacyInputKey = "dataRetentionDays" | "recordingRetentionDays" | "maskSelectors" | "blockSelectors" | "allowedDomains" | "blockedCountries";
+
+function showWebsiteAnalyticsError(error: unknown) {
+  const responseMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+  const message = responseMessage || (error instanceof Error ? error.message : "Please try again.");
+  toast({ title: "Website analytics action failed", description: message, variant: "destructive" });
+}
 
 function withWebsiteAnalyticsPermission<TResult>(
   allowed: boolean,
@@ -124,10 +132,15 @@ function withWebsiteAnalyticsPermission<TArgs extends unknown[], TResult>(
 ): (...args: TArgs) => Promise<TResult> {
   return (...args: TArgs) => {
     if (!allowed) {
-      throw new Error(`Missing website_analytics.${action} permission`);
+      const error = new Error(`Missing website_analytics.${action} permission`);
+      showWebsiteAnalyticsError(error);
+      throw error;
     }
 
-    return operation(...args);
+    return operation(...args).catch((error: unknown) => {
+      showWebsiteAnalyticsError(error);
+      throw error;
+    });
   };
 }
 
@@ -230,6 +243,18 @@ const StatCard = ({
   );
 };
 
+const QueryState = ({
+  label,
+  query,
+}: {
+  label: string;
+  query: { isPending: boolean; isError: boolean; refetch: () => Promise<unknown> };
+}) => {
+  if (query.isPending) return <p role="status" className="p-4 text-sm text-[#475569]">Loading {label}...</p>;
+  if (query.isError) return <div role="alert" className="flex flex-wrap items-center gap-2 border-l-4 border-red-500 bg-red-50 p-4 text-sm text-red-800">Could not load {label}. <Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry</Button></div>;
+  return null;
+};
+
 export default function WebsiteAnalyticsPage() {
   const queryClient = useQueryClient();
   const canCreateWebsiteAnalytics = useCanPerformAction("website_analytics", "create");
@@ -238,6 +263,9 @@ export default function WebsiteAnalyticsPage() {
   const [selectedSiteId, setSelectedSiteId] = useState<string>("");
   const [form, setForm] = useState({ name: "", domain: "" });
   const [snippet, setSnippet] = useState("");
+  const [privacyDraft, setPrivacyDraft] = useState<{ siteId: string; values: Record<string, unknown> } | null>(null);
+  const [privacyInputDraft, setPrivacyInputDraft] = useState<{ siteId: string; values: Partial<Record<PrivacyInputKey, string>> } | null>(null);
+  const [shareUrl, setShareUrl] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedRecordingId, setSelectedRecordingId] = useState<string | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
@@ -333,7 +361,7 @@ export default function WebsiteAnalyticsPage() {
   const sessionsQuery = useQuery({
     queryKey: ["website-analytics", "sessions", analyticsFilters],
     queryFn: () => getWebsiteSessions(analyticsFilters),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "sessions",
   });
 
   const sessionDetailQuery = useQuery({
@@ -344,27 +372,27 @@ export default function WebsiteAnalyticsPage() {
   const recordingsQuery = useQuery({
     queryKey: ["website-analytics", "recordings", analyticsFilters],
     queryFn: () => getWebsiteRecordings(analyticsFilters),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "recordings",
   });
   const heatmapsQuery = useQuery({
     queryKey: ["website-analytics", "heatmaps", analyticsFilters],
     queryFn: () => getWebsiteHeatmaps(analyticsFilters),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "heatmaps",
   });
   const segmentsQuery = useQuery({
     queryKey: ["website-analytics", "segments", activeSiteId],
     queryFn: () => getWebsiteAnalyticsSegments({ siteId: activeSiteId }),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && showAdvancedFilters,
   });
   const filterOptionsQuery = useQuery({
     queryKey: ["website-analytics", "filter-options", activeSiteId, filters.dateFrom, filters.dateTo],
     queryFn: () => getWebsiteFilterOptions({ siteId: activeSiteId, dateFrom: filters.dateFrom, dateTo: filters.dateTo }),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && showAdvancedFilters,
   });
   const funnelsQuery = useQuery({
     queryKey: ["website-analytics", "funnels", activeSiteId],
     queryFn: () => getWebsiteFunnels({ siteId: activeSiteId }),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "funnels",
   });
   const selectedFunnel = (funnelsQuery.data || []).find((funnel) => funnel.id === selectedFunnelId) || (funnelsQuery.data || [])[0];
   const selectedRun = selectedRunId
@@ -373,17 +401,17 @@ export default function WebsiteAnalyticsPage() {
   const runSessionsQuery = useQuery({
     queryKey: ["website-analytics", "funnel-run-sessions", selectedRun?.id],
     queryFn: () => getWebsiteFunnelRunSessions(selectedRun!.id, { droppedOff: true }),
-    enabled: Boolean(selectedRun?.id),
+    enabled: activeTab === "funnels" && Boolean(selectedRun?.id),
   });
   const journeyAggregatesQuery = useQuery({
     queryKey: ["website-analytics", "journey-aggregates", analyticsFilters],
     queryFn: () => getWebsiteJourneyAggregates(analyticsFilters),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "funnels",
   });
   const journeyPathsQuery = useQuery({
     queryKey: ["website-analytics", "journey-paths", analyticsFilters],
     queryFn: () => getWebsiteJourneyPaths(analyticsFilters),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "funnels",
   });
   const journeyDetailQuery = useQuery({
     queryKey: ["website-analytics", "journey-path", selectedJourneyId],
@@ -394,12 +422,12 @@ export default function WebsiteAnalyticsPage() {
   const heatmapPointsQuery = useQuery({
     queryKey: ["website-analytics", "heatmap-points", effectiveHeatmapId, heatmapForm.type],
     queryFn: () => getWebsiteHeatmapPoints(effectiveHeatmapId, { type: heatmapForm.type, limit: 8000 }),
-    enabled: Boolean(effectiveHeatmapId),
+    enabled: activeTab === "heatmaps" && Boolean(effectiveHeatmapId),
   });
   const comparePointsQuery = useQuery({
     queryKey: ["website-analytics", "heatmap-points", compareHeatmapId, heatmapForm.type],
     queryFn: () => getWebsiteHeatmapPoints(compareHeatmapId, { type: heatmapForm.type, limit: 8000 }),
-    enabled: Boolean(compareHeatmapId),
+    enabled: activeTab === "heatmaps" && Boolean(compareHeatmapId),
   });
   const behaviorQueryParams = {
     ...analyticsFilters,
@@ -412,12 +440,12 @@ export default function WebsiteAnalyticsPage() {
   const behaviorIssuesQuery = useQuery({
     queryKey: ["website-analytics", "behavior-issues", behaviorQueryParams],
     queryFn: () => getWebsiteBehaviorIssues(behaviorQueryParams),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "behavior",
   });
   const behaviorSignalsQuery = useQuery({
     queryKey: ["website-analytics", "behavior-signals", behaviorQueryParams],
     queryFn: () => getWebsiteBehaviorSignals(behaviorQueryParams),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "behavior",
   });
   const issueDetailQuery = useQuery({
     queryKey: ["website-analytics", "behavior-issue", selectedIssueId],
@@ -445,12 +473,12 @@ export default function WebsiteAnalyticsPage() {
   const aiInsightsQuery = useQuery({
     queryKey: ["website-analytics", "ai-insights", aiInsightParams],
     queryFn: () => getWebsiteAiInsights(aiInsightParams),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "ai",
   });
   const aiConversationsQuery = useQuery({
     queryKey: ["website-analytics", "ai-conversations", activeSiteId],
     queryFn: () => getWebsiteAiConversations({ siteId: activeSiteId }),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "ai",
   });
   const selectedAiConversation = selectedAiConversationId
     ? (aiConversationsQuery.data || []).find((item) => item.id === selectedAiConversationId)
@@ -458,7 +486,7 @@ export default function WebsiteAnalyticsPage() {
   const aiMessagesQuery = useQuery({
     queryKey: ["website-analytics", "ai-messages", selectedAiConversation?.id],
     queryFn: () => getWebsiteAiMessages(selectedAiConversation!.id),
-    enabled: Boolean(selectedAiConversation?.id),
+    enabled: activeTab === "ai" && Boolean(selectedAiConversation?.id),
   });
   const liveQueryParams = {
     siteId: activeSiteId,
@@ -471,19 +499,19 @@ export default function WebsiteAnalyticsPage() {
   const liveOverviewQuery = useQuery({
     queryKey: ["website-analytics", "live-overview", liveQueryParams],
     queryFn: () => getWebsiteLiveOverview(liveQueryParams),
-    enabled: Boolean(activeSiteId),
-    refetchInterval: 5000,
+    enabled: Boolean(activeSiteId) && activeTab === "live",
+    refetchInterval: activeTab === "live" ? 5000 : false,
   });
   const liveSessionsQuery = useQuery({
     queryKey: ["website-analytics", "live-sessions", liveQueryParams],
     queryFn: () => getWebsiteLiveSessions(liveQueryParams),
-    enabled: Boolean(activeSiteId),
-    refetchInterval: 5000,
+    enabled: Boolean(activeSiteId) && activeTab === "live",
+    refetchInterval: activeTab === "live" ? 5000 : false,
   });
   const integrationsQuery = useQuery({
     queryKey: ["website-analytics", "integrations", activeSiteId],
     queryFn: () => getWebsiteAnalyticsIntegrations({ siteId: activeSiteId }),
-    enabled: Boolean(activeSiteId),
+    enabled: Boolean(activeSiteId) && activeTab === "integrations",
   });
   const selectedIntegration = selectedIntegrationId
     ? (integrationsQuery.data || []).find((item) => item.id === selectedIntegrationId)
@@ -491,17 +519,17 @@ export default function WebsiteAnalyticsPage() {
   const integrationDeliveriesQuery = useQuery({
     queryKey: ["website-analytics", "integration-deliveries", selectedIntegration?.id],
     queryFn: () => getWebsiteAnalyticsIntegrationDeliveries(selectedIntegration!.id),
-    enabled: Boolean(selectedIntegration?.id),
+    enabled: activeTab === "integrations" && Boolean(selectedIntegration?.id),
   });
-  const reportOverviewQuery = useQuery({ queryKey: ["website-analytics", "report-overview", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportOverview(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const reportPagesQuery = useQuery({ queryKey: ["website-analytics", "report-pages", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportPages(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const reportAcquisitionQuery = useQuery({ queryKey: ["website-analytics", "report-acquisition", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportAcquisition(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const reportBehaviorQuery = useQuery({ queryKey: ["website-analytics", "report-behavior", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportBehavior(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const reportTechnicalQuery = useQuery({ queryKey: ["website-analytics", "report-technical", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportTechnical(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const reportConversionsQuery = useQuery({ queryKey: ["website-analytics", "report-conversions", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportConversions(analyticsFilters), enabled: Boolean(activeSiteId) });
-  const retentionPreviewQuery = useQuery({ queryKey: ["website-analytics", "retention-preview", activeSiteId], queryFn: () => getWebsiteAnalyticsRetentionPreview({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) });
-  const storageUsageQuery = useQuery({ queryKey: ["website-analytics", "storage", activeSiteId], queryFn: () => getWebsiteAnalyticsStorageUsage({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) });
-  const ingestionHealthQuery = useQuery({ queryKey: ["website-analytics", "ingestion", activeSiteId], queryFn: () => getWebsiteAnalyticsIngestionHealth({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) });
+  const reportOverviewQuery = useQuery({ queryKey: ["website-analytics", "report-overview", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportOverview(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const reportPagesQuery = useQuery({ queryKey: ["website-analytics", "report-pages", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportPages(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const reportAcquisitionQuery = useQuery({ queryKey: ["website-analytics", "report-acquisition", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportAcquisition(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const reportBehaviorQuery = useQuery({ queryKey: ["website-analytics", "report-behavior", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportBehavior(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const reportTechnicalQuery = useQuery({ queryKey: ["website-analytics", "report-technical", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportTechnical(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const reportConversionsQuery = useQuery({ queryKey: ["website-analytics", "report-conversions", analyticsFilters], queryFn: () => getWebsiteAnalyticsReportConversions(analyticsFilters), enabled: Boolean(activeSiteId) && activeTab === "reports" });
+  const retentionPreviewQuery = useQuery({ queryKey: ["website-analytics", "retention-preview", activeSiteId], queryFn: () => getWebsiteAnalyticsRetentionPreview({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) && activeTab === "admin" });
+  const storageUsageQuery = useQuery({ queryKey: ["website-analytics", "storage", activeSiteId], queryFn: () => getWebsiteAnalyticsStorageUsage({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) && activeTab === "admin" });
+  const ingestionHealthQuery = useQuery({ queryKey: ["website-analytics", "ingestion", activeSiteId], queryFn: () => getWebsiteAnalyticsIngestionHealth({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) && activeTab === "admin" });
 
   const createMutation = useMutation<WebsiteAnalyticsSite, Error, Parameters<typeof createWebsiteAnalyticsSite>[0]>({
     mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", createWebsiteAnalyticsSite),
@@ -510,11 +538,12 @@ export default function WebsiteAnalyticsPage() {
       setSelectedSiteId(site.id);
       requestedSnippetSiteId.current = null;
       setSnippet("");
+      setPrivacyDraft(null);
+      setPrivacyInputDraft(null);
       setActiveTab("privacy");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics"] });
       toast({ title: "Website added", description: "Generate its tracking script and install it on your website." });
     },
-    onError: (error) => toast({ title: "Could not add website", description: error.message, variant: "destructive" }),
   });
 
   const snippetMutation = useMutation({
@@ -536,6 +565,8 @@ export default function WebsiteAnalyticsPage() {
     ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
+      setPrivacyDraft(null);
+      setPrivacyInputDraft(null);
       toast({ title: "Privacy settings saved" });
     },
   });
@@ -549,7 +580,6 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: variables.isActive ? "Website reactivated" : "Website disabled" });
     },
-    onError: (error) => toast({ title: "Could not update website", description: error.message, variant: "destructive" }),
   });
   const disableSiteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsSite),
@@ -557,7 +587,6 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: "Website disabled", description: "Public tracking calls for this site will now be rejected." });
     },
-    onError: (error: Error) => toast({ title: "Could not disable website", description: error.message, variant: "destructive" }),
   });
   const favoriteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(
@@ -586,8 +615,13 @@ export default function WebsiteAnalyticsPage() {
     mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", shareWebsiteRecording),
     onSuccess: async (result) => {
       const url = `${window.location.origin}/shared-recording/${result.shareToken}`;
-      await navigator.clipboard.writeText(url);
-      toast({ title: "Share link copied", description: "The public replay link is now on your clipboard." });
+      setShareUrl(url);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast({ title: "Share link copied" });
+      } catch {
+        toast({ title: "Share link ready", description: "Copy the link shown in the recording details." });
+      }
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recording", selectedRecordingId] });
     },
   });
@@ -660,7 +694,7 @@ export default function WebsiteAnalyticsPage() {
     mutationFn: withWebsiteAnalyticsPermission(
       canUpdateWebsiteAnalytics,
       "update",
-      (id: string) => runWebsiteFunnel(id, { dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59`, segmentId: filters.segmentId || undefined, filters: analyticsFilters }),
+      (id: string) => runWebsiteFunnel(id, { ...getWebsiteAnalyticsActionDateRange(filters.dateFrom, filters.dateTo), segmentId: filters.segmentId || undefined, filters: analyticsFilters }),
     ),
     onSuccess: async (run) => {
       setSelectedRunId(run.id);
@@ -672,7 +706,7 @@ export default function WebsiteAnalyticsPage() {
     mutationFn: withWebsiteAnalyticsPermission(
       canUpdateWebsiteAnalytics,
       "update",
-      () => analyzeWebsiteJourneys({ ...analyticsFilters, siteId: activeSiteId, dateFrom: `${filters.dateFrom}T00:00:00`, dateTo: `${filters.dateTo}T23:59:59` }),
+      () => analyzeWebsiteJourneys({ ...analyticsFilters, siteId: activeSiteId, ...getWebsiteAnalyticsActionDateRange(filters.dateFrom, filters.dateTo) }),
     ),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "journey"] });
@@ -796,11 +830,15 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integrations"] });
     },
   });
-  const testIntegrationMutation = useMutation({
+  const testIntegrationMutation = useMutation<WebsiteAnalyticsWebhookDelivery, Error, string>({
     mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", testWebsiteAnalyticsIntegration),
-    onSuccess: async () => {
+    onSuccess: async (delivery) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integration-deliveries"] });
-      toast({ title: "Integration test queued" });
+      toast({
+        title: delivery.status === "SENT" ? "Integration test delivered" : "Integration test failed",
+        description: delivery.status === "SENT" ? undefined : delivery.responseBody || "Check the delivery log.",
+        variant: delivery.status === "SENT" ? undefined : "destructive",
+      });
     },
   });
   const visitorExportMutation = useMutation<Awaited<ReturnType<typeof exportWebsiteAnalyticsVisitor>>, Error, Parameters<typeof exportWebsiteAnalyticsVisitor>[0]>({
@@ -840,6 +878,8 @@ export default function WebsiteAnalyticsPage() {
     setSelectedSiteId(id);
     requestedSnippetSiteId.current = null;
     setSnippet("");
+    setPrivacyDraft(null);
+    setPrivacyInputDraft(null);
     setFilters((current) => ({ ...current, segmentId: "" }));
   };
   const setDatePreset = (days: number | null) => {
@@ -943,7 +983,14 @@ export default function WebsiteAnalyticsPage() {
   }, [replayEvents]);
 
   useEffect(() => {
-    if (!activeSiteId) return;
+    setShareUrl("");
+  }, [selectedRecordingId]);
+
+  useEffect(() => {
+    if (!activeSiteId || activeTab !== "live") {
+      setLiveStatus("disconnected");
+      return;
+    }
     setLiveStatus("connecting");
     const source = createWebsiteLiveEventSource(liveQueryParams);
     const refresh = () => {
@@ -955,7 +1002,13 @@ export default function WebsiteAnalyticsPage() {
     source.onerror = () => setLiveStatus("disconnected");
     ["overview.updated", "session.started", "session.updated", "session.ended", "event.received", "error.received", "behavior.detected", "recording.started", "recording.ended"].forEach((type) => {
       source.addEventListener(type, (event) => {
-        const payload = JSON.parse((event as MessageEvent).data || "{}");
+        let payload: Record<string, unknown> = {};
+        try {
+          payload = JSON.parse((event as MessageEvent).data || "{}");
+        } catch {
+          refresh();
+          return;
+        }
         if (["event.received", "error.received", "behavior.detected"].includes(type)) {
           setLiveEvents((current) => [{ id: `${type}-${Date.now()}-${Math.random()}`, type, payload, at: new Date().toISOString() }, ...current].slice(0, 80));
         }
@@ -963,22 +1016,65 @@ export default function WebsiteAnalyticsPage() {
       });
     });
     return () => source.close();
-  }, [activeSiteId, liveFilters.path, liveFilters.country, liveFilters.device, liveFilters.hasJsError, liveFilters.hasBehaviorSignal]);
+  }, [activeSiteId, activeTab, liveFilters.path, liveFilters.country, liveFilters.device, liveFilters.hasJsError, liveFilters.hasBehaviorSignal]);
 
   const copySnippet = async () => {
     if (!snippet) return;
-    await navigator.clipboard.writeText(snippet);
-    toast({ title: "Snippet copied", description: "Paste it before the closing body tag on your website." });
+    try {
+      await navigator.clipboard.writeText(snippet);
+      toast({ title: "Snippet copied", description: "Paste it before the closing body tag on your website." });
+    } catch {
+      toast({ title: "Could not copy snippet", description: "Select the script text and copy it manually.", variant: "destructive" });
+    }
   };
 
-  const privacy = (selectedSite?.privacySettings || {}) as Record<string, any>;
+  const privacy = (selectedSite && privacyDraft?.siteId === selectedSite.id ? privacyDraft.values : selectedSite?.privacySettings || {}) as Record<string, any>;
+  const privacyDirty = Boolean(selectedSite && (privacyDraft?.siteId === selectedSite.id || privacyInputDraft?.siteId === selectedSite.id));
   const updatePrivacy = (patch: Record<string, unknown>) => {
     if (!canUpdateWebsiteAnalytics || !selectedSite) return;
-    updateSiteMutation.mutate({ id: selectedSite.id, privacySettings: { ...privacy, ...patch } });
+    setPrivacyDraft({ siteId: selectedSite.id, values: { ...privacy, ...patch } });
+  };
+  const getPrivacyInputValue = (key: PrivacyInputKey): string => {
+    if (selectedSite && privacyInputDraft?.siteId === selectedSite.id && privacyInputDraft.values[key] !== undefined) {
+      return privacyInputDraft.values[key]!;
+    }
+    if (key === "dataRetentionDays") return String(privacy.dataRetentionDays || privacy.retentionDays || 30);
+    if (key === "recordingRetentionDays") return String(privacy.recordingRetentionDays || 30);
+    return Array.isArray(privacy[key]) ? privacy[key].join(", ") : "";
+  };
+  const updatePrivacyInput = (key: PrivacyInputKey, value: string) => {
+    if (!canUpdateWebsiteAnalytics || !selectedSite) return;
+    setPrivacyInputDraft((current) => ({
+      siteId: selectedSite.id,
+      values: { ...(current?.siteId === selectedSite.id ? current.values : {}), [key]: value },
+    }));
+  };
+  const savePrivacy = () => {
+    if (!canUpdateWebsiteAnalytics || !selectedSite || !privacyDirty) return;
+    const nextPrivacy = { ...privacy };
+    const inputs = privacyInputDraft?.siteId === selectedSite.id ? privacyInputDraft.values : {};
+    for (const [key, value] of Object.entries(inputs) as Array<[PrivacyInputKey, string]>) {
+      if (key === "dataRetentionDays" || key === "recordingRetentionDays") {
+        const days = Number(value);
+        if (!Number.isInteger(days) || days < 1) {
+          toast({ title: "Invalid retention period", description: "Enter a whole number of days greater than zero.", variant: "destructive" });
+          return;
+        }
+        nextPrivacy[key] = days;
+        if (key === "dataRetentionDays") nextPrivacy.retentionDays = days;
+      } else {
+        nextPrivacy[key] = value.split(",").map((item) => item.trim()).filter(Boolean);
+      }
+    }
+    updateSiteMutation.mutate({ id: selectedSite.id, privacySettings: nextPrivacy });
   };
 
   const generateHeatmap = () => {
     if (!canCreateWebsiteAnalytics || !activeSiteId) return;
+    if (heatmapForm.dateFrom > heatmapForm.dateTo) {
+      toast({ title: "Invalid date range", description: "The end date must be on or after the start date.", variant: "destructive" });
+      return;
+    }
     heatmapMutation.mutate({
       siteId: activeSiteId,
       path: heatmapForm.path || "/",
@@ -1267,7 +1363,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-3">
                   <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] h-10 px-4" disabled={!activeSiteId || snippetMutation.isPending} onClick={() => activeSiteId && snippetMutation.mutate(activeSiteId)}>Generate Script</Button>
-                  <Button variant="outline" className="gap-2 rounded-xl border-[rgba(15,23,42,0.06)] h-10 px-4 bg-[#F8FAFC]" disabled={!snippet} onClick={copySnippet}><Copy size={16} />Copy to clipboard</Button>
+                  <Button variant="outline" className="gap-2 rounded-xl border-[rgba(15,23,42,0.06)] h-10 px-4 bg-[#F8FAFC]" disabled={!snippet} onClick={() => void copySnippet()}><Copy size={16} />Copy to clipboard</Button>
                 </div>
                 <Textarea readOnly value={snippet || "Tracking snippet will appear here."} className="mt-5 flex-1 min-h-[160px] rounded-xl border-[rgba(15,23,42,0.06)] bg-[#0F172A] p-4 font-mono text-xs text-[#E2E8F0] shadow-inner focus-visible:ring-0" />
               </div>
@@ -1299,29 +1395,30 @@ export default function WebsiteAnalyticsPage() {
                   ))}
                   <div className="space-y-2">
                     <Label>Retention Days</Label>
-                    <Input type="number" value={privacy.dataRetentionDays || privacy.retentionDays || 30} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ dataRetentionDays: Number(event.target.value || 30), retentionDays: Number(event.target.value || 30) })} />
+                    <Input type="number" min={1} value={getPrivacyInputValue("dataRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("dataRetentionDays", event.target.value)} />
                   </div>
                   <div className="space-y-2">
                     <Label>Recording Retention Days</Label>
-                    <Input type="number" value={privacy.recordingRetentionDays || 30} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ recordingRetentionDays: Number(event.target.value || 30) })} />
+                    <Input type="number" min={1} value={getPrivacyInputValue("recordingRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("recordingRetentionDays", event.target.value)} />
                   </div>
                   <div className="space-y-2">
                     <Label>Mask Selectors</Label>
-                    <Input value={(privacy.maskSelectors || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ maskSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".private, [data-secret]" />
+                    <Input value={getPrivacyInputValue("maskSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("maskSelectors", event.target.value)} placeholder=".private, [data-secret]" />
                   </div>
                   <div className="space-y-2">
                     <Label>Block Selectors</Label>
-                    <Input value={(privacy.blockSelectors || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ blockSelectors: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder=".billing-card, iframe" />
+                    <Input value={getPrivacyInputValue("blockSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockSelectors", event.target.value)} placeholder=".billing-card, iframe" />
                   </div>
                   <div className="space-y-2">
                     <Label>Allowed Domains</Label>
-                    <Input value={(privacy.allowedDomains || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ allowedDomains: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="example.com, app.example.com" />
+                    <Input value={getPrivacyInputValue("allowedDomains")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("allowedDomains", event.target.value)} placeholder="example.com, app.example.com" />
                   </div>
                   <div className="space-y-2">
                     <Label>Blocked Countries</Label>
-                    <Input value={(privacy.blockedCountries || []).join(", ")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ blockedCountries: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} placeholder="EU, Germany" />
+                    <Input value={getPrivacyInputValue("blockedCountries")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockedCountries", event.target.value)} placeholder="EU, Germany" />
                   </div>
                 </div>
+                {canUpdateWebsiteAnalytics ? <Button className="mt-4 w-full bg-[#0891B2] text-white hover:bg-[#0E7490]" disabled={!privacyDirty || updateSiteMutation.isPending} onClick={savePrivacy}>{updateSiteMutation.isPending ? "Saving..." : "Save privacy settings"}</Button> : null}
               </div>
             </section>
             <section className="rounded-lg border border-[#E2E8F0] bg-white p-5">
@@ -1329,8 +1426,8 @@ export default function WebsiteAnalyticsPage() {
               <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]">
                 <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" />
                 <Input value={privacyTool.externalUserId} onChange={(event) => setPrivacyTool((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="External user ID" />
-                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || visitorExportMutation.isPending} onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
-                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || visitorDeleteMutation.isPending} onClick={() => visitorDeleteMutation.mutate(privacyTool)}>Delete</Button>
+                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorExportMutation.isPending} onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
+                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorDeleteMutation.isPending} onClick={() => { if (window.confirm("Permanently delete this visitor's tracked data?")) visitorDeleteMutation.mutate(privacyTool); }}>Delete</Button>
               </div>
               {privacyExport ? <pre className="mt-4 max-h-80 overflow-auto rounded-md bg-[#F8FAFC] p-3 text-xs text-[#475569]">{JSON.stringify(privacyExport, null, 2)}</pre> : null}
             </section>
@@ -1407,7 +1504,9 @@ export default function WebsiteAnalyticsPage() {
                         <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={() => setSelectedRecordingId(recording.id)} className="gap-2"><Eye size={14} />Open</Button></td>
                       </tr>
                     ))}
-                    {recordings.length === 0 ? <tr><td colSpan={11} className="px-4 py-10 text-center text-[#64748B]">No recordings yet. Recordings appear after the snippet is installed and visitors browse your website.</td></tr> : null}
+                    {recordings.length === 0 ? <tr><td colSpan={11} className="px-4 py-10 text-center text-[#64748B]">
+                      {recordingsQuery.isPending ? "Loading recordings..." : recordingsQuery.isError ? <span>Could not load recordings. <Button size="sm" variant="link" onClick={() => void recordingsQuery.refetch()}>Retry</Button></span> : "No recordings yet. Recordings appear after the snippet is installed and visitors browse your website."}
+                    </td></tr> : null}
                   </tbody>
                 </table>
               </div>
@@ -1415,13 +1514,14 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="live" className="mt-0 space-y-6">
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <QueryState label="live overview" query={liveOverviewQuery} />
+            {!liveOverviewQuery.isPending && !liveOverviewQuery.isError ? <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <StatCard title="Active Sessions" subtitle="Now on site" value={formatNumber(liveOverview?.activeSessionCount)} icon={Wifi} color="teal" delay={0.1} />
               <StatCard title="Active Visitors" subtitle="Live distinct users" value={formatNumber(liveOverview?.activeVisitors)} icon={Globe2} color="blue" delay={0.2} />
               <StatCard title="Live Errors" subtitle="Recent JS errors" value={formatNumber(liveOverview?.liveErrorsCount)} icon={AlertTriangle} color="red" delay={0.3} />
               <StatCard title="Behavior Alerts" subtitle="Recent anomalies" value={formatNumber(liveOverview?.liveBehaviorAlertsCount)} icon={MousePointerClick} color="gold" delay={0.4} />
               <StatCard title="Recording Now" subtitle="Active recordings" value={formatNumber(liveOverview?.activeRecordingsCount)} icon={Eye} color="purple" delay={0.5} />
-            </section>
+            </section> : null}
 
             <section className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
               <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1485,7 +1585,9 @@ export default function WebsiteAnalyticsPage() {
                           </td>
                         </tr>
                       ))}
-                      {liveSessions.length === 0 ? <tr><td colSpan={12} className="px-6 py-12 text-center text-[#64748B] bg-[#F8FAFC]">No active visitors right now.</td></tr> : null}
+                      {liveSessions.length === 0 ? <tr><td colSpan={12} className="px-6 py-12 text-center text-[#64748B] bg-[#F8FAFC]">
+                        {liveSessionsQuery.isPending ? "Loading live sessions..." : liveSessionsQuery.isError ? <span>Could not load live sessions. <Button size="sm" variant="link" onClick={() => void liveSessionsQuery.refetch()}>Retry</Button></span> : "No active visitors right now."}
+                      </td></tr> : null}
                     </tbody>
                   </table>
                 </div>
@@ -1495,13 +1597,13 @@ export default function WebsiteAnalyticsPage() {
                 <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                   <h3 className="text-base font-semibold text-[#0F172A]">Top Live Pages</h3>
                   <div className="mt-4 space-y-2">
-                    {(liveOverview?.topCurrentPages || []).length === 0 ? <p className="text-sm text-[#475569]">No live pages yet.</p> : null}
-                    {(liveOverview?.topCurrentPages || []).map((page) => (
+                    {!liveOverviewQuery.isPending && !liveOverviewQuery.isError && (liveOverview?.topCurrentPages || []).length === 0 ? <p className="text-sm text-[#475569]">No live pages yet.</p> : null}
+                    {!liveOverviewQuery.isPending && !liveOverviewQuery.isError ? (liveOverview?.topCurrentPages || []).map((page) => (
                       <div key={page.path} className="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFC] px-4 py-3 text-sm border border-[rgba(15,23,42,0.06)]">
                         <span className="truncate text-[#475569] font-medium">{page.path}</span>
                         <Badge variant="secondary" className="bg-white">{page.count}</Badge>
                       </div>
-                    ))}
+                    )) : null}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
@@ -1548,7 +1650,7 @@ export default function WebsiteAnalyticsPage() {
                   </select>
                 </div>
                 <div className="flex items-end">
-                  <Button disabled={!canCreateWebsiteAnalytics || !activeSiteId || heatmapMutation.isPending} onClick={generateHeatmap} className="w-full h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Generate</Button>
+                  <Button disabled={!canCreateWebsiteAnalytics || !activeSiteId || !heatmapForm.dateFrom || !heatmapForm.dateTo || heatmapForm.dateFrom > heatmapForm.dateTo || heatmapMutation.isPending} onClick={generateHeatmap} className="w-full h-10 px-6 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Generate</Button>
                 </div>
               </div>
               <div className="mt-5 flex flex-wrap gap-3">
@@ -2068,30 +2170,32 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="reports" className="mt-0 space-y-6">
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+            <QueryState label="report overview" query={reportOverviewQuery} />
+            {!reportOverviewQuery.isPending && !reportOverviewQuery.isError ? <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
               <StatCard title="Sessions" subtitle="Total tracked" value={formatNumber(reportOverview.sessions)} icon={Activity} color="teal" delay={0.1} />
               <StatCard title="Visitors" subtitle="Unique users" value={formatNumber(reportOverview.uniqueVisitors)} icon={Globe2} color="blue" delay={0.15} />
               <StatCard title="Page Views" subtitle="Total viewed" value={formatNumber(reportOverview.pageViews)} icon={Search} color="purple" delay={0.2} />
               <StatCard title="Avg Duration" subtitle="Session length" value={formatDuration(reportOverview.averageDurationMs)} icon={Clock} color="orange" delay={0.25} />
               <StatCard title="Behavior Issues" subtitle="Rage clicks, etc" value={formatNumber(reportOverview.behaviorIssues)} icon={AlertTriangle} color="rose" delay={0.3} />
               <StatCard title="Conversions" subtitle="Completed funnels" value={formatNumber(reportOverview.funnelConversions)} icon={MousePointerClick} color="teal" delay={0.35} />
-            </section>
+            </section> : null}
             <section className="grid gap-6 xl:grid-cols-2">
               {[
-                ["Top Pages", reportPagesQuery.data || [], "path", "pageViews"],
-                ["Acquisition", reportAcquisitionQuery.data || [], "name", "sessions"],
-                ["Behavior Issues", reportBehaviorQuery.data || [], "type", "occurrenceCount"],
-                ["Technical Errors", reportTechnicalQuery.data || [], "path", "type"],
-                ["Funnel Conversions", reportConversionsQuery.data || [], "funnel.name", "conversionRate"],
-              ].map(([title, rows, labelKey, valueKey]: any) => (
+                ["Top Pages", reportPagesQuery, "path", "pageViews"],
+                ["Acquisition", reportAcquisitionQuery, "name", "sessions"],
+                ["Behavior Issues", reportBehaviorQuery, "type", "occurrenceCount"],
+                ["Technical Errors", reportTechnicalQuery, "path", "type"],
+                ["Funnel Conversions", reportConversionsQuery, "funnel.name", "conversionRate"],
+              ].map(([title, query, labelKey, valueKey]: any) => (
                 <div key={title} className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white shadow-sm overflow-hidden flex flex-col">
                   <div className="border-b border-[rgba(15,23,42,0.06)] p-6 bg-[#F8FAFC]"><h2 className="text-base font-semibold text-[#0F172A]">{title}</h2></div>
                   <div className="divide-y divide-[rgba(15,23,42,0.06)] flex-1 overflow-y-auto">
-                    {rows.slice(0, 8).map((row: any, index: number) => {
+                    <QueryState label={title.toLowerCase()} query={query} />
+                    {!query.isPending && !query.isError ? (query.data || []).slice(0, 8).map((row: any, index: number) => {
                       const label = labelKey.includes(".") ? row.funnel?.name : row[labelKey];
                       return <div key={`${title}-${index}`} className="flex justify-between items-center gap-4 p-5 hover:bg-[#F8FAFC] transition-colors"><span className="truncate text-sm font-medium text-[#0F172A]">{label || "-"}</span><Badge variant="secondary" className="bg-white border border-[rgba(15,23,42,0.06)]">{String(row[valueKey] ?? "-")}</Badge></div>;
-                    })}
-                    {rows.length === 0 ? <p className="p-6 text-sm text-[#475569] text-center bg-[#F8FAFC]">No data yet.</p> : null}
+                    }) : null}
+                    {!query.isPending && !query.isError && (query.data || []).length === 0 ? <p className="p-6 text-sm text-[#475569] text-center bg-[#F8FAFC]">No data yet.</p> : null}
                   </div>
                 </div>
               ))}
@@ -2099,19 +2203,22 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="admin" className="mt-0 space-y-6">
-            <section className="grid gap-4 md:grid-cols-3">
+            <QueryState label="storage usage" query={storageUsageQuery} />
+            {!storageUsageQuery.isPending && !storageUsageQuery.isError ? <section className="grid gap-4 md:grid-cols-3">
               <StatCard title="Recording Storage" subtitle="Used space" value={`${Math.round((storageUsageQuery.data?.recordingBytes || 0) / 1024)} KB`} icon={Eye} color="teal" delay={0.1} />
               <StatCard title="Events Stored" subtitle="Total events" value={formatNumber(storageUsageQuery.data?.eventCount)} icon={Activity} color="blue" delay={0.2} />
               <StatCard title="Sessions Stored" subtitle="Total sessions" value={formatNumber(storageUsageQuery.data?.sessionCount)} icon={Globe2} color="purple" delay={0.3} />
-            </section>
+            </section> : null}
             <section className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm flex flex-col">
                 <h2 className="text-base font-semibold text-[#0F172A]">Ingestion Health</h2>
-                <pre className="mt-5 flex-1 rounded-xl bg-[#F8FAFC] p-4 text-xs text-[#475569] border border-[rgba(15,23,42,0.06)] overflow-auto scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(ingestionHealthQuery.data || {}, null, 2)}</pre>
+                <QueryState label="ingestion health" query={ingestionHealthQuery} />
+                {!ingestionHealthQuery.isPending && !ingestionHealthQuery.isError ? <pre className="mt-5 flex-1 rounded-xl bg-[#F8FAFC] p-4 text-xs text-[#475569] border border-[rgba(15,23,42,0.06)] overflow-auto scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(ingestionHealthQuery.data, null, 2)}</pre> : null}
               </div>
               <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm flex flex-col">
                 <h2 className="text-base font-semibold text-[#0F172A]">Retention Preview</h2>
-                <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-[#F8FAFC] p-4 text-xs text-[#475569] border border-[rgba(15,23,42,0.06)] scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data || [], null, 2)}</pre>
+                <QueryState label="retention preview" query={retentionPreviewQuery} />
+                {!retentionPreviewQuery.isPending && !retentionPreviewQuery.isError ? <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-[#F8FAFC] p-4 text-xs text-[#475569] border border-[rgba(15,23,42,0.06)] scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data, null, 2)}</pre> : null}
                 <Button className="mt-5 h-10 w-full rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={() => retentionCleanupMutation.mutate()}>Run Cleanup</Button>
               </div>
             </section>
@@ -2206,6 +2313,7 @@ export default function WebsiteAnalyticsPage() {
                       <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || shareMutation.isPending} onClick={() => shareMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] gap-2"><Share2 size={16} />Share</Button>
                       <Button disabled={!canUpdateWebsiteAnalytics || recordingAiSummaryMutation.isPending} onClick={() => recordingAiSummaryMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white gap-2"><Sparkles size={16} />AI Summary</Button>
                     </div>
+                    {shareUrl ? <Input readOnly aria-label="Recording share link" value={shareUrl} className="mt-3 w-full text-xs" onFocus={(event) => event.target.select()} /> : null}
                     <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)] space-y-3 text-sm text-[#475569]">
                       <p className="flex justify-between"><span className="font-medium text-[#0F172A]">Site:</span> <span>{recordingDetail.site?.name}</span></p>
                       <p className="flex justify-between"><span className="font-medium text-[#0F172A]">Entry:</span> <span className="truncate max-w-[150px]">{recordingDetail.session?.entryUrl || "-"}</span></p>

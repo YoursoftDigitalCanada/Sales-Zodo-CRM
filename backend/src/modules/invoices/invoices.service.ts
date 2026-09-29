@@ -13,6 +13,7 @@ import { prisma } from '../../config/database';
 import { config } from '../../config';
 import { communicationLogService } from '../communication-logs/communication-log.service';
 import { bookkeepingService } from '../accounting-engine';
+import { ledgerMoney } from '../accounting-engine/ledger/ledger-money';
 import { filesService } from '../files/files.service';
 import { documentsService } from '../documents/documents.service';
 import fs from 'fs/promises';
@@ -150,25 +151,25 @@ export class InvoicesService {
         throw new Error('Unable to complete invoice payment transaction');
     }
 
-    private paymentContribution(payment: Record<string, any>): number {
+    private paymentContribution(payment: Record<string, any>): Prisma.Decimal {
         const status = String(payment.status || '').toUpperCase();
-        if (status === 'SUCCESSFUL') return Number(payment.amount || 0);
+        if (status === 'SUCCESSFUL') return ledgerMoney(payment.amount);
         if (status === 'PARTIALLY_REFUNDED') {
-            return Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0);
+            return Prisma.Decimal.max(ledgerMoney(payment.amount).minus(ledgerMoney(payment.refundAmount ?? 0)), 0);
         }
-        return 0;
+        return new Prisma.Decimal(0);
     }
 
     private async adjustClientRevenue(
         client: any,
         tenantId: string,
         clientId: string | null | undefined,
-        delta: number,
+        delta: Prisma.Decimal,
     ): Promise<void> {
-        if (!clientId || !Number.isFinite(delta) || delta === 0) return;
+        if (!clientId || delta.isZero()) return;
         const updated = await client.client.updateMany({
             where: { id: clientId, tenantId },
-            data: { totalRevenue: { increment: delta } },
+            data: { totalRevenue: { increment: delta.toFixed(2) } },
         });
         if (updated.count !== 1) {
             throw new NotFoundError('Account not found', ErrorCodes.RESOURCE_NOT_FOUND);
@@ -2741,21 +2742,14 @@ export class InvoicesService {
         return dto;
     }
 
-    async recordPayment(id: string, tenantId: string, data: RecordInvoicePaymentDto, actorUserId?: string) {
+    async recordPayment(id: string, tenantId: string, data: RecordInvoicePaymentDto, actorUserId?: string, idempotencyKey?: string) {
         const existing = await invoicesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
         if (existing.status === 'CANCELLED') {
             throw new BadRequestError('Cancelled invoices cannot accept payments', ErrorCodes.INVALID_INPUT);
         }
 
-        const amount = Number(data.amount || 0);
-        const amountDue = Number((existing as any).amountDue || 0);
-        if (!Number.isFinite(amount) || amount <= 0) {
-            throw new BadRequestError('Payment amount must be greater than zero', ErrorCodes.INVALID_INPUT);
-        }
-        if (amount > amountDue) {
-            throw new BadRequestError('Payment amount cannot exceed the invoice balance due', ErrorCodes.INVALID_INPUT);
-        }
+        const amount = ledgerMoney(data.amount, true);
 
         const supportsTransactionalBookkeeping = typeof (bookkeepingService as any).setupIfEmpty === 'function';
         if (supportsTransactionalBookkeeping) await bookkeepingService.setupIfEmpty(tenantId);
@@ -2763,25 +2757,25 @@ export class InvoicesService {
             id,
             tenantId,
             data,
-            async (client, payment, updatedInvoice) => {
-                await this.adjustClientRevenue(client, tenantId, (existing as any).clientId, amount);
+            async (client, payment, updatedInvoice, previousInvoice) => {
+                await this.adjustClientRevenue(client, tenantId, previousInvoice.clientId, amount);
                 if (supportsTransactionalBookkeeping) {
                     await bookkeepingService.syncInvoicePayment(tenantId, payment.id, client);
                 }
                 const eventBase = {
                     tenantId,
                     invoiceId: id,
-                    invoiceNumber: (existing as any).invoiceNumber || '',
-                    clientId: (existing as any).clientId || undefined,
-                    contactId: (existing as any).contactId || undefined,
-                    projectId: (existing as any).projectId || undefined,
-                    proposalId: (existing as any).quoteId || undefined,
-                    contractId: (existing as any).contractId || undefined,
+                    invoiceNumber: previousInvoice.invoiceNumber || '',
+                    clientId: previousInvoice.clientId || undefined,
+                    contactId: previousInvoice.contactId || undefined,
+                    projectId: previousInvoice.projectId || undefined,
+                    proposalId: previousInvoice.quoteId || undefined,
+                    contractId: previousInvoice.contractId || undefined,
                 };
-                if ((existing as any).status !== updatedInvoice.status) {
+                if (previousInvoice.status !== updatedInvoice.status) {
                     await domainEventOutbox.enqueue(client, 'invoice.statusChanged', {
                         ...eventBase,
-                        oldStatus: (existing as any).status || 'DRAFT',
+                        oldStatus: previousInvoice.status || 'DRAFT',
                         newStatus: updatedInvoice.status,
                         ownerUserId: actorUserId,
                     }, {
@@ -2792,7 +2786,7 @@ export class InvoicesService {
                 await domainEventOutbox.enqueue(client, 'payment.received', {
                     ...eventBase,
                     paymentId: payment.id,
-                    amount,
+                    amount: amount.toNumber(),
                     status: updatedInvoice.status,
                     paidByUserId: actorUserId,
                 }, {
@@ -2800,12 +2794,14 @@ export class InvoicesService {
                     dedupeKey: `payment.received:${payment.id}`,
                 });
             },
+            idempotencyKey,
         );
         const dto = toInvoiceResponseDto(invoice);
+        if ((invoice as any).paymentWasCreated === false) return dto;
         const latestPayment = (invoice as any).recordedPayment
             || (Array.isArray((invoice as any).payments) ? (invoice as any).payments[0] : null);
         const clientId = (existing as any).clientId || (existing as any).client?.id;
-        const newStatus = String((invoice as any).status || (amount >= amountDue ? 'PAID' : 'PARTIALLY_PAID'));
+        const newStatus = String((invoice as any).status || 'PARTIALLY_PAID');
 
         if (latestPayment?.id && !supportsTransactionalBookkeeping) {
             try {
@@ -2846,7 +2842,7 @@ export class InvoicesService {
                         metadata: {
                             invoiceId: id,
                             invoiceNumber: (existing as any).invoiceNumber || '',
-                            amount,
+                            amount: amount.toNumber(),
                             newStatus: 'ACTIVE',
                         },
                     });
@@ -2869,7 +2865,7 @@ export class InvoicesService {
             description: `Recorded payment of ${amount.toFixed(2)} for invoice "${(existing as any).invoiceNumber || id}"`,
             userId: actorUserId,
             metadata: {
-                paymentAmount: amount,
+                paymentAmount: amount.toNumber(),
                 paymentMethod: data.paymentMethod,
                 newStatus,
                 clientId,
@@ -2882,7 +2878,7 @@ export class InvoicesService {
                 const sender = await this.resolvePrivilegedInvoiceSender(tenantId, actorUserId);
                 const clientName = String((existing as any).client?.clientName || 'Customer').trim() || 'Customer';
                 const invoiceNumber = String((existing as any).invoiceNumber || id);
-                const paidAmount = this.formatCurrency(amount, String((existing as any).currency || 'CAD'));
+                const paidAmount = this.formatCurrency(amount.toNumber(), String((existing as any).currency || 'CAD'));
                 const remainingBalanceValue = Number((invoice as any).amountDue || 0);
                 const remainingBalance = this.formatCurrency(
                     remainingBalanceValue,
@@ -2929,7 +2925,7 @@ export class InvoicesService {
                         type: 'EMAIL',
                         direction: 'OUTBOUND',
                         subject,
-                        content: `payment-thank-you:${id}:${amount} Thank-you email sent for invoice ${invoiceNumber}.`,
+                        content: `payment-thank-you:${id}:${amount.toFixed(2)} Thank-you email sent for invoice ${invoiceNumber}.`,
                         to: clientEmail,
                     });
                 } else {
@@ -2954,6 +2950,9 @@ export class InvoicesService {
     async updatePaymentStatus(invoiceId: string, paymentId: string, tenantId: string, data: Record<string, any>, actorUserId?: string) {
         const status = String(data.status || '').toUpperCase();
         const normalizedStatus = status === 'VOID' ? 'VOIDED' : status === 'CANCELLED' || status === 'CANCELED' ? 'VOIDED' : status;
+        if (!['SUCCESSFUL', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'VOIDED'].includes(normalizedStatus)) {
+            throw new BadRequestError('Invalid payment status', ErrorCodes.INVALID_INPUT);
+        }
         const supportsTransactions = typeof (prisma as any).$transaction === 'function';
         if (supportsTransactions && typeof (bookkeepingService as any).setupIfEmpty === 'function') {
             await bookkeepingService.setupIfEmpty(tenantId);
@@ -2965,20 +2964,34 @@ export class InvoicesService {
             });
             if (!payment) throw new NotFoundError('Invoice payment not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
-            const paymentAmount = Number(payment.amount || 0);
+            const currentStatus = String(payment.status || '').toUpperCase();
+            const paymentAmount = ledgerMoney(payment.amount, true);
             const refundAmount = normalizedStatus === 'PARTIALLY_REFUNDED'
-                ? Number(data.refundAmount || 0)
+                ? ledgerMoney(data.refundAmount)
                 : normalizedStatus === 'REFUNDED'
                     ? paymentAmount
-                    : 0;
+                    : new Prisma.Decimal(0);
 
-            if (normalizedStatus === 'PARTIALLY_REFUNDED' && (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount >= paymentAmount)) {
+            if (normalizedStatus === 'PARTIALLY_REFUNDED' && (!refundAmount.greaterThan(0) || !refundAmount.lessThan(paymentAmount))) {
                 throw new BadRequestError('Partial refund amount must be greater than zero and less than the payment amount', ErrorCodes.INVALID_INPUT);
+            }
+            if (data.refundAmount !== undefined && normalizedStatus !== 'PARTIALLY_REFUNDED') {
+                throw new BadRequestError('Refund amount is only accepted for partial refunds', ErrorCodes.INVALID_INPUT);
+            }
+            if (['REFUNDED', 'FAILED', 'VOIDED', 'VOID', 'CANCELLED', 'CANCELED'].includes(currentStatus)
+                && normalizedStatus !== (['VOID', 'CANCELLED', 'CANCELED'].includes(currentStatus) ? 'VOIDED' : currentStatus)) {
+                throw new BadRequestError('Finalized payments cannot change financial status', ErrorCodes.INVALID_INPUT);
+            }
+            if (currentStatus === 'PARTIALLY_REFUNDED') {
+                if (!['PARTIALLY_REFUNDED', 'REFUNDED'].includes(normalizedStatus)
+                    || refundAmount.lessThan(ledgerMoney(payment.refundAmount ?? 0))) {
+                    throw new BadRequestError('A refund cannot be reduced or restored after posting', ErrorCodes.INVALID_INPUT);
+                }
             }
 
             const notes = data.notes ?? payment.notes;
-            const financialChanged = String(payment.status || '').toUpperCase() !== normalizedStatus
-                || Number(payment.refundAmount || 0) !== refundAmount;
+            const financialChanged = currentStatus !== normalizedStatus
+                || !ledgerMoney(payment.refundAmount ?? 0).equals(refundAmount);
             const notesChanged = notes !== payment.notes;
             if (!financialChanged && !notesChanged) {
                 return { payment, refundAmount, financialChanged, changed: false };
@@ -2989,7 +3002,7 @@ export class InvoicesService {
                 where: { id: payment.id },
                 data: {
                     status: normalizedStatus,
-                    refundAmount,
+                    refundAmount: refundAmount.toFixed(2),
                     refundedAt: ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(normalizedStatus)
                         ? (payment.refundedAt || now)
                         : null,
@@ -3001,15 +3014,33 @@ export class InvoicesService {
 
             if (financialChanged) {
                 const revenueDelta = this.paymentContribution(updatedPayment as any)
-                    - this.paymentContribution(payment as any);
+                    .minus(this.paymentContribution(payment as any));
                 await this.adjustClientRevenue(client, tenantId, payment.clientId, revenueDelta);
-                await this.recalculateInvoicePaymentTotals(invoiceId, tenantId, client);
+                const updatedInvoice = await this.recalculateInvoicePaymentTotals(invoiceId, tenantId, client);
                 await this.applyPaymentBookkeepingLifecycle(
                     tenantId,
                     updatedPayment as any,
                     actorUserId,
                     supportsTransactions ? client : undefined,
                 );
+                if ((payment.invoice as any)?.status !== updatedInvoice.status) {
+                    await domainEventOutbox.enqueue(client, 'invoice.statusChanged', {
+                        tenantId,
+                        invoiceId,
+                        invoiceNumber: (payment.invoice as any)?.invoiceNumber || '',
+                        clientId: payment.clientId,
+                        contactId: (payment.invoice as any)?.contactId || undefined,
+                        projectId: (payment.invoice as any)?.projectId || undefined,
+                        proposalId: (payment.invoice as any)?.quoteId || undefined,
+                        contractId: (payment.invoice as any)?.contractId || undefined,
+                        oldStatus: (payment.invoice as any)?.status || 'DRAFT',
+                        newStatus: updatedInvoice.status,
+                        ownerUserId: actorUserId,
+                    }, {
+                        entityType: 'Invoice', entityId: invoiceId,
+                        dedupeKey: `invoice.statusChanged:payment:${paymentId}:${updatedPayment.updatedAt.toISOString()}`,
+                    });
+                }
                 const eventName = this.paymentEventName(normalizedStatus);
                 await domainEventOutbox.enqueue(client, eventName, {
                     tenantId,
@@ -3022,7 +3053,7 @@ export class InvoicesService {
                     proposalId: (payment.invoice as any)?.quoteId || undefined,
                     contractId: (payment.invoice as any)?.contractId || undefined,
                     amount: payment.amount,
-                    refundAmount,
+                    refundAmount: refundAmount.toNumber(),
                     status: normalizedStatus,
                     paidByUserId: actorUserId,
                 }, {
@@ -3030,7 +3061,7 @@ export class InvoicesService {
                     dedupeKey: `payment.transition:${paymentId}:${updatedPayment.updatedAt.toISOString()}:${normalizedStatus}`,
                 });
             }
-            return { payment, refundAmount, financialChanged, changed: true };
+            return { payment, refundAmount: refundAmount.toNumber(), financialChanged, changed: true };
         });
 
         if (!transition.changed) return this.getById(invoiceId, tenantId);
@@ -3055,18 +3086,18 @@ export class InvoicesService {
         if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
         const payments = await client.invoicePayment.findMany({ where: { invoiceId, tenantId } });
         const amountPaid = payments.reduce(
-            (sum: number, payment: any) => sum + this.paymentContribution(payment),
-            0,
+            (sum: Prisma.Decimal, payment: any) => sum.plus(this.paymentContribution(payment)),
+            new Prisma.Decimal(0),
         );
-        const total = Number((invoice as any).total || 0);
-        const amountDue = Math.max(total - amountPaid, 0);
+        const total = ledgerMoney((invoice as any).total);
+        const amountDue = Prisma.Decimal.max(total.minus(amountPaid), 0);
         return client.invoice.update({
             where: { id_tenantId: { id: invoiceId, tenantId } },
             data: {
-                amountPaid,
-                amountDue,
-                paidAt: amountDue === 0 ? ((invoice as any).paidAt || new Date()) : null,
-                status: amountDue === 0 ? 'PAID' as any : amountPaid > 0 ? 'PARTIALLY_PAID' as any : 'SENT' as any,
+                amountPaid: amountPaid.toFixed(2),
+                amountDue: amountDue.toFixed(2),
+                paidAt: amountDue.isZero() ? ((invoice as any).paidAt || new Date()) : null,
+                status: amountDue.isZero() ? 'PAID' as any : amountPaid.greaterThan(0) ? 'PARTIALLY_PAID' as any : 'SENT' as any,
             },
         });
     }

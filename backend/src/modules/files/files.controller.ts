@@ -63,6 +63,8 @@ export class FilesController {
             const { filePath, fileName, mimeType } = await filesService.download(req.params.id, req.context.tenantId);
             res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', 'sandbox');
             res.sendFile(filePath);
         } catch (e) { next(e); }
     }
@@ -70,9 +72,11 @@ export class FilesController {
     // ── PREVIEW (inline) ──
     async preview(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const { filePath, fileName, mimeType } = await filesService.download(req.params.id, req.context.tenantId);
+            const { filePath, fileName, mimeType } = await filesService.preview(req.params.id, req.context.tenantId);
             res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', 'sandbox');
             res.setHeader('Cache-Control', 'private, max-age=3600');
             res.sendFile(filePath);
         } catch (e) { next(e); }
@@ -84,6 +88,8 @@ export class FilesController {
             const { filePath, fileName, mimeType } = await filesService.downloadByShareLink(req.params.shareLink);
             res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
             res.setHeader('Content-Type', mimeType);
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', 'sandbox');
             res.sendFile(filePath);
         } catch (e) { next(e); }
     }

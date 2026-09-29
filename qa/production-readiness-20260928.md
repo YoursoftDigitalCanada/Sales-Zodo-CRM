@@ -1,5 +1,43 @@
 # Sales CRM Production Readiness QA
 
+## 2026-09-29 Disposable Release QA (release0929; No Deployment)
+
+**Scope and verdict:** local QA frontend `127.0.0.1:4177`, API `127.0.0.1:3001`, and database `sales_crm_qa_20260929_release` only. The new-record browser lifecycle reached a balanced partial payment, but this is **not production GO**. No external email, contract send/sign, live payment gateway, production record, commit, push, or deployment was used.
+
+### Separate Release Checks
+
+These results were supplied by the concurrent release QA work; this lifecycle task did not rerun those suites. A read-only query in this task independently counted **81 applied, non-rolled-back migrations** in the named disposable database.
+
+| Check | Supplied result |
+| --- | --- |
+| Disposable Prisma | 81 migrations applied; client generation, migration status, and strict schema verification passed. |
+| Browser route sweep | 55 visits, 0 errors after the per-user limiter was raised to 4,000/min; Sales tenant legacy routes returned 403. |
+| Authenticated rate limit | 110 requests for each of two QA identities returned 200. This tests that workload, not abuse protection at other rates. |
+| Organization create transaction | Earlier disposable DB/API probe `qa/tests/organization-create-transaction.mjs` found company, contact, and outbox creation atomic; beta could not read the new records, and a forced Contact insert failure rolled back all three. Supplementary evidence, not part of this browser run. |
+| Frontend final | Full 42 files/142 tests passed after the Lead conversion-state edit; `npx tsc --noEmit -p tsconfig.app.json` and exact `npm run build` (including corporate-site prebuild) passed. Lint exited 0 with 52 warnings. |
+| Backend interim | Full-suite attempt had 164 passing items and 2 transient compile failures while security code was being edited. |
+| Backend final | Integrated full run: 169/169 suites, 1,365 passed, 4 todo; backend build passed. After the bounded per-user rate-limit increase, its 2 focused suites/4 tests and the backend build passed. Clean CI will repeat the full suite on the final commit. |
+| Deployment safety | `node deploy/test-sales-deploy.mjs`: 25/25 local disposable release/rollback cases passed. This does not verify the current production backup or provider behavior. |
+
+### Chrome Lifecycle Evidence
+
+`qa/tests/disposable-lifecycle-smoke.mjs` used the seeded alpha QA login through Chrome, blocked non-loopback browser requests, and performed writes through the UI. The journey was resumed on the same synthetic lead after script-selector corrections; it was not one uninterrupted run from an empty tenant. Two earlier retry leads, `a57297a2-d06c-42df-b955-849fad2daab2` and `67399cd4-b134-4e95-a176-3df6c5a90336`, remain `NEW` in the disposable DB and were not cleaned up. The post-fix CAD 123.45 Proposal branch ran from the already-qualified Lead/Deal through Bookkeeping in one browser session; the final idempotent readback run exited 0 with 11 PASS, 0 FAIL.
+
+| Stage | Observed record and result |
+| --- | --- |
+| Lead -> account/contact/deal | Lead `e54899be-e0a6-4162-b32d-3e472284af51` (QUALIFIED) linked Organization `2926c3fe-8996-4a73-a67f-43d971e12d8b`, Contact `d4b28166-cc5b-443c-8e24-6dab3a88ce40`, and Deal `75ef1e40-ed41-4872-be88-553f3a43e4dc`. Creation and qualification used browser controls; API readback checked links. |
+| Proposal | After the concurrent `Quotes.tsx` rate-input fix, CAD 123.45 had no native `stepMismatch`; browser creation produced draft Quote `7eb53998-4107-4d8f-aaab-5d2fb83c4f20` (`QT-00002`), subtotal CAD 123.45, total CAD 139.50. Read-only SQL confirmed draft Proposal mirror `590f78e6-99ed-4d14-810f-1bb3d623d06c` linked to that Quote, Deal, and Organization. |
+| Contract/Documents | Draft Contract `85383892-f05d-4930-8a90-459700e10568` (`CT-00002`) retained account, Contact, Deal, and Quote links. Its PDF was saved as Document `ed779620-157f-4109-8d05-aab5c5192ca2` and appeared in Documents with the Contract link. Repeating the save returned the same Document ID. |
+| Invoice/Payment | Contract-derived Invoice `a6fe9bc9-d569-4658-ad4a-1ca260e6e498` (`INV-00002`) totaled CAD 139.50. The browser recorded manual BANK_TRANSFER payment `41ed117b-2f1f-4f29-b86c-38f7e90340ee` for CAD 12.34 with a synthetic reference; Invoice became PARTIALLY_PAID with CAD 127.16 due. Repeating contract invoice creation returned the same Invoice ID. No gateway collection was tested. |
+| Bookkeeping | Exactly one POSTED payment-source transaction `0fbf6b28-128a-48f1-860b-59da39f69015` linked that payment. Journal `2183ad1a-4b7c-4594-b2c9-f3bf57d2441d` had CAD 12.34 debits and CAD 12.34 credits; the transaction was visible on the Bookkeeping page. |
+| Isolation/safety | Seeded beta QA admin received HTTP 404 for all 10 alpha Lead, Organization, Contact, Deal, Quote, Contract, Invoice, Payment, Document, and journal detail reads. One Google Fonts request was blocked; no external API request, send/sign write, or browser page error occurred. |
+
+**Resolved during QA (browser-verified):** a newly created Lead with status `NEW`, `converted=false`, linked account/contact, and no Deal had been displayed as **Converted** with Convert hidden. After the concurrent Lead detail fix, Chrome showed Convert on existing `NEW` lead `67399cd4-b134-4e95-a176-3df6c5a90336`, with no Converted banner or View Deal. The Convert dialog opened; it was canceled without submitting. Existing qualified Lead `e54899be-e0a6-4162-b32d-3e472284af51` showed View Deal and no Converted banner. The focused conversion-state unit tests passed 4/4 per the concurrent test run.
+
+**Resolved during QA:** before the concurrent Quotes form edit, CAD 123.45 in the Proposal rate field set native `stepMismatch`, and clicking Create sent no POST. After that edit, the same rate persisted and the decimal branch completed. This task did not edit `Quotes.tsx`.
+
+**Uncertified:** the browser accepted a manual partial payment against a draft, unsent Invoice; whether that is allowed for deposits needs an explicit business-rule decision. Recipient mail, legal signature, full payment/refund, real gateway settlement, provider-backed storage, and multi-worker effects were deliberately not exercised. Historical ledger/provider gates remain open; the final backend and frontend suites and builds passed.
+
 ## 2026-09-29 Production Release Attempt and Recovery
 
 - Release `6c3e97a` passed clean CI and both isolated VPS builds. All 16 pending production migrations applied, and strict Prisma schema verification passed while preserving the two historical email backup tables. The new backend then failed its first PM2 reload because production lacked `ADMIN_JWT_SECRET` and `SETTINGS_ENCRYPTION_KEY`; the deployment withheld the new frontend. This was a **failed deployment**, not a successful release.

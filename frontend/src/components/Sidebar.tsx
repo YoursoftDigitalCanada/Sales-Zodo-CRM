@@ -265,6 +265,7 @@ const navigationItems: NavigationItem[] = [
     path: "/leads/sources/forms",
     featureId: "leads",
     permissionModule: "forms",
+    tenantModules: ["leads"],
   },
   {
     title: "Organizations",
@@ -432,6 +433,7 @@ const navigationItems: NavigationItem[] = [
     path: "/documents",
     featureId: "files",
     permissionModule: "files",
+    tenantModules: ["files", "documents"],
   },
 
   { title: "AI", isHeader: true },
@@ -509,6 +511,7 @@ const navigationItems: NavigationItem[] = [
     path: "/website-analytics",
     featureId: "analytics",
     permissionModule: "website_analytics",
+    tenantModules: ["analytics"],
     isNew: true,
   },
 

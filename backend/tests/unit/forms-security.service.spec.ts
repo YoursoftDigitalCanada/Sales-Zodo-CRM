@@ -1,6 +1,8 @@
 const mockSendTenantEmail = jest.fn();
 const mockFindPublicForm = jest.fn();
 const mockTenantFindUnique = jest.fn();
+const mockSubmissionCreate = jest.fn();
+const mockSubmissionUpdate = jest.fn();
 const mockConfig = {
   settings: { encryptionKey: 'test-encryption-key-that-is-long-enough' },
   spamProtection: {
@@ -13,6 +15,7 @@ jest.mock('../../src/config', () => ({ config: mockConfig }));
 jest.mock('../../src/config/database', () => ({
   prisma: {
     tenant: { findUnique: mockTenantFindUnique },
+    formBuilderSubmission: { create: mockSubmissionCreate, update: mockSubmissionUpdate },
   },
 }));
 jest.mock('../../src/modules/forms/forms.repository', () => ({
@@ -42,6 +45,41 @@ describe('FormsService security helpers', () => {
     mockFindPublicForm.mockReset();
     mockTenantFindUnique.mockReset();
   });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(['LEAD_CREATED', 'DUPLICATE'])(
+    'returns the same public receipt for a %s submission without IDs',
+    async (leadStatus) => {
+      mockFindPublicForm.mockResolvedValue({
+        id: 'form-1', tenantId: 'tenant-1', publicId: 'public-form',
+        status: 'PUBLISHED', deletedAt: null, submissionLimit: null,
+        submissionCount: 0, fields: [], spamProtection: { enabled: false },
+        thankYouMessage: 'Thank you', redirectUrl: null,
+      });
+      mockTenantFindUnique.mockResolvedValue({ status: 'ACTIVE', settings: { enabledModules: ['leads'] } });
+      mockSubmissionCreate.mockResolvedValue({ id: 'submission-secret' });
+      mockSubmissionUpdate.mockResolvedValue({
+        id: 'submission-secret', status: leadStatus, leadId: 'lead-secret',
+      });
+      jest.spyOn(service, 'isRateLimited').mockResolvedValue(false);
+      jest.spyOn(service, 'createLeadFromSubmission').mockResolvedValue({ status: leadStatus, leadId: 'lead-secret' });
+      jest.spyOn(service, 'updateCounters').mockResolvedValue(undefined);
+      jest.spyOn(service, 'sendNotifications').mockResolvedValue(undefined);
+
+      const receipt = await service.submitPublic('public-form', { data: {} }, {});
+
+      expect(receipt).toEqual({
+        success: true, status: 'RECEIVED', thankYouMessage: 'Thank you', redirectUrl: null,
+      });
+      expect(mockSubmissionCreate).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ tenantId: 'tenant-1', formId: 'form-1' }),
+      }));
+      expect(mockSubmissionUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        data: { leadId: 'lead-secret', status: leadStatus },
+      }));
+    },
+  );
 
   it('hashes visitor IPs with the configured server secret', () => {
     const result = service.hashIp('203.0.113.10');

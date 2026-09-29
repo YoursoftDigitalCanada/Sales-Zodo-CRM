@@ -46,7 +46,8 @@ export class ContactsService {
         tenantId: string,
         data: CreateContactDto | UpdateContactDto,
         dataAccess?: DataAccessContext,
-    ): Promise<void> {
+        companyId?: string | null,
+    ): Promise<string | null> {
         if (data.companyId) {
             const company = await prisma.client.findFirst({
                 where: mergeWhereWithAccess(
@@ -60,19 +61,23 @@ export class ContactsService {
             }
         }
 
+        let dealClientId: string | null = null;
         if (data.dealId) {
             const deal = await prisma.project.findFirst({
                 where: mergeWhereWithAccess(
                     { id: data.dealId, tenantId, deletedAt: null },
                     buildProjectAccessWhere(dataAccess),
                 ),
-                select: { id: true },
+                select: { id: true, clientId: true },
             });
             if (!deal) {
                 throw new BadRequestError('Linked deal does not belong to this tenant', ErrorCodes.VALIDATION_FAILED);
             }
+            dealClientId = deal.clientId;
+            if (companyId && dealClientId !== companyId) {
+                throw new BadRequestError('Linked deal belongs to a different organization', ErrorCodes.VALIDATION_FAILED);
+            }
         }
-
         if (data.assignedToId) {
             const owner = await prisma.employee.findFirst({
                 where: { id: data.assignedToId, tenantId, isActive: true },
@@ -82,6 +87,7 @@ export class ContactsService {
                 throw new BadRequestError('Assigned owner does not belong to this tenant', ErrorCodes.VALIDATION_FAILED);
             }
         }
+        return dealClientId;
     }
 
     private async ensureUniqueEmail(tenantId: string, email?: string | null, excludeContactId?: string): Promise<void> {
@@ -111,7 +117,8 @@ export class ContactsService {
         if (!normalizedData.contactName) {
             throw new BadRequestError('Contact must include a first and last name', ErrorCodes.VALIDATION_FAILED);
         }
-        await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess);
+        const dealClientId = await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess, normalizedData.companyId);
+        if (!normalizedData.companyId && dealClientId) normalizedData.companyId = dealClientId;
         await this.ensureUniqueEmail(tenantId, normalizedData.email);
         const contact = await contactsRepository.create(tenantId, normalizedData);
         const dto = toContactResponseDto(contact);
@@ -184,14 +191,24 @@ export class ContactsService {
             throw new BadRequestError('Contact must be linked to an Account or Deal', ErrorCodes.VALIDATION_FAILED);
         }
 
-        await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess);
+        const dealClientId = await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess, nextCompanyId);
+        if (normalizedData.companyId === null && dealClientId) {
+            throw new BadRequestError('A deal contact must retain its organization', ErrorCodes.VALIDATION_FAILED);
+        }
+        if (!nextCompanyId && normalizedData.companyId === undefined && dealClientId) normalizedData.companyId = dealClientId;
+        const resolvedCompanyId = normalizedData.companyId !== undefined ? normalizedData.companyId : nextCompanyId;
+        if ((existing as any).deals?.some((link: any) => link.deal?.clientId && link.deal.clientId !== resolvedCompanyId)) {
+            throw new BadRequestError('Contact cannot move to a different organization while linked to its deals', ErrorCodes.VALIDATION_FAILED);
+        }
         await this.ensureUniqueEmail(tenantId, normalizedData.email, id);
 
-        await contactsRepository.update(id, tenantId, normalizedData, dataAccess);
-        if (normalizedData.dealId) {
-            await contactsRepository.linkDeal(tenantId, id, normalizedData.dealId, normalizedData.roleInBuyingProcess);
-        }
-        const contact = await contactsRepository.findById(id, tenantId, dataAccess);
+        const contact = await prisma.$transaction(async (tx) => {
+            await contactsRepository.update(id, tenantId, normalizedData, dataAccess, tx);
+            if (normalizedData.dealId) {
+                await contactsRepository.linkDeal(tenantId, id, normalizedData.dealId, normalizedData.roleInBuyingProcess, tx);
+            }
+            return contactsRepository.findById(id, tenantId, dataAccess, tx);
+        });
         if (!contact) {
             throw new NotFoundError('Contact not found', ErrorCodes.RESOURCE_NOT_FOUND);
         }

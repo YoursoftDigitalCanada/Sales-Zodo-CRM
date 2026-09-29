@@ -118,6 +118,58 @@ describe('FilesService shared downloads', () => {
     expect(mockUnlinkSync).toHaveBeenCalledWith(tenantFilePath);
   });
 
+  it('rejects active content even when upload bypasses Multer and removes staged bytes', async () => {
+    await expect(filesService.upload('tenant-a', {
+      path: tenantFilePath,
+      originalname: 'invoice.pdf',
+      mimetype: 'text/html',
+      size: 10,
+    } as any)).rejects.toThrow('Active or executable file types are not allowed');
+
+    expect(mockFilesRepository.create).not.toHaveBeenCalled();
+    expect(mockUnlinkSync).toHaveBeenCalledWith(tenantFilePath);
+  });
+
+  it('refuses inline preview of a legacy active file in the requesting tenant', async () => {
+    mockFilesRepository.findById.mockResolvedValue({
+      id: 'legacy-file', tenantId: 'tenant-a', name: 'page.html',
+      originalName: 'page.html', mimeType: 'text/html', path: tenantFilePath,
+    });
+
+    await expect(filesService.preview('legacy-file', 'tenant-a')).rejects.toThrow('cannot be previewed safely');
+    expect(mockFilesRepository.findById).toHaveBeenCalledWith('legacy-file', 'tenant-a');
+  });
+
+  it('does not let legacy active MIME hide behind a passive extension', async () => {
+    mockFilesRepository.findById.mockResolvedValue({
+      id: 'legacy-file', tenantId: 'tenant-a', name: 'report.pdf',
+      originalName: 'report.pdf', mimeType: 'text/html', path: tenantFilePath,
+    });
+
+    await expect(filesService.preview('legacy-file', 'tenant-a')).rejects.toThrow('cannot be previewed safely');
+    await expect(filesService.download('legacy-file', 'tenant-a')).resolves.toEqual({
+      filePath: tenantFilePath, fileName: 'report.pdf', mimeType: 'application/octet-stream',
+    });
+  });
+
+  it('serves legacy active shared files only as opaque attachments', async () => {
+    mockFilesRepository.findByShareLink.mockResolvedValue({
+      id: 'legacy-file', tenantId: 'tenant-a', isShared: true,
+      originalName: 'page.html', mimeType: 'text/html', path: tenantFilePath,
+    });
+
+    await expect(filesService.downloadByShareLink('token-1')).resolves.toEqual({
+      filePath: tenantFilePath, fileName: 'page.html', mimeType: 'application/octet-stream',
+    });
+  });
+
+  it('does not preview a file missing from the requesting tenant', async () => {
+    mockFilesRepository.findById.mockResolvedValue(null);
+
+    await expect(filesService.preview('other-tenant-file', 'tenant-a')).rejects.toThrow('File not found');
+    expect(mockFilesRepository.findById).toHaveBeenCalledWith('other-tenant-file', 'tenant-a');
+  });
+
   it('validates upload links and stores the uploader on the file', async () => {
     mockFilesRepository.create.mockResolvedValue({
       id: 'file-1',

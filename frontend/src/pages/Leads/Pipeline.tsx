@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -55,6 +54,7 @@ import {
 } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { canAccessFeature, canPerformAction } from "@/lib/access-control";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import api from "@/lib/axios";
@@ -372,13 +372,15 @@ const parseTagNames = (input: string[] | string | undefined): string[] => {
 // ============================================
 
 const PipelineLeadCard = ({
-  lead, stageColor, onOpenRecord, onPreview, onEdit, onDelete, isMobile = false, enableNativeDrag = true,
+  lead, stageColor, onOpenRecord, onPreview, onEdit, onDelete, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
 }: {
   lead: Lead; stageColor: string;
   onOpenRecord: () => void;
   onPreview: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  canEdit?: boolean;
+  canDelete?: boolean;
   isMobile?: boolean;
   enableNativeDrag?: boolean;
 }) => {
@@ -442,13 +444,12 @@ const PipelineLeadCard = ({
                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onPreview(); }} className="rounded-md text-sm">
                   <Eye size={14} className="mr-2" /> View
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(); }} className="rounded-md text-sm">
+                {canEdit ? <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(); }} className="rounded-md text-sm">
                   <Pencil size={14} className="mr-2" /> Edit
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDelete(); }} className="rounded-md text-sm text-red-600">
+                </DropdownMenuItem> : null}
+                {canDelete ? <><DropdownMenuSeparator /><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDelete(); }} className="rounded-md text-sm text-red-600">
                   <Trash2 size={14} className="mr-2" /> Delete
-                </DropdownMenuItem>
+                </DropdownMenuItem></> : null}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -492,7 +493,7 @@ const PipelineLeadCard = ({
     </div>
   );
 
-  if (isMobile && !enableNativeDrag) {
+  if (isMobile && !enableNativeDrag && canDelete) {
     return <SwipeActionCard onView={onPreview} onDelete={onDelete}>{content}</SwipeActionCard>;
   }
 
@@ -504,7 +505,7 @@ const PipelineLeadCard = ({
 // ============================================
 
 const PipelineColumn = ({
-  stage, onLeadOpenRecord, onLeadPreview, onLeadEdit, onLeadDelete, onAddLead, onDropLead, canCreate = true, isMobile = false, enableNativeDrag = true,
+  stage, onLeadOpenRecord, onLeadPreview, onLeadEdit, onLeadDelete, onAddLead, onDropLead, canCreate = true, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
 }: {
   stage: PipelineStage;
   onLeadOpenRecord: (lead: Lead) => void;
@@ -514,6 +515,8 @@ const PipelineColumn = ({
   onAddLead: (stageId: string) => void;
   onDropLead: (leadId: string, targetStageId: string) => void;
   canCreate?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
   isMobile?: boolean;
   enableNativeDrag?: boolean;
 }) => {
@@ -610,6 +613,8 @@ const PipelineColumn = ({
               onPreview={() => onLeadPreview(lead)}
               onEdit={() => onLeadEdit(lead)}
               onDelete={() => onLeadDelete(lead)}
+              canEdit={canEdit}
+              canDelete={canDelete}
               isMobile={isMobile}
               enableNativeDrag={enableNativeDrag}
             />
@@ -818,13 +823,18 @@ const Pipeline = () => {
   const location = useLocation();
   const { isMobile } = useIsMobile();
   const canCreateLeads = useCanPerformAction("leads", "create");
+  const canUpdateLeads = useCanPerformAction("leads", "update");
+  const canDeleteLeads = useCanPerformAction("leads", "delete");
+  const canConvertLeads = useCanPerformAction("leads", "convert");
   const canAssignLeads = useCanPerformAction("leads", "assign");
+  const canCreateMeetings = useCanPerformAction("calendar", "create");
   const [pipeline, setPipeline] = useState<PipelineStage[]>(buildEmptyPipeline());
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTemperature, setFilterTemperature] = useState("all");
   const [filterSource, setFilterSource] = useState("all");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
   const [pendingAddStageId, setPendingAddStageId] = useState<string | null>(null);
   const [leadDialogMode, setLeadDialogMode] = useState<"create" | "edit">("create");
@@ -835,7 +845,6 @@ const Pipeline = () => {
   // ── Conversion dialog state ──
   const [convertingLead, setConvertingLead] = useState<{ lead: Lead; sourceStageId: string } | null>(null);
   const [convertClientType, setConvertClientType] = useState<"INDIVIDUAL" | "COMPANY">("INDIVIDUAL");
-  const [convertCreateContact, setConvertCreateContact] = useState(true);
   const [convertLoading, setConvertLoading] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
 
@@ -915,6 +924,7 @@ const Pipeline = () => {
       });
 
       setPipeline(stages);
+      setLoadError(false);
       setSelectedLead((prev) => {
         if (!prev) {
           return prev;
@@ -924,6 +934,7 @@ const Pipeline = () => {
         return refreshedLead || null;
       });
     } catch (error) {
+      setLoadError(true);
       console.error("Failed to fetch pipeline leads:", error);
       toast({ title: "Error", description: "Failed to load pipeline data.", variant: "destructive" });
     } finally {
@@ -971,9 +982,7 @@ const Pipeline = () => {
   );
   const activeFilterCount = Number(filterTemperature !== "all") + Number(filterSource !== "all");
   const hasDisplayedLeads = displayedPipeline.some((stage) => stage.leads.length > 0);
-  // Match the responsive Kanban board behavior by always using the board's
-  // native drag-and-drop path instead of switching mobile cards into swipe mode.
-  const enableNativePipelineDrag = true;
+  const enableNativePipelineDrag = !isMobile && (canUpdateLeads || canConvertLeads);
 
   // Find the stage color for the selected lead
   const selectedLeadStageColor = selectedLead
@@ -1066,6 +1075,7 @@ const Pipeline = () => {
   }, [resolveTagIdsByNames]);
 
   const handleLeadEdit = async (lead: Lead) => {
+    if (!canPerformAction("leads", "update")) return;
     try {
       const apiLead = await getLeadById(lead.id);
       setLeadDialogMode("edit");
@@ -1083,6 +1093,7 @@ const Pipeline = () => {
   };
 
   const handleLeadDelete = async (lead: Lead) => {
+    if (!canPerformAction("leads", "delete")) return;
     try {
       await deleteLead(lead.id);
       setPipeline((prev) => prev.map((stage) => ({ ...stage, leads: stage.leads.filter((l) => l.id !== lead.id) })));
@@ -1231,7 +1242,7 @@ const Pipeline = () => {
   };
 
   const handleUpdateLeadFromDialog = async (data: any) => {
-    if (!editingLead?.id) {
+    if (!editingLead?.id || !canPerformAction("leads", "update")) {
       return false;
     }
 
@@ -1329,17 +1340,21 @@ const Pipeline = () => {
     const newStatus = stageIdToStatus[targetStageId];
     if (!newStatus) return;
 
+    if (!canPerformAction("leads", targetStageId === "won" ? "convert" : "update")) {
+      toast({ title: "Access denied", description: "You no longer have permission to move this lead.", variant: "destructive" });
+      return;
+    }
+
     // ── Special handling: dropping into "Won" triggers conversion dialog ──
     if (targetStageId === "won") {
       setConvertClientType(movedLead.company ? "COMPANY" : "INDIVIDUAL");
-      setConvertCreateContact(true);
       setConvertError(null);
       setConvertingLead({ lead: movedLead, sourceStageId: sourceStageId! });
       return;
     }
 
     // ── Special handling: dropping into "Qualified" triggers meeting dialog ──
-    if (targetStageId === "qualified" && sourceStageId !== "qualified") {
+    if (targetStageId === "qualified" && sourceStageId !== "qualified" && canCreateMeetings && canAccessFeature("calendar")) {
       const tomorrow = new Date();
       tomorrow.setDate(tomorrow.getDate() + 1);
       while (tomorrow.getDay() === 0 || tomorrow.getDay() === 6) {
@@ -1400,12 +1415,16 @@ const Pipeline = () => {
   // ── Conversion handlers ──
   const handleConvertConfirm = async () => {
     if (!convertingLead) return;
+    if (!canPerformAction("leads", "convert")) {
+      setConvertError("You no longer have permission to convert leads.");
+      return;
+    }
     const { lead, sourceStageId } = convertingLead;
 
     setConvertLoading(true);
     setConvertError(null);
     try {
-      await convertLead(lead.id, { clientType: convertClientType, createContact: convertCreateContact });
+      await convertLead(lead.id, { clientType: convertClientType });
 
       // Move lead to Won in UI
       setPipeline((prev) =>
@@ -1443,12 +1462,18 @@ const Pipeline = () => {
   const handleMeetingSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!qualifyingLead || !meetingDate || !meetingTime) return;
+    if (!canPerformAction("leads", "update") || !canPerformAction("calendar", "create")) {
+      toast({ title: "Access denied", description: "Lead update and calendar creation permissions are required.", variant: "destructive" });
+      return;
+    }
     const { lead, sourceStageId } = qualifyingLead;
 
     setMeetingSubmitting(true);
+    let qualified = false;
     try {
       // 1) Update lead status to QUALIFIED
       await updateLeadStatus(lead.id, "QUALIFIED");
+      qualified = true;
 
       // 2) Move lead in pipeline UI
       setPipeline((prev) =>
@@ -1474,7 +1499,7 @@ const Pipeline = () => {
         eventType: "MEETING",
         category: "client",
         location: meetingType === "offline" ? meetingLocation : undefined,
-        meetingLink: meetingType === "online" ? (meetingLink || "https://meet.google.com/new") : undefined,
+        meetingLink: meetingType === "online" ? (meetingLink.trim() || undefined) : undefined,
         leadId: lead.id,
         priority: "HIGH",
       });
@@ -1487,7 +1512,15 @@ const Pipeline = () => {
       setQualifyingLead(null);
     } catch (error: any) {
       console.error("Failed to qualify lead with meeting:", error);
-      toast({ title: "Error", description: error?.response?.data?.message || "Failed to schedule meeting.", variant: "destructive" });
+      toast({
+        title: qualified ? "Lead qualified, meeting not scheduled" : "Could not qualify lead",
+        description: error?.response?.data?.message || (qualified ? "Create the meeting from Calendar." : "Please try again."),
+        variant: "destructive",
+      });
+      if (qualified) {
+        setMeetingDialogOpen(false);
+        setQualifyingLead(null);
+      }
     } finally {
       setMeetingSubmitting(false);
     }
@@ -1495,6 +1528,10 @@ const Pipeline = () => {
 
   const handleMeetingSkip = async () => {
     if (!qualifyingLead) return;
+    if (!canPerformAction("leads", "update")) {
+      toast({ title: "Access denied", description: "You no longer have permission to update leads.", variant: "destructive" });
+      return;
+    }
     const { lead, sourceStageId } = qualifyingLead;
 
     try {
@@ -1689,7 +1726,12 @@ const Pipeline = () => {
           </div>
 
           {/* Pipeline Columns */}
-          {loading ? (
+          {loadError && !loading ? (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              Pipeline data could not be loaded.
+              <Button size="sm" variant="outline" className="ml-3" onClick={() => void loadPipeline()}>Retry</Button>
+            </div>
+          ) : loading ? (
             <div className="space-y-4">
               <ListCardSkeleton rows={3} />
             </div>
@@ -1706,6 +1748,8 @@ const Pipeline = () => {
                   onAddLead={handleAddLead}
                   onDropLead={handleDropLead}
                   canCreate={canCreateLeads}
+                  canEdit={canUpdateLeads}
+                  canDelete={canDeleteLeads}
                   isMobile={isMobile}
                   enableNativeDrag={enableNativePipelineDrag}
                 />
@@ -1713,7 +1757,7 @@ const Pipeline = () => {
             </div>
           )}
 
-          {!hasDisplayedLeads && !loading && (
+          {!hasDisplayedLeads && !loading && !loadError && (
             <div className="mt-4 rounded-xl border border-dashed border-[#D8D5F8] bg-white p-6 text-center">
               <p className="text-sm font-medium text-[#0F172A]">No leads match your current search or filters.</p>
               <p className="mt-1 text-xs text-[#64748B]">Try clearing the filters or searching with a different name, company, phone, or email.</p>
@@ -1874,33 +1918,18 @@ const Pipeline = () => {
               </div>
             </div>
 
-            {/* Create Contact Toggle */}
-            {convertClientType === "COMPANY" && (
-              <div className="flex items-center justify-between p-4 rounded-lg bg-[#F7F7FB] border">
-                <div>
-                  <Label className="text-sm font-medium text-[#0F172A]">Create Primary Contact</Label>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Add {convertingLead?.lead.firstName} {convertingLead?.lead.lastName} as the contact person
-                  </p>
-                </div>
-                <Switch checked={convertCreateContact} onCheckedChange={setConvertCreateContact} />
-              </div>
-            )}
-
             {/* Preview */}
             <div className="p-4 rounded-lg border bg-gray-50/50 space-y-2">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">What will be created</p>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-sm">
                   <CheckCircle2 className="h-4 w-4 text-green-500" />
-                  <span>New <strong>{convertClientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
+                  <span>Create or link a <strong>{convertClientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
                 </div>
-                {convertClientType === "COMPANY" && convertCreateContact && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                  <span>Primary contact: <strong>{convertingLead?.lead.firstName} {convertingLead?.lead.lastName}</strong></span>
-                  </div>
-                )}
+                <div className="flex items-center gap-2 text-sm">
+                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  <span>Create or link contact: <strong>{convertingLead?.lead.firstName} {convertingLead?.lead.lastName}</strong></span>
+                </div>
                 <div className="flex items-center gap-2 text-sm">
                   <CheckCircle2 className="h-4 w-4 text-green-500" />
                   <span>Sales deal linked to this lead</span>

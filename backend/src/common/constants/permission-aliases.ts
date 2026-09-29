@@ -29,13 +29,9 @@ export const PERMISSION_ALIASES: Record<string, string[]> = {
   'forms.update': ['lead-sources.update', 'leads.update'],
   'forms.delete': ['lead-sources.delete', 'leads.delete'],
   'forms.publish': ['lead-sources.update', 'leads.update'],
-  'forms.submissions.view': ['lead-sources.view', 'leads.view'],
   'forms.analytics.view': ['lead-sources.view', 'analytics.view'],
 
   'website_analytics.view': ['analytics.view'],
-  'website_analytics.create': ['analytics.export'],
-  'website_analytics.update': ['analytics.export'],
-  'website_analytics.delete': ['analytics.export'],
 
   'subscriptions.view': ['tenants.view', 'invoices.view'],
   'subscriptions.create': ['tenants.create', 'invoices.create'],

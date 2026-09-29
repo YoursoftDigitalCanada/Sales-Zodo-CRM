@@ -65,9 +65,11 @@ describe('invoice payment transaction integrity', () => {
     expect(tx.invoice.findFirst).toHaveBeenCalledWith({ where: { id: 'invoice-1', tenantId: 'tenant-1' } });
     expect(tx.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id_tenantId: { id: 'invoice-1', tenantId: 'tenant-1' } },
-      data: expect.objectContaining({ amountPaid: 500, amountDue: 500, status: 'PARTIALLY_PAID' }),
+      data: expect.objectContaining({ amountPaid: '500.00', amountDue: '500.00', status: 'PARTIALLY_PAID' }),
     }));
-    expect(onRecorded).toHaveBeenCalledWith(tx, createdPayment, expect.objectContaining({ id: 'invoice-1', status: 'PARTIALLY_PAID' }));
+    expect(onRecorded).toHaveBeenCalledWith(
+      tx, createdPayment, expect.objectContaining({ id: 'invoice-1', status: 'PARTIALLY_PAID' }), invoice,
+    );
     expect((result as any).recordedPayment).toBe(createdPayment);
   });
 

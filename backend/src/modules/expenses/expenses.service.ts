@@ -1,6 +1,6 @@
 import { expensesRepository } from './expenses.repository';
 import { CreateExpenseDto, UpdateExpenseDto, ExpenseQueryDto, toExpenseResponseDto } from './expenses.dto';
-import { NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
@@ -73,6 +73,9 @@ export class ExpensesService {
         const expense = await this.runFinancialMutation(tenantId, async (client) => {
             const existing = await expensesRepository.findById(id, tenantId, client);
             if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            if (data.status && !['DRAFT', 'PENDING_APPROVAL'].includes(existing.status)) {
+                throw new BadRequestError('Posted expenses cannot return to draft or pending approval', ErrorCodes.INVALID_INPUT);
+            }
             const updated = await expensesRepository.update(id, tenantId, data, client);
             await bookkeepingService.syncExpense(tenantId, id, client);
             await domainEventOutbox.enqueue(client, 'expense.updated', {
@@ -116,9 +119,13 @@ export class ExpensesService {
     }
 
     async approve(id: string, tenantId: string, approvedById: string) {
-        const expense = await this.runFinancialMutation(tenantId, async (client) => {
+        const result = await this.runFinancialMutation(tenantId, async (client) => {
             const existing = await expensesRepository.findById(id, tenantId, client);
             if (!existing) throw new NotFoundError('Expense not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            if (existing.status === 'APPROVED') return { expense: existing, changed: false };
+            if (!['DRAFT', 'PENDING_APPROVAL'].includes(existing.status)) {
+                throw new BadRequestError('Only draft or pending expenses can be approved', ErrorCodes.INVALID_INPUT);
+            }
             const approved = await expensesRepository.approve(id, tenantId, approvedById, client);
             await bookkeepingService.syncExpense(tenantId, id, client);
             await domainEventOutbox.enqueue(client, 'expense.approved', {
@@ -127,9 +134,11 @@ export class ExpensesService {
                 amount: approved.amount,
                 approvedById,
             }, { entityType: 'Expense', entityId: id, dedupeKey: `expense.approved:${id}` });
-            return approved;
+            return { expense: approved, changed: true };
         });
-        const dto = toExpenseResponseDto(expense);
+        const dto = toExpenseResponseDto(result.expense);
+
+        if (!result.changed) return dto;
 
         activityLogger.log({
             tenantId, entityType: 'Expense', entityId: dto.id,

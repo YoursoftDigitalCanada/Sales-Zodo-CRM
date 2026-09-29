@@ -834,7 +834,8 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                               value={item.quantity}
                               onChange={e => updateItem(idx, "quantity", Number(e.target.value))}
                               className="mt-1 rounded-md text-center text-sm"
-                              min={1}
+                              min={0.01}
+                              step="any"
                             />
                           </div>
                           <div>
@@ -845,6 +846,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                               onChange={e => updateItem(idx, "rate", Number(e.target.value))}
                               className="mt-1 rounded-md text-right text-sm tabular-nums"
                               min={0}
+                              step="0.01"
                             />
                           </div>
                         </div>
@@ -872,9 +874,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                           <td className="px-3 py-2"><Input value={item.description} onChange={e => updateItem(idx, "description", e.target.value)}
                             placeholder="Implementation, onboarding, license, support, or professional services" className="h-8 rounded-md text-sm" /></td>
                           <td className="px-3 py-2"><Input type="number" value={item.quantity} onChange={e => updateItem(idx, "quantity", Number(e.target.value))}
-                            className="h-8 rounded-md text-sm text-center" min={1} /></td>
+                            className="h-8 rounded-md text-sm text-center" min={0.01} step="any" /></td>
                           <td className="px-3 py-2"><Input type="number" value={item.rate} onChange={e => updateItem(idx, "rate", Number(e.target.value))}
-                            className="h-8 rounded-md text-sm text-right tabular-nums" min={0} /></td>
+                            className="h-8 rounded-md text-sm text-right tabular-nums" min={0} step="0.01" /></td>
                           <td className="px-3 py-2 text-right font-medium text-[#0F172A] whitespace-nowrap tabular-nums">{formatCurrency(item.amount)}</td>
                           <td className="px-2 py-2">
                             {formData.items.length > 1 && (

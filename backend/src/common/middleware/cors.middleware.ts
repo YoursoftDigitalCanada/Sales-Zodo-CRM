@@ -125,6 +125,7 @@ export const corsOptions: CorsOptions = {
     'X-API-Key',
     'X-User-Timezone',
     'X-User-Locale',
+    'Idempotency-Key',
     'Cache-Control',
     'Pragma',
   ],

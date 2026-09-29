@@ -82,4 +82,43 @@ describe('expense financial mutation integrity', () => {
     expect(mockEventBus.emit).not.toHaveBeenCalledWith('expense.deleted', expect.anything());
     expect(mockOutbox.enqueue).not.toHaveBeenCalled();
   });
+
+  it('does not repost or re-emit approval for an already approved expense', async () => {
+    const result = await expensesService.approve('expense-1', 'tenant-1', 'employee-1');
+
+    expect(result.status).toBe('APPROVED');
+    expect(mockRepository.approve).not.toHaveBeenCalled();
+    expect(mockBookkeeping.syncExpense).not.toHaveBeenCalled();
+    expect(mockOutbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('does not demote a reimbursed expense back to approved', async () => {
+    mockRepository.findById.mockResolvedValue({ ...expense, status: 'REIMBURSED' });
+
+    await expect(expensesService.approve('expense-1', 'tenant-1', 'employee-1'))
+      .rejects.toThrow('Only draft or pending expenses can be approved');
+    expect(mockRepository.approve).not.toHaveBeenCalled();
+    expect(mockBookkeeping.syncExpense).not.toHaveBeenCalled();
+  });
+
+  it('approves a draft and posts its expense in the same transaction', async () => {
+    mockRepository.findById.mockResolvedValue({ ...expense, status: 'DRAFT' });
+    mockRepository.approve.mockResolvedValue(expense);
+
+    const result = await expensesService.approve('expense-1', 'tenant-1', 'employee-1');
+
+    expect(result.status).toBe('APPROVED');
+    expect(mockRepository.approve).toHaveBeenCalledWith('expense-1', 'tenant-1', 'employee-1', transactionClient);
+    expect(mockBookkeeping.syncExpense).toHaveBeenCalledWith('tenant-1', 'expense-1', transactionClient);
+    expect(mockOutbox.enqueue).toHaveBeenCalledWith(transactionClient, 'expense.approved',
+      expect.objectContaining({ expenseId: 'expense-1' }),
+      expect.objectContaining({ dedupeKey: 'expense.approved:expense-1' }));
+  });
+
+  it('does not demote an approved expense to a non-posted status', async () => {
+    await expect(expensesService.update('expense-1', 'tenant-1', { status: 'DRAFT' } as any))
+      .rejects.toThrow('Posted expenses cannot return to draft or pending approval');
+    expect(mockRepository.update).not.toHaveBeenCalled();
+    expect(mockBookkeeping.syncExpense).not.toHaveBeenCalled();
+  });
 });

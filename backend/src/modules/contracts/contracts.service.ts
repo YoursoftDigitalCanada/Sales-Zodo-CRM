@@ -213,9 +213,37 @@ export class ContractsService {
             if (contact.companyId !== data.clientId) throw new BadRequestError('Contact does not belong to the selected company.');
         }
 
+        let mirroredDealId: string | null = null;
+        let quoteClientId: string | null = null;
+        if (data.quoteId) {
+            const quote = await clientDb.quote.findFirst({ where: { id: data.quoteId, tenantId }, select: { id: true, clientId: true } });
+            if (!quote) throw new BadRequestError('Proposal does not exist for this tenant.');
+            quoteClientId = quote.clientId;
+            if (quote.clientId && quote.clientId !== data.clientId) {
+                throw new BadRequestError('Proposal does not belong to the selected company.');
+            }
+            const mirrors = await clientDb.proposal.findMany({
+                where: { tenantId, quoteId: data.quoteId },
+                select: { projectId: true, clientId: true },
+                take: 2,
+            });
+            if (mirrors.length > 1) throw new ConflictError('This Proposal has ambiguous Deal links. Review its mirror records.');
+            if (mirrors[0]?.clientId && mirrors[0].clientId !== data.clientId) {
+                throw new BadRequestError('Proposal does not belong to the selected company.');
+            }
+            mirroredDealId = mirrors[0]?.projectId || null;
+            if (mirroredDealId && data.projectId === null) {
+                throw new BadRequestError('The linked Proposal Deal cannot be removed from this contract.');
+            }
+            if (mirroredDealId && data.projectId && mirroredDealId !== data.projectId) {
+                throw new BadRequestError('Proposal does not belong to the selected deal.');
+            }
+        }
+
+        const projectId = data.projectId === undefined ? mirroredDealId : data.projectId;
         let linkedDeal: { clientId: string | null; quoteId: string | null } | null = null;
-        if (data.projectId) {
-            const deal = await clientDb.project.findFirst({ where: { id: data.projectId, tenantId, deletedAt: null }, select: { id: true, clientId: true, quoteId: true } });
+        if (projectId) {
+            const deal = await clientDb.project.findFirst({ where: { id: projectId, tenantId, deletedAt: null }, select: { id: true, clientId: true, quoteId: true } });
             if (!deal) throw new BadRequestError('Deal does not exist for this tenant.');
             if (deal.clientId !== data.clientId) throw new BadRequestError('Deal does not belong to the selected company.');
             linkedDeal = deal;
@@ -224,22 +252,19 @@ export class ContractsService {
             }
         }
 
-        if (data.quoteId) {
-            const quote = await clientDb.quote.findFirst({ where: { id: data.quoteId, tenantId }, select: { id: true, clientId: true } });
-            if (!quote) throw new BadRequestError('Proposal does not exist for this tenant.');
-            if (quote.clientId && quote.clientId !== data.clientId) {
-                throw new BadRequestError('Proposal does not belong to the selected company.');
-            }
-            if (!quote.clientId && linkedDeal?.quoteId !== data.quoteId) {
-                throw new BadRequestError('Proposal must be linked to the selected company or deal.');
-            }
+        if (data.quoteId && projectId && !mirroredDealId && linkedDeal?.quoteId !== data.quoteId) {
+            throw new BadRequestError('Proposal must be linked to the selected deal.');
         }
+        if (data.quoteId && !quoteClientId && !projectId) {
+            throw new BadRequestError('Proposal must be linked to the selected company or deal.');
+        }
+        return { projectId: projectId || null };
     }
 
     async create(tenantId: string, data: CreateContractDto, createdById?: string) {
         const create = () => prisma.$transaction(async (tx) => {
-            await this.validateContractLinks(tenantId, data, tx);
-            const contract = await contractsRepository.create(tenantId, data, createdById, tx);
+            const links = await this.validateContractLinks(tenantId, data, tx);
+            const contract = await contractsRepository.create(tenantId, { ...data, projectId: links.projectId }, createdById, tx);
             await domainEventOutbox.enqueue(tx, 'contract.created', {
                 tenantId,
                 contractId: contract.id,
@@ -290,22 +315,25 @@ export class ContractsService {
         const contract = await prisma.$transaction(async (tx) => {
             const existing = await contractsRepository.findById(id, tenantId, tx);
             if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
-            await this.validateContractLinks(tenantId, {
+            const links = await this.validateContractLinks(tenantId, {
                 clientId: data.clientId ?? existing.clientId,
                 contactId: data.contactId === undefined ? existing.contactId : data.contactId,
                 quoteId: data.quoteId === undefined ? existing.quoteId : data.quoteId,
-                projectId: data.projectId === undefined ? existing.projectId : data.projectId,
+                projectId: data.projectId === undefined ? existing.projectId || undefined : data.projectId,
             }, tx);
+            const fields = data.projectId === undefined && !existing.projectId && links.projectId
+                ? { ...data, projectId: links.projectId }
+                : data;
             if (data.status === 'SENT' && existing.status !== 'SENT') {
                 throw new BadRequestError('Use the contract send action to email this contract before marking it sent.', ErrorCodes.INVALID_INPUT);
             }
             if (!data.status || data.status === existing.status) {
-                const fields = { ...data };
-                delete fields.status;
-                return contractsRepository.update(id, tenantId, fields, tx);
+                const changes = { ...fields };
+                delete changes.status;
+                return contractsRepository.update(id, tenantId, changes, tx);
             }
             this.assertStatusTransition(existing.status, data.status);
-            const updated = await contractsRepository.updateIfStatus(id, tenantId, existing.status, data, tx);
+            const updated = await contractsRepository.updateIfStatus(id, tenantId, existing.status, fields, tx);
             if (!updated) throw new ConflictError('Contract status changed. Refresh and try again.', ErrorCodes.INVALID_INPUT);
             await this.enqueueStatusEvent(tx, updated, tenantId, data.status);
             return updated;

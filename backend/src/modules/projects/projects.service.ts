@@ -234,8 +234,8 @@ export class ProjectsService {
       if (!contact) {
         throw new BadRequestError('Linked contact does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
       }
-      if (clientId && contact.companyId && contact.companyId !== clientId) {
-        throw new BadRequestError('Linked contact belongs to a different account', ErrorCodes.VALIDATION_FAILED);
+      if (clientId && contact.companyId !== clientId) {
+        throw new BadRequestError('Linked contact must belong to the selected account', ErrorCodes.VALIDATION_FAILED);
       }
     }
 
@@ -261,9 +261,15 @@ export class ProjectsService {
     }
 
     if (quoteId) {
-      const quote = await clientDb.quote.findFirst({ where: { id: quoteId, tenantId }, select: { id: true } });
+      const quote = await clientDb.quote.findFirst({ where: { id: quoteId, tenantId }, select: { id: true, clientId: true, leadId: true } });
       if (!quote) {
         throw new BadRequestError('Linked proposal does not belong to this tenant', ErrorCodes.RESOURCE_NOT_FOUND);
+      }
+      if (clientId && quote.clientId && quote.clientId !== clientId) {
+        throw new BadRequestError('Linked proposal belongs to a different account', ErrorCodes.VALIDATION_FAILED);
+      }
+      if (leadId && quote.leadId && quote.leadId !== leadId) {
+        throw new BadRequestError('Linked proposal belongs to a different lead', ErrorCodes.VALIDATION_FAILED);
       }
     }
   }
@@ -271,8 +277,12 @@ export class ProjectsService {
   async create(tenantId: string, data: Record<string, any>, createdById?: string) {
     const dto = normalizeProjectDto(data);
     return this.guarded(async () => {
-      const project = await projectsRepository.create(tenantId, dto, createdById);
-      await this.ensureDealContactLink(tenantId, project.id, (project as any).contactId, createdById);
+      const { project, contactLinkCreated } = await prisma.$transaction(async (tx) => {
+        const project = await projectsRepository.create(tenantId, dto, createdById, tx);
+        const contactLinkCreated = await this.ensureDealContactLink(tenantId, project.id, (project as any).contactId, tx);
+        return { project, contactLinkCreated };
+      });
+      if (contactLinkCreated) this.logDealContactLink(tenantId, project.id, (project as any).contactId, createdById);
       await this.syncProjectRevenueState(project.id, tenantId);
       return this.getProjectDetailOrThrow(project.id, tenantId);
     });
@@ -288,15 +298,16 @@ export class ProjectsService {
     });
 
     return this.guarded(async () => {
-      const deal = await prisma.$transaction(async (tx) => {
+      const { deal, contactLinkCreated } = await prisma.$transaction(async (tx) => {
         await this.validateDealReferences(tenantId, dto, undefined, tx);
         await this.attachDealContactFromPayload(tenantId, dto, undefined, tx);
         this.validateDealInput(dto);
         const created = await projectsRepository.create(tenantId, dto, createdById, tx);
+        const contactLinkCreated = await this.ensureDealContactLink(tenantId, created.id, (created as any).contactId, tx);
         await this.enqueueDealCreated(tx, tenantId, created);
-        return created;
+        return { deal: created, contactLinkCreated };
       });
-      await this.ensureDealContactLink(tenantId, deal.id, (deal as any).contactId, createdById);
+      if (contactLinkCreated) this.logDealContactLink(tenantId, deal.id, (deal as any).contactId, createdById);
       await this.syncProjectRevenueState(deal.id, tenantId, { syncLegacyInvoiceDraft: false });
       const detail = await this.getProjectDetailOrThrow(deal.id, tenantId);
       return toSalesDealResponse(detail);
@@ -430,7 +441,7 @@ export class ProjectsService {
         dto.dealStatus = this.canonicalDealStage(dto.dealStatus);
       }
       const mutationId = randomUUID();
-      const { project } = await prisma.$transaction(async (tx) => {
+      const { project, contactLinkCreated } = await prisma.$transaction(async (tx) => {
         const before = await projectsRepository.findById(id, tenantId, tx);
         if (!before) throw new NotFoundError('Deal not found', ErrorCodes.RESOURCE_NOT_FOUND);
         await this.validateDealReferences(tenantId, dto, before as any, tx);
@@ -464,9 +475,10 @@ export class ProjectsService {
         if (previousOwner !== nextOwner) {
           await this.enqueueDealOwnerChanged(tx, tenantId, updated, previousOwner, nextOwner, mutationId);
         }
-        return { project: updated };
+        const contactLinkCreated = await this.ensureDealContactLink(tenantId, updated.id, (updated as any).contactId, tx);
+        return { project: updated, contactLinkCreated };
       });
-      await this.ensureDealContactLink(tenantId, project.id, (project as any).contactId, actorUserId);
+      if (contactLinkCreated) this.logDealContactLink(tenantId, project.id, (project as any).contactId, actorUserId);
       await this.syncProjectRevenueState(project.id, tenantId, options);
       return this.getProjectDetailOrThrow(project.id, tenantId);
     });
@@ -628,25 +640,25 @@ export class ProjectsService {
   private async ensureDealContactLink(
     tenantId: string,
     dealId: string,
-    contactId?: string | null,
-    actorUserId?: string,
-  ) {
-    if (!contactId) return null;
+    contactId: string | null | undefined,
+    clientDb: Prisma.TransactionClient | typeof prisma = prisma,
+  ): Promise<boolean> {
+    if (!contactId) return false;
 
-    const existing = await prisma.contactDeal.findFirst({
+    const existing = await clientDb.contactDeal.findFirst({
       where: { tenantId, contactId, dealId },
     });
     if (existing) {
       if (!existing.isPrimary || existing.role !== 'Decision Maker') {
-        return prisma.contactDeal.update({
+        await clientDb.contactDeal.update({
           where: { id: existing.id },
           data: { isPrimary: true, role: existing.role || 'Decision Maker' },
         });
       }
-      return existing;
+      return false;
     }
 
-    const link = await prisma.contactDeal.create({
+    await clientDb.contactDeal.create({
       data: {
         tenantId,
         contactId,
@@ -655,7 +667,10 @@ export class ProjectsService {
         isPrimary: true,
       },
     });
+    return true;
+  }
 
+  private logDealContactLink(tenantId: string, dealId: string, contactId: string | null | undefined, actorUserId?: string) {
     activityLogger.log({
       tenantId,
       entityType: 'Project',
@@ -666,8 +681,6 @@ export class ProjectsService {
       userId: actorUserId,
       metadata: { contactId },
     });
-
-    return link;
   }
 
   private async attachDealContactFromPayload(tenantId: string, data: Record<string, any>, current?: Record<string, any>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
@@ -683,16 +696,17 @@ export class ProjectsService {
       throw new BadRequestError('A new deal Contact requires an email address, or select an existing Contact', ErrorCodes.VALIDATION_FAILED);
     }
 
-    const existing = await clientDb.contact.findFirst({
+    const matches = await clientDb.contact.findMany({
       where: {
         tenantId,
-        OR: [
-          { email },
-          ...(phone ? [{ mobilePhone: phone }, { officePhone: phone }] : []),
-        ],
+        email: { equals: email, mode: 'insensitive' },
       },
-      orderBy: { updatedAt: 'desc' },
+      take: 2,
     });
+    if (matches.length > 1) {
+      throw new BadRequestError('Multiple Contacts use this email address. Select the correct Contact.', ErrorCodes.VALIDATION_FAILED);
+    }
+    const existing = matches[0];
 
     if (existing?.companyId && existing.companyId !== clientId) {
       throw new BadRequestError(

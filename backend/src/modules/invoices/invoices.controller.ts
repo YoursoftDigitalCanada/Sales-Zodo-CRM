@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { invoicesService } from './invoices.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { parsePaymentIdempotencyKey } from './payment-idempotency';
 
 export class InvoicesController {
     async getCreationDefaults(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -101,11 +102,13 @@ export class InvoicesController {
 
     async recordPayment(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
+            const idempotencyKey = parsePaymentIdempotencyKey(req.get('Idempotency-Key'));
             const invoice = await invoicesService.recordPayment(
                 req.params.id,
                 req.context.tenantId,
                 sanitizeBody(req.body),
                 req.user?.userId,
+                idempotencyKey,
             );
             sendSuccess(res, invoice, 'Invoice payment recorded');
         } catch (e) { next(e); }

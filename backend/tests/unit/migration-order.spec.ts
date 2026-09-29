@@ -28,4 +28,18 @@ describe('accounting import migration order', () => {
     expect(serviceSource).not.toContain('$executeRawUnsafe');
     expect(serviceSource).not.toContain('ensureSchemaUpToDate');
   });
+
+  it('removes only historical import ID defaults after the accounting migrations', () => {
+    const migrationNames = fs.readdirSync(migrationsRoot).sort();
+    const reconciliation = '20260929120000_reconcile_import_id_defaults';
+    expect(migrationNames.indexOf(reconciliation)).toBeGreaterThan(
+      migrationNames.indexOf('20260928190000_reconcile_historical_schema'),
+    );
+
+    const sql = fs.readFileSync(path.join(migrationsRoot, reconciliation, 'migration.sql'), 'utf8');
+    for (const table of ['ImportSession', 'RawTransaction', 'UploadedFile']) {
+      expect(sql).toContain(`ALTER TABLE "${table}" ALTER COLUMN "id" DROP DEFAULT;`);
+    }
+    expect(sql).not.toMatch(/\b(?:DROP TABLE|DELETE FROM|TRUNCATE)\b/);
+  });
 });

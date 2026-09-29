@@ -1,5 +1,14 @@
 # Sales CRM Production Readiness QA
 
+## 2026-09-29 Release Hold and Schema Rehearsal (No Deployment)
+
+**Verdict: NO-GO.** The user chose to hold the release until an accountant reviews the historical balanced-journal backfill. Production has 641 posted bookkeeping transactions and no journal entries; the existing verified backup remains on the VPS. Do not migrate, restart, or publish this release until the reviewed backfill, tenant-by-tenant parity, and rollback plan are approved. The production checkout, database, and services remain unchanged.
+
+- Added migration `20260929120000_reconcile_import_id_defaults`, which drops only database-generated `id` defaults from three import tables; it neither deletes nor rewrites rows. Replaced the schema gate with a strict Prisma diff verifier that preserves exactly the two named historical email backup tables and rejects any other drift. The backup tables are not dropped.
+- A fresh disposable local PostgreSQL database applied all 80 migrations, generated Prisma Client, reported migrations up to date, and passed schema verification. A simulated upgrade restored the three legacy defaults, reapplied the new migration, and passed with the two backup tables present. An additional unexpected table caused the verifier to fail as intended. The disposable database was removed afterward.
+- Backend: 147 suites, 1,146 tests passed, 4 todo; `npm run build` passed. The exact frontend `npm run build`, including corporate-site prebuild, passed. These checks do not certify the populated production clone against this new migration, the historical ledger backfill, provider integrations, or the end-to-end staging journey.
+- Before any deployment, repeat the migration and schema-gate rehearsal on a fresh restored production backup; obtain accountant-approved tenant-level historical backfill and report parity; configure and verify the missing SSH deploy secrets; then complete staging provider and browser certification. Do not merge or deploy solely on the local green checks.
+
 ## 2026-09-29 Production Database Preflight (No Deployment)
 
 **Verdict: NO-GO.** A pinned-host-key SSH session reached the Sales CRM VPS. The running checkout remained at `ff71f655af442f9eceb8da1f3c01aae6906be981`, three commits behind the current `origin/main` baseline. Its production database (`sales_zodo_crm`) reported 64 applied migrations and no pending migrations for the running code. No production checkout, migration, process, or frontend asset was changed.

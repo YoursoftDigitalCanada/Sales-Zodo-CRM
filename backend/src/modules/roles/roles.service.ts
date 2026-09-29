@@ -5,14 +5,15 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { isSystemRole } from '../../common/constants/roles';
 import { permissionsRepository } from '../permissions/permissions.repository';
+import { assertPermissionGrantsAllowed, type PermissionGrantActor } from '../permissions/permission-grant-policy';
 
 export class RolesService {
-    async create(tenantId: string, data: CreateRoleDto) {
+    async create(tenantId: string, data: CreateRoleDto, actor?: PermissionGrantActor) {
         if (isSystemRole(data.name)) {
             throw new BadRequestError('System role names are reserved', ErrorCodes.INVALID_INPUT);
         }
 
-        const normalized = await this.normalizeAndValidatePermissions(data);
+        const normalized = await this.normalizeAndValidatePermissions(data, actor);
         const role = await rolesRepository.create(tenantId, normalized);
         const dto = toRoleResponseDto(role);
 
@@ -41,7 +42,7 @@ export class RolesService {
         };
     }
 
-    async update(id: string, tenantId: string, data: UpdateRoleDto) {
+    async update(id: string, tenantId: string, data: UpdateRoleDto, actor?: PermissionGrantActor) {
         const existing = await rolesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Role not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
@@ -55,7 +56,11 @@ export class RolesService {
             throw new BadRequestError(`${existing.name} permissions are managed by the system`, ErrorCodes.INVALID_INPUT);
         }
 
-        const normalized = await this.normalizeAndValidatePermissions(data);
+        const normalized = await this.normalizeAndValidatePermissions(
+            data,
+            actor,
+            existing.permissions.map((rolePermission) => rolePermission.permission.id),
+        );
         const role = await rolesRepository.update(id, tenantId, normalized);
         const dto = toRoleResponseDto(role);
 
@@ -93,18 +98,24 @@ export class RolesService {
 
     }
 
-    private async normalizeAndValidatePermissions<T extends CreateRoleDto | UpdateRoleDto>(data: T): Promise<T> {
+    private async normalizeAndValidatePermissions<T extends CreateRoleDto | UpdateRoleDto>(
+        data: T,
+        actor?: PermissionGrantActor,
+        existingPermissionIds: readonly string[] = [],
+    ): Promise<T> {
         if (data.permissionIds === undefined) {
             return data;
         }
 
         const permissionIds = Array.from(new Set(data.permissionIds));
+        let permissions: Array<{ id: string; code: string }> = [];
         if (permissionIds.length > 0) {
-            const permissions = await permissionsRepository.findByIds(permissionIds);
+            permissions = await permissionsRepository.findByIds(permissionIds);
             if (permissions.length !== permissionIds.length) {
                 throw new BadRequestError('One or more permissions are invalid', ErrorCodes.INVALID_INPUT);
             }
         }
+        assertPermissionGrantsAllowed(permissions, actor, existingPermissionIds);
 
         return { ...data, permissionIds };
     }

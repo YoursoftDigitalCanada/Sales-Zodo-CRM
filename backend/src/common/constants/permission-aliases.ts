@@ -1,52 +1,11 @@
-export const PERMISSION_ALIASES: Record<string, string[]> = {
-  'calls.view': ['tasks.view'],
-  'calls.create': ['tasks.create'],
-  'calls.update': ['tasks.update'],
-  'calls.delete': ['tasks.delete'],
-
-  'email_templates.view': ['emails.view'],
-  'email_templates.create': ['emails.create', 'emails.send'],
-  'email_templates.update': ['emails.send'],
-  'email_templates.delete': ['emails.delete'],
-
-  'sequences.view': ['emails.view'],
-  'sequences.create': ['emails.send'],
-  'sequences.update': ['emails.send'],
-  'sequences.delete': ['emails.delete'],
-
-  'payments.view': ['invoices.view', 'bookkeeping.view'],
-  'payments.create': ['invoices.mark-paid', 'bookkeeping.create'],
-  'payments.update': ['invoices.update', 'bookkeeping.update'],
-  'payments.delete': ['invoices.delete', 'bookkeeping.delete'],
-
-  'reports.view': ['analytics.view', 'bookkeeping.reports'],
-  'reports.export': ['analytics.export', 'bookkeeping.export'],
-
-  'forecast.view': ['analytics.view', 'projects.view'],
-
-  'forms.view': ['lead-sources.view', 'leads.view'],
-  'forms.create': ['lead-sources.create', 'leads.create'],
-  'forms.update': ['lead-sources.update', 'leads.update'],
-  'forms.delete': ['lead-sources.delete', 'leads.delete'],
-  'forms.publish': ['lead-sources.update', 'leads.update'],
-  'forms.analytics.view': ['lead-sources.view', 'analytics.view'],
-
-  'website_analytics.view': ['analytics.view'],
-
-  'subscriptions.view': ['tenants.view', 'invoices.view'],
-  'subscriptions.create': ['tenants.create', 'invoices.create'],
-  'subscriptions.update': ['tenants.update', 'invoices.update'],
-  'subscriptions.delete': ['tenants.delete', 'invoices.delete'],
-  'pricing_plans.view': ['settings.view', 'tenants.view'],
-  'pricing_plans.create': ['settings.update', 'tenants.create'],
-  'pricing_plans.update': ['settings.update', 'tenants.update'],
-  'pricing_plans.delete': ['settings.update', 'tenants.delete'],
-};
+// Kept as a compatibility entry point for callers. Sales CRM permissions are
+// independent; historical grants are copied once by the RBAC migration.
+export const PERMISSION_ALIASES: Record<string, string[]> = {};
 
 export function expandPermissionAliases(permissionCode: string): string[] {
-  return [permissionCode, ...(PERMISSION_ALIASES[permissionCode] || [])];
+  return [permissionCode];
 }
 
 export function hasPermissionWithAliases(permissions: string[], permissionCode: string): boolean {
-  return expandPermissionAliases(permissionCode).some((code) => permissions.includes(code));
+  return permissions.includes(permissionCode);
 }

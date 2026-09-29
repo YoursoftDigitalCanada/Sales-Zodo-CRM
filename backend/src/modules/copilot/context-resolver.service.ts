@@ -9,12 +9,12 @@
 // ============================================================================
 
 import { tenantAIContextService } from '../analytics/ai-context.service';
-import { leadsService } from '../leads/leads.service';
-import { clientsService } from '../clients/clients.service';
-import { projectsService } from '../projects/projects.service';
 import { TenantAIContext } from '../analytics/ai-context.dto';
+import { analyticsRepository } from '../analytics/analytics.repository';
 import { logger } from '../../common/utils/logger';
 import { prisma } from '../../config/database';
+import { CopilotAccess, CopilotResource } from './copilot-permission.guard';
+import { BadRequestError, ForbiddenError } from '../../common/errors/HttpErrors';
 
 // ── Resolved Context DTO ────────────────────────────────────────────────
 
@@ -28,21 +28,82 @@ export interface ResolvedCopilotContext {
     /** Hydrated entity data (shape depends on module) */
     entityData?: Record<string, any>;
 
-    /** Full tenant AI context (always present) */
+    /** Aggregate metrics are only available with every underlying grant. */
     aiContext: TenantAIContext;
+    hasMetrics: boolean;
+    metricLines: string[];
 }
 
 // ── Service ─────────────────────────────────────────────────────────────
 
 class ContextResolverService {
+    private async authorizedMetricLines(tenantId: string, module: string, access: CopilotAccess): Promise<string[]> {
+        const broad = ['general', 'dashboard', 'analytics'].includes(module);
+        const lines: string[] = [];
+
+        if ((broad || module === 'leads') && access.can('leads')) {
+            const pipeline = await analyticsRepository.getPipelineHealth(tenantId);
+            lines.push(`Pipeline: ${pipeline.total} leads.`);
+        }
+        if ((broad || module === 'clients') && access.can('clients')) {
+            const clients = await analyticsRepository.getClientStats(tenantId);
+            lines.push(`Clients: ${clients.total} total, ${clients.active} active.`);
+        }
+        if ((broad || module === 'projects') && access.can('projects')) {
+            const projects = await analyticsRepository.getProjectStats(tenantId);
+            lines.push(`Projects: ${projects.total} total, ${projects.active} active.`);
+        }
+        if ((broad || module === 'tasks') && access.can('tasks')) {
+            const tasks = await analyticsRepository.getTaskStats(tenantId);
+            lines.push(`Tasks: ${tasks.total} total, ${tasks.overdue} overdue.`);
+        }
+        if ((broad || module === 'finance') && access.can('invoices') && access.can('payments')) {
+            const revenue = await analyticsRepository.getRevenueStats(tenantId);
+            lines.push(`Revenue this month: $${revenue.thisMonth.toLocaleString()}. Outstanding: $${revenue.outstanding.toLocaleString()}.`);
+        }
+        if ((broad || module === 'finance') && access.can('expenses')) {
+            const expenses = await analyticsRepository.getExpenseStats(tenantId);
+            lines.push(`Expenses this month: $${expenses.thisMonth.toLocaleString()}.`);
+        }
+        if ((broad || module === 'bookings') && access.can('bookings')) {
+            const bookings = await analyticsRepository.getBookingStats(tenantId);
+            lines.push(`Bookings: ${bookings.total} total, ${bookings.upcoming} upcoming.`);
+        }
+        return lines;
+    }
+
+    private emptyContext(tenantId: string): TenantAIContext {
+        return {
+            tenantId,
+            tenantName: 'Your organization',
+            businessType: 'general',
+            onboardingCompleted: false,
+            zeroState: true,
+            businessHealth: 'New',
+            pipeline: { totalLeads: 0, newLeads: 0, qualified: 0, proposalsSent: 0, won: 0, lost: 0, conversionRate: 0, stalled: 0, stages: [] },
+            revenue: { total: 0, thisMonth: 0, lastMonth: 0, outstanding: 0, growth: 0, trend: [] },
+            expenses: { total: 0, thisMonth: 0, pending: 0 },
+            tasks: { total: 0, completed: 0, inProgress: 0, overdue: 0, completionRate: 0 },
+            clients: { total: 0, active: 0, newThisMonth: 0 },
+            projects: { total: 0, active: 0, completed: 0 },
+            bookings: { total: 0, pending: 0, confirmed: 0, cancelled: 0, upcoming: 0 },
+            growthIndicators: { revenueGrowth: 0, leadConversion: 0, taskCompletion: 0, clientAcquisitionRate: 0, netPosition: 0 },
+            insights: [],
+            enabledModules: [],
+            generatedAt: new Date().toISOString(),
+        };
+    }
+
     private inferModuleFromMessage(message?: string): string | undefined {
         if (!message) return undefined;
         const lower = message.toLowerCase();
 
         if (/\blead\b/.test(lower)) return 'leads';
-        if (/\bclient\b|\bcustomer\b|\bcontact\b/.test(lower)) return 'clients';
+        if (/\bcontact\b/.test(lower)) return 'contacts';
+        if (/\bclient\b|\bcustomer\b/.test(lower)) return 'clients';
         if (/\bproject\b|\bjob\b/.test(lower)) return 'projects';
-        if (/\binvoice\b|\bbill\b|\bquote\b|\bestimate\b|\bproposal\b/.test(lower)) return 'finance';
+        if (/\binvoice\b|\bbill\b/.test(lower)) return 'invoices';
+        if (/\bquote\b|\bestimate\b|\bproposal\b/.test(lower)) return 'quotes';
 
         return undefined;
     }
@@ -116,7 +177,9 @@ class ContextResolverService {
     private async resolveEntityFromMessage(
         tenantId: string,
         module: string,
-        message?: string,
+        message: string,
+        access: CopilotAccess,
+        page?: string,
     ): Promise<{ module: string; entityId?: string } | null> {
         const searchText = this.extractEntitySearchText(message);
         if (!searchText) return null;
@@ -124,15 +187,22 @@ class ContextResolverService {
         const searchTokens = searchText.split(' ').filter((token) => token.length >= 2);
         if (!searchTokens.length) return null;
 
-        const requestedModule = this.inferModuleFromMessage(message) || module;
-        const modulesToSearch = requestedModule === 'general' || requestedModule === 'dashboard' || requestedModule === 'analytics'
-            ? ['leads', 'clients', 'projects', 'finance']
-            : [requestedModule];
+        const inferredModule = this.inferModuleFromMessage(message);
+        const requestedModule = inferredModule || module;
+        const candidates = requestedModule === 'general' || requestedModule === 'dashboard' || requestedModule === 'analytics'
+            ? ['leads', 'clients', 'projects', 'invoices', 'quotes']
+            : requestedModule === 'finance'
+                ? page === 'proposals' ? ['quotes'] : page?.includes('invoice') ? ['invoices'] : ['invoices', 'quotes']
+                : [requestedModule];
+        const modulesToSearch = candidates.filter((candidate) => access.can(candidate as CopilotResource));
+        if (inferredModule && !modulesToSearch.length) {
+            access.require(inferredModule as CopilotResource);
+        }
 
         let bestMatch: { module: string; entityId: string; score: number } | null = null;
 
         for (const candidateModule of modulesToSearch) {
-            const match = await this.searchModuleEntity(candidateModule, tenantId, searchText, searchTokens);
+            const match = await this.searchModuleEntity(candidateModule, tenantId, searchText, searchTokens, access);
             if (match && (!bestMatch || match.score > bestMatch.score)) {
                 bestMatch = match;
             }
@@ -146,7 +216,9 @@ class ContextResolverService {
         tenantId: string,
         searchText: string,
         searchTokens: string[],
+        access: CopilotAccess,
     ): Promise<{ module: string; entityId: string; score: number } | null> {
+        access.require(module as CopilotResource);
         const searchVariants = Array.from(new Set([searchText, ...searchTokens].filter((value) => value.length >= 2)));
 
         if (module === 'leads') {
@@ -210,21 +282,19 @@ class ContextResolverService {
                     OR: searchVariants.flatMap((term) => ([
                         { name: { contains: term, mode: 'insensitive' as const } },
                         { projectNumber: { contains: term, mode: 'insensitive' as const } },
-                        { client: { clientName: { contains: term, mode: 'insensitive' as const } } },
                     ])),
                 },
                 select: {
                     id: true,
                     name: true,
                     projectNumber: true,
-                    client: { select: { clientName: true } },
                 },
                 take: 8,
             });
 
             let best: { module: string; entityId: string; score: number } | null = null;
             for (const row of rows) {
-                const score = this.scoreCandidate([row.name, row.projectNumber, row.client?.clientName], searchText, searchTokens);
+                const score = this.scoreCandidate([row.name, row.projectNumber], searchText, searchTokens);
                 if (score > 0 && (!best || score > best.score)) {
                     best = { module: 'projects', entityId: row.id, score };
                 }
@@ -232,38 +302,17 @@ class ContextResolverService {
             return best;
         }
 
-        if (module === 'finance') {
+        if (module === 'quotes') {
             const quotes = await prisma.quote.findMany({
                 where: {
                     tenantId,
                     OR: searchVariants.flatMap((term) => ([
                         { quoteNumber: { contains: term, mode: 'insensitive' as const } },
-                        { client: { clientName: { contains: term, mode: 'insensitive' as const } } },
-                        { lead: { firstName: { contains: term, mode: 'insensitive' as const } } },
-                        { lead: { lastName: { contains: term, mode: 'insensitive' as const } } },
                     ])),
                 },
                 select: {
                     id: true,
                     quoteNumber: true,
-                    client: { select: { clientName: true } },
-                    lead: { select: { firstName: true, lastName: true } },
-                },
-                take: 6,
-            });
-
-            const invoices = await prisma.invoice.findMany({
-                where: {
-                    tenantId,
-                    OR: searchVariants.flatMap((term) => ([
-                        { invoiceNumber: { contains: term, mode: 'insensitive' as const } },
-                        { client: { clientName: { contains: term, mode: 'insensitive' as const } } },
-                    ])),
-                },
-                select: {
-                    id: true,
-                    invoiceNumber: true,
-                    client: { select: { clientName: true } },
                 },
                 take: 6,
             });
@@ -271,7 +320,7 @@ class ContextResolverService {
             let best: { module: string; entityId: string; score: number } | null = null;
             for (const row of quotes) {
                 const score = this.scoreCandidate(
-                    [row.quoteNumber, row.client?.clientName, `${row.lead?.firstName || ''} ${row.lead?.lastName || ''}`.trim()],
+                    [row.quoteNumber],
                     searchText,
                     searchTokens,
                 );
@@ -279,8 +328,27 @@ class ContextResolverService {
                     best = { module: 'finance', entityId: row.id, score };
                 }
             }
+            return best;
+        }
+
+        if (module === 'invoices') {
+            const invoices = await prisma.invoice.findMany({
+                where: {
+                    tenantId,
+                    OR: searchVariants.flatMap((term) => ([
+                        { invoiceNumber: { contains: term, mode: 'insensitive' as const } },
+                    ])),
+                },
+                select: {
+                    id: true,
+                    invoiceNumber: true,
+                },
+                take: 6,
+            });
+
+            let best: { module: string; entityId: string; score: number } | null = null;
             for (const row of invoices) {
-                const score = this.scoreCandidate([row.invoiceNumber, row.client?.clientName], searchText, searchTokens);
+                const score = this.scoreCandidate([row.invoiceNumber], searchText, searchTokens);
                 if (score > 0 && (!best || score > best.score)) {
                     best = { module: 'finance', entityId: row.id, score };
                 }
@@ -294,43 +362,55 @@ class ContextResolverService {
     /**
      * Resolve frontend context into full entity data + AI context.
      *
-     * Flow:
-     *   1. Always build tenant AI context (dashboard metrics, insights)
-     *   2. If entityId is provided, hydrate the specific entity
-     *   3. Return combined context for intelligence routing
+     * Aggregate only when all contributing data grants are present; otherwise
+     * fetch individual authorized summaries and hydrate permitted entities.
      */
     async resolve(
         tenantId: string,
         module?: string,
         entityId?: string,
         message?: string,
+        access?: CopilotAccess,
+        page?: string,
     ): Promise<ResolvedCopilotContext> {
-        let resolvedModule = module || 'general';
+        if (!access || access.tenantId !== tenantId) {
+            throw new ForbiddenError('Tenant access context is unavailable.');
+        }
+        let resolvedModule = module === 'accounts' ? 'clients' : module === 'deals' ? 'projects' : module || 'general';
+        access.requireContext(module, page);
+        if (entityId && !['leads', 'clients', 'projects', 'finance', 'invoices', 'quotes'].includes(resolvedModule)) {
+            throw new BadRequestError('An entity ID requires a supported context module.');
+        }
 
-        // Always fetch tenant AI context — the backbone of all intelligence
-        const aiContext = await tenantAIContextService.buildContext(tenantId);
+        const hasMetrics = access.canBuildAggregate();
+        const aiContext = hasMetrics
+            ? await tenantAIContextService.buildContext(tenantId)
+            : this.emptyContext(tenantId);
 
         let resolvedEntityId = entityId;
         if (!resolvedEntityId && message) {
-            const inferred = await this.resolveEntityFromMessage(tenantId, resolvedModule, message);
+            const inferred = await this.resolveEntityFromMessage(tenantId, resolvedModule, message, access, page);
             if (inferred?.entityId) {
                 resolvedModule = inferred.module;
                 resolvedEntityId = inferred.entityId;
             }
         }
 
+        const metricLines = hasMetrics ? [] : await this.authorizedMetricLines(tenantId, resolvedModule, access);
+
         // If no entity, return context-only
         if (!resolvedEntityId) {
-            return { module: resolvedModule, aiContext };
+            return { module: resolvedModule, aiContext, hasMetrics, metricLines };
         }
 
         // Hydrate entity data based on module
         let entityData: Record<string, any> | undefined;
 
         try {
-            entityData = await this.hydrateEntity(resolvedModule, resolvedEntityId, tenantId);
+            entityData = await this.hydrateEntity(resolvedModule, resolvedEntityId, tenantId, access, page, message);
         } catch (err: any) {
-            // Entity not found or access denied — log and continue with context-only
+            if (err?.statusCode === 403) throw err;
+            // An absent entity must not introduce unscoped fallback reads.
             logger.warn('[Copilot] Entity hydration failed', {
                 module: resolvedModule,
                 entityId: resolvedEntityId,
@@ -344,6 +424,8 @@ class ContextResolverService {
             entityId: resolvedEntityId,
             entityData,
             aiContext,
+            hasMetrics,
+            metricLines,
         };
     }
 
@@ -355,19 +437,27 @@ class ContextResolverService {
         module: string,
         entityId: string,
         tenantId: string,
+        access: CopilotAccess,
+        page?: string,
+        message?: string,
     ): Promise<Record<string, any> | undefined> {
         switch (module) {
             case 'leads':
+                access.require('leads');
                 return this.hydrateLead(entityId, tenantId);
 
             case 'clients':
-                return this.hydrateClient(entityId, tenantId);
+                access.require('clients');
+                return this.hydrateClient(entityId, tenantId, access);
 
             case 'projects':
-                return this.hydrateProject(entityId, tenantId);
+                access.require('projects');
+                return this.hydrateProject(entityId, tenantId, access);
 
             case 'finance':
-                return this.hydrateFinance(entityId, tenantId);
+            case 'invoices':
+            case 'quotes':
+                return this.hydrateFinance(entityId, tenantId, access, page, message, module);
 
             default:
                 // No entity hydration needed for this module
@@ -378,27 +468,46 @@ class ContextResolverService {
     // ── Entity Hydrators ────────────────────────────────────────────────
 
     private async hydrateLead(id: string, tenantId: string): Promise<Record<string, any>> {
-        const lead = await leadsService.getById(id, tenantId);
+        const lead = await prisma.lead.findFirst({
+            where: { id, tenantId },
+            select: {
+                id: true, firstName: true, lastName: true, email: true,
+                companyName: true, status: true, temperature: true,
+                potentialValue: true, createdAt: true, notes: true,
+            },
+        });
+        if (!lead) throw new BadRequestError('Lead not found.');
         return {
             type: 'lead',
             id: lead.id,
-            name: lead.fullName,
+            name: `${lead.firstName} ${lead.lastName}`.trim(),
             email: lead.email,
             company: lead.companyName,
             status: lead.status,
             temperature: lead.temperature,
-            value: lead.potentialValue,
-            source: lead.leadSource?.name,
-            assignedTo: lead.assignedTo
-                ? `${lead.assignedTo.user.firstName} ${lead.assignedTo.user.lastName}`
-                : 'Unassigned',
+            value: lead.potentialValue ? Number(lead.potentialValue) : null,
+            source: 'Not included',
+            assignedTo: 'Not included',
             createdAt: lead.createdAt,
             notes: lead.notes,
         };
     }
 
-    private async hydrateClient(id: string, tenantId: string): Promise<Record<string, any>> {
-        const client = await clientsService.getById(id, tenantId);
+    private async hydrateClient(id: string, tenantId: string, access: CopilotAccess): Promise<Record<string, any>> {
+        const client = await prisma.client.findFirst({
+            where: { id, tenantId },
+            select: {
+                id: true, clientName: true, primaryEmail: true, primaryPhone: true,
+                companyName: true, status: true, createdAt: true,
+            },
+        });
+        if (!client) throw new BadRequestError('Client not found.');
+        const contactsCount = access.can('contacts')
+            ? await prisma.contact.count({ where: { tenantId, companyId: id } })
+            : undefined;
+        const projectsCount = access.can('projects')
+            ? await prisma.project.count({ where: { tenantId, clientId: id } })
+            : undefined;
         return {
             type: 'client',
             id: client.id,
@@ -407,14 +516,27 @@ class ContextResolverService {
             phone: client.primaryPhone,
             company: client.companyName,
             status: client.status,
-            contactsCount: client.contactsCount,
-            projectsCount: client.projectsCount,
+            contactsCount,
+            projectsCount,
             createdAt: client.createdAt,
         };
     }
 
-    private async hydrateProject(id: string, tenantId: string): Promise<Record<string, any>> {
-        const project = await projectsService.getById(id, tenantId);
+    private async hydrateProject(id: string, tenantId: string, access: CopilotAccess): Promise<Record<string, any>> {
+        const project = await prisma.project.findFirst({
+            where: { id, tenantId },
+            select: {
+                id: true, name: true, status: true, startDate: true,
+                endDate: true, budget: true, progress: true, clientId: true,
+            },
+        });
+        if (!project) throw new BadRequestError('Project not found.');
+        const client = project.clientId && access.can('clients')
+            ? await prisma.client.findFirst({ where: { id: project.clientId, tenantId }, select: { clientName: true } })
+            : null;
+        const tasksCount = access.can('tasks')
+            ? await prisma.projectTask.count({ where: { projectId: id, tenantId } })
+            : undefined;
         return {
             type: 'project',
             id: project.id,
@@ -422,15 +544,25 @@ class ContextResolverService {
             status: project.status,
             startDate: project.startDate,
             endDate: project.endDate,
-            budget: project.budget,
+            budget: project.budget ? Number(project.budget) : null,
             progress: project.progress,
-            client: project.client?.clientName || null,
-            tasksCount: project._count?.projectTasks ?? 0,
+            client: client?.clientName || null,
+            tasksCount,
         };
     }
 
-    private async hydrateFinance(id: string, tenantId: string): Promise<Record<string, any> | undefined> {
-        const invoice = await prisma.invoice.findFirst({
+    private async hydrateFinance(
+        id: string,
+        tenantId: string,
+        access: CopilotAccess,
+        page?: string,
+        message?: string,
+        module?: string,
+    ): Promise<Record<string, any> | undefined> {
+        const inferred = this.inferModuleFromMessage(message);
+        const invoiceOnly = module === 'invoices' || inferred === 'invoices' || (!inferred && page?.includes('invoice'));
+        const quoteOnly = module === 'quotes' || inferred === 'quotes' || (!inferred && page === 'proposals');
+        const invoice = !quoteOnly && access.can('invoices') ? await prisma.invoice.findFirst({
             where: { id, tenantId },
             select: {
                 id: true,
@@ -440,16 +572,19 @@ class ContextResolverService {
                 amountDue: true,
                 status: true,
                 dueDate: true,
-                client: { select: { clientName: true } },
+                clientId: true,
             },
-        });
+        }) : null;
 
         if (invoice) {
+            const client = access.can('clients')
+                ? await prisma.client.findFirst({ where: { id: invoice.clientId, tenantId }, select: { clientName: true } })
+                : null;
             return {
                 type: 'invoice',
                 id: invoice.id,
                 name: invoice.invoiceNumber,
-                client: invoice.client?.clientName || null,
+                client: client?.clientName || null,
                 total: invoice.total,
                 amountPaid: invoice.amountPaid,
                 amountDue: invoice.amountDue,
@@ -458,7 +593,7 @@ class ContextResolverService {
             };
         }
 
-        const quote = await prisma.quote.findFirst({
+        const quote = !invoiceOnly && access.can('quotes') ? await prisma.quote.findFirst({
             where: { id, tenantId },
             select: {
                 id: true,
@@ -466,18 +601,25 @@ class ContextResolverService {
                 total: true,
                 status: true,
                 validUntil: true,
-                client: { select: { clientName: true } },
-                lead: { select: { firstName: true, lastName: true } },
+                clientId: true,
+                leadId: true,
             },
-        });
+        }) : null;
 
         if (!quote) return undefined;
+
+        const client = quote.clientId && access.can('clients')
+            ? await prisma.client.findFirst({ where: { id: quote.clientId, tenantId }, select: { clientName: true } })
+            : null;
+        const lead = quote.leadId && access.can('leads')
+            ? await prisma.lead.findFirst({ where: { id: quote.leadId, tenantId }, select: { firstName: true, lastName: true } })
+            : null;
 
         return {
             type: 'quote',
             id: quote.id,
             name: quote.quoteNumber,
-            client: quote.client?.clientName || `${quote.lead?.firstName || ''} ${quote.lead?.lastName || ''}`.trim() || null,
+            client: client?.clientName || `${lead?.firstName || ''} ${lead?.lastName || ''}`.trim() || null,
             total: quote.total,
             status: quote.status,
             validUntil: quote.validUntil,

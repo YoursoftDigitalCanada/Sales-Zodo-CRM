@@ -52,9 +52,23 @@ describe('crew route permissions', () => {
     expect(isGenericCrewRoute(path)).toBe(true);
     const next = jest.fn();
 
-    requireCrewRouteModule({ path } as any, {} as any, next);
+    requireCrewRouteModule({
+      path,
+      tenant: { id: 'tenant-sales', settings: { enabledModules: ['team', 'time-tracking'] } },
+      context: { tenantId: 'tenant-sales' },
+    } as any, {} as any, next);
 
     expect(next).toHaveBeenCalledWith();
+  });
+
+  it('does not let team access substitute for time-tracking access', () => {
+    const next = jest.fn();
+    requireCrewRouteModule({
+      path: '/time/entries',
+      tenant: { id: 'tenant-sales', settings: { enabledModules: ['team'] } },
+      context: { tenantId: 'tenant-sales' },
+    } as any, {} as any, next);
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403, code: 'MODULE_DISABLED' });
   });
 
   it.each([

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { invoicesController } from './invoices.controller';
 import { authenticate, loadEmployee } from '../../common/middleware/auth.middleware';
+import { requireTenantModules } from '../../common/middleware/module.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
@@ -8,6 +9,7 @@ import { createInvoiceSchema, updateInvoiceSchema, invoiceQuerySchema, invoiceId
 import { uploadMultiple, uploadSingle } from '../../common/middleware/multer.config';
 
 const router = Router();
+const requirePaymentsModule = requireTenantModules('payments');
 router.use(authenticate);
 router.use(loadEmployee);
 
@@ -22,9 +24,9 @@ router.get('/:id/pdf', requirePermission(PERMISSIONS.INVOICES_VIEW), validate(in
 router.post('/:id/save-document', requirePermission(PERMISSIONS.INVOICES_UPDATE), validate(invoiceIdSchema), invoicesController.saveDocument.bind(invoicesController));
 router.put('/:id', requirePermission(PERMISSIONS.INVOICES_UPDATE), validate(invoiceIdSchema), validate(updateInvoiceSchema), invoicesController.update.bind(invoicesController));
 router.post('/:id/send', requirePermission(PERMISSIONS.INVOICES_UPDATE), validate(invoiceIdSchema), invoicesController.send.bind(invoicesController));
-router.post('/:id/payments', requirePermission(PERMISSIONS.PAYMENTS_CREATE), validate(invoiceIdSchema), validate(recordInvoicePaymentSchema), invoicesController.recordPayment.bind(invoicesController));
-router.patch('/:id/payments/:paymentId/status', requirePermission(PERMISSIONS.PAYMENTS_UPDATE), validate(updateInvoicePaymentStatusSchema), invoicesController.updatePaymentStatus.bind(invoicesController));
-router.patch('/:id/paid', requirePermission(PERMISSIONS.INVOICES_MARK_PAID), validate(invoiceIdSchema), invoicesController.markAsPaid.bind(invoicesController));
+router.post('/:id/payments', requirePaymentsModule, requirePermission(PERMISSIONS.PAYMENTS_CREATE), validate(invoiceIdSchema), validate(recordInvoicePaymentSchema), invoicesController.recordPayment.bind(invoicesController));
+router.patch('/:id/payments/:paymentId/status', requirePaymentsModule, requirePermission(PERMISSIONS.PAYMENTS_UPDATE), validate(updateInvoicePaymentStatusSchema), invoicesController.updatePaymentStatus.bind(invoicesController));
+router.patch('/:id/paid', requirePaymentsModule, requirePermission(PERMISSIONS.PAYMENTS_CREATE), requirePermission(PERMISSIONS.INVOICES_MARK_PAID), validate(invoiceIdSchema), invoicesController.markAsPaid.bind(invoicesController));
 router.delete('/:id', requirePermission(PERMISSIONS.INVOICES_DELETE), validate(invoiceIdSchema), invoicesController.delete.bind(invoicesController));
 
 export default router;

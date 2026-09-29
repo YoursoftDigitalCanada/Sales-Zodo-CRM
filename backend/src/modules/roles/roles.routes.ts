@@ -14,7 +14,7 @@ router.get('/', requirePermission(PERMISSIONS.ROLES_VIEW), validate(roleQuerySch
 router.post(
     '/',
     requirePermission(PERMISSIONS.ROLES_CREATE),
-    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['permissionIds', 'permissions']),
+    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['permissionIds', 'isDefault']),
     validate(createRoleSchema),
     rolesController.create.bind(rolesController),
 );
@@ -22,7 +22,7 @@ router.get('/:id', requirePermission(PERMISSIONS.ROLES_VIEW), validate(roleIdSch
 router.put(
     '/:id',
     requirePermission(PERMISSIONS.ROLES_UPDATE),
-    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['permissionIds', 'permissions']),
+    requirePermissionForBodyFields(PERMISSIONS.ROLES_ASSIGN_PERMISSIONS, ['permissionIds', 'isDefault']),
     validate(roleIdSchema),
     validate(updateRoleSchema),
     rolesController.update.bind(rolesController),

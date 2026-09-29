@@ -22,10 +22,7 @@ export const updateTenantSchema = z.object({
     body: z.object({
         name: z.string().min(1).max(255).optional(),
         domain: z.string().max(255).optional().nullable(),
-        plan: z.enum(['FREE', 'STARTER', 'PROFESSIONAL', 'ENTERPRISE']).optional(),
-        settings: z.record(z.unknown()).optional(),
-        isActive: z.boolean().optional(),
-    }),
+    }).strict(),
 });
 
 export const tenantQuerySchema = z.object({

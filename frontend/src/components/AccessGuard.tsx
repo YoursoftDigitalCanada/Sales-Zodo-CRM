@@ -1,10 +1,12 @@
 import type { FeatureId } from "@/lib/enabled-features";
 import { getEnabledFeatures } from "@/lib/enabled-features";
 import {
-  canAccessAnyPermission,
   canAccessPermission,
   canPerformAction,
   getDefaultAuthorizedRoute,
+  getRoutePermissionCodes,
+  hasTenantAccessForPermissionCode,
+  hasTenantAccessForPermissionModule,
 } from "@/lib/access-control";
 import type { PermissionAction } from "@/lib/access-control";
 import { getStoredTenant } from "@/features/auth/lib/auth-storage";
@@ -36,14 +38,21 @@ export function AccessGuard({
 
   const hasFeatureAccess = requiredFeatures.length === 0
     || requiredFeatures.some((feature) => enabled.has(feature));
-  const hasTenantAccess = hasTenantModuleAccess(tenantModules, getStoredTenant()?.enabledModules);
+  const enabledModules = getStoredTenant()?.enabledModules;
+  const hasTenantAccess = hasTenantModuleAccess(tenantModules, enabledModules);
+  const routePermissionCodes = getRoutePermissionCodes(location.pathname);
+  const canAccessCode = (code: string) =>
+    canAccessPermission(code) && hasTenantAccessForPermissionCode(code, enabledModules);
 
-  const hasPermissionAccess = permission
-    ? canAccessPermission(permission)
+  const hasPermissionAccess = routePermissionCodes
+    ? routePermissionCodes.some(canAccessCode)
+    : permission
+    ? canAccessCode(permission)
     : anyOf && anyOf.length > 0
-      ? canAccessAnyPermission(anyOf)
+      ? anyOf.some(canAccessCode)
       : permissionModule
         ? canPerformAction(permissionModule, action)
+          && hasTenantAccessForPermissionModule(permissionModule, enabledModules)
         : true;
 
   if (!hasFeatureAccess || !hasPermissionAccess || !hasTenantAccess) {

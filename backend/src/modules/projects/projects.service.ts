@@ -128,17 +128,17 @@ function limitDealRelations<T>(deal: T, access: DealReadAccess): T {
     ['quote', PERMISSIONS.QUOTES_VIEW, ['finance', 'quotes', 'proposals']],
     ['tasks', PERMISSIONS.TASKS_VIEW, ['tasks']],
     ['emails', PERMISSIONS.EMAILS_VIEW, ['letterbox', 'communication']],
-    ['invoices', PERMISSIONS.INVOICES_VIEW, ['finance', 'invoices']],
-    ['payments', PERMISSIONS.PAYMENTS_VIEW, ['finance', 'invoices', 'payments']],
-    ['customerSubscriptions', PERMISSIONS.SUBSCRIPTIONS_VIEW, ['finance', 'subscriptions']],
+    ['invoices', PERMISSIONS.INVOICES_VIEW, ['invoices']],
+    ['payments', PERMISSIONS.PAYMENTS_VIEW, ['payments']],
+    ['customerSubscriptions', PERMISSIONS.SUBSCRIPTIONS_VIEW, ['subscriptions']],
   ];
   for (const [key, permission, modules] of relations) {
     if (!canView(permission, modules)) delete result[key];
   }
   if (result._count && typeof result._count === 'object') {
     const counts = result._count as Record<string, unknown>;
-    if (!canView(PERMISSIONS.INVOICES_VIEW, ['finance', 'invoices'])) delete counts.invoices;
-    if (!canView(PERMISSIONS.PAYMENTS_VIEW, ['finance', 'invoices', 'payments'])) delete counts.payments;
+    if (!canView(PERMISSIONS.INVOICES_VIEW, ['invoices'])) delete counts.invoices;
+    if (!canView(PERMISSIONS.PAYMENTS_VIEW, ['payments'])) delete counts.payments;
   }
   return deal;
 }

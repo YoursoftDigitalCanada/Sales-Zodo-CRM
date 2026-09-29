@@ -10,7 +10,13 @@ import { getTicketStats } from "@/services/supportTicketsService";
 import { getLeaveRequests, getMyLeaveRequests } from "@/features/users/services/users-service";
 import { getLeads, type LeadEntity } from "@/features/leads/services/leads-service";
 import { getConversations } from "@/features/chat";
-import { hasPermissionWithAliases } from "@/lib/permission-aliases";
+import {
+  getStoredPermissions,
+  hasModulePermission,
+  hasPermissionCode,
+  hasTenantAccessForPermissionCode,
+  hasTenantAccessForPermissionModule,
+} from "@/lib/access-control";
 import {
   getEnabledFeatures,
   subscribeEnabledFeatures,
@@ -84,9 +90,10 @@ import {
 } from "lucide-react";
 import {
   AUTH_ACCESS_UPDATED_EVENT,
-  AUTH_STORAGE_KEYS,
   clearAuthSession,
+  getStoredEmployee,
   getStoredTenant,
+  isStoredEmployeeAdmin,
 } from "@/features/auth/lib/auth-storage";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
@@ -100,6 +107,7 @@ interface SubMenuItem {
   path: string;
   featureId?: FeatureId | FeatureId[];
   permissionModule?: string | string[];
+  permissionCodes?: readonly string[];
   tenantModules?: readonly string[];
   permissionAction?: string;
   roofingOnly?: boolean;
@@ -115,6 +123,7 @@ interface NavigationItem {
   path?: string;
   featureId?: FeatureId | FeatureId[];
   permissionModule?: string | string[];
+  permissionCodes?: readonly string[];
   tenantModules?: readonly string[];
   permissionAction?: string;
   roofingOnly?: boolean;
@@ -187,35 +196,6 @@ function isRecentLead(lead: LeadEntity): boolean {
   }
 
   return Date.now() - createdAt.getTime() <= RECENT_LEAD_WINDOW_MS;
-}
-
-function readStoredPermissions(): string[] | null {
-  try {
-    const storedPerms = localStorage.getItem(AUTH_STORAGE_KEYS.permissions);
-    if (!storedPerms) {
-      return null;
-    }
-
-    const perms = JSON.parse(storedPerms);
-    return Array.isArray(perms) ? perms : null;
-  } catch {
-    return null;
-  }
-}
-
-function readStoredOwnerOrAdmin(): boolean {
-  try {
-    const storedEmployee = localStorage.getItem("employee");
-    if (!storedEmployee) {
-      return false;
-    }
-
-    const employee = JSON.parse(storedEmployee);
-    const roleName = employee?.role?.name || employee?.roleName || "";
-    return employee?.role?.isSystemRole === true && ["Owner", "Admin"].includes(roleName);
-  } catch {
-    return false;
-  }
 }
 
 // ============================================
@@ -412,7 +392,7 @@ const navigationItems: NavigationItem[] = [
     icon: Mail,
     path: "/mail",
     featureId: "letterbox",
-    permissionModule: "emails",
+    permissionCodes: ["emails.view", "emails.send"],
   },
   {
     title: "Chats",
@@ -526,7 +506,7 @@ const navigationItems: NavigationItem[] = [
     title: "Integrations",
     icon: Plug,
     path: "/integrations",
-    permissionModule: "settings",
+    permissionCodes: ["settings.view", "settings.manage-integrations"],
   },
   {
     title: "Automation",
@@ -569,18 +549,26 @@ const hasFeatureAccess = (
 // PERMISSION-BASED FILTERING
 // ============================================
 
-/** Check if user has the module's view permission */
-const hasModulePermission = (
-  permissionModule: string | string[] | undefined,
+const hasNavigationAccess = (
+  item: Pick<NavigationItem, "permissionModule" | "permissionCodes" | "permissionAction">,
   userPermissions: string[] | null,
-  action = "view",
+  isOwnerOrAdmin: boolean,
+  enabledTenantModules: unknown,
 ): boolean => {
-  if (!permissionModule) return true;
-  if (Array.isArray(permissionModule)) {
-    return permissionModule.some((module) => hasModulePermission(module, userPermissions, action));
+  if (item.permissionCodes?.length) {
+    return item.permissionCodes.some((code) =>
+      hasPermissionCode(code, userPermissions, isOwnerOrAdmin)
+      && hasTenantAccessForPermissionCode(code, enabledTenantModules)
+    );
   }
-  if (!userPermissions) return false;
-  return hasPermissionWithAliases(userPermissions, `${permissionModule}.${action}`);
+
+  const modules = item.permissionModule
+    ? (Array.isArray(item.permissionModule) ? item.permissionModule : [item.permissionModule])
+    : [];
+  return modules.length === 0 || modules.some((module) =>
+    hasModulePermission(module, userPermissions, isOwnerOrAdmin, item.permissionAction)
+    && hasTenantAccessForPermissionModule(module, enabledTenantModules)
+  );
 };
 
 const filterNavigationItems = (
@@ -619,8 +607,7 @@ const filterNavigationItems = (
 
         if (!isOwnerOrAdmin && item.adminOnly) return null;
 
-        // Permission check (Owner/Admin bypass)
-        if (!isOwnerOrAdmin && !hasModulePermission(item.permissionModule, userPermissions, item.permissionAction)) return null;
+        if (!hasNavigationAccess(item, userPermissions, isOwnerOrAdmin, enabledTenantModules)) return null;
 
         // Regular link item
         if (!item.submenu) return item;
@@ -632,8 +619,7 @@ const filterNavigationItems = (
             if (!hasFeatureAccess(sub.featureId ?? item.featureId, enabled)) return false;
             if (!hasTenantModuleAccess(sub.tenantModules, enabledTenantModules)) return false;
             if (!isOwnerOrAdmin && sub.adminOnly) return false;
-            // Check sub-item permission if it has its own permissionModule
-            if (!isOwnerOrAdmin && sub.permissionModule && !hasModulePermission(sub.permissionModule, userPermissions, sub.permissionAction)) return false;
+            if (!hasNavigationAccess(sub, userPermissions, isOwnerOrAdmin, enabledTenantModules)) return false;
             return true;
           })
           .map((sub) => ({ ...sub }));
@@ -764,9 +750,9 @@ function SidebarContent({
   const [user, setUser] = useState<{ firstName: string; lastName: string; email?: string; avatar?: string } | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [upgradeDismissed, setUpgradeDismissed] = useState(false);
-  const [userPermissions, setUserPermissions] = useState<string[] | null>(() => readStoredPermissions());
+  const [userPermissions, setUserPermissions] = useState<string[] | null>(() => getStoredPermissions());
   const [enabledTenantModules, setEnabledTenantModules] = useState<unknown>(() => getStoredTenant()?.enabledModules);
-  const [isOwnerOrAdmin, setIsOwnerOrAdmin] = useState(() => readStoredOwnerOrAdmin());
+  const [isOwnerOrAdmin, setIsOwnerOrAdmin] = useState(() => isStoredEmployeeAdmin(getStoredEmployee()));
   const [runtimeNavigationMeta, setRuntimeNavigationMeta] = useState<SidebarRuntimeMeta>({});
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
   const storedTenantName = getStoredTenant()?.name?.trim();
@@ -784,8 +770,8 @@ function SidebarContent({
   useEffect(() => {
     const loadPermissions = () => {
       try {
-        setUserPermissions(readStoredPermissions());
-        setIsOwnerOrAdmin(readStoredOwnerOrAdmin());
+        setUserPermissions(getStoredPermissions());
+        setIsOwnerOrAdmin(isStoredEmployeeAdmin(getStoredEmployee()));
         setEnabledTenantModules(getStoredTenant()?.enabledModules);
       } catch (e) {
         console.error("Failed to parse permissions");
@@ -818,7 +804,7 @@ function SidebarContent({
   useEffect(() => {
     const canAccessItem = (featureId?: FeatureId, permissionModule?: string) =>
       hasFeatureAccess(featureId, enabledFeatureSet) &&
-      (isOwnerOrAdmin || hasModulePermission(permissionModule, userPermissions));
+      hasNavigationAccess({ permissionModule }, userPermissions, isOwnerOrAdmin, enabledTenantModules);
 
     const loadSidebarMeta = async () => {
       const requests: Array<Promise<SidebarRuntimeMeta>> = [];
@@ -889,7 +875,7 @@ function SidebarContent({
         );
       }
 
-      if (hasFeatureAccess("support", enabledFeatureSet)) {
+      if (canAccessItem("support", "support")) {
         requests.push(
           getTicketStats()
             .then((stats) => {
@@ -907,7 +893,7 @@ function SidebarContent({
         );
       }
 
-      if (canAccessItem("letterbox", "notifications")) {
+      if (canAccessItem(undefined, "notifications")) {
         requests.push(
           getNotificationCounts()
             .then((counts) => {
@@ -925,7 +911,7 @@ function SidebarContent({
         );
       }
 
-      if (hasFeatureAccess("team", enabledFeatureSet)) {
+      if (canAccessItem("team", "employees")) {
         requests.push(
           (isOwnerOrAdmin ? getLeaveRequests() : getMyLeaveRequests())
             .then((requestsList) => {
@@ -956,7 +942,7 @@ function SidebarContent({
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [enabledFeatureSet, isOwnerOrAdmin, location.pathname, userPermissions]);
+  }, [enabledFeatureSet, enabledTenantModules, isOwnerOrAdmin, location.pathname, userPermissions]);
 
   // Auto-open submenu if current path is inside it
   useEffect(() => {
@@ -1403,7 +1389,7 @@ function SidebarContent({
         </nav>
 
         {/* Upgrade Banner - Only when expanded + plan-aware + dismissible */}
-        {!collapsed && !upgradeDismissed && hasFeatureAccess("finance", enabledFeatureSet) && (isOwnerOrAdmin || hasModulePermission("pricing_plans", userPermissions)) && (() => {
+        {!collapsed && !upgradeDismissed && hasFeatureAccess("finance", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "pricing_plans" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (() => {
           // Read plan from localStorage
           let plan = 'free';
           try {
@@ -1520,20 +1506,24 @@ function SidebarContent({
                         <UserCog size={18} />
                         <span className="text-sm font-medium">My Profile</span>
                       </Link>
-                      <Link
-                        to="/settings"
-                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
-                      >
-                        <Settings size={18} />
-                        <span className="text-sm font-medium">Settings</span>
-                      </Link>
-                      <Link
-                        to="/help"
-                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
-                      >
-                        <HelpCircle size={18} />
-                        <span className="text-sm font-medium">Help & Support</span>
-                      </Link>
+                      {hasNavigationAccess({ permissionModule: "settings" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
+                        <Link
+                          to="/settings"
+                          className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                        >
+                          <Settings size={18} />
+                          <span className="text-sm font-medium">Settings</span>
+                        </Link>
+                      )}
+                      {hasFeatureAccess("support", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "support" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
+                        <Link
+                          to="/help"
+                          className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                        >
+                          <HelpCircle size={18} />
+                          <span className="text-sm font-medium">Help & Support</span>
+                        </Link>
+                      )}
                       <div className="border-t border-[rgba(15,23,42,0.06)]">
                         <button
                           onClick={() => {

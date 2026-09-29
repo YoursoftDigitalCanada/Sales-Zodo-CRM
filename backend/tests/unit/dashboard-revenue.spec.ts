@@ -51,7 +51,8 @@ describe('dashboard collected revenue', () => {
   it('counts partial receipts and subtracts refunds without counting failed or voided payments', async () => {
     const summary = await dashboardService.getSummary({
       tenantId: 'tenant-a',
-      permissions: [PERMISSIONS.INVOICES_VIEW],
+      permissions: [PERMISSIONS.INVOICES_VIEW, PERMISSIONS.PAYMENTS_VIEW],
+      enabledModules: ['invoices', 'payments'],
       includes: onlyInvoices,
     });
 
@@ -71,7 +72,7 @@ describe('dashboard collected revenue', () => {
   });
 
   it('does not query payments for a user without invoice viewing permission', async () => {
-    const summary = await dashboardService.getSummary({ tenantId: 'tenant-b', permissions: [], includes: onlyInvoices });
+    const summary = await dashboardService.getSummary({ tenantId: 'tenant-b', permissions: [], enabledModules: ['invoices', 'payments'], includes: onlyInvoices });
     expect(summary.revenueAvailable).toBe(false);
     expect(mockPrisma.invoicePayment.groupBy).not.toHaveBeenCalled();
     expect(mockPrisma.invoicePayment.findMany).not.toHaveBeenCalled();
@@ -80,8 +81,28 @@ describe('dashboard collected revenue', () => {
   it('signals a failed financial query instead of treating it as real zero revenue', async () => {
     mockPrisma.invoicePayment.groupBy.mockRejectedValueOnce(new Error('database unavailable'));
     const summary = await dashboardService.getSummary({
-      tenantId: 'tenant-a', permissions: [PERMISSIONS.INVOICES_VIEW], includes: onlyInvoices,
+      tenantId: 'tenant-a', permissions: [PERMISSIONS.INVOICES_VIEW, PERMISSIONS.PAYMENTS_VIEW], enabledModules: ['invoices', 'payments'], includes: onlyInvoices,
     });
     expect(summary.revenueAvailable).toBe(false);
+  });
+
+  it('does not query payment totals when Payments is disabled or denied', async () => {
+    const withoutModule = await dashboardService.getSummary({
+      tenantId: 'tenant-a',
+      permissions: [PERMISSIONS.INVOICES_VIEW, PERMISSIONS.PAYMENTS_VIEW],
+      enabledModules: ['invoices'],
+      includes: onlyInvoices,
+    });
+    expect(withoutModule.revenueAvailable).toBe(false);
+    expect(mockPrisma.invoicePayment.groupBy).not.toHaveBeenCalled();
+
+    const withoutPermission = await dashboardService.getSummary({
+      tenantId: 'tenant-a',
+      permissions: [PERMISSIONS.INVOICES_VIEW],
+      enabledModules: ['invoices', 'payments'],
+      includes: onlyInvoices,
+    });
+    expect(withoutPermission.revenueAvailable).toBe(false);
+    expect(mockPrisma.invoicePayment.groupBy).not.toHaveBeenCalled();
   });
 });

@@ -58,8 +58,21 @@ export interface ApiAuditLog {
 // --- Roles ---
 
 export async function fetchRoles(): Promise<ApiRole[]> {
-    const res = await api.get("/roles", { params: { limit: 100 } });
-    return res.data?.data || [];
+    const roles: ApiRole[] = [];
+    let page = 1;
+    let hasNextPage = true;
+    while (hasNextPage) {
+        const res = await api.get("/roles", { params: { page, limit: 100 } });
+        roles.push(...(res.data?.data || []));
+        hasNextPage = res.data?.meta?.hasNextPage === true;
+        page += 1;
+    }
+    return roles;
+}
+
+export async function fetchRole(id: string): Promise<ApiRole> {
+    const res = await api.get(`/roles/${id}`);
+    return res.data?.data;
 }
 
 export async function createRole(data: { name: string; description?: string; permissionIds?: string[] }): Promise<ApiRole> {
@@ -88,15 +101,27 @@ export async function fetchPermissionModules(): Promise<string[]> {
     return res.data?.data || [];
 }
 
-export async function assignPermissionsToRole(roleId: string, permissionIds: string[]): Promise<void> {
-    await api.post(`/permissions/roles/${roleId}/assign`, { permissionIds });
+export async function assignPermissionsToRole(roleId: string, permissionIds: string[]): Promise<ApiPermission[]> {
+    const res = await api.post(`/permissions/roles/${roleId}/assign`, { permissionIds });
+    if (!Array.isArray(res.data?.data)) {
+        throw new Error("The server did not confirm the saved permissions.");
+    }
+    return res.data.data;
 }
 
 // --- Employees (for Users tab) ---
 
 export async function fetchEmployees(): Promise<ApiEmployee[]> {
-    const res = await api.get("/employees", { params: { limit: 200 } });
-    return res.data?.data || [];
+    const employees: ApiEmployee[] = [];
+    let page = 1;
+    let hasNextPage = true;
+    while (hasNextPage) {
+        const res = await api.get("/employees", { params: { page, limit: 200 } });
+        employees.push(...(res.data?.data || []));
+        hasNextPage = res.data?.meta?.hasNextPage === true;
+        page += 1;
+    }
+    return employees;
 }
 
 export async function updateEmployee(id: string, data: { roleId?: string; isActive?: boolean }): Promise<ApiEmployee> {

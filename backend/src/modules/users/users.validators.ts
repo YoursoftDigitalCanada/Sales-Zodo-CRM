@@ -50,7 +50,7 @@ export const updateUserRoleSchema = z.object({
 
 export const updateUserStatusSchema = z.object({
   body: z.object({
-    status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION']),
+    status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']),
   }),
 });
 

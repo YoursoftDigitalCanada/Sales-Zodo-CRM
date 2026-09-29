@@ -61,6 +61,44 @@ describe('UsersService membership RBAC', () => {
     expect(usersRepositoryMock.updateRole).not.toHaveBeenCalled();
   });
 
+  it('blocks delegated role assignment when the target role exceeds the actor grants', async () => {
+    usersRepositoryMock.findRoleById.mockResolvedValue({
+      id: 'role-finance',
+      name: 'Finance',
+      isSystemRole: false,
+      permissions: [{ permission: { code: 'bookkeeping.view' } }],
+    });
+
+    await expect(usersService.updateRole(
+      'user-2',
+      'tenant-1',
+      'role-finance',
+      { employeeId: 'manager-1', role: { name: 'Manager', isSystemRole: false }, permissions: ['users.update', 'roles.assign-permissions'] },
+    )).rejects.toMatchObject({ statusCode: 403 });
+    expect(usersRepositoryMock.updateRole).not.toHaveBeenCalled();
+  });
+
+  it('lets a delegated manager assign a role within their own grants', async () => {
+    usersRepositoryMock.findRoleById.mockResolvedValue({
+      id: 'role-sales',
+      name: 'Sales',
+      isSystemRole: false,
+      permissions: [{ permission: { code: 'leads.view' } }],
+    });
+    usersRepositoryMock.findById.mockResolvedValue({
+      ...regularMembership,
+      employees: [{ ...regularMembership.employees[0], role: { id: 'role-old', name: 'Old', isSystemRole: false } }],
+    });
+
+    await usersService.updateRole(
+      'user-2',
+      'tenant-1',
+      'role-sales',
+      { employeeId: 'manager-1', role: { name: 'Manager', isSystemRole: false }, permissions: ['leads.view'] },
+    );
+    expect(usersRepositoryMock.updateRole).toHaveBeenCalledWith('user-2', 'tenant-1', 'role-sales');
+  });
+
   it('does not send a reinvitation when sendInviteEmail is false', async () => {
     usersRepositoryMock.findByEmail.mockResolvedValue({ id: 'user-2' });
     const result = await usersService.invite({

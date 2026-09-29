@@ -9,6 +9,8 @@ import {
     copilotActionParserService,
 } from './copilot-action-parser.service';
 import { copilotSessionService } from './copilot-session.service';
+import { CopilotAccess, CopilotResource } from './copilot-permission.guard';
+import { ForbiddenError } from '../../common/errors/HttpErrors';
 
 type CRMRecordType = 'lead' | 'client' | 'contact';
 
@@ -50,14 +52,19 @@ const YES_PATTERN = /^(yes|yep|yeah|confirm|do it|go ahead|proceed|ok|okay|sure)
 const NO_PATTERN = /^(no|nope|cancel|stop|don'?t|do not)$/i;
 
 class CopilotCRMActionService {
-    async tryHandle(tenantId: string, employeeId: string, message: string): Promise<CopilotResponse | null> {
+    private resourceFor(entityType: CRMRecordType): CopilotResource {
+        return entityType === 'lead' ? 'leads' : entityType === 'client' ? 'clients' : 'contacts';
+    }
+
+    async tryHandle(tenantId: string, employeeId: string, message: string, access: CopilotAccess): Promise<CopilotResponse | null> {
+        if (access.tenantId !== tenantId) throw new ForbiddenError('Tenant access context is unavailable.');
         try {
-            const pendingResponse = await this.handlePendingConfirmation(tenantId, employeeId, message);
+            const pendingResponse = await this.handlePendingConfirmation(tenantId, employeeId, message, access);
             if (pendingResponse) {
                 return pendingResponse;
             }
 
-            const selectedCandidateResponse = await this.handleCandidateSelection(tenantId, employeeId, message);
+            const selectedCandidateResponse = await this.handleCandidateSelection(tenantId, employeeId, message, access);
             if (selectedCandidateResponse) {
                 return selectedCandidateResponse;
             }
@@ -72,15 +79,16 @@ class CopilotCRMActionService {
             }
 
             if (action.action === 'get_record') {
-                return this.handleRead(tenantId, employeeId, action);
+                return this.handleRead(tenantId, employeeId, action, access);
             }
 
             if (action.action === 'update_record') {
-                return this.handleUpdateIntent(tenantId, employeeId, action);
+                return this.handleUpdateIntent(tenantId, employeeId, action, access);
             }
 
             return null;
         } catch (error: any) {
+            if (error?.statusCode === 403) throw error;
             logger.warn('[CopilotCRMAction] Failed to handle action', {
                 tenantId,
                 employeeId,
@@ -89,7 +97,7 @@ class CopilotCRMActionService {
             });
 
             return {
-                answer: error.message || 'I could not complete that CRM action safely.',
+                answer: 'I could not complete that CRM action safely.',
                 suggestedActions: ['Try again with a clearer request'],
                 suggestedFollowUps: ['Show details of Bharti Dhawan', 'Update phone of Bharti to 9876543210'],
             };
@@ -100,6 +108,7 @@ class CopilotCRMActionService {
         tenantId: string,
         employeeId: string,
         message: string,
+        access: CopilotAccess,
     ): Promise<CopilotResponse | null> {
         const state = await copilotSessionService.getState(tenantId, employeeId);
         const pending = state.pendingAction as PendingCRMUpdate | PendingCRMUpdateDisambiguation | undefined;
@@ -111,9 +120,24 @@ class CopilotCRMActionService {
             return null;
         }
 
+        if (!['lead', 'client', 'contact'].includes(pending.entityType)
+            || !ALLOWED_FIELDS.has(pending.field) || !pending.newValue?.trim()
+            || !this.isFieldSupported(pending.entityType, pending.field)) {
+            await this.patchSessionState(tenantId, employeeId, { pendingAction: null });
+            return null;
+        }
+        const resource = this.resourceFor(pending.entityType);
+        access.require(resource, 'view');
+        access.require(resource, 'update');
+
         const trimmed = message.trim();
         if (YES_PATTERN.test(trimmed)) {
-            const updated = await this.executeUpdate(tenantId, pending);
+            const current = await this.getRecordById(tenantId, pending.entityType, pending.entityId, access);
+            if (!current) {
+                await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
+                return { answer: 'That record is no longer available. Please search again.', suggestedActions: [], suggestedFollowUps: [] };
+            }
+            const updated = await this.executeUpdate(tenantId, pending, access);
             await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
 
             return {
@@ -154,8 +178,8 @@ class CopilotCRMActionService {
         };
     }
 
-    private async handleRead(tenantId: string, employeeId: string, action: CopilotCRMAction): Promise<CopilotResponse> {
-        const matches = await this.findRecords(tenantId, action.entityType, action.filters);
+    private async handleRead(tenantId: string, employeeId: string, action: CopilotCRMAction, access: CopilotAccess): Promise<CopilotResponse> {
+        const matches = await this.findRecords(tenantId, action.entityType, action.filters, access, 'view');
 
         if (matches.length === 0) {
             await this.patchSessionState(tenantId, employeeId, { lastCandidates: null });
@@ -191,6 +215,7 @@ class CopilotCRMActionService {
         tenantId: string,
         employeeId: string,
         action: CopilotCRMAction,
+        access: CopilotAccess,
     ): Promise<CopilotResponse> {
         if (!action.update.field || !ALLOWED_FIELDS.has(action.update.field)) {
             return {
@@ -218,7 +243,7 @@ class CopilotCRMActionService {
             };
         }
 
-        const matches = await this.findRecords(tenantId, action.entityType, action.filters);
+        const matches = await this.findRecords(tenantId, action.entityType, action.filters, access, 'update');
 
         if (matches.length === 0) {
             return {
@@ -287,6 +312,7 @@ class CopilotCRMActionService {
         tenantId: string,
         employeeId: string,
         message: string,
+        access: CopilotAccess,
     ): Promise<CopilotResponse | null> {
         const state = await copilotSessionService.getState(tenantId, employeeId);
         const candidates = (state.lastCandidates || []) as unknown as CRMRecordMatch[];
@@ -294,9 +320,14 @@ class CopilotCRMActionService {
 
         const selected = this.resolveSelectedCandidate(message, candidates);
         if (!selected) return null;
+        if (!['lead', 'client', 'contact'].includes(selected.entityType)) {
+            throw new ForbiddenError('Invalid saved CRM entity.');
+        }
 
         const pending = state.pendingAction as PendingCRMUpdateDisambiguation | undefined;
         if (pending?.kind === 'crm_update_disambiguation') {
+            access.require(this.resourceFor(selected.entityType), 'view');
+            access.require(this.resourceFor(selected.entityType), 'update');
             if (!this.isFieldSupported(selected.entityType, pending.field)) {
                 await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
                 return {
@@ -306,7 +337,7 @@ class CopilotCRMActionService {
                 };
             }
 
-            const hydrated = await this.getRecordById(tenantId, selected.entityType, selected.id);
+            const hydrated = await this.getRecordById(tenantId, selected.entityType, selected.id, access);
             if (!hydrated) {
                 await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
                 return {
@@ -346,7 +377,8 @@ class CopilotCRMActionService {
             };
         }
 
-        const hydrated = await this.getRecordById(tenantId, selected.entityType, selected.id);
+        access.require(this.resourceFor(selected.entityType), 'view');
+        const hydrated = await this.getRecordById(tenantId, selected.entityType, selected.id, access);
         await this.patchSessionState(tenantId, employeeId, { lastCandidates: null });
 
         if (!hydrated) {
@@ -364,15 +396,12 @@ class CopilotCRMActionService {
         };
     }
 
-    private async executeUpdate(tenantId: string, pending: PendingCRMUpdate): Promise<CRMRecordMatch> {
+    private async executeUpdate(tenantId: string, pending: PendingCRMUpdate, access: CopilotAccess): Promise<CRMRecordMatch> {
+        access.require(this.resourceFor(pending.entityType), 'update');
         if (pending.entityType === 'lead') {
             const updated = await prisma.lead.update({
                 where: { id_tenantId: { id: pending.entityId, tenantId } },
                 data: this.buildLeadUpdate(pending.field, pending.newValue),
-                include: {
-                    assignedTo: { include: { user: { select: { firstName: true, lastName: true } } } },
-                    leadSource: true,
-                },
             });
 
             return this.mapLead(updated);
@@ -390,7 +419,6 @@ class CopilotCRMActionService {
         const updated = await prisma.contact.update({
             where: { id_tenantId: { id: pending.entityId, tenantId } },
             data: this.buildContactUpdate(pending.field, pending.newValue),
-            include: { company: { select: { clientName: true } } },
         });
 
         return this.mapContact(updated);
@@ -459,12 +487,22 @@ class CopilotCRMActionService {
         tenantId: string,
         entityType: CopilotCRMEntityType,
         filters: { name?: string; email?: string; phone?: string },
+        access: CopilotAccess,
+        action: 'view' | 'update',
     ): Promise<CRMRecordMatch[]> {
+        if (entityType !== 'unknown') {
+            const resource = this.resourceFor(entityType);
+            access.require(resource, 'view');
+            if (action === 'update') access.require(resource, 'update');
+        }
         const targets: CRMRecordType[] = entityType === 'unknown'
-            ? ['lead', 'client', 'contact']
+            ? (['lead', 'client', 'contact'] as CRMRecordType[]).filter((target) =>
+                access.can(this.resourceFor(target), 'view')
+                    && (action === 'view' || access.can(this.resourceFor(target), 'update')))
             : [entityType];
+        if (!targets.length) throw new ForbiddenError('No authorized CRM entity type is available.');
 
-        const matches = (await Promise.all(targets.map((target) => this.findByEntity(target, tenantId, filters))))
+        const matches = (await Promise.all(targets.map((target) => this.findByEntity(target, tenantId, filters, access))))
             .flat()
             .filter((match) => match.score > 0)
             .sort((a, b) => b.score - a.score);
@@ -484,14 +522,12 @@ class CopilotCRMActionService {
         tenantId: string,
         entityType: CRMRecordType,
         id: string,
+        access: CopilotAccess,
     ): Promise<CRMRecordMatch | null> {
+        access.require(this.resourceFor(entityType), 'view');
         if (entityType === 'lead') {
             const row = await prisma.lead.findFirst({
                 where: { id, tenantId },
-                include: {
-                    assignedTo: { include: { user: { select: { firstName: true, lastName: true } } } },
-                    leadSource: true,
-                },
             });
             return row ? this.mapLead(row) : null;
         }
@@ -503,7 +539,6 @@ class CopilotCRMActionService {
 
         const row = await prisma.contact.findFirst({
             where: { id, tenantId },
-            include: { company: { select: { clientName: true } } },
         });
         return row ? this.mapContact(row) : null;
     }
@@ -512,26 +547,20 @@ class CopilotCRMActionService {
         entityType: CRMRecordType,
         tenantId: string,
         filters: { name?: string; email?: string; phone?: string },
+        access: CopilotAccess,
     ): Promise<CRMRecordMatch[]> {
+        access.require(this.resourceFor(entityType), 'view');
         if (entityType === 'lead') {
             let rows = await prisma.lead.findMany({
                 where: {
                     tenantId,
                     ...this.buildLeadWhere(filters),
                 },
-                include: {
-                    assignedTo: { include: { user: { select: { firstName: true, lastName: true } } } },
-                    leadSource: true,
-                },
                 take: 6,
             });
             if (rows.length === 0 && filters.name) {
                 rows = await prisma.lead.findMany({
                     where: { tenantId },
-                    include: {
-                        assignedTo: { include: { user: { select: { firstName: true, lastName: true } } } },
-                        leadSource: true,
-                    },
                     orderBy: { updatedAt: 'desc' },
                     take: 100,
                 });
@@ -562,13 +591,11 @@ class CopilotCRMActionService {
                 tenantId,
                 ...this.buildContactWhere(filters),
             },
-            include: { company: { select: { clientName: true } } },
             take: 6,
         });
         if (rows.length === 0 && filters.name) {
             rows = await prisma.contact.findMany({
                 where: { tenantId },
-                include: { company: { select: { clientName: true } } },
                 orderBy: { updatedAt: 'desc' },
                 take: 100,
             });
@@ -672,7 +699,7 @@ class CopilotCRMActionService {
             email: row.email,
             phone: row.phone,
             status: row.status,
-            owner: row.assignedTo ? `${row.assignedTo.user.firstName} ${row.assignedTo.user.lastName}` : 'Unassigned',
+            owner: null,
             notes: row.notes,
             company: row.companyName,
             score: this.scoreMatch([displayName, row.companyName, row.email, row.phone], filters),
@@ -680,7 +707,6 @@ class CopilotCRMActionService {
                 `• **Email:** ${row.email || 'Not provided'}`,
                 `• **Phone:** ${row.phone || 'Not provided'}`,
                 `• **Status:** ${row.status || 'Unknown'}`,
-                `• **Owner:** ${row.assignedTo ? `${row.assignedTo.user.firstName} ${row.assignedTo.user.lastName}` : 'Unassigned'}`,
                 `• **Company:** ${row.companyName || 'Not provided'}`,
                 `• **Notes:** ${row.notes || 'None'}`,
             ],
@@ -720,13 +746,12 @@ class CopilotCRMActionService {
             status: row.type || ContactType.CLIENT,
             owner: null,
             notes: null,
-            company: row.company?.clientName || null,
-            score: this.scoreMatch([row.contactName, row.email, row.mobilePhone, row.officePhone, row.company?.clientName], filters),
+            company: null,
+            score: this.scoreMatch([row.contactName, row.email, row.mobilePhone, row.officePhone], filters),
             summaryLines: [
                 `• **Email:** ${row.email || 'Not provided'}`,
                 `• **Phone:** ${row.mobilePhone || row.officePhone || 'Not provided'}`,
                 `• **Type:** ${row.type || 'Unknown'}`,
-                `• **Company:** ${row.company?.clientName || 'Not linked'}`,
                 `• **Job Title:** ${row.jobTitle || 'Not provided'}`,
             ],
         };

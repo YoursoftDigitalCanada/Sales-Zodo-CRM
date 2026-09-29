@@ -2,10 +2,11 @@ import {
   AUTH_ACCESS_UPDATED_EVENT,
   AUTH_STORAGE_KEYS,
   getStoredEmployee,
+  getStoredTenant,
   isStoredEmployeeAdmin,
 } from "@/features/auth/lib/auth-storage";
 import { FeatureId, getEnabledFeatures } from "@/lib/enabled-features";
-import { hasPermissionWithAliases } from "@/lib/permission-aliases";
+import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
 
 export type PermissionAction = "view" | "create" | "update" | "delete" | string;
 
@@ -13,38 +14,128 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   path: string;
   featureId?: FeatureId;
   permissionModule?: string;
+  permissionCodes?: string[];
 }> = [
   { path: "/dashboard", permissionModule: "dashboard" },
-  { path: "/leads", featureId: "leads", permissionModule: "leads" },
-  { path: "/client-list", featureId: "clients", permissionModule: "clients" },
-  { path: "/deals", featureId: "projects", permissionModule: "projects" },
-  { path: "/contracts", featureId: "finance", permissionModule: "contracts" },
-  { path: "/tasks", featureId: "tasks", permissionModule: "tasks" },
   { path: "/calendar", featureId: "calendar", permissionModule: "calendar" },
+  { path: "/tasks", featureId: "tasks", permissionModule: "tasks" },
+  { path: "/leads", featureId: "leads", permissionModule: "leads" },
+  { path: "/leads/sources", featureId: "leads", permissionModule: "lead-sources" },
+  { path: "/leads/sources/forms", featureId: "leads", permissionModule: "forms" },
+  { path: "/organizations", featureId: "clients", permissionModule: "clients" },
+  { path: "/contacts", featureId: "clients", permissionModule: "contacts" },
+  { path: "/deals", featureId: "projects", permissionModule: "projects" },
+  { path: "/notes", featureId: "projects", permissionModule: "projects" },
+  { path: "/pipeline", featureId: "kanban", permissionModule: "task_pipeline" },
   { path: "/meetings", featureId: "calendar", permissionModule: "meetings" },
   { path: "/calls", featureId: "letterbox", permissionModule: "calls" },
+  { path: "/time-tracking", featureId: "timeTracking", permissionModule: "time-tracking" },
+  { path: "/sequences", featureId: "letterbox", permissionModule: "sequences" },
+  { path: "/email-templates", featureId: "letterbox", permissionModule: "email_templates" },
+  { path: "/proposals", featureId: "finance", permissionModule: "quotes" },
+  { path: "/contracts", featureId: "finance", permissionModule: "contracts" },
   { path: "/invoice", featureId: "finance", permissionModule: "invoices" },
   { path: "/payments", featureId: "finance", permissionModule: "payments" },
   { path: "/bookkeeping", featureId: "finance", permissionModule: "bookkeeping" },
-  { path: "/mail", featureId: "letterbox", permissionModule: "emails" },
-  { path: "/sequences", featureId: "letterbox", permissionModule: "sequences" },
-  { path: "/email-templates", featureId: "letterbox", permissionModule: "email_templates" },
-  { path: "/support/tickets", featureId: "support", permissionModule: "support" },
-  { path: "/documents", featureId: "files", permissionModule: "files" },
-  { path: "/employees/attendance", featureId: "team", permissionModule: "employees" },
+  { path: "/services", featureId: "finance", permissionModule: "services" },
+  { path: "/subscriptions", featureId: "finance", permissionModule: "subscriptions" },
+  { path: "/pricing-plans", featureId: "finance", permissionModule: "pricing_plans" },
+  { path: "/mail", featureId: "letterbox", permissionCodes: ["emails.view", "emails.send"] },
   { path: "/chats", featureId: "chat", permissionModule: "chat" },
-  { path: "/roof-estimator", featureId: "roofEstimator", permissionModule: "roof-estimator" },
-  { path: "/analytics", featureId: "analytics", permissionModule: "analytics" },
-  { path: "/reports", featureId: "reports", permissionModule: "reports" },
-  { path: "/forecast", featureId: "analytics", permissionModule: "forecast" },
-  { path: "/website-analytics", featureId: "analytics", permissionModule: "website_analytics" },
   { path: "/notifications", permissionModule: "notifications" },
-  { path: "/automation", featureId: "aiAssistant", permissionModule: "automation" },
+  { path: "/documents", featureId: "files", permissionModule: "files" },
   { path: "/ai/sales-assistant", featureId: "aiAssistant", permissionModule: "sales_assistant" },
   { path: "/ai/email-generator", featureId: "aiAssistant", permissionModule: "email_generator" },
   { path: "/ai/lead-scoring", featureId: "aiAssistant", permissionModule: "lead_scoring" },
   { path: "/ai/deal-insights", featureId: "aiAssistant", permissionModule: "deal_insights" },
+  { path: "/users", featureId: "team", permissionModule: "users" },
+  { path: "/roles", featureId: "team", permissionModule: "roles" },
+  { path: "/employees", featureId: "team", permissionModule: "employees" },
+  { path: "/reports", featureId: "reports", permissionModule: "reports" },
+  { path: "/forecast", featureId: "analytics", permissionModule: "forecast" },
+  { path: "/website-analytics", featureId: "analytics", permissionModule: "website_analytics" },
+  { path: "/settings/general", permissionModule: "settings" },
+  { path: "/integrations", permissionCodes: ["settings.view", "settings.manage-integrations"] },
+  { path: "/automation", permissionModule: "automation" },
+  { path: "/data-import", featureId: "leads", permissionCodes: ["leads.import"] },
+  { path: "/help", featureId: "support", permissionModule: "support" },
+  { path: "/roof-estimator", featureId: "roofEstimator", permissionModule: "roof-estimator" },
+  { path: "/analytics", featureId: "analytics", permissionModule: "analytics" },
 ];
+
+const TENANT_MODULES_BY_PERMISSION_MODULE: Record<string, readonly string[]> = {
+  leads: ["leads"],
+  "lead-sources": ["leads"],
+  forms: ["leads"],
+  clients: ["clients"],
+  contacts: ["clients"],
+  groups: ["clients"],
+  projects: ["projects"],
+  tasks: ["tasks"],
+  task_pipeline: ["tasks"],
+  calendar: ["calendar"],
+  meetings: ["calendar"],
+  calls: ["letterbox", "communication"],
+  "time-tracking": ["team", "time-tracking"],
+  sequences: ["letterbox", "communication"],
+  email_templates: ["letterbox", "communication"],
+  emails: ["letterbox", "communication"],
+  quotes: ["finance", "quotes", "proposals"],
+  contracts: ["finance"],
+  invoices: ["invoices"],
+  payments: ["payments"],
+  bookkeeping: ["bookkeeping"],
+  services: ["finance"],
+  subscriptions: ["subscriptions"],
+  pricing_plans: ["pricing-plans"],
+  chat: ["chat", "communication"],
+  files: ["files", "documents"],
+  sales_assistant: ["ai-assistant"],
+  email_generator: ["ai-assistant"],
+  lead_scoring: ["ai-assistant"],
+  deal_insights: ["ai-assistant"],
+  users: ["team"],
+  roles: ["team"],
+  employees: ["team"],
+  audit: ["team"],
+  reports: ["reports"],
+  analytics: ["analytics"],
+  forecast: ["analytics"],
+  website_analytics: ["analytics"],
+  automation: ["automation"],
+  support: ["support"],
+  "roof-estimator": ["roof-estimator"],
+};
+
+const ROUTE_PERMISSION_CODES: Record<string, readonly string[]> = {
+  "/settings": ["settings.view"],
+  "/settings/general": ["settings.view"],
+  "/settings/company": ["settings.view"],
+  "/settings/billing": ["settings.view"],
+  "/settings/security": ["settings.view"],
+  "/settings/email": ["settings.view", "settings.manage-integrations", "emails.view", "emails.send"],
+  "/settings/notifications": ["notifications.view"],
+  "/settings/team": ["users.view"],
+  "/integrations": ["settings.view", "settings.manage-integrations"],
+};
+
+export function getRoutePermissionCodes(pathname: string): readonly string[] | undefined {
+  return ROUTE_PERMISSION_CODES[pathname];
+}
+
+export function hasTenantAccessForPermissionModule(
+  permissionModule: string | undefined,
+  enabledModules: unknown,
+): boolean {
+  return hasTenantModuleAccess(
+    permissionModule ? TENANT_MODULES_BY_PERMISSION_MODULE[permissionModule] : undefined,
+    enabledModules,
+  );
+}
+
+export function hasTenantAccessForPermissionCode(permissionCode: string, enabledModules: unknown): boolean {
+  return hasTenantAccessForPermissionModule(permissionCode.split(".")[0], enabledModules);
+}
 
 export function getStoredPermissions(): string[] | null {
   try {
@@ -100,7 +191,7 @@ export function hasPermissionCode(
     return false;
   }
 
-  return hasPermissionWithAliases(permissions, permissionCode);
+  return permissions.includes(permissionCode);
 }
 
 export function hasAnyPermissionCode(
@@ -196,10 +287,17 @@ export function getDefaultAuthorizedRoute(): string {
   const isAdmin = isStoredEmployeeAdmin(employee);
   const permissions = getStoredPermissions();
   const features = getEnabledFeatures();
+  const enabledModules = getStoredTenant()?.enabledModules;
 
   const firstAllowed = DASHBOARD_ROUTE_CANDIDATES.find((route) => (
     hasFeatureAccess(route.featureId, features)
-    && hasModulePermission(route.permissionModule, permissions, isAdmin, "view")
+    && (route.permissionCodes
+      ? route.permissionCodes.some((code) =>
+          hasPermissionCode(code, permissions, isAdmin)
+          && hasTenantAccessForPermissionCode(code, enabledModules)
+        )
+      : hasModulePermission(route.permissionModule, permissions, isAdmin, "view")
+        && hasTenantAccessForPermissionModule(route.permissionModule, enabledModules))
   ));
 
   return firstAllowed?.path || "/login";

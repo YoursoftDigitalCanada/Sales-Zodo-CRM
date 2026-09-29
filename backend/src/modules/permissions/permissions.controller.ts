@@ -64,7 +64,15 @@ export class PermissionsController {
     async assignPermissions(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const { permissionIds } = req.body;
-            const permissions = await permissionsService.assignPermissionsToRole(req.params.roleId, req.context.tenantId, permissionIds);
+            const permissions = await permissionsService.assignPermissionsToRole(
+                req.params.roleId,
+                req.context.tenantId,
+                permissionIds,
+                {
+                    permissionCodes: req.permissions || [],
+                    isSystemOwner: Boolean(req.employee?.role?.isSystemRole && req.employee.role.name === 'Owner'),
+                },
+            );
             sendSuccess(res, permissions, 'Permissions assigned successfully');
         } catch (error) {
             next(error);

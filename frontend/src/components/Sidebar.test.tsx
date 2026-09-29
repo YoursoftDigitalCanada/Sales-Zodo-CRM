@@ -10,7 +10,10 @@ vi.mock("@/features/calculator/calculator-store", () => ({
   useCalculatorStore: (select: (state: { openCalculator: () => void }) => unknown) => select({ openCalculator: () => {} }),
 }));
 vi.mock("@/lib/enabled-features", () => ({
-  getEnabledFeatures: () => ["leads", "files", "analytics", "reports"],
+  getEnabledFeatures: () => [
+    "calendar", "tasks", "leads", "clients", "finance", "letterbox", "support", "chat",
+    "projects", "kanban", "timeTracking", "files", "team", "analytics", "reports", "aiAssistant",
+  ],
   subscribeEnabledFeatures: () => () => {},
 }));
 
@@ -27,8 +30,9 @@ describe("sidebar tenant module visibility", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  function visiblePaths(enabledModules: string[]) {
-    localStorage.setItem("employee", JSON.stringify({ role: { name: "Owner", isSystemRole: true } }));
+  function visiblePaths(enabledModules: string[], permissions: string[] = [], isOwner = true) {
+    localStorage.setItem("employee", JSON.stringify({ role: { name: isOwner ? "Owner" : "Member", isSystemRole: isOwner } }));
+    localStorage.setItem("permissions", JSON.stringify(permissions));
     localStorage.setItem("tenant", JSON.stringify({ id: "tenant-1", enabledModules }));
     const html = renderToStaticMarkup(<MemoryRouter><Sidebar /></MemoryRouter>);
     const document = new DOMParser().parseFromString(html, "text/html");
@@ -54,5 +58,24 @@ describe("sidebar tenant module visibility", () => {
     expect(paths).toContain("/documents");
     expect(paths).not.toContain("/leads/sources/forms");
     expect(paths).not.toContain("/website-analytics");
+  });
+
+  it.each([
+    { permission: "tasks.view", module: "tasks", path: "/tasks" },
+    { permission: "forms.view", module: "leads", path: "/leads/sources/forms" },
+    { permission: "roles.view", module: "team", path: "/roles" },
+    { permission: "emails.send", module: "letterbox", path: "/mail" },
+  ])("shows only the $permission navigation link", ({ permission, module, path }) => {
+    expect(visiblePaths([module], [permission], false)).toEqual([path]);
+  });
+
+  it("does not expand legacy permission aliases into other modules", () => {
+    const paths = visiblePaths(["tasks", "letterbox", "finance", "payments", "leads"], ["tasks.view"], false);
+    expect(paths).toEqual(["/tasks"]);
+  });
+
+  it("hides a permitted module when the tenant disabled it", () => {
+    expect(visiblePaths([], ["forms.view"], false)).toEqual([]);
+    expect(visiblePaths([], ["roles.view"], false)).toEqual([]);
   });
 });

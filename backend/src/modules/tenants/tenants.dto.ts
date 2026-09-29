@@ -19,9 +19,6 @@ export interface CreateTenantDto {
 export interface UpdateTenantDto {
     name?: string;
     domain?: string | null;
-    status?: TenantStatus;
-    settings?: Record<string, unknown>;
-    subscriptionTier?: string;
 }
 
 export interface TenantQueryDto {

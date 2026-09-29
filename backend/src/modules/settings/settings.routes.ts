@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticate, loadEmployee } from '../../common/middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../common/middleware/permission.middleware';
+import { requireAnyPermission, requirePermission, requirePermissionForBodyFields } from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { settingsController } from './settings.controller';
@@ -26,7 +26,14 @@ router.use(loadEmployee);
 const canConfigureEmail = requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_SEND]);
 
 router.get('/', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.get.bind(settingsController));
-router.put('/', requirePermission(PERMISSIONS.SETTINGS_UPDATE), validate(updateSettingsSchema), settingsController.update.bind(settingsController));
+router.put(
+  '/',
+  requirePermission(PERMISSIONS.SETTINGS_UPDATE),
+  validate(updateSettingsSchema),
+  requirePermissionForBodyFields(PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, ['smtp', 'imap', 'templates']),
+  requirePermissionForBodyFields(PERMISSIONS.NOTIFICATIONS_MANAGE, ['notifications']),
+  settingsController.update.bind(settingsController),
+);
 
 router.get('/general', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.getGeneral.bind(settingsController));
 router.put('/general', requirePermission(PERMISSIONS.SETTINGS_UPDATE), validate(updateGeneralSchema), settingsController.updateGeneral.bind(settingsController));
@@ -37,9 +44,9 @@ router.put('/company', requirePermission(PERMISSIONS.SETTINGS_UPDATE), validate(
 router.post('/company/logo', requirePermission(PERMISSIONS.SETTINGS_UPDATE), uploadCompanyLogo, settingsController.uploadCompanyLogo.bind(settingsController));
 
 router.get('/billing', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.getBilling.bind(settingsController));
-router.put('/billing', requirePermission(PERMISSIONS.SETTINGS_UPDATE), validate(updateBillingSchema), settingsController.updateBilling.bind(settingsController));
-router.post('/billing/cancel', requirePermission(PERMISSIONS.SETTINGS_UPDATE), settingsController.cancelBilling.bind(settingsController));
-router.post('/billing/reactivate', requirePermission(PERMISSIONS.SETTINGS_UPDATE), settingsController.reactivateBilling.bind(settingsController));
+router.put('/billing', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), validate(updateBillingSchema), settingsController.updateBilling.bind(settingsController));
+router.post('/billing/cancel', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), settingsController.cancelBilling.bind(settingsController));
+router.post('/billing/reactivate', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), settingsController.reactivateBilling.bind(settingsController));
 router.get('/invoices', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.getBillingInvoices.bind(settingsController));
 
 router.get(

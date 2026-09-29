@@ -725,7 +725,7 @@ export class EngagementService {
   }
 
   async completeMeeting(id: string, tenantId: string, data: Record<string, any>, userId?: string) {
-    const existing = await prisma.calendarEvent.findFirst({ where: { id, tenantId }, select: { id: true } });
+    const existing = await prisma.calendarEvent.findFirst({ where: { id, tenantId, eventType: 'MEETING' }, select: { id: true } });
     if (!existing) throw new NotFoundError('Meeting not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const meeting = await prisma.calendarEvent.update({
       where: { id_tenantId: { id, tenantId } },

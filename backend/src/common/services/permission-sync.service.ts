@@ -1,30 +1,7 @@
 import { prisma } from '../../config/database';
 import { PERMISSION_DEFINITIONS } from '../constants/permissions';
-import { PERMISSION_ALIASES } from '../constants/permission-aliases';
 import { ROLE_DEFINITIONS, SYSTEM_ROLES } from '../constants/roles';
 import { logger } from '../utils/logger';
-
-interface PermissionBackfillRule {
-  assignToAllRoles?: boolean;
-  copyFrom?: string[];
-}
-
-const BACKFILL_RULES: Record<string, PermissionBackfillRule> = {
-  ...Object.fromEntries(
-    Object.entries(PERMISSION_ALIASES).map(([targetCode, copyFrom]) => [targetCode, { copyFrom }])
-  ),
-  'tenants.create': { copyFrom: ['tenants.view'] },
-  'tenants.delete': { copyFrom: ['tenants.update'] },
-  'roof-estimator.update': { copyFrom: ['roof-estimator.create'] },
-  'time-tracking.view': { copyFrom: ['tasks.view'] },
-  'time-tracking.create': { copyFrom: ['tasks.create'] },
-  'time-tracking.update': { copyFrom: ['tasks.update'] },
-  'time-tracking.delete': { copyFrom: ['tasks.delete'] },
-  'support.view': { assignToAllRoles: true },
-  'support.create': { assignToAllRoles: true },
-  'support.update': { assignToAllRoles: true },
-  'support.delete': { assignToAllRoles: true },
-};
 
 export class PermissionSyncService {
   async sync(): Promise<void> {
@@ -111,57 +88,6 @@ export class PermissionSyncService {
       permissionCodesByRoleId.set(rolePermission.roleId, current);
     }
 
-    let backfilledAssignments = 0;
-
-    for (const [targetCode, rule] of Object.entries(BACKFILL_RULES)) {
-      const targetPermissionId = permissionIdByCode.get(targetCode);
-      if (!targetPermissionId) {
-        continue;
-      }
-
-      const targetRoleIds = new Set<string>();
-
-      if (rule.assignToAllRoles) {
-        roles
-          .filter((role) => role.isSystemRole)
-          .forEach((role) => targetRoleIds.add(role.id));
-      }
-
-      if (rule.copyFrom && rule.copyFrom.length > 0) {
-        for (const roleId of roleIds) {
-          const currentCodes = permissionCodesByRoleId.get(roleId);
-          if (!currentCodes) {
-            continue;
-          }
-
-          if (rule.copyFrom.some((code) => currentCodes.has(code))) {
-            targetRoleIds.add(roleId);
-          }
-        }
-      }
-
-      const rowsToInsert = Array.from(targetRoleIds)
-        .filter((roleId) => !permissionCodesByRoleId.get(roleId)?.has(targetCode))
-        .map((roleId) => ({ roleId, permissionId: targetPermissionId }));
-
-      if (rowsToInsert.length === 0) {
-        continue;
-      }
-
-      await prisma.rolePermission.createMany({
-        data: rowsToInsert,
-        skipDuplicates: true,
-      });
-
-      for (const { roleId } of rowsToInsert) {
-        const currentCodes = permissionCodesByRoleId.get(roleId) || new Set<string>();
-        currentCodes.add(targetCode);
-        permissionCodesByRoleId.set(roleId, currentCodes);
-      }
-
-      backfilledAssignments += rowsToInsert.length;
-    }
-
     const permissionCodesByRoleName = new Map<string, string[]>(
       ROLE_DEFINITIONS.map((definition) => [definition.name, definition.permissions]),
     );
@@ -210,7 +136,6 @@ export class PermissionSyncService {
     logger.info('[PermissionSync] Permission catalog synchronized', {
       definitions: PERMISSION_DEFINITIONS.length,
       createdPermissions: missingPermissions.length,
-      backfilledAssignments,
       baselineAssignments,
     });
   }

@@ -17,6 +17,32 @@ const MAX_RRWEB_EVENTS_PER_CHUNK = 500;
 const LIVE_ACTIVE_MS = 2 * 60 * 1000;
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+const RELIABLE_RECORDING_FLUSH = `var recordingInFlight=false,recordingRetry=0,recordingBatchSize=120;
+function flushRecording(beacon){
+  if(!recording||!recordingId||!rq.length||recordingInFlight)return;
+  recordingInFlight=true;
+  var batch=rq.slice(0,recordingBatchSize),sequence=rseq;
+  var body=JSON.stringify(common({recordingId:recordingId,sequence:sequence,events:batch}));
+  fetch(base+"/recordings/chunk",{method:"POST",headers:{"Content-Type":"application/json"},body:body,keepalive:!!beacon&&body.length<60000})
+    .then(function(response){
+      if(!response.ok){
+        if((response.status===400||response.status===413)&&recordingBatchSize>1)recordingBatchSize=Math.max(1,Math.floor(recordingBatchSize/2));
+        throw new Error("Recording chunk upload failed");
+      }
+      rq.splice(0,batch.length);
+      rseq=sequence+1;
+      recordingRetry=0;
+      recordingInFlight=false;
+      if(rq.length)scheduleRecording();
+    })
+    .catch(function(){
+      recordingInFlight=false;
+      recordingRetry=Math.min(recordingRetry+1,6);
+      if(rtimer)clearTimeout(rtimer);
+      rtimer=setTimeout(function(){rtimer=null;flushRecording(false)},Math.min(30000,1000*Math.pow(2,recordingRetry-1)));
+    });
+}`;
+
 function cleanString(value: unknown, max = 500): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -1391,18 +1417,24 @@ export class WebsiteAnalyticsService {
       where: { tenantId: site.tenantId, siteId: site.id, sessionId: session.id },
     });
     if (!recording) throw new NotFoundError('Recording not found', ErrorCodes.RESOURCE_NOT_FOUND);
-    if (jsonSize(data) > recordingStorageService.maxChunkBytes) {
-      throw new BadRequestError('Recording chunk payload is too large', ErrorCodes.VALIDATION_FAILED);
+    const sequence = Number(data.sequence || 1);
+    if (!Number.isSafeInteger(sequence) || sequence < 1) {
+      throw new BadRequestError('Invalid recording chunk sequence', ErrorCodes.VALIDATION_FAILED);
     }
-    const sequence = Math.max(1, Number(data.sequence || 1));
     const events = Array.isArray(data.events) ? data.events.slice(0, MAX_RRWEB_EVENTS_PER_CHUNK) : [];
     if (!events.length) throw new BadRequestError('Recording chunk must include events', ErrorCodes.VALIDATION_FAILED);
+    const hasFullSnapshot = events.some((event) => event?.type === 2 && event?.data?.node);
+    const maxBytes = hasFullSnapshot ? recordingStorageService.maxSnapshotChunkBytes : recordingStorageService.maxChunkBytes;
+    if (jsonSize(data) > maxBytes) {
+      throw new BadRequestError('Recording chunk payload is too large', ErrorCodes.VALIDATION_FAILED);
+    }
     const stored = await recordingStorageService.writeChunk({
       tenantId: site.tenantId,
       siteId: site.id,
       sessionId: session.id,
       sequence,
       events,
+      maxBytes,
     });
     const chunk = await db.websiteRecordingChunk.upsert({
       where: { recordingId_sequence: { recordingId: recording.id, sequence } },
@@ -1770,8 +1802,8 @@ export class WebsiteAnalyticsService {
         'function common(e){return Object.assign({trackingKey:key,anonymousId:anon,sessionKey:sk,consent:consent,url:location.href,path:location.pathname,title:document.title,referrer:document.referrer,viewportWidth:innerWidth,viewportHeight:innerHeight,userAgent:navigator.userAgent,device:device()},e||{})}')
       .replace('timer=setTimeout(function(){timer=null;flush()},1500)',
         'timer=setTimeout(function(){timer=null;flush()},750)')
-      .replace('var batch=rq.splice(0,300);',
-        'var batch=rq.splice(0,120);')
+      .replace('function flushRecording(beacon){if(!recording||!rq.length)return;var batch=rq.splice(0,300);post(base+"/recordings/chunk",common({recordingId:recordingId,sequence:rseq++,events:batch}),beacon)}',
+        RELIABLE_RECORDING_FLUSH)
       .replace('if(rq.length>=120)flushRecording(false);else scheduleRecording()',
         'if(rq.length>=40)flushRecording(false);else scheduleRecording()')
       .replace('rtimer=setTimeout(function(){rtimer=null;flushRecording(false)},3000)',
@@ -1790,6 +1822,8 @@ export class WebsiteAnalyticsService {
         'rec({emit:function(ev){rq.push(ev);if(rq.length>=120)flushRecording(false);else scheduleRecording()},')
       .replace('window.rrweb.record({emit:function(ev){rq.push(ev);if(rq.length>=40)flushRecording(false);else scheduleRecording()},',
         'rec({emit:function(ev){rq.push(ev);if(rq.length>=40)flushRecording(false);else scheduleRecording()},')
+      .replace('rec({emit:function(ev){rq.push(ev);if(rq.length>=40)flushRecording(false);else scheduleRecording()},',
+        'rec({emit:function(ev){rq.push(ev);if(ev&&ev.type===2&&rseq===1)flushRecording(false);else if(rq.length>=40)flushRecording(false);else scheduleRecording()},')
       .replace("maskTextSelector:'[data-ys-mask],'+(privacy.maskSelectors||[]).join(','),blockSelector:'[data-ys-ignore],'+(privacy.blockSelectors||[]).join(',')",
         "maskTextSelector:['[data-ys-mask]'].concat(privacy.maskSelectors||[]).filter(Boolean).join(','),blockSelector:['[data-ys-ignore]'].concat(privacy.blockSelectors||[]).filter(Boolean).join(',')")
       .replace('function send(events,beacon){if(!events.length)return;post(base+"/collect",common({events:events}),beacon)}',

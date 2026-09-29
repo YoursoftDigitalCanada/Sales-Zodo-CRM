@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import rrwebPlayer from "rrweb-player";
 import "rrweb-player/dist/style.css";
-import { Activity, AlertTriangle, Bot, Clock, Copy, Eye, Globe2, MessageSquare, MousePointerClick, Plus, RefreshCw, Search, Share2, Sparkles, Star, Tags, Wifi, X, LucideIcon } from "lucide-react";
+import { Activity, AlertTriangle, Bot, ChevronDown, Clock, Copy, Eye, Globe2, MessageSquare, MousePointerClick, Plus, RefreshCw, Search, Share2, SlidersHorizontal, Sparkles, Star, Tags, Wifi, X, LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -100,6 +100,8 @@ import {
   type WebsiteSession,
 } from "@/features/website-analytics";
 import { prepareReplayEvents } from "@/features/website-analytics/utils/replay-events";
+import { getReplayUnavailableState } from "@/features/website-analytics/utils/replay-availability";
+import { getWebsiteTrackingState } from "@/features/website-analytics/utils/tracking-status";
 import { toast } from "@/hooks/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
@@ -240,6 +242,7 @@ export default function WebsiteAnalyticsPage() {
   const [selectedRecordingId, setSelectedRecordingId] = useState<string | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const [activeTab, setActiveTab] = useState("websites");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [heatmapForm, setHeatmapForm] = useState({
     path: "/",
     dateFrom: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -292,12 +295,20 @@ export default function WebsiteAnalyticsPage() {
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string>("");
   const [privacyTool, setPrivacyTool] = useState({ visitorId: "", externalUserId: "" });
   const [privacyExport, setPrivacyExport] = useState<Record<string, unknown> | null>(null);
+  const requestedSnippetSiteId = useRef<string | null>(null);
   const playerRef = useRef<HTMLDivElement | null>(null);
 
   const sitesQuery = useQuery({ queryKey: ["website-analytics", "sites"], queryFn: getWebsiteAnalyticsSites });
   const sites = sitesQuery.data || [];
   const selectedSite = sites.find((site) => site.id === selectedSiteId) || sites[0];
   const activeSiteId = selectedSite?.id;
+  const latestSessionQuery = useQuery({
+    queryKey: ["website-analytics", "latest-session", activeSiteId],
+    queryFn: () => getWebsiteSessions({ siteId: activeSiteId, limit: 1 }),
+    enabled: Boolean(activeSiteId),
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+  });
   const analyticsFilters = useMemo(() => ({
     siteId: activeSiteId,
     limit: 100,
@@ -497,14 +508,25 @@ export default function WebsiteAnalyticsPage() {
     onSuccess: async (site) => {
       setForm({ name: "", domain: "" });
       setSelectedSiteId(site.id);
+      requestedSnippetSiteId.current = null;
+      setSnippet("");
+      setActiveTab("privacy");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics"] });
-      toast({ title: "Website added", description: "Tracking snippet is ready to install." });
+      toast({ title: "Website added", description: "Generate its tracking script and install it on your website." });
     },
+    onError: (error) => toast({ title: "Could not add website", description: error.message, variant: "destructive" }),
   });
 
   const snippetMutation = useMutation({
     mutationFn: getWebsiteAnalyticsSnippet,
-    onSuccess: (data) => setSnippet(data.snippet),
+    onMutate: (siteId: string) => {
+      requestedSnippetSiteId.current = siteId;
+      setSnippet("");
+    },
+    onSuccess: (data, siteId) => {
+      if (requestedSnippetSiteId.current === siteId) setSnippet(data.snippet);
+    },
+    onError: (error: Error) => toast({ title: "Could not load tracking script", description: error.message, variant: "destructive" }),
   });
   const updateSiteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(
@@ -527,6 +549,7 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: variables.isActive ? "Website reactivated" : "Website disabled" });
     },
+    onError: (error) => toast({ title: "Could not update website", description: error.message, variant: "destructive" }),
   });
   const disableSiteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsSite),
@@ -534,6 +557,7 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: "Website disabled", description: "Public tracking calls for this site will now be rejected." });
     },
+    onError: (error: Error) => toast({ title: "Could not disable website", description: error.message, variant: "destructive" }),
   });
   const favoriteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(
@@ -803,20 +827,40 @@ export default function WebsiteAnalyticsPage() {
     },
   });
 
-  const totals = useMemo(() => {
-    return sites.reduce(
-      (acc, site) => ({
-        totalSessions: acc.totalSessions + (site.metrics?.totalSessions || 0),
-        pageViews: acc.pageViews + (site.metrics?.pageViews || 0),
-        uniqueVisitors: acc.uniqueVisitors + (site.metrics?.uniqueVisitors || 0),
-        jsErrors: acc.jsErrors + (site.metrics?.jsErrors || 0),
-        durationSum: acc.durationSum + (site.metrics?.averageDurationMs || 0),
-      }),
-      { totalSessions: 0, pageViews: 0, uniqueVisitors: 0, jsErrors: 0, durationSum: 0 }
-    );
-  }, [sites]);
-
-  const averageDuration = sites.length ? Math.round(totals.durationSum / sites.length) : 0;
+  const lastVisit = latestSessionQuery.data?.[0]?.startedAt;
+  const trackingState = selectedSite && !latestSessionQuery.isPending && !latestSessionQuery.isError
+    ? getWebsiteTrackingState(selectedSite, lastVisit)
+    : null;
+  const trackingLabel = trackingState === "paused" ? "Tracking paused"
+    : trackingState === "recent" ? "Visits in the last 7 days"
+    : trackingState === "quiet" ? "No visits in the last 7 days"
+    : trackingState === "awaiting" ? "Awaiting first visit"
+    : latestSessionQuery.isError ? "Last visit unavailable" : "Checking activity";
+  const selectSite = (id: string) => {
+    setSelectedSiteId(id);
+    requestedSnippetSiteId.current = null;
+    setSnippet("");
+    setFilters((current) => ({ ...current, segmentId: "" }));
+  };
+  const setDatePreset = (days: number | null) => {
+    const today = new Date();
+    setFilters((current) => ({
+      ...current,
+      dateFrom: days === null ? "" : new Date(today.getTime() - days * 86_400_000).toISOString().slice(0, 10),
+      dateTo: days === null ? "" : today.toISOString().slice(0, 10),
+    }));
+  };
+  const clearAdvancedFilters = () => setFilters((current) => ({
+    ...current,
+    segmentId: "", country: "", browser: "", os: "", device: "", path: "", referrer: "",
+    externalUserId: "", tags: "", labels: "", hasJsError: "all", hasRecording: "all",
+    isFavorite: "all", behaviorTypes: "",
+  }));
+  const showAllSessions = () => {
+    clearAdvancedFilters();
+    setDatePreset(null);
+    setActiveTab("sessions");
+  };
   const sessions = sessionsQuery.data || [];
   const sessionDetail = sessionDetailQuery.data;
   const recordings = recordingsQuery.data || [];
@@ -848,6 +892,12 @@ export default function WebsiteAnalyticsPage() {
     () => prepareReplayEvents((recordingChunksQuery.data?.chunks || []).flatMap((chunk) => chunk.events || [])),
     [recordingChunksQuery.data],
   );
+  const replayUnavailableState = getReplayUnavailableState({
+    chunks: recordingChunksQuery.data?.chunks,
+    status: recordingDetail?.status,
+    isLoading: recordingChunksQuery.isPending,
+    isError: recordingChunksQuery.isError,
+  });
   const behaviorSummary = useMemo(() => {
     const types = ["RAGE_CLICK", "DEAD_CLICK", "QUICK_BACK", "EXCESSIVE_SCROLL", "JS_ERROR", "BROKEN_INTERACTION"];
     return types.map((type) => ({
@@ -976,52 +1026,106 @@ export default function WebsiteAnalyticsPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="relative overflow-hidden border-b border-[rgba(15,23,42,0.06)] bg-white px-4 py-8 sm:px-6 lg:px-8">
-        <div className="absolute top-0 right-0 -mt-16 -mr-16 h-64 w-64 rounded-full bg-gradient-to-br from-[#22D3EE]/20 to-[#0891B2]/5 blur-3xl" />
-        <div className="absolute bottom-0 left-0 -mb-16 -ml-16 h-64 w-64 rounded-full bg-gradient-to-tr from-[#38BDF8]/20 to-[#0EA5E9]/5 blur-3xl" />
-        <div className="relative mx-auto flex max-w-7xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-md bg-[#0891B2]/10 text-[#0891B2] ring-1 ring-[#0891B2]/20">
-              <Globe2 size={24} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-[#0F172A] tracking-tight">Website Analytics</h1>
-              <p className="text-sm text-[#475569] mt-1">Tenant-safe visitor tracking for websites you connect to this CRM.</p>
-            </div>
+      <header className="border-b border-[#E2E8F0] bg-white px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-[#0F172A]">Website Analytics</h1>
+            <p className="mt-1 text-sm text-[#475569]">Traffic, behavior, and tracking health for your websites.</p>
           </div>
-          <Button variant="outline" onClick={() => { void sitesQuery.refetch(); void sessionsQuery.refetch(); }} className="gap-2 rounded-xl h-11 px-4 border-[rgba(15,23,42,0.06)] text-[#0F172A]">
-            <RefreshCw size={16} />Refresh
+          <Button variant="outline" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["website-analytics"] }); }} className="h-9 gap-2 border-[#CBD5E1] text-[#0F172A]">
+            <RefreshCw size={16} /> Refresh
           </Button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <StatCard title="Total Sessions" subtitle="Active tracking" value={formatNumber(totals.totalSessions)} icon={Activity} color="teal" delay={0.1} />
-          <StatCard title="Page Views" subtitle="Across all pages" value={formatNumber(totals.pageViews)} icon={Search} color="blue" delay={0.2} />
-          <StatCard title="Unique Visitors" subtitle="Distinct users" value={formatNumber(totals.uniqueVisitors)} icon={Globe2} color="purple" delay={0.3} />
-          <StatCard title="JS Errors" subtitle="Console errors" value={formatNumber(totals.jsErrors)} icon={AlertTriangle} color="red" delay={0.4} />
-          <StatCard title="Avg Duration" subtitle="Time on site" value={formatDuration(averageDuration)} icon={Clock} color="gold" delay={0.5} />
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+        {sitesQuery.isError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <span>Websites could not be loaded. Check your connection or access and try again.</span>
+            <Button size="sm" variant="outline" onClick={() => void sitesQuery.refetch()}>Retry</Button>
+          </div>
+        ) : null}
+
+        <section className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="w-full max-w-sm space-y-1.5">
+            <Label htmlFor="analytics-site" className="text-xs font-semibold text-[#475569]">Website</Label>
+            <select id="analytics-site" className="h-10 w-full rounded-md border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#0F172A]" value={activeSiteId || ""} onChange={(event) => selectSite(event.target.value)} disabled={sitesQuery.isPending || sites.length === 0}>
+              {sites.length === 0 ? <option value="">{sitesQuery.isPending ? "Loading websites..." : "No websites connected"}</option> : null}
+              {sites.map((site) => <option key={site.id} value={site.id}>{site.name} ({site.domain})</option>)}
+            </select>
+          </div>
+          {selectedSite ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <span className={cn("inline-flex items-center gap-2 font-medium", trackingState === "recent" ? "text-emerald-700" : trackingState === "quiet" ? "text-amber-700" : trackingState === "paused" ? "text-slate-600" : "text-[#475569]")}>
+                <span className={cn("h-2 w-2 rounded-full", trackingState === "recent" ? "bg-emerald-500" : trackingState === "quiet" ? "bg-amber-500" : "bg-slate-400")} />
+                {trackingLabel}
+              </span>
+              <span className="text-[#64748B]">Last visit: {latestSessionQuery.isPending ? "Checking..." : latestSessionQuery.isError ? "Unavailable" : lastVisit ? formatDate(lastVisit) : "None recorded"}</span>
+              <Button size="sm" variant="outline" className="h-8 border-[#CBD5E1]" disabled={snippetMutation.isPending} onClick={() => { setActiveTab("privacy"); snippetMutation.mutate(selectedSite.id); }}>Tracking setup</Button>
+            </div>
+          ) : null}
         </section>
 
-        <motion.section
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm"
-        >
-          <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-[#0F172A]">Filters & Segments</h2>
-              <p className="text-sm text-[#475569] mt-1">Apply one filter set across sessions, recordings, heatmaps, and behavior issues.</p>
+        {selectedSite ? (
+          <section aria-label="All-time website totals">
+            <p className="mb-3 text-xs font-medium text-[#64748B]">All-time totals for {selectedSite.domain}. Date filters below apply to the analysis tabs, not these totals.</p>
+            <div className="grid grid-cols-2 gap-x-5 gap-y-4 border-y border-[#E2E8F0] py-4 sm:grid-cols-3 xl:grid-cols-5">
+              {[
+                { label: "Sessions", value: formatNumber(selectedSite.metrics?.totalSessions) },
+                { label: "Page views", value: formatNumber(selectedSite.metrics?.pageViews) },
+                { label: "Visitors", value: formatNumber(selectedSite.metrics?.uniqueVisitors) },
+                { label: "JS errors", value: formatNumber(selectedSite.metrics?.jsErrors) },
+                { label: "Avg. duration", value: formatDuration(selectedSite.metrics?.averageDurationMs) },
+              ].map((metric) => (
+                <div key={metric.label} className="min-w-0">
+                  <p className="text-xs font-medium text-[#64748B]">{metric.label}</p>
+                  <p className="mt-1 text-xl font-semibold text-[#0F172A]">{metric.value}</p>
+                </div>
+              ))}
             </div>
+          </section>
+        ) : !sitesQuery.isPending && !sitesQuery.isError ? (
+          <p className="border-y border-[#E2E8F0] py-4 text-sm text-[#475569]">Add a website below to begin collecting analytics.</p>
+        ) : null}
+
+        {selectedSite && trackingState === "quiet" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <p>No visits were recorded recently. Check that the tracking script is installed, or review older sessions.</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="border-amber-300 bg-white" onClick={showAllSessions}>Browse history</Button>
+              <Button size="sm" variant="outline" className="border-amber-300 bg-white" disabled={snippetMutation.isPending} onClick={() => { setActiveTab("privacy"); snippetMutation.mutate(selectedSite.id); }}>Check script</Button>
+            </div>
+          </div>
+        ) : null}
+
+        <section className="space-y-4 border-b border-[#E2E8F0] pb-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="analytics-date-from" className="text-xs font-medium text-[#475569]">From</Label>
+                <Input id="analytics-date-from" type="date" className="h-9 w-[150px] border-[#CBD5E1] bg-white" value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(event) => setFilters((current) => ({ ...current, dateFrom: event.target.value }))} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="analytics-date-to" className="text-xs font-medium text-[#475569]">To</Label>
+                <Input id="analytics-date-to" type="date" className="h-9 w-[150px] border-[#CBD5E1] bg-white" value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(event) => setFilters((current) => ({ ...current, dateTo: event.target.value }))} />
+              </div>
+              <div className="flex h-9 items-center gap-1" aria-label="Date presets">
+                <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setDatePreset(7)}>7 days</Button>
+                <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setDatePreset(30)}>30 days</Button>
+                <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => setDatePreset(null)}>All time</Button>
+              </div>
+            </div>
+            <Button size="sm" variant="outline" aria-expanded={showAdvancedFilters} aria-controls="analytics-advanced-filters" className="h-9 gap-2 border-[#CBD5E1]" onClick={() => setShowAdvancedFilters((value) => !value)}>
+              <SlidersHorizontal size={15} /> Advanced filters <ChevronDown size={15} className={cn("transition-transform", showAdvancedFilters && "rotate-180")} />
+            </Button>
+          </div>
+          {showAdvancedFilters ? <div id="analytics-advanced-filters" className="space-y-4 pt-2">
             {canCreateWebsiteAnalytics ? (
               <div className="flex flex-wrap items-center gap-3">
-                <Input className="w-56 h-10 rounded-xl border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 bg-[#F8FAFC]" value={segmentName} onChange={(event) => setSegmentName(event.target.value)} placeholder="Segment name" />
-                <Button disabled={!segmentName.trim() || segmentMutation.isPending} onClick={() => segmentMutation.mutate()} className="h-10 px-5 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all">Save Segment</Button>
+                <Input aria-label="Segment name" className="h-9 w-56 border-[#CBD5E1] bg-white" value={segmentName} onChange={(event) => setSegmentName(event.target.value)} placeholder="Segment name" />
+                <Button disabled={!segmentName.trim() || segmentMutation.isPending} onClick={() => segmentMutation.mutate()} className="h-9 bg-[#0891B2] text-white hover:bg-[#0E7490]">Save segment</Button>
               </div>
             ) : null}
-          </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-[#475569]">Segment</Label>
@@ -1030,8 +1134,6 @@ export default function WebsiteAnalyticsPage() {
                 {segments.map((segment: WebsiteAnalyticsSegment) => <option key={segment.id} value={segment.id}>{segment.isDefault ? "★ " : ""}{segment.name}</option>)}
               </select>
             </div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Date From</Label><Input type="date" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.dateFrom} onChange={(event) => setFilters((current) => ({ ...current, dateFrom: event.target.value }))} /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Date To</Label><Input type="date" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.dateTo} onChange={(event) => setFilters((current) => ({ ...current, dateTo: event.target.value }))} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Country</Label><Input list="wa-countries" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.country} onChange={(event) => setFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
             <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Browser</Label><Input list="wa-browsers" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.browser} onChange={(event) => setFilters((current) => ({ ...current, browser: event.target.value }))} placeholder="Chrome" /></div>
             <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Device</Label><Input list="wa-devices" className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" value={filters.device} onChange={(event) => setFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
@@ -1064,8 +1166,9 @@ export default function WebsiteAnalyticsPage() {
           <div className="mt-6 flex flex-wrap gap-3 pt-4 border-t border-[rgba(15,23,42,0.06)]">
             {filters.segmentId && canUpdateWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" disabled={defaultSegmentMutation.isPending} onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
             {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)] text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={() => deleteSegmentMutation.mutate(filters.segmentId)}>Delete Segment</Button> : null}
-            <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" onClick={() => setFilters((current) => ({ ...current, segmentId: "", country: "", browser: "", os: "", device: "", path: "", referrer: "", externalUserId: "", tags: "", labels: "", hasJsError: "all", hasRecording: "all", isFavorite: "all", behaviorTypes: "" }))}>Clear Filters</Button>
+            <Button variant="outline" className="rounded-xl border-[rgba(15,23,42,0.06)]" onClick={clearAdvancedFilters}>Clear advanced filters</Button>
           </div>
+          </div> : null}
           <datalist id="wa-countries">{(filterOptions?.countries || []).map((item) => <option key={item} value={item} />)}</datalist>
           <datalist id="wa-browsers">{(filterOptions?.browsers || []).map((item) => <option key={item} value={item} />)}</datalist>
           <datalist id="wa-devices">{(filterOptions?.devices || []).map((item) => <option key={item} value={item} />)}</datalist>
@@ -1075,23 +1178,29 @@ export default function WebsiteAnalyticsPage() {
           <datalist id="wa-tags">{(filterOptions?.tags || []).map((item) => <option key={item} value={item} />)}</datalist>
           <datalist id="wa-labels">{(filterOptions?.labels || []).map((item) => <option key={item} value={item} />)}</datalist>
           <datalist id="wa-behaviors">{(filterOptions?.behaviorTypes || []).map((item) => <option key={item} value={item} />)}</datalist>
-        </motion.section>
+        </section>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="w-full overflow-x-auto pb-2 scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0">
-            <TabsList className="inline-flex h-auto items-center justify-start gap-2 bg-transparent p-1 bg-white/50 backdrop-blur-sm rounded-full border border-[rgba(15,23,42,0.06)]">
-              <TabsTrigger value="websites" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Globe2 size={16} />Websites</TabsTrigger>
-              <TabsTrigger value="privacy" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Eye size={16} />Privacy</TabsTrigger>
-              <TabsTrigger value="sessions" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Activity size={16} />Sessions</TabsTrigger>
-              <TabsTrigger value="recordings" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><MousePointerClick size={16} />Recordings</TabsTrigger>
-              <TabsTrigger value="live" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Wifi size={16} />Live</TabsTrigger>
-              <TabsTrigger value="heatmaps" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Activity size={16} />Heatmaps</TabsTrigger>
-              <TabsTrigger value="behavior" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><AlertTriangle size={16} />Behavior</TabsTrigger>
-              <TabsTrigger value="funnels" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Activity size={16} />Funnels</TabsTrigger>
-              <TabsTrigger value="ai" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Sparkles size={16} />AI Insights</TabsTrigger>
-              <TabsTrigger value="integrations" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Share2 size={16} />Integrations</TabsTrigger>
-              <TabsTrigger value="reports" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Search size={16} />Reports</TabsTrigger>
-              <TabsTrigger value="admin" className="gap-2 rounded-full px-5 py-2.5 text-sm font-medium text-[#475569] data-[state=active]:bg-[#0891B2] data-[state=active]:text-white data-[state=active]:shadow-md transition-all"><Activity size={16} />Admin</TabsTrigger>
+          <div className="w-full overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
+            <TabsList className="inline-flex h-auto min-w-max items-center justify-start gap-1 rounded-md border border-[#E2E8F0] bg-white p-1">
+              {[
+                { value: "websites", label: "Websites", icon: Globe2 },
+                { value: "reports", label: "Reports", icon: Search },
+                { value: "sessions", label: "Sessions", icon: Activity },
+                { value: "live", label: "Live", icon: Wifi },
+                { value: "recordings", label: "Recordings", icon: MousePointerClick },
+                { value: "heatmaps", label: "Heatmaps", icon: Eye },
+                { value: "funnels", label: "Funnels", icon: Activity },
+                { value: "behavior", label: "Behavior", icon: AlertTriangle },
+                { value: "ai", label: "AI Insights", icon: Sparkles },
+                { value: "integrations", label: "Integrations", icon: Share2 },
+                { value: "privacy", label: "Tracking & Privacy", icon: Eye },
+                { value: "admin", label: "Admin", icon: SlidersHorizontal },
+              ].map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value} disabled={!activeSiteId && value !== "websites"} className="gap-2 rounded px-3 py-2 text-sm text-[#475569] data-[state=active]:bg-[#E6F7F9] data-[state=active]:font-semibold data-[state=active]:text-[#0E7490]">
+                  <Icon size={15} />{label}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </div>
 
@@ -1110,17 +1219,19 @@ export default function WebsiteAnalyticsPage() {
                 <div className="space-y-4">
                   <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Name</Label><Input className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Company website" /></div>
                   <div className="space-y-1.5"><Label className="text-xs font-medium text-[#475569]">Domain</Label><Input className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 transition-all text-[#0F172A]" value={form.domain} onChange={(event) => setForm((current) => ({ ...current, domain: event.target.value }))} placeholder="example.com" /></div>
-                  <Button disabled={createMutation.isPending} onClick={() => createMutation.mutate(form)} className="w-full h-11 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all mt-2">Create Tracking Site</Button>
+                  <Button disabled={createMutation.isPending || !form.name.trim() || !form.domain.trim()} onClick={() => createMutation.mutate(form)} className="w-full h-11 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shadow-sm transition-all mt-2">Create Tracking Site</Button>
                 </div>
               </div> : null}
 
-              <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
+              <div className="min-w-0">
                 <h2 className="text-base font-semibold text-[#0F172A]">Connected Websites</h2>
-                <div className="mt-5 grid gap-4 md:grid-cols-2">
-                  {sites.length === 0 ? <p className="rounded-xl bg-[#F8FAFC] p-5 text-sm text-[#475569] md:col-span-2 text-center">No websites connected yet.</p> : null}
+                <div className="mt-4 divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">
+                  {sitesQuery.isPending ? <p className="p-5 text-sm text-[#475569] md:col-span-2">Loading websites...</p> : null}
+                  {!sitesQuery.isPending && !sitesQuery.isError && sites.length === 0 ? <p className="p-5 text-sm text-[#475569] md:col-span-2">No websites connected yet. Add one to generate its tracking script.</p> : null}
+                  {sitesQuery.isError ? <p className="p-5 text-sm text-red-700 md:col-span-2">Could not load websites. Use Retry above.</p> : null}
                   {sites.map((site: WebsiteAnalyticsSite) => (
-                    <div key={site.id} className={`rounded-xl border p-5 transition-all ${activeSiteId === site.id ? "border-[#0891B2] bg-[#ECFEFF] shadow-sm" : "border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] hover:border-[#CBD5E1]"}`}>
-                      <button type="button" onClick={() => { setSelectedSiteId(site.id); setSnippet(""); }} className="w-full text-left">
+                    <div key={site.id} className={cn("px-3 py-4", activeSiteId === site.id && "border-l-2 border-[#0891B2] bg-[#ECFEFF]")}>
+                      <button type="button" onClick={() => selectSite(site.id)} className="w-full text-left">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-[#0F172A]">{site.name}</span>
                           <Badge variant={site.isActive ? "default" : "secondary"} className={site.isActive ? "bg-[#0891B2] hover:bg-[#0891B2]/90" : ""}>{site.isActive ? "Active" : "Inactive"}</Badge>
@@ -1132,8 +1243,8 @@ export default function WebsiteAnalyticsPage() {
                         </div>
                       </button>
                       <div className="mt-5 flex flex-wrap gap-2 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" onClick={() => { setSelectedSiteId(site.id); setSnippet(""); }}>Dashboard</Button>
-                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" disabled={snippetMutation.isPending} onClick={() => { setSelectedSiteId(site.id); snippetMutation.mutate(site.id); }}>Script</Button>
+                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" onClick={() => { selectSite(site.id); setActiveTab("reports"); }}>View reports</Button>
+                        <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white" disabled={snippetMutation.isPending} onClick={() => { selectSite(site.id); setActiveTab("privacy"); snippetMutation.mutate(site.id); }}>Tracking script</Button>
                         {site.isActive && canDeleteWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-[rgba(15,23,42,0.06)] bg-white text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => disableSiteMutation.mutate(site.id)}>Disable</Button>
                         ) : !site.isActive && canUpdateWebsiteAnalytics ? (
@@ -1252,7 +1363,15 @@ export default function WebsiteAnalyticsPage() {
                         <td className="px-6 py-4 whitespace-nowrap">{session.hasJsError ? <Badge variant="destructive">Yes</Badge> : <Badge variant="secondary">No</Badge>}</td>
                       </tr>
                     ))}
-                    {sessions.length === 0 ? <tr><td colSpan={9} className="px-6 py-12 text-center text-[#64748B] bg-[#F8FAFC]">No sessions collected yet. Install the tracking snippet to start receiving data.</td></tr> : null}
+                    {sessions.length === 0 ? <tr><td colSpan={9} className="px-6 py-10 text-center text-[#64748B] bg-[#F8FAFC]">
+                      {sessionsQuery.isPending ? "Loading sessions..." : sessionsQuery.isError ? (
+                        <span>Could not load sessions. <Button size="sm" variant="link" onClick={() => void sessionsQuery.refetch()}>Retry</Button></span>
+                      ) : !selectedSite ? "Select a website to view sessions." : selectedSite.metrics?.totalSessions || lastVisit ? (
+                        <span>No sessions match the selected period or filters. <Button size="sm" variant="link" onClick={showAllSessions}>Remove filters</Button></span>
+                      ) : (
+                        <span>No sessions recorded yet. <Button size="sm" variant="link" onClick={() => { setActiveTab("privacy"); snippetMutation.mutate(selectedSite.id); }}>Open tracking setup</Button></span>
+                      )}
+                    </td></tr> : null}
                   </tbody>
                 </table>
               </div>
@@ -2066,7 +2185,7 @@ export default function WebsiteAnalyticsPage() {
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="space-y-6">
                   <div className="overflow-hidden rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white shadow-sm">
-                    {replayEvents.length >= 2 ? <div ref={playerRef} className="min-h-[600px]" /> : <div className="p-12 flex flex-col items-center justify-center min-h-[600px] text-center"><div className="w-12 h-12 rounded-full bg-[#F8FAFC] flex items-center justify-center mb-4"><Eye size={20} className="text-[#64748B]" /></div><p className="text-sm font-medium text-[#0F172A]">Insufficient Replay Data</p><p className="text-sm text-[#475569] mt-2 max-w-sm">This recording does not have enough replay data yet. Keep the visitor page open and interact for a few seconds, then refresh recordings.</p></div>}
+                    {replayEvents.length >= 2 ? <div ref={playerRef} className="min-h-[600px]" /> : <div className="p-12 flex flex-col items-center justify-center min-h-[600px] text-center"><div className="w-12 h-12 rounded-full bg-[#F8FAFC] flex items-center justify-center mb-4"><Eye size={20} className="text-[#64748B]" /></div><p className="text-sm font-medium text-[#0F172A]">{replayUnavailableState.title}</p><p className="text-sm text-[#475569] mt-2 max-w-sm">{replayUnavailableState.message}</p>{(recordingChunksQuery.isError || replayUnavailableState.title.startsWith("Waiting")) ? <Button variant="outline" className="mt-4" onClick={() => recordingChunksQuery.refetch()}>Retry loading</Button> : null}</div>}
                   </div>
                   <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm">
                     <h3 className="text-base font-semibold text-[#0F172A]">Event Markers</h3>

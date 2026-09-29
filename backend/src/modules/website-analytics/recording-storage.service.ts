@@ -9,6 +9,7 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 const MAX_RECORDING_CHUNK_BYTES = Number(process.env.RECORDING_MAX_CHUNK_BYTES || 750_000);
+const MAX_SNAPSHOT_RECORDING_CHUNK_BYTES = Number(process.env.RECORDING_MAX_SNAPSHOT_CHUNK_BYTES || 5_000_000);
 
 function safeSegment(value: string, field: string) {
   if (!/^[a-zA-Z0-9_-]+$/.test(value)) {
@@ -36,16 +37,21 @@ export class RecordingStorageService {
     return MAX_RECORDING_CHUNK_BYTES;
   }
 
+  get maxSnapshotChunkBytes() {
+    return MAX_SNAPSHOT_RECORDING_CHUNK_BYTES;
+  }
+
   async writeChunk(params: {
     tenantId: string;
     siteId: string;
     sessionId: string;
     sequence: number;
     events: unknown[];
+    maxBytes?: number;
   }) {
     const payload = JSON.stringify({ events: params.events });
     const rawBytes = Buffer.byteLength(payload, 'utf8');
-    if (rawBytes > MAX_RECORDING_CHUNK_BYTES) {
+    if (rawBytes > (params.maxBytes || MAX_RECORDING_CHUNK_BYTES)) {
       throw new BadRequestError('Recording chunk payload is too large', ErrorCodes.VALIDATION_FAILED);
     }
     const compressed = await gzip(Buffer.from(payload));

@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runInNewContext } from 'vm';
 
 jest.mock('../../src/config/database', () => ({
   prisma: {
@@ -577,6 +578,97 @@ describe('WebsiteAnalyticsService', () => {
       sequence: 1,
       events: [{ type: 2, data: 'x'.repeat(recordingStorageService.maxChunkBytes) }],
     })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('accepts a full replay snapshot larger than the ordinary chunk limit', async () => {
+    db.websiteAnalyticsSite.findUnique.mockResolvedValue({ id: 'site-1', tenantId: 'tenant-1', trackingKey: 'ys_key', isActive: true });
+    db.websiteSession.findFirst.mockResolvedValue({ id: 'session-1', tenantId: 'tenant-1', siteId: 'site-1', sessionKey: 'session-123' });
+    db.websiteRecording.findFirst.mockResolvedValue({ id: 'recording-1', tenantId: 'tenant-1', siteId: 'site-1', sessionId: 'session-1' });
+    db.websiteRecordingChunk.upsert.mockResolvedValue({ id: 'chunk-1' });
+    db.websiteRecordingChunk.aggregate.mockResolvedValue({ _sum: { eventCount: 1, sizeBytes: 80 } });
+    db.websiteRecording.update.mockResolvedValue({});
+
+    const events = [{ type: 2, data: { node: { id: 1, textContent: 'x'.repeat(recordingStorageService.maxChunkBytes) } } }];
+    const result = await websiteAnalyticsService.uploadRecordingChunk({
+      trackingKey: 'ys_key', sessionKey: 'session-123', sequence: 1, events,
+    });
+
+    expect(result.accepted).toBe(1);
+    const path = db.websiteRecordingChunk.upsert.mock.calls[0][0].create.storagePath;
+    await expect(recordingStorageService.readChunk(path)).resolves.toEqual(events);
+  });
+
+  it('keeps the snapshot limit bounded and rejects an invalid sequence', async () => {
+    db.websiteAnalyticsSite.findUnique.mockResolvedValue({ id: 'site-1', tenantId: 'tenant-1', trackingKey: 'ys_key', isActive: true });
+    db.websiteSession.findFirst.mockResolvedValue({ id: 'session-1', tenantId: 'tenant-1', siteId: 'site-1', sessionKey: 'session-123' });
+    db.websiteRecording.findFirst.mockResolvedValue({ id: 'recording-1', tenantId: 'tenant-1', siteId: 'site-1', sessionId: 'session-1' });
+
+    await expect(websiteAnalyticsService.uploadRecordingChunk({
+      trackingKey: 'ys_key', sessionKey: 'session-123', sequence: 1,
+      events: [{ type: 2, data: { node: { id: 1, textContent: 'x'.repeat(recordingStorageService.maxSnapshotChunkBytes) } } }],
+    })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(websiteAnalyticsService.uploadRecordingChunk({
+      trackingKey: 'ys_key', sessionKey: 'session-123', sequence: 'invalid', events: [{ type: 2 }],
+    })).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.websiteRecordingChunk.upsert).not.toHaveBeenCalled();
+  });
+
+  it('retries a rejected first snapshot without losing events or advancing its sequence', async () => {
+    const timers = new Map<number, { callback: () => void; delay: number }>();
+    const chunkRequests: Array<{ sequence: number; events: Array<{ type: number }> }> = [];
+    let nextTimer = 0;
+    let emit: (event: { type: number; data?: unknown; timestamp: number }) => void = () => {};
+    let didRegisterRecorder = false;
+    const fetch = jest.fn(async (url: string, options: { body: string }) => {
+      if (url.endsWith('/recordings/chunk')) {
+        chunkRequests.push(JSON.parse(options.body));
+        return { ok: chunkRequests.length > 1, status: chunkRequests.length > 1 ? 201 : 503 };
+      }
+      const response = url.endsWith('/recordings/start')
+        ? { data: { id: 'recording-1' } }
+        : url.endsWith('/session/start') ? { data: { site: { privacySettings: { recordingsEnabled: true } } } } : {};
+      return { ok: true, json: async () => response };
+    });
+    const store = () => {
+      const values = new Map<string, string>();
+      return { getItem: (key: string) => values.get(key) || null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) };
+    };
+    const window: any = { rrweb: { record: ({ emit: callback }: any) => { emit = callback; didRegisterRecorder = true; } } };
+    const document = {
+      currentScript: { src: 'https://example.com/api/v1/public/website-analytics/tracker.js', getAttribute: () => 'ys_key' },
+      title: 'Test page', referrer: '', visibilityState: 'visible',
+    };
+    const script = websiteAnalyticsService.trackerScript();
+    expect(script).toContain('recordingInFlight');
+    expect(script).toContain('if(ev&&ev.type===2&&rseq===1)flushRecording(false)');
+    runInNewContext(script, {
+      window, document, navigator: { userAgent: 'Test browser' },
+      location: { href: 'https://example.com/', pathname: '/' },
+      localStorage: store(), sessionStorage: store(), fetch,
+      history: { pushState() {}, replaceState() {} }, addEventListener() {},
+      setInterval() {},
+      setTimeout(callback: () => void, delay: number) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+      clearTimeout(id: number) { timers.delete(id); },
+      innerWidth: 1280, innerHeight: 800, scrollY: 0,
+    });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining([
+      expect.stringContaining('/recordings/start'),
+    ]));
+    expect(didRegisterRecorder).toBe(true);
+    emit({ type: 4, data: {}, timestamp: 1 });
+    emit({ type: 2, data: { node: { id: 1 } }, timestamp: 2 });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(chunkRequests).toHaveLength(1);
+    expect(chunkRequests[0]).toMatchObject({ sequence: 1, events: [{ type: 4 }, { type: 2 }] });
+
+    const retry = [...timers.values()].find((timer) => timer.delay === 1000);
+    expect(retry).toBeDefined();
+    retry!.callback();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    expect(chunkRequests).toHaveLength(2);
+    expect(chunkRequests[1]).toEqual(chunkRequests[0]);
   });
 
   it('heatmap snapshot creation is tenant-scoped and only uses current tenant events', async () => {

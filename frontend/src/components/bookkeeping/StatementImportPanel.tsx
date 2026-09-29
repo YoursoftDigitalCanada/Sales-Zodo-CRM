@@ -40,6 +40,14 @@ const errorMessage = (error: any, fallback: string) => {
   return String(first || error?.response?.data?.message || error?.message || fallback);
 };
 
+const transactionTypeOf = (row: BookkeepingRecord) => {
+  const normalized = row.normalizedData || {};
+  const overrides = row.manualOverrides || {};
+  return String(row.status === "FINALIZED" && row.postedType
+    ? row.postedType
+    : overrides.transactionType || row.aiTransactionType || (normalized.type === "CREDIT" ? "INCOME" : "EXPENSE")).toUpperCase();
+};
+
 const statusTone: Record<string, string> = {
   FINALIZED: "bg-emerald-100 text-emerald-700",
   CATEGORIZED: "bg-sky-100 text-sky-700",
@@ -93,6 +101,7 @@ export function StatementImportPanel({
   const [session, setSession] = useState<BookkeepingRecord | null>(null);
   const [rows, setRows] = useState<BookkeepingRecord[]>([]);
   const [accountId, setAccountId] = useState("");
+  const [directionSide, setDirectionSide] = useState<"DEBIT" | "CREDIT" | "">("");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
   const [filterDate, setFilterDate] = useState("");
@@ -100,15 +109,17 @@ export function StatementImportPanel({
   const [filterYear, setFilterYear] = useState("ALL");
 
   const eligibleAccounts = useMemo(() => accounts.filter((account) => {
+    if (!account.isActive) return false;
     if (mode === "CREDIT_CARD") {
       const subtype = String(account.subtype || "").toUpperCase().replace(/[\s-]+/g, "_");
       const searchableName = `${account.name || ""} ${account.institutionName || ""}`.toLowerCase();
-      return subtype === "CREDIT_CARD"
+      return account.type === "LIABILITY" && !account.isSystem && (
+        subtype === "CREDIT_CARD"
         || searchableName.includes("credit card")
         || searchableName.includes("visa")
         || searchableName.includes("mastercard")
         || searchableName.includes("amex")
-        || (account.type === "LIABILITY" && account.isSystem === false);
+      );
     }
     return account.type === "ASSET" && (account.isBankAccount || ["CHECKING", "SAVINGS", "CASH"].includes(String(account.subtype || "").toUpperCase()));
   }), [accounts, mode]);
@@ -131,12 +142,14 @@ export function StatementImportPanel({
     const result = await getImportSessions({ limit: 100 });
     const matching = (result.data || []).filter((item) => String(item.name || "").startsWith(prefix));
     setSessions(matching);
-    const nextId = preferredId || activeSessionId || matching[0]?.id || "";
+    const nextId = [preferredId, activeSessionId].find((id) => matching.some((item) => item.id === id)) || matching[0]?.id || "";
     setActiveSessionId(nextId);
     await loadSession(nextId);
   };
 
   useEffect(() => {
+    setAccountId("");
+    setDirectionSide("");
     setFilterDate("");
     setFilterMonth("ALL");
     setFilterYear("ALL");
@@ -156,7 +169,7 @@ export function StatementImportPanel({
     const dateMatch = String(normalized.date || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
     const transactionDate = dateMatch?.slice(1);
     const isoDate = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : "";
-    const transactionType = String(overrides.transactionType || row.aiTransactionType || (normalized.type === "CREDIT" ? "INCOME" : "EXPENSE")).toUpperCase();
+    const transactionType = transactionTypeOf(row);
     const searchTerm = globalSearch.trim().toLowerCase();
     const searchableText = [
       normalized.description,
@@ -187,8 +200,7 @@ export function StatementImportPanel({
     let largestCharge = 0;
     activeRows.forEach((row) => {
       const normalized = row.normalizedData || {};
-      const overrides = row.manualOverrides || {};
-      const transactionType = String(overrides.transactionType || row.aiTransactionType || (normalized.type === "CREDIT" ? "INCOME" : "EXPENSE")).toUpperCase();
+      const transactionType = transactionTypeOf(row);
       const amount = Math.abs(Number(normalized.amount || 0));
       const isCredit = ["INCOME", "REFUND", "CASHBACK", "TRANSFER", "CREDIT_CARD_PAYMENT"].includes(transactionType);
       if (isCredit) {
@@ -208,10 +220,17 @@ export function StatementImportPanel({
   }, [onSummaryChange, rows.length, statementSummary]);
 
   const upload = async (file: File) => {
+    if (!accountId || !directionSide) {
+      toast.error("Choose the statement account and transaction direction before uploading.");
+      return;
+    }
     try {
       setBusy(true);
       const created = await createImportSession(`${prefix} - ${file.name}`);
-      const uploaded = await uploadStatementCsv(created.id, file, accountId || undefined);
+      const uploaded = await uploadStatementCsv(created.id, file, accountId, mode === "BANK"
+        ? { statementType: "BANK", bankInflowSide: directionSide }
+        : { statementType: "CREDIT_CARD", cardPurchaseSide: directionSide });
+      if (uploaded.postingHoldReason) toast.warning(String(uploaded.postingHoldReason));
       const detected = String(uploaded.provider || uploaded.uploadedFile?.provider || "UNKNOWN");
       if (mode === "CREDIT_CARD" && detected !== "CREDIT_CARD") {
         toast.warning("The file did not identify itself as a credit-card statement. Please review the detected account and transaction types.");
@@ -231,7 +250,7 @@ export function StatementImportPanel({
   };
 
   const saveReview = async (row: BookkeepingRecord, patch: BookkeepingRecord) => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || ["FINALIZED", "CANCELLED"].includes(String(session?.status)) || ["FINALIZED", "SKIPPED"].includes(String(row.status))) return;
     try {
       const updated = await updateRawImportTransaction(activeSessionId, row.id, patch);
       setRows((current) => current.map((item) => item.id === row.id ? updated : item));
@@ -290,6 +309,8 @@ export function StatementImportPanel({
   const reviewCount = filteredRows.filter((row) => row.status === "NEEDS_REVIEW").length;
   const duplicateCount = filteredRows.filter((row) => Number(row.duplicateScore || 0) >= 95).length;
   const readyCount = filteredRows.filter((row) => ["CATEGORIZED", "PENDING", "MATCHED"].includes(String(row.status))).length;
+  const postableCount = rows.filter((row) => Number(row.duplicateScore || 0) < 95 && ["CATEGORIZED", "PENDING", "MATCHED"].includes(String(row.status))).length;
+  const sessionClosed = ["FINALIZED", "CANCELLED"].includes(String(session?.status));
   const hasFilters = Boolean(
     filterDate
     || filterMonth !== "ALL"
@@ -316,15 +337,25 @@ export function StatementImportPanel({
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-56 space-y-1">
             <Label className="text-xs text-[#64748B]">Statement account</Label>
-            <Select value={accountId || "AUTO"} onValueChange={(value) => setAccountId(value === "AUTO" ? "" : value)}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+            <Select value={accountId} onValueChange={setAccountId}>
+              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select account" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="AUTO">Auto-detect and create</SelectItem>
                 {eligibleAccounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            {!eligibleAccounts.length && <p className="text-xs text-amber-700">Create a {mode === "BANK" ? "bank" : "credit-card"} account in Accounts first.</p>}
           </div>
-          <Button onClick={() => inputRef.current?.click()} disabled={busy} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490]">
+          <div className="min-w-64 space-y-1">
+            <Label className="text-xs text-[#64748B]">{mode === "BANK" ? "Deposits appear as" : "Card charges appear as"}</Label>
+            <Select value={directionSide} onValueChange={(value) => setDirectionSide(value as "DEBIT" | "CREDIT")}>
+              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select statement direction" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="CREDIT">Credit column or positive amount</SelectItem>
+                <SelectItem value="DEBIT">Debit column or negative amount</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button onClick={() => inputRef.current?.click()} disabled={busy || !accountId || !directionSide} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490]">
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}Upload CSV
           </Button>
           <DropdownMenu>
@@ -370,8 +401,8 @@ export function StatementImportPanel({
         <Button variant="outline" size="icon" title="Refresh import" disabled={!activeSessionId || busy} onClick={() => loadSession(activeSessionId)}>
           <RefreshCw className="h-4 w-4" />
         </Button>
-        <Button onClick={finalize} disabled={!activeSessionId || busy || rows.length === 0} className="rounded-xl bg-[#0F766E] hover:bg-[#115E59]">
-          <Check className="mr-2 h-4 w-4" />Post reviewed transactions
+        <Button onClick={finalize} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-[#0F766E] hover:bg-[#115E59]">
+          <Check className="mr-2 h-4 w-4" />Post ready transactions
         </Button>
       </div>
 
@@ -447,9 +478,13 @@ export function StatementImportPanel({
                 {filteredRows.map((row) => {
                   const normalized = row.normalizedData || {};
                   const overrides = row.manualOverrides || {};
-                  const transactionType = overrides.transactionType || row.aiTransactionType || (normalized.type === "CREDIT" ? "INCOME" : "EXPENSE");
+                  const transactionType = transactionTypeOf(row);
                   const category = overrides.category || row.aiCategory || "Uncategorized";
                   const vendor = overrides.vendor || row.aiVendor || normalized.merchant || "Unknown";
+                  const reviewReason = Array.isArray(row.validationStatus)
+                    ? row.validationStatus.filter((value: unknown) => typeof value === "string").join("; ")
+                    : typeof row.validationStatus === "string" ? row.validationStatus : "";
+                  const rowClosed = sessionClosed || ["FINALIZED", "SKIPPED"].includes(String(row.status));
                   return (
                     <TableRow key={row.id}>
                       <TableCell className="whitespace-nowrap">{dateLabel(normalized.date)}</TableCell>
@@ -461,13 +496,13 @@ export function StatementImportPanel({
                         </p>
                       </TableCell>
                       <TableCell>
-                        <Select value={transactionType} onValueChange={(value) => saveReview(row, { transactionType: value })}>
+                        <Select value={transactionType} disabled={rowClosed} onValueChange={(value) => saveReview(row, { transactionType: value })}>
                           <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
                           <SelectContent>{["EXPENSE", "INCOME", "TRANSFER", "REFUND"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
                         </Select>
                       </TableCell>
                       <TableCell>
-                        <Select value={category} onValueChange={(value) => saveReview(row, { category: value })}>
+                        <Select value={category} disabled={rowClosed} onValueChange={(value) => saveReview(row, { category: value })}>
                           <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {!categories.some((item) => item.name === category) ? <SelectItem value={category}>{category} (new)</SelectItem> : null}
@@ -476,7 +511,7 @@ export function StatementImportPanel({
                         </Select>
                       </TableCell>
                       <TableCell>
-                        <Select value={vendor} onValueChange={(value) => saveReview(row, { vendor: value })}>
+                        <Select value={vendor} disabled={rowClosed} onValueChange={(value) => saveReview(row, { vendor: value })}>
                           <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {!vendors.some((item) => item.name === vendor) ? <SelectItem value={vendor}>{vendor} (new)</SelectItem> : null}
@@ -490,6 +525,7 @@ export function StatementImportPanel({
                       <TableCell>
                         <Badge className={statusTone[row.status] || "bg-slate-100 text-slate-700"}>{row.status}</Badge>
                         {Number(row.duplicateScore || 0) >= 95 ? <p className="mt-1 text-xs text-amber-700">Duplicate</p> : null}
+                        {reviewReason && <p className="mt-1 max-w-64 text-xs text-amber-700">{reviewReason}</p>}
                       </TableCell>
                     </TableRow>
                   );

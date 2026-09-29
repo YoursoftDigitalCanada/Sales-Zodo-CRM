@@ -34,10 +34,11 @@ const TRANSFER_TYPES = [
 class TransferMatchingService {
   async matchSession(sessionId: string, tenantId: string): Promise<MatchResult> {
     const rawTxs = await prisma.rawTransaction.findMany({
-      where: { sessionId, tenantId, duplicateScore: { lt: 95 }, status: { notIn: ['MATCHED', 'NEEDS_REVIEW'] } },
+      where: { sessionId, tenantId, duplicateScore: { lt: 95 }, status: { notIn: ['MATCHED', 'NEEDS_REVIEW', 'FINALIZED', 'SKIPPED'] } },
     });
 
     const matches: ScoredMatch[] = [];
+    const pairedIds = new Set<string>();
 
     // Pass 1: Cross-match raw transactions using ±7 day window and partial matching
     for (let i = 0; i < rawTxs.length; i++) {
@@ -50,8 +51,13 @@ class TransferMatchingService {
 
         const score = this.scoreMatch(norm1, norm2, tx1.uploadedFileId, tx2.uploadedFileId);
         if (score >= 60) {
-          const classification = score >= 90 ? 'MATCHED' : 'POSSIBLE_MATCH';
+          // Amount and date alone are not evidence that two different accounts transferred funds.
+          const classification = score >= 90 && this.hasSharedReference(norm1, norm2)
+            && this.hasOwnAccountTransferIntent(norm1) && this.hasOwnAccountTransferIntent(norm2)
+            ? 'MATCHED' : 'POSSIBLE_MATCH';
           const tType = this.detectTransferType(norm1) || this.detectTransferType(norm2) || 'BANK_TRANSFER';
+          pairedIds.add(tx1.id);
+          pairedIds.add(tx2.id);
           matches.push({
             rawTxId: tx1.id,
             matchedRawTxId: tx2.id,
@@ -63,28 +69,31 @@ class TransferMatchingService {
 
           if (classification === 'MATCHED') {
             await this.applyMatch(tx1.id, tx2.id, tenantId, tType, score, 'AUTO', sessionId);
-          } else if (score >= 70 && score < 90) {
+          } else if (score >= 70) {
             // Send to review queue instead of auto-matching
             await prisma.rawTransaction.update({
               where: { id: tx1.id },
-              data: { status: 'NEEDS_REVIEW', transferScore: score, transferType: tType, matchedRawTxId: tx2.id }
+              data: { status: 'NEEDS_REVIEW', transferScore: score, matchedRawTxId: tx2.id }
             });
             await prisma.rawTransaction.update({
               where: { id: tx2.id },
-              data: { status: 'NEEDS_REVIEW', transferScore: score, transferType: tType, matchedRawTxId: tx1.id }
+              data: { status: 'NEEDS_REVIEW', transferScore: score, matchedRawTxId: tx1.id }
             });
           }
         }
       }
     }
 
-    // Pass 2: Detect isolated transfers (e.g., Stripe Payout, Tax Payment, Owner Draw)
+    // Isolated descriptions are classification hints, not evidence of a bank-to-bank transfer.
     for (const tx of rawTxs) {
+      if (pairedIds.has(tx.id)) continue;
       const tType = this.detectTransferType(tx.normalizedData as any);
       if (tType) {
         await prisma.rawTransaction.update({
           where: { id: tx.id },
-          data: { transferType: tType, transferScore: 80, status: 'PENDING' },
+          data: tType === 'BANK_TRANSFER'
+            ? { transferScore: 60 }
+            : { transferType: tType, transferScore: 60 },
         });
       }
     }
@@ -100,6 +109,9 @@ class TransferMatchingService {
   private scoreMatch(tx1: any, tx2: any, fileId1: string, fileId2: string): number {
     let score = 0;
     if (fileId1 === fileId2) return 0; // Same bank account/file usually means not a transfer
+    if (!['DEBIT', 'CREDIT'].includes(tx1.type) || !['DEBIT', 'CREDIT'].includes(tx2.type)
+      || tx1.type === tx2.type || !Number.isFinite(Number(tx1.amount)) || !Number.isFinite(Number(tx2.amount))
+      || Number(tx1.amount) <= 0 || Number(tx2.amount) <= 0) return 0;
 
     const amount1 = tx1.type === 'DEBIT' ? -tx1.amount : tx1.amount;
     const amount2 = tx2.type === 'DEBIT' ? -tx2.amount : tx2.amount;
@@ -119,14 +131,30 @@ class TransferMatchingService {
     else if (amountDiff < 100.00) score += 10; // Partial payment potential
     else score += 0; 
 
-    if (tx1.type !== tx2.type) score += 10; // Must be opposite directions
+    score += 10; // Opposite observed sides are required above.
 
     const sim = this.descriptionSimilarity(tx1.description, tx2.description);
     if (sim > 0.7) score += 10;
 
-    if (this.detectTransferType(tx1) || this.detectTransferType(tx2)) score += 10;
+    const transferHint = this.detectTransferType(tx1) === 'BANK_TRANSFER'
+      && this.detectTransferType(tx2) === 'BANK_TRANSFER';
+    if (transferHint) score += 10;
+    if (this.hasSharedReference(tx1, tx2)) score += 10;
+    if (sim <= 0.7 && !transferHint && !this.hasSharedReference(tx1, tx2)) return 0;
 
     return Math.min(100, Math.max(0, score));
+  }
+
+  private hasSharedReference(tx1: any, tx2: any): boolean {
+    const normalize = (value: unknown) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const first = normalize(tx1.reference);
+    return first.length >= 4 && !['none', 'unknown', 'notavailable'].includes(first)
+      && !/^0+$/.test(first) && first === normalize(tx2.reference);
+  }
+
+  private hasOwnAccountTransferIntent(tx: any): boolean {
+    const description = String(tx.description || '');
+    return /\b(?:internal transfer|own account|between accounts|transfer (?:to|from) (?:checking|chequing|savings|my account|our account))\b/i.test(description);
   }
 
   private matchReason(tx1: any, tx2: any, score: number): string {

@@ -17,6 +17,7 @@ export interface TenantEmailAttachment {
 export interface TenantEmailOptions {
   tenantId: string;
   preferredUserId?: string;
+  useSystemSender?: boolean;
   to: string | string[];
   cc?: string | string[];
   bcc?: string | string[];
@@ -32,10 +33,10 @@ export interface TenantEmailOptions {
 type TenantSender = {
   senderName: string;
   senderEmail: string;
-  send: (options: Omit<TenantEmailOptions, 'tenantId' | 'preferredUserId' | 'relatedEntityType' | 'relatedEntityId'>) => Promise<{ sent: boolean; error?: string; messageId?: string }>;
+  send: (options: Omit<TenantEmailOptions, 'tenantId' | 'preferredUserId' | 'useSystemSender' | 'relatedEntityType' | 'relatedEntityId'>) => Promise<{ sent: boolean; error?: string; messageId?: string }>;
 };
 
-const SIGNUP_FROM_EMAIL = config.email.from || config.email.user || 'security@zodo.ca';
+const SIGNUP_FROM_EMAIL = config.email.user || config.email.from || 'no-reply@zodo.ca';
 const SIGNUP_FROM_NAME = 'ZODO CRM';
 
 class TenantMailerService {
@@ -48,7 +49,23 @@ class TenantMailerService {
     }
   }
 
-  async getTenantSender(tenantId: string, preferredUserId?: string): Promise<TenantSender> {
+  async getTenantSender(tenantId: string, preferredUserId?: string, useSystemSender = false): Promise<TenantSender> {
+    if (useSystemSender) {
+      if (!config.email.host || !config.email.user || !config.email.pass) {
+        throw new ServiceUnavailableError('System email delivery is not configured.');
+      }
+      const senderName = await this.getTenantDefaultSenderName(tenantId);
+      return {
+        senderName,
+        senderEmail: config.email.user,
+        send: (options) => mailerService.sendGlobalMailDetailed({
+          ...options,
+          fromName: senderName,
+          fromEmail: config.email.user,
+        }),
+      };
+    }
+
     const requestContext = requestContextStore.get();
     const candidateUserIds = [preferredUserId, requestContext?.userId].filter(
       (value, index, all): value is string => Boolean(value) && all.indexOf(value) === index,
@@ -64,7 +81,7 @@ class TenantMailerService {
         && mailbox.smtp.pass
       ) {
         const senderName = mailbox.smtp.senderName || await this.getTenantDefaultSenderName(tenantId);
-        const senderEmail = mailbox.smtp.senderEmail || mailbox.smtp.user;
+        const senderEmail = mailbox.smtp.user;
         return {
           senderName,
           senderEmail,
@@ -87,7 +104,7 @@ class TenantMailerService {
     const workspaceSmtp = await settingsRepository.getSmtpConfig(tenantId);
     if (workspaceSmtp.host && workspaceSmtp.user && workspaceSmtp.pass) {
       const senderName = workspaceSmtp.senderName || await this.getTenantDefaultSenderName(tenantId);
-      const senderEmail = workspaceSmtp.senderEmail || workspaceSmtp.user;
+      const senderEmail = workspaceSmtp.user;
       return {
         senderName,
         senderEmail,
@@ -109,7 +126,7 @@ class TenantMailerService {
     const fallbackMailbox = await mailboxRepository.findConfiguredSmtpForTenant(tenantId);
     if (fallbackMailbox) {
       const senderName = fallbackMailbox.smtp.senderName || await this.getTenantDefaultSenderName(tenantId);
-      const senderEmail = fallbackMailbox.smtp.senderEmail || fallbackMailbox.smtp.user;
+      const senderEmail = fallbackMailbox.smtp.user;
       return {
         senderName,
         senderEmail,
@@ -134,8 +151,8 @@ class TenantMailerService {
   }
 
   async sendTenantEmail(options: TenantEmailOptions): Promise<{ sent: boolean; error?: string; senderEmail: string; senderName: string; messageId?: string }> {
-    const sender = await this.getTenantSender(options.tenantId, options.preferredUserId);
-    const { tenantId: _tenantId, preferredUserId: _preferredUserId, relatedEntityType, relatedEntityId, ...mailOptions } = options;
+    const sender = await this.getTenantSender(options.tenantId, options.preferredUserId, options.useSystemSender);
+    const { tenantId: _tenantId, preferredUserId: _preferredUserId, useSystemSender: _useSystemSender, relatedEntityType, relatedEntityId, ...mailOptions } = options;
     const delivery = await sender.send(mailOptions);
     this.logDelivery(options.tenantId, delivery, {
       subject: options.subject,
@@ -158,7 +175,9 @@ class TenantMailerService {
     tenantId: string,
     preferredUserId?: string,
     roleNames: string[] = ['Owner', 'Admin', 'Manager'],
+    useSystemSender = false,
   ): Promise<TenantSender> {
+    if (useSystemSender) return this.getTenantSender(tenantId, preferredUserId, true);
     const privilegedMailbox = await mailboxRepository.findConfiguredSmtpForTenantByRoleNames(
       tenantId,
       roleNames,
@@ -170,7 +189,7 @@ class TenantMailerService {
     }
 
     const senderName = privilegedMailbox.smtp.senderName || await this.getTenantDefaultSenderName(tenantId);
-    const senderEmail = privilegedMailbox.smtp.senderEmail || privilegedMailbox.smtp.user;
+    const senderEmail = privilegedMailbox.smtp.user;
 
     return {
       senderName,
@@ -197,8 +216,9 @@ class TenantMailerService {
       options.tenantId,
       options.preferredUserId,
       options.roleNames,
+      options.useSystemSender,
     );
-    const { tenantId: _tenantId, preferredUserId: _preferredUserId, roleNames: _roleNames, relatedEntityType, relatedEntityId, ...mailOptions } = options;
+    const { tenantId: _tenantId, preferredUserId: _preferredUserId, roleNames: _roleNames, useSystemSender: _useSystemSender, relatedEntityType, relatedEntityId, ...mailOptions } = options;
     const delivery = await sender.send(mailOptions);
     this.logDelivery(options.tenantId, delivery, {
       subject: options.subject,

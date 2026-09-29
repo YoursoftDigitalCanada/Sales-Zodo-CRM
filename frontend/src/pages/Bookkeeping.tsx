@@ -111,12 +111,13 @@ function transactionAmountTone(tx: BookkeepingRecord) {
 function isCreditCardAccount(account: BookkeepingRecord) {
   const subtype = String(account.subtype || "").toUpperCase().replace(/[\s-]+/g, "_");
   const searchableName = `${account.name || ""} ${account.institutionName || ""}`.toLowerCase();
-  return subtype === "CREDIT_CARD"
+  return account.type === "LIABILITY" && !account.isSystem && (
+    subtype === "CREDIT_CARD"
     || searchableName.includes("credit card")
     || searchableName.includes("visa")
     || searchableName.includes("mastercard")
     || searchableName.includes("amex")
-    || (account.type === "LIABILITY" && account.isSystem === false);
+  );
 }
 
 function isCreditCardTransaction(tx: BookkeepingRecord, creditCardAccountIds: Set<string>) {
@@ -227,6 +228,13 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
     }
   }, [open, tx]);
 
+  const availableAccounts = accounts.filter((account) => account.isActive && (
+    account.type === "ASSET"
+    || (form.type === "EXPENSE" && account.type === "LIABILITY" && !account.isSystem
+      && (String(account.subtype || "").toUpperCase().replace(/[\s-]+/g, "_") === "CREDIT_CARD"
+        || /credit card|mastercard|visa|amex/i.test(`${account.name || ""} ${account.institutionName || ""}`)))
+  ));
+
   const save = async () => {
     const amount = Number(form.amount);
     if (!form.description?.trim()) {
@@ -291,12 +299,12 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
       <DialogContent className="max-w-2xl rounded-2xl">
         <DialogHeader>
           <DialogTitle className="text-[#0F172A]">{tx ? "Edit Transaction" : "Manual Transaction"}</DialogTitle>
-          <DialogDescription className="text-[#64748B]">{tx ? "Update this ledger entry and its account balance." : "Create income, expense, adjustment, or refund records. Receipts are stored in Documents."}</DialogDescription>
+          <DialogDescription className="text-[#64748B]">{tx ? "Update this ledger entry and its account balance." : "Create income, expense, or expense-refund records. Receipts are stored in Documents."}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Type"><Select value={form.type} onValueChange={(type) => setForm({ ...form, type })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{["INCOME", "EXPENSE", "ADJUSTMENT", "REFUND"].map((v) => <SelectItem key={v} value={v} className="rounded-xl">{v}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Account"><Select value={form.accountId || ""} onValueChange={(accountId) => setForm({ ...form, accountId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue placeholder="Select account" /></SelectTrigger><SelectContent className="rounded-xl">{accounts.map((a) => <SelectItem key={a.id} value={a.id} className="rounded-xl">{a.name}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Category"><Select value={form.categoryId || ""} onValueChange={(categoryId) => setForm({ ...form, categoryId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent className="rounded-xl">{categories.filter((c) => c.type === (form.type === "INCOME" || form.type === "REFUND" ? "INCOME" : "EXPENSE")).map((c) => <SelectItem key={c.id} value={c.id} className="rounded-xl">{c.name}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Type"><Select value={form.type} onValueChange={(type) => setForm({ ...form, type, categoryId: null, accountId: type === "INCOME" || type === "REFUND" ? (accounts.some((account) => account.id === form.accountId && account.isActive && account.type === "ASSET") ? form.accountId : null) : form.accountId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{["INCOME", "EXPENSE", "REFUND", ...(tx?.type === "ADJUSTMENT" ? ["ADJUSTMENT"] : [])].map((v) => <SelectItem key={v} value={v} className="rounded-xl">{v}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Account"><Select value={form.accountId || ""} onValueChange={(accountId) => setForm({ ...form, accountId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue placeholder="Select account" /></SelectTrigger><SelectContent className="rounded-xl">{availableAccounts.map((a) => <SelectItem key={a.id} value={a.id} className="rounded-xl">{a.name}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Category"><Select value={form.categoryId || ""} onValueChange={(categoryId) => setForm({ ...form, categoryId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent className="rounded-xl">{categories.filter((c) => c.type === (form.type === "INCOME" ? "INCOME" : "EXPENSE")).map((c) => <SelectItem key={c.id} value={c.id} className="rounded-xl">{c.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Vendor"><Select value={form.vendorId || ""} onValueChange={(vendorId) => setForm({ ...form, vendorId })}><SelectTrigger className="rounded-xl h-10 border-[rgba(15,23,42,0.06)]"><SelectValue placeholder="Optional vendor" /></SelectTrigger><SelectContent className="rounded-xl">{vendors.map((v) => <SelectItem key={v.id} value={v.id} className="rounded-xl">{v.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Amount"><Input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="rounded-xl h-10 border-[rgba(15,23,42,0.06)] focus-visible:ring-[#0891B2]/20" /></Field>
           <Field label="Date"><Input type="date" value={form.transactionDate} onChange={(e) => setForm({ ...form, transactionDate: e.target.value })} className="rounded-xl h-10 border-[rgba(15,23,42,0.06)] focus-visible:ring-[#0891B2]/20" /></Field>
@@ -605,10 +613,10 @@ export default function BookkeepingPage() {
     if (activeTab === "bank") {
       if (bankStatementSummary) {
         return [
-          ["Money In", bankStatementSummary.credits, "text-[#0F766E]"],
-          ["Money Out", bankStatementSummary.charges, "text-[#E11D48]"],
-          ["Net Bank Movement", bankStatementSummary.credits - bankStatementSummary.charges, "text-[#0F172A]"],
-          ["Total Bank Activity", bankStatementSummary.credits + bankStatementSummary.charges, "text-[#0891B2]"],
+          ["Statement Money In", bankStatementSummary.credits, "text-[#0F766E]"],
+          ["Statement Money Out", bankStatementSummary.charges, "text-[#E11D48]"],
+          ["Net Statement Movement", bankStatementSummary.credits - bankStatementSummary.charges, "text-[#0F172A]"],
+          ["Total Statement Activity", bankStatementSummary.credits + bankStatementSummary.charges, "text-[#0891B2]"],
         ];
       }
       const rows = activeTransactions.filter((tx) => bankAccountIds.has(tx.accountId));
@@ -625,10 +633,10 @@ export default function BookkeepingPage() {
     if (activeTab === "credit-cards") {
       if (creditCardStatementSummary) {
         return [
-          ["Card Charges", creditCardStatementSummary.charges, "text-[#E11D48]"],
-          ["Payments & Credits", creditCardStatementSummary.credits, "text-[#0F766E]"],
-          ["Net Card Activity", creditCardStatementSummary.net, "text-[#0F172A]"],
-          ["Largest Charge", creditCardStatementSummary.largestCharge, "text-[#0891B2]"],
+          ["Statement Charges", creditCardStatementSummary.charges, "text-[#E11D48]"],
+          ["Statement Credits", creditCardStatementSummary.credits, "text-[#0F766E]"],
+          ["Net Statement Activity", creditCardStatementSummary.net, "text-[#0F172A]"],
+          ["Largest Statement Charge", creditCardStatementSummary.largestCharge, "text-[#0891B2]"],
         ];
       }
       const rows = activeTransactions.filter((tx) => isCreditCardTransaction(tx, creditCardAccountIds));
@@ -756,6 +764,12 @@ export default function BookkeepingPage() {
           </div>
         )}
 
+        {Number(dashboard.accountingReview?.unlinkedPostedTransactions || 0) > 0 && (
+          <div role="alert" className="border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Bookkeeping needs review: {dashboard.accountingReview.unlinkedPostedTransactions} posted non-transfer transactions have no linked balanced journal. Ask your accountant to review them before relying on balance-sheet totals.
+          </div>
+        )}
+
         <div className="grid gap-4 md:grid-cols-4">
           {kpiCards.map(([label, value, tone]) => (
             <Panel key={String(label)}>
@@ -817,7 +831,7 @@ export default function BookkeepingPage() {
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold text-[#0F172A]">Recent Transactions</h2>
-                  <p className="mt-1 text-sm text-[#64748B]">Latest activity synchronized from invoices, payments, and expenses.</p>
+                  <p className="mt-1 text-sm text-[#64748B]">Latest posted activity from finance records, imports, and manual entries.</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setActiveTab("transactions")}>View ledger</Button>
               </div>

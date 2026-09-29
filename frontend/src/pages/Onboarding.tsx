@@ -94,14 +94,14 @@ const STEP_META: Record<Exclude<StepId, "complete">, WizardStep> = {
   team: {
     id: "team",
     title: "Team Setup",
-    subtitle: "Invite sales reps, managers, and admins now or skip and do it later.",
+    subtitle: "Record teammates for later invitations, or skip this step.",
     icon: Users2,
     optional: true,
   },
   finance: {
     id: "finance",
     title: "Billing Defaults",
-    subtitle: "Set proposal, invoice, payment, and subscription defaults.",
+    subtitle: "Set the invoice number prefix and payment due date.",
     icon: ReceiptText,
   },
   documents: {
@@ -251,7 +251,7 @@ function sanitizePayload(plan: PlanKey, payload: OnboardingPayload): OnboardingP
     financePreferences: {
       proposalPrefix: payload.financePreferences?.proposalPrefix?.trim() || "PROP-",
       invoicePrefix: payload.financePreferences?.invoicePrefix?.trim() || "INV-",
-      paymentTermsDays: Number(payload.financePreferences?.paymentTermsDays) || 14,
+      paymentTermsDays: Number(payload.financePreferences?.paymentTermsDays ?? 14),
       defaultBillingCycle: payload.financePreferences?.defaultBillingCycle || "monthly",
     },
     documentPreferences: {
@@ -527,6 +527,7 @@ export default function OnboardingPage() {
 
                 {currentStep.id === "team" ? (
                   <div className="space-y-4">
+                    <p className="text-sm text-slate-500">Teammate details are saved for setup. No invitation email is sent here; invite teammates from Users after setup.</p>
                     {payload.teamInvites.map((invite, index) => {
                       const showInviteError = showValidation && invite.email.trim().length > 0 && !EMAIL_REGEX.test(invite.email.trim());
                       return (
@@ -546,10 +547,8 @@ export default function OnboardingPage() {
 
                 {currentStep.id === "finance" ? (
                   <div className="grid gap-3 md:grid-cols-2">
-                    <TextInput label="Proposal Prefix" value={payload.financePreferences?.proposalPrefix || ""} placeholder="PROP-" onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, proposalPrefix: value } }))} />
                     <TextInput label="Invoice Prefix" value={payload.financePreferences?.invoicePrefix || ""} placeholder="INV-" onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, invoicePrefix: value } }))} />
-                    <TextInput label="Payment Terms Days" type="number" value={String(payload.financePreferences?.paymentTermsDays || 14)} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: Number(value) || 14 } }))} />
-                    <SelectInput label="Default Billing Cycle" value={payload.financePreferences?.defaultBillingCycle || "monthly"} options={[{ value: "monthly", label: "Monthly" }, { value: "annual", label: "Annual" }]} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, defaultBillingCycle: value } }))} />
+                    <TextInput label="Payment Terms Days" type="number" value={String(payload.financePreferences?.paymentTermsDays ?? 14)} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: value === "" ? 14 : Number(value) } }))} />
                   </div>
                 ) : null}
 
@@ -654,8 +653,8 @@ function ReviewPanel({ payload, selectedFeatures }: { payload: OnboardingPayload
     ["Enabled Features", `${selectedFeatures} features`],
     ["Pipeline", payload.salesPreferences?.defaultPipeline || "Sales CRM Pipeline"],
     ["Deal Stages", `${payload.salesPreferences?.dealStages?.length || 0} stages`],
-    ["Team Invites", `${payload.teamInvites.filter((invite) => invite.email.trim()).length} pending`],
-    ["Billing", `${payload.financePreferences?.defaultBillingCycle || "monthly"} / ${payload.financePreferences?.paymentTermsDays || 14} day terms`],
+    ["Teammates", `${payload.teamInvites.filter((invite) => invite.email.trim()).length} saved, invitations not sent`],
+    ["Billing", `${payload.financePreferences?.paymentTermsDays ?? 14} day terms`],
     ["Documents", `${payload.documentPreferences?.defaultFolders?.length || 0} folders`],
   ];
   return (

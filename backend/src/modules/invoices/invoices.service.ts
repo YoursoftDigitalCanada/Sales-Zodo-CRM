@@ -612,7 +612,7 @@ export class InvoicesService {
             attachments?: InvoiceEmailAttachment[];
         }) => Promise<{ sent: boolean; error?: string }>;
     }> {
-        const sender = await tenantMailerService.getTenantSender(tenantId, actorUserId);
+        const sender = await tenantMailerService.getTenantSender(tenantId, actorUserId, true);
 
         return {
             senderName: sender.senderName,
@@ -621,6 +621,7 @@ export class InvoicesService {
                 const delivery = await tenantMailerService.sendTenantEmail({
                     tenantId,
                     preferredUserId: actorUserId,
+                    useSystemSender: true,
                     relatedEntityType: 'Invoice',
                     ...options,
                 });
@@ -645,7 +646,7 @@ export class InvoicesService {
             attachments?: InvoiceEmailAttachment[];
         }) => Promise<{ sent: boolean; error?: string }>;
     }> {
-        const sender = await tenantMailerService.getPrivilegedTenantSender(tenantId, actorUserId, ['Owner', 'Admin', 'Manager']);
+        const sender = await tenantMailerService.getPrivilegedTenantSender(tenantId, actorUserId, ['Owner', 'Admin', 'Manager'], true);
 
         return {
             senderName: sender.senderName,
@@ -654,6 +655,7 @@ export class InvoicesService {
                 const delivery = await tenantMailerService.sendPrivilegedTenantEmail({
                     tenantId,
                     preferredUserId: actorUserId,
+                    useSystemSender: true,
                     roleNames: ['Owner', 'Admin', 'Manager'],
                     relatedEntityType: 'Invoice',
                     ...options,
@@ -2522,6 +2524,25 @@ export class InvoicesService {
         };
     }
 
+    async getCreationDefaults(tenantId: string) {
+        const tenant = await prisma.tenant.findUnique({
+            where: { id: tenantId },
+            include: { tenantSettings: true },
+        });
+        if (!tenant) throw new NotFoundError('Tenant not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        const financePreferences = ((tenant.settings as Record<string, any> | null)?.financePreferences || {}) as Record<string, unknown>;
+        const configuredDays = Number(financePreferences.paymentTermsDays);
+        const paymentTermsDays = financePreferences.paymentTermsDays !== undefined
+            && Number.isInteger(configuredDays) && configuredDays >= 0 && configuredDays <= 365
+            ? configuredDays : 14;
+        return {
+            invoicePrefix: tenant.tenantSettings?.invoicePrefix || 'INV-',
+            paymentTermsDays,
+            terms: tenant.tenantSettings?.invoiceTerms || null,
+            currency: tenant.tenantSettings?.currency || 'CAD',
+        };
+    }
+
     async getMany(tenantId: string, query: InvoiceQueryDto) {
         const { data, total } = await invoicesRepository.findMany(tenantId, query);
         const page = query.page || 1, limit = query.limit || 20;
@@ -2723,6 +2744,9 @@ export class InvoicesService {
     async recordPayment(id: string, tenantId: string, data: RecordInvoicePaymentDto, actorUserId?: string) {
         const existing = await invoicesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (existing.status === 'CANCELLED') {
+            throw new BadRequestError('Cancelled invoices cannot accept payments', ErrorCodes.INVALID_INPUT);
+        }
 
         const amount = Number(data.amount || 0);
         const amountDue = Number((existing as any).amountDue || 0);

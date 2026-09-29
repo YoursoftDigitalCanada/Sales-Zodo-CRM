@@ -167,6 +167,77 @@ describe('bookkeeping double-entry invariants', () => {
     expect(mockDb.bookkeepingAccount.updateMany).not.toHaveBeenCalled();
   });
 
+  it('posts a manual expense refund as cash debit and expense credit', async () => {
+    const posted = await bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'bank', categoryId: 'software', type: 'REFUND', description: 'Supplier refund',
+      amount: 80, transactionDate: '2026-09-28',
+    });
+    const lines = mockJournals.get(posted.journalEntryId).lines;
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ accountId: 'bank', debit: '80.00', credit: '0.00' }),
+      expect.objectContaining({ accountId: 'expense', debit: '0.00', credit: '80.00' }),
+    ]));
+    expect(mockAccounts.get('bank').currentBalance).toBe(80);
+    expect(mockAccounts.get('expense').currentBalance).toBe(-80);
+  });
+
+  it('rejects a manual refund without an expense category and a manual adjustment without a journal', async () => {
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'bank', categoryId: 'sales', type: 'REFUND', description: 'Wrong refund offset',
+      amount: 80, transactionDate: '2026-09-28',
+    })).rejects.toThrow('Category account cannot produce a balanced posting');
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'bank', type: 'ADJUSTMENT', description: 'Unsupported adjustment',
+      amount: 80, transactionDate: '2026-09-28',
+    })).rejects.toThrow('balanced journal entry');
+    expect(mockDb.bookkeepingJournalEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('posts a new credit-card charge as expense debit and card-liability credit', async () => {
+    mockAccounts.set('card', { ...account('card', 'LIABILITY'), name: 'Business Visa', subtype: 'CREDIT_CARD', isSystem: false });
+    const posted = await bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'card', categoryId: 'software', type: 'EXPENSE', description: 'Software charge',
+      amount: 80, transactionDate: '2026-09-28', sourceType: 'CSV_IMPORT', sourceId: 'card-row-1',
+    });
+
+    expect(mockJournals.get(posted.journalEntryId).lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ accountId: 'expense', debit: '80.00', credit: '0.00' }),
+      expect.objectContaining({ accountId: 'card', debit: '0.00', credit: '80.00' }),
+    ]));
+    expect(mockAccounts.get('card').currentBalance).toBe(80);
+    expect(mockAccounts.get('expense').currentBalance).toBe(80);
+  });
+
+  it('does not turn a card payment or credit into sales income', async () => {
+    mockAccounts.set('card', { ...account('card', 'LIABILITY'), name: 'Business Visa', subtype: 'CREDIT_CARD', isSystem: false });
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'card', categoryId: 'sales', type: 'INCOME', description: 'Card payment',
+      amount: 80, transactionDate: '2026-09-28', sourceType: 'CSV_IMPORT', sourceId: 'card-row-2',
+    })).rejects.toThrow('Category account cannot produce a balanced posting');
+    expect(mockDb.bookkeepingJournalEntry.create).not.toHaveBeenCalled();
+    expect(mockDb.bookkeepingAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not treat an arbitrary liability account as a credit card', async () => {
+    mockAccounts.set('payables', { ...account('payables', 'LIABILITY'), name: 'Accounts Payable', isSystem: true });
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'payables', categoryId: 'software', type: 'EXPENSE', description: 'Unapproved posting',
+      amount: 80, transactionDate: '2026-09-28', sourceType: 'CSV_IMPORT', sourceId: 'card-row-3',
+    })).rejects.toThrow('Category account cannot produce a balanced posting');
+    expect(mockDb.bookkeepingJournalEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a credit-card account owned by another tenant', async () => {
+    mockAccounts.set('foreign-card', {
+      ...account('foreign-card', 'LIABILITY', 'tenant-2'), name: 'Business Visa', subtype: 'CREDIT_CARD', isSystem: false,
+    });
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'foreign-card', categoryId: 'software', type: 'EXPENSE', description: 'Cross-tenant charge',
+      amount: 80, transactionDate: '2026-09-28', sourceType: 'CSV_IMPORT', sourceId: 'card-row-4',
+    })).rejects.toThrow('Account does not belong to this tenant');
+    expect(mockDb.bookkeepingJournalEntry.create).not.toHaveBeenCalled();
+  });
+
   it('requires a journal when a pending manual income entry is first posted', async () => {
     const pending = await bookkeepingService.createTransaction('tenant-1', {
       accountId: 'bank', categoryId: 'sales', type: 'INCOME', description: 'Pending receipt',
@@ -377,6 +448,26 @@ describe('bookkeeping double-entry invariants', () => {
     ]);
     expect(mockAccounts.get('bank').currentBalance).toBe(40);
     expect(mockAccounts.get('revenue').currentBalance).toBe(40);
+  });
+
+  it('imports a mapped card charge but holds a card credit for classification', async () => {
+    mockAccounts.set('card', { ...account('card', 'LIABILITY'), name: 'Business Visa', subtype: 'CREDIT_CARD', isSystem: false });
+    const result = await bookkeepingService.importTransactions('tenant-1', {
+      transactions: [
+        { accountId: 'card', categoryId: 'software', type: 'EXPENSE', description: 'Card charge',
+          amount: '40.00', currency: 'CAD', transactionDate: '2026-09-28' },
+        { accountId: 'card', categoryId: 'sales', type: 'INCOME', description: 'Card credit',
+          amount: '20.00', currency: 'CAD', transactionDate: '2026-09-28' },
+      ],
+    });
+    const rows = [...mockTransactions.values()];
+    expect(result).toEqual(expect.objectContaining({ createdCount: 2, needsReviewCount: 1 }));
+    expect(rows[0]).toEqual(expect.objectContaining({ status: 'POSTED', journalEntryId: expect.any(String) }));
+    expect(rows[1].status).toBe('PENDING');
+    expect(rows[1].journalEntryId).toBeUndefined();
+    expect(mockAccounts.get('card').currentBalance).toBe(40);
+    expect(mockAccounts.get('expense').currentBalance).toBe(40);
+    expect(mockAccounts.get('revenue').currentBalance).toBe(0);
   });
 
   it('promotes a pending CSV row through a balanced journal after mapping', async () => {

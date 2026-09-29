@@ -158,6 +158,11 @@ export class TenantsService {
         const aiSettings = this.normalizeAiSettings(data.aiSettings);
         const analyticsSettings = this.normalizeAnalyticsSettings(data.analyticsSettings);
         const completedAt = new Date().toISOString();
+        const invoicePrefix = data.financePreferences?.invoicePrefix?.trim() || 'INV-';
+        const paymentTermsDays = data.financePreferences?.paymentTermsDays ?? 14;
+        const invoiceTerms = paymentTermsDays === 0
+            ? 'Payment due on receipt.'
+            : `Payment due within ${paymentTermsDays} days of issue.`;
 
         const mergedSettings: Record<string, unknown> = {
             ...existingSettings,
@@ -224,11 +229,11 @@ export class TenantsService {
                     dateFormat: data.settings.dateFormat,
                     timeFormat: 'HH:mm',
                     language: 'en',
-                    invoicePrefix: 'INV-',
+                    invoicePrefix,
                     invoiceNextNumber: 1001,
                     ...(access.enabledModules.includes('finance')
                         ? {
-                            invoiceTerms: 'Payment due within 14 days of issue.',
+                            invoiceTerms,
                             invoiceNotes: 'Thank you for choosing Zodo CRM.',
                         }
                         : {}),
@@ -237,10 +242,12 @@ export class TenantsService {
                     currency: data.settings.currency as any,
                     timezone: data.settings.timezone,
                     dateFormat: data.settings.dateFormat,
-                    ...(access.enabledModules.includes('finance')
+                    ...(access.enabledModules.includes('finance') && data.financePreferences?.invoicePrefix?.trim()
+                        ? { invoicePrefix }
+                        : {}),
+                    ...(access.enabledModules.includes('finance') && data.financePreferences?.paymentTermsDays !== undefined
                         ? {
-                            invoiceTerms: 'Payment due within 14 days of issue.',
-                            invoiceNotes: 'Thank you for choosing Zodo CRM.',
+                            invoiceTerms,
                         }
                         : {}),
                 },

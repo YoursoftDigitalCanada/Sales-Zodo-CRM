@@ -1,13 +1,79 @@
 import { createHash } from 'crypto';
 import { prisma } from '../../../config/database';
-import { csvParserService } from './csv-parser.service';
+import { csvParserService, type ParsedCSV, type ProviderType } from './csv-parser.service';
 import { aiCategorizationService } from '../ai-brain/ai-categorization.service';
 import { transferMatchingService } from '../transfer-intelligence/transfer-matching.service';
 import { bookkeepingAuditService } from '../event-store/audit.service';
 import { bookkeepingService } from '../ledger/bookkeeping.service';
-import { toNumber } from '../api/bookkeeping.dto';
 
 const db = () => prisma as any;
+
+type StatementSide = 'DEBIT' | 'CREDIT';
+const PROCESSOR_POSTING_HOLD_REASON = 'Processor CSV imports are review-only and cannot be auto-posted by this importer';
+
+export type StatementConfirmation = {
+  statementType: 'BANK' | 'CREDIT_CARD';
+  bankInflowSide?: StatementSide;
+  cardPurchaseSide?: StatementSide;
+};
+
+function resolveStatementType(parsed: ParsedCSV, accountId?: string, confirmation?: StatementConfirmation) {
+  const detected = parsed.provider;
+  const confirmedType = confirmation?.statementType;
+  if (confirmation && (!accountId || !['BANK', 'CREDIT_CARD'].includes(String(confirmedType)))) {
+    throw new Error('Statement confirmation requires a selected account and bank or credit-card type');
+  }
+  if (confirmedType && ['BANK', 'CREDIT_CARD'].includes(detected) && confirmedType !== detected) {
+    throw new Error('Confirmed statement type conflicts with the detected file type');
+  }
+  if (['STRIPE', 'PAYPAL'].includes(detected)) {
+    if (confirmedType && confirmedType !== 'BANK') {
+      throw new Error('Processor statement cannot be confirmed as a credit-card account');
+    }
+    if (confirmation?.cardPurchaseSide !== undefined) {
+      throw new Error('Card purchase side does not apply to a processor statement');
+    }
+    // Processor exports may include gross activity, fees, and settlements rather than bank cash movements.
+    const directionConfirmed = Boolean(accountId && confirmedType === 'BANK'
+      && ['DEBIT', 'CREDIT'].includes(String(confirmation?.bankInflowSide))
+      && parsed.directionFormat !== 'UNKNOWN');
+    return { provider: detected as ProviderType, directionConfirmed,
+      postingHoldReason: PROCESSOR_POSTING_HOLD_REASON };
+  }
+  if (!['BANK', 'CREDIT_CARD'].includes(detected) && !confirmedType) {
+    throw new Error('Ambiguous statement requires a selected account and explicit bank or credit-card type confirmation');
+  }
+  const provider = (confirmedType || detected) as 'BANK' | 'CREDIT_CARD';
+  const validSide = (side: unknown): side is StatementSide => side === 'DEBIT' || side === 'CREDIT';
+  if (confirmation?.bankInflowSide !== undefined && (provider !== 'BANK' || !validSide(confirmation.bankInflowSide))) {
+    throw new Error('Bank inflow side does not match the confirmed statement type');
+  }
+  if (confirmation?.cardPurchaseSide !== undefined && (provider !== 'CREDIT_CARD' || !validSide(confirmation.cardPurchaseSide))) {
+    throw new Error('Card purchase side does not match the confirmed statement type');
+  }
+  const directionConfirmed = provider === 'BANK'
+    ? parsed.directionFormat === 'DEBIT_CREDIT_COLUMNS' || validSide(confirmation?.bankInflowSide)
+    : validSide(confirmation?.cardPurchaseSide);
+  return { provider, directionConfirmed, postingHoldReason: null };
+}
+
+function isCreditCardAccount(account: Record<string, any>) {
+  const subtype = String(account.subtype || '').toUpperCase().replace(/[\s-]+/g, '_');
+  const name = `${account.name || ''} ${account.institutionName || ''}`.toLowerCase();
+  return account.type === 'LIABILITY' && !account.isSystem
+    && (subtype === 'CREDIT_CARD' || /credit card|mastercard|visa|amex/.test(name));
+}
+
+function assertStatementAccount(account: Record<string, any> | null, provider: string, currency: string) {
+  if (!account?.isActive) throw new Error('Statement account is unavailable for this tenant');
+  const validType = provider === 'CREDIT_CARD'
+    ? isCreditCardAccount(account)
+    : account.type === 'ASSET' && (account.isBankAccount || ['CHECKING', 'SAVINGS', 'CASH'].includes(String(account.subtype || '').toUpperCase()));
+  if (!validType) throw new Error('Statement account type does not match the detected bank or credit-card file');
+  if (String(account.currency || 'CAD').toUpperCase() !== currency) {
+    throw new Error('Statement currency does not match the selected account');
+  }
+}
 
 interface ProcessResult {
   totalRows: number;
@@ -100,8 +166,11 @@ class ImportSessionService {
     const session = await prisma.importSession.findFirst({ where: { id, tenantId } });
     if (!session) throw new Error('Import session not found');
     if (session.status === 'FINALIZED') throw new Error('Cannot cancel a finalized session');
-
-    await prisma.importSession.update({ where: { id }, data: { status: 'CANCELLED' } });
+    if (session.status === 'PROCESSING') throw new Error('Cannot cancel a processing session');
+    const claim = await prisma.importSession.updateMany({
+      where: { id, tenantId, status: { in: ['DRAFT', 'REVIEW'] } }, data: { status: 'CANCELLED' },
+    });
+    if (claim.count !== 1) throw new Error('Import session changed while cancelling');
 
     await bookkeepingAuditService.log({
       tenantId,
@@ -123,39 +192,61 @@ class ImportSessionService {
     fileName: string,
     accountId?: string,
     actorUserId?: string,
+    confirmation?: StatementConfirmation,
+    transaction?: any,
   ) {
-    const session = await prisma.importSession.findFirst({ where: { id: sessionId, tenantId } });
+    const client = transaction || prisma;
+    const session = await client.importSession.findFirst({ where: { id: sessionId, tenantId } });
     if (!session) throw new Error('Import session not found');
-    if (['FINALIZED', 'CANCELLED'].includes(session.status)) throw new Error('Session is closed');
+    if (['PROCESSING', 'FINALIZED', 'CANCELLED'].includes(session.status)) throw new Error('Session is closed');
 
     // Generate checksum for duplicate file detection
     const checksum = createHash('sha256').update(fileContent).digest('hex');
 
     // Check if this exact file was already uploaded
-    const existingFile = await prisma.uploadedFile.findFirst({ where: { tenantId, checksum } });
+    const existingFile = await client.uploadedFile.findFirst({ where: { tenantId, checksum } });
     if (existingFile) throw new Error(`This file has already been uploaded (in session ${existingFile.sessionId})`);
 
     // Parse the CSV
     const parsed = csvParserService.parse(fileContent, fileName);
     if (!parsed.normalized.length) throw new Error('No valid transactions found in CSV file');
+    if (parsed.rows && parsed.normalized.length !== parsed.rows.length) {
+      throw new Error('Statement contains unrecognized or conflicting rows; partial imports are not allowed');
+    }
+    const { provider, directionConfirmed, postingHoldReason } = resolveStatementType(parsed, accountId, confirmation);
+    const currencies = new Set(parsed.normalized.map((row) => String(row.currency || 'CAD').toUpperCase()));
+    if (currencies.size !== 1) throw new Error('Statement contains mixed currencies; import each currency into its own account');
+    const currency = currencies.values().next().value as string;
+    const accountLast4 = new Set(parsed.normalized.map((row) => String(row.accountNumber || '').replace(/\D/g, '').slice(-4))
+      .filter((digits) => digits.length === 4));
+    if (accountLast4.size > 1) throw new Error('Statement contains multiple account numbers; import each account separately');
 
     // Determine or create account
     let resolvedAccountId = accountId;
+    if (resolvedAccountId) {
+      const selected = await client.bookkeepingAccount.findFirst({ where: { id: resolvedAccountId, tenantId, isActive: true } });
+      assertStatementAccount(selected, provider, currency);
+      if (accountLast4.size && selected?.accountNumberLast4
+        && !accountLast4.has(String(selected.accountNumberLast4).replace(/\D/g, '').slice(-4))) {
+        throw new Error('Statement account number does not match the selected account');
+      }
+    }
     if (!resolvedAccountId) {
       // Try to auto-detect from CSV data
       const firstRow = parsed.normalized[0];
-      const accountName = this.buildAccountName(firstRow, parsed.provider, fileName);
-      const accountType = parsed.provider === 'CREDIT_CARD' ? 'LIABILITY' : 'ASSET';
-      const subtype = parsed.provider === 'CREDIT_CARD' ? 'CREDIT_CARD' : 'CHECKING';
+      const accountName = this.buildAccountName(firstRow, provider, fileName);
+      const accountType = provider === 'CREDIT_CARD' ? 'LIABILITY' : 'ASSET';
+      const subtype = provider === 'CREDIT_CARD' ? 'CREDIT_CARD' : 'CHECKING';
 
-      let account = await db().bookkeepingAccount.findFirst({ where: { tenantId, name: accountName } });
+      let account = await client.bookkeepingAccount.findFirst({ where: { tenantId, name: accountName } });
       if (!account) {
-        account = await db().bookkeepingAccount.create({
+        account = await client.bookkeepingAccount.create({
           data: {
             tenantId,
             name: accountName,
             type: accountType,
             subtype,
+            currency,
             isBankAccount: accountType === 'ASSET',
             isSystem: false,
             openingBalance: 0,
@@ -163,6 +254,7 @@ class ImportSessionService {
           },
         });
       }
+      assertStatementAccount(account, provider, currency);
       resolvedAccountId = account.id;
     }
 
@@ -172,39 +264,51 @@ class ImportSessionService {
     const statementEnd = dates.length ? dates[dates.length - 1] : null;
 
     // Create the uploaded file record
-    const uploadedFile = await prisma.uploadedFile.create({
+    const uploadedFile = await client.uploadedFile.create({
       data: {
         tenantId,
         sessionId,
         accountId: resolvedAccountId,
         fileName,
         originalName: fileName,
-        provider: parsed.provider,
+        provider,
         statementStart,
         statementEnd,
         checksum,
         rowCount: parsed.normalized.length,
         status: 'PENDING',
-        metadata: { headers: parsed.headers },
+        metadata: {
+          headers: parsed.headers,
+          detectedProvider: parsed.provider,
+          directionFormat: parsed.directionFormat || 'UNKNOWN',
+          accountConfirmed: Boolean(accountId && confirmation),
+          statementTypeConfirmed: confirmation?.statementType || null,
+          bankInflowSide: confirmation?.bankInflowSide || null,
+          cardPurchaseSide: confirmation?.cardPurchaseSide || null,
+          directionConfirmed,
+          postingHoldReason,
+        },
       },
     });
 
     // Update session file count
-    await prisma.importSession.update({
+    await client.importSession.update({
       where: { id: sessionId },
       data: { totalFiles: { increment: 1 } },
     });
 
-    await bookkeepingAuditService.log({
-      tenantId,
-      entityType: 'UPLOADED_FILE',
-      entityId: uploadedFile.id,
-      action: 'UPLOAD',
-      afterValue: { fileName, provider: parsed.provider, rowCount: parsed.normalized.length, accountId: resolvedAccountId },
-      userId: actorUserId,
-    });
+    if (!transaction) {
+      await bookkeepingAuditService.log({
+        tenantId,
+        entityType: 'UPLOADED_FILE',
+        entityId: uploadedFile.id,
+        action: 'UPLOAD',
+        afterValue: { fileName, provider, rowCount: parsed.normalized.length, accountId: resolvedAccountId },
+        userId: actorUserId,
+      });
+    }
 
-    return { uploadedFile, parsed };
+    return { uploadedFile, parsed, postingHoldReason };
   }
 
   // ─── File Processing ────────────────────────────────────────────────
@@ -213,6 +317,8 @@ class ImportSessionService {
     const file = await prisma.uploadedFile.findFirst({ where: { id: uploadedFileId, tenantId } });
     if (!file) throw new Error('Uploaded file not found');
     if (file.status === 'PROCESSED') throw new Error('File already processed');
+    const session = await prisma.importSession.findFirst({ where: { id: file.sessionId, tenantId } });
+    if (!session || ['FINALIZED', 'CANCELLED'].includes(session.status)) throw new Error('Import session is closed');
 
     await prisma.uploadedFile.update({ where: { id: uploadedFileId }, data: { status: 'PROCESSING' } });
 
@@ -223,9 +329,6 @@ class ImportSessionService {
     try {
       // Fetch the raw transactions already created for this file (from upload step)
       // Or re-parse if needed — but we create raw txs here since upload just stores metadata
-      const session = await prisma.importSession.findFirst({ where: { id: file.sessionId, tenantId } });
-      if (!session) throw new Error('Session not found');
-
       // Get the parsed data from the file — we need to re-read since we only stored metadata
       // For now, fetch existing raw transactions, or if none exist, they need to be created from processAllFiles
       const existingRawTxs = await prisma.rawTransaction.findMany({
@@ -261,11 +364,13 @@ class ImportSessionService {
                 aiTransactionType: aiResult.transactionType,
                 aiReason: aiResult.reason,
                 transferScore: aiResult.possibleTransfer ? 90 : 0,
-                status: rawTx.duplicateScore >= 95 ? 'SKIPPED' : status,
+                status: rawTx.duplicateScore >= 95 ? 'SKIPPED' : rawTx.duplicateScore >= 75 ? 'NEEDS_REVIEW' : status,
                 merchantConfidence: 0.5,
                 taxTreatment: aiResult.taxTreatment,
                 aiJournal: aiResult.journal as any,
-                requiresReview: aiResult.requiresReview || status === 'NEEDS_REVIEW',
+                requiresReview: aiResult.requiresReview || status === 'NEEDS_REVIEW' || rawTx.duplicateScore >= 75,
+                ...(rawTx.duplicateScore >= 75 && rawTx.duplicateScore < 95
+                  ? { validationStatus: [rawTx.duplicateReason || 'Potential duplicate needs manual review'] } : {}),
                 aiModelVersion: 'openai-or-fallback',
                 decisionTimestamp: new Date(),
               },
@@ -319,37 +424,36 @@ class ImportSessionService {
   async processSession(sessionId: string, tenantId: string, actorUserId?: string) {
     const session = await prisma.importSession.findFirst({ where: { id: sessionId, tenantId } });
     if (!session) throw new Error('Import session not found');
-
-    await prisma.importSession.update({ where: { id: sessionId }, data: { status: 'PROCESSING' } });
-
-    // Process all pending files
-    const pendingFiles = await prisma.uploadedFile.findMany({
-      where: { sessionId, tenantId, status: { in: ['PENDING'] } },
+    if (['PROCESSING', 'FINALIZED', 'CANCELLED'].includes(session.status)) throw new Error('Import session is closed');
+    const claim = await prisma.importSession.updateMany({
+      where: { id: sessionId, tenantId, status: { in: ['DRAFT', 'REVIEW'] } }, data: { status: 'PROCESSING' },
     });
+    if (claim.count !== 1) throw new Error('Import session changed while processing');
 
-    const results: ProcessResult[] = [];
-    for (const file of pendingFiles) {
-      const result = await this.processFile(file.id, tenantId, actorUserId);
-      results.push(result);
+    try {
+      const pendingFiles = await prisma.uploadedFile.findMany({
+        where: { sessionId, tenantId, status: { in: ['PENDING'] } },
+      });
+      const results: ProcessResult[] = [];
+      for (const file of pendingFiles) {
+        results.push(await this.processFile(file.id, tenantId, actorUserId));
+      }
+
+      const matchResult = await transferMatchingService.matchSession(sessionId, tenantId);
+      const totalRaw = await prisma.rawTransaction.count({ where: { sessionId, tenantId } });
+      const totalDupes = await prisma.rawTransaction.count({ where: { sessionId, tenantId, duplicateScore: { gte: 95 } } });
+      await prisma.importSession.update({
+        where: { id: sessionId },
+        data: { status: 'REVIEW', totalRawTx: totalRaw, totalDupes },
+      });
+
+      return { fileResults: results, matchResult };
+    } catch (error) {
+      await prisma.importSession.updateMany({
+        where: { id: sessionId, tenantId, status: 'PROCESSING' }, data: { status: 'REVIEW' },
+      });
+      throw error;
     }
-
-    // Run transfer matching across the entire session
-    const matchResult = await transferMatchingService.matchSession(sessionId, tenantId);
-
-    // Update session status and counts
-    const totalRaw = await prisma.rawTransaction.count({ where: { sessionId, tenantId } });
-    const totalDupes = await prisma.rawTransaction.count({ where: { sessionId, tenantId, duplicateScore: { gte: 95 } } });
-
-    await prisma.importSession.update({
-      where: { id: sessionId },
-      data: {
-        status: 'REVIEW',
-        totalRawTx: totalRaw,
-        totalDupes: totalDupes,
-      },
-    });
-
-    return { fileResults: results, matchResult };
   }
 
   // ─── Upload + Create Raw Transactions ───────────────────────────────
@@ -361,15 +465,21 @@ class ImportSessionService {
     fileName: string,
     accountId?: string,
     actorUserId?: string,
+    confirmation?: StatementConfirmation,
   ) {
-    const { uploadedFile, parsed } = await this.uploadFile(sessionId, tenantId, fileContent, fileName, accountId, actorUserId);
+    const result = await prisma.$transaction(async (transaction) => {
+      const { uploadedFile, parsed, postingHoldReason } = await this.uploadFile(
+        sessionId, tenantId, fileContent, fileName, accountId, actorUserId, confirmation, transaction,
+      );
 
     // Create raw transactions for each normalized row
     let duplicateCount = 0;
     const rawTxData: any[] = [];
+    const seenHashes = new Set<string>();
 
     for (const normalized of parsed.normalized) {
       const hash = csvParserService.generateHash(normalized, uploadedFile.accountId || '');
+      const legacyHash = csvParserService.generateLegacyHash(normalized, uploadedFile.accountId || '');
       const txDate = new Date(normalized.date);
       const amount = Number(normalized.amount);
 
@@ -379,19 +489,41 @@ class ImportSessionService {
       let duplicateOfId: string | undefined = undefined;
 
       // Fingerprint 1: Strict Hash
-      const existingTx1 = await db().bookkeepingTransaction.findFirst({ where: { tenantId, hash } });
-      const existingRaw1 = await prisma.rawTransaction.findFirst({ where: { tenantId, hash, sessionId } });
+      const existingTx1 = await transaction.bookkeepingTransaction.findFirst({ where: { tenantId, hash } });
+      const existingRaw1 = await transaction.rawTransaction.findFirst({ where: { tenantId, hash, sessionId } });
 
-      if (existingTx1 || existingRaw1) {
+      if (existingTx1 || existingRaw1 || seenHashes.has(hash)) {
         duplicateScore = 100;
-        duplicateReason = 'Matched exact hash (date + amount + description + account)';
+        duplicateReason = 'Matched exact hash (date + amount + direction + description + account)';
         duplicateMatchedBy = 'STRICT_HASH';
         duplicateOfId = existingTx1?.id || existingRaw1?.transactionId || undefined;
+      }
+      seenHashes.add(hash);
+
+      if (duplicateScore === 0) {
+        const legacyTx = await transaction.bookkeepingTransaction.findFirst({ where: { tenantId, hash: legacyHash } });
+        const legacyRaw = await transaction.rawTransaction.findFirst({ where: { tenantId, hash: legacyHash } });
+        const legacyNormalized = legacyRaw?.normalizedData;
+        const legacySide = legacyNormalized && typeof legacyNormalized === 'object' && !Array.isArray(legacyNormalized)
+          ? legacyNormalized.type
+          : undefined;
+        const legacyMetadata = legacyTx?.metadata;
+        const priorSide = String(legacySide || (legacyMetadata && typeof legacyMetadata === 'object' && !Array.isArray(legacyMetadata)
+          ? legacyMetadata.statementSide
+          : '') || '');
+        if (legacyTx || legacyRaw) {
+          if (!priorSide || priorSide === normalized.type) {
+            duplicateScore = priorSide ? 100 : 90;
+            duplicateReason = priorSide ? 'Matched an older same-direction import' : 'Possible older import with unknown direction';
+            duplicateMatchedBy = 'LEGACY_HASH';
+            duplicateOfId = legacyTx?.id || legacyRaw?.transactionId || legacyRaw?.id;
+          }
+        }
       }
 
       // Fingerprint 2: Merchant Hash (Date + Amount + Merchant)
       if (duplicateScore === 0 && normalized.merchant) {
-        const fuzzyTx = await db().bookkeepingTransaction.findFirst({
+        const fuzzyTx = await transaction.bookkeepingTransaction.findFirst({
           where: {
             tenantId,
             transactionDate: txDate,
@@ -410,7 +542,7 @@ class ImportSessionService {
 
       // Fingerprint 3: Reference Hash (Amount + Reference)
       if (duplicateScore === 0 && normalized.reference) {
-        const refTx = await db().bookkeepingTransaction.findFirst({
+        const refTx = await transaction.bookkeepingTransaction.findFirst({
           where: {
             tenantId,
             amount,
@@ -428,7 +560,7 @@ class ImportSessionService {
 
       // Fingerprint 4: Amount + Date
       if (duplicateScore === 0) {
-        const dateTx = await db().bookkeepingTransaction.findFirst({
+        const dateTx = await transaction.bookkeepingTransaction.findFirst({
           where: {
             tenantId,
             transactionDate: txDate,
@@ -446,7 +578,7 @@ class ImportSessionService {
 
       // Cross-session check
       if (duplicateScore === 0) {
-        const crossRaw = await prisma.rawTransaction.findFirst({
+        const crossRaw = await transaction.rawTransaction.findFirst({
           where: {
             tenantId,
             sessionId: { not: sessionId },
@@ -474,6 +606,7 @@ class ImportSessionService {
           description: normalized.description,
           amount: normalized.amount,
           type: normalized.type,
+          directionFormat: parsed.directionFormat,
           currency: normalized.currency,
           reference: normalized.reference,
           balance: normalized.balance,
@@ -491,16 +624,16 @@ class ImportSessionService {
     }
 
     // Bulk create raw transactions
-    await prisma.rawTransaction.createMany({ data: rawTxData });
+    await transaction.rawTransaction.createMany({ data: rawTxData });
 
     // Update file with duplicate count
-    await prisma.uploadedFile.update({
+    await transaction.uploadedFile.update({
       where: { id: uploadedFile.id },
       data: { duplicateCount },
     });
 
     // Update session totals
-    await prisma.importSession.update({
+    await transaction.importSession.update({
       where: { id: sessionId },
       data: {
         totalRawTx: { increment: rawTxData.length },
@@ -508,12 +641,25 @@ class ImportSessionService {
       },
     });
 
-    return {
+      return {
       uploadedFile,
       totalRows: parsed.normalized.length,
       duplicates: duplicateCount,
-      provider: parsed.provider,
-    };
+      provider: uploadedFile.provider,
+      postingHoldReason,
+      };
+    }, { isolationLevel: 'Serializable', timeout: 30000 });
+
+    await bookkeepingAuditService.log({
+      tenantId,
+      entityType: 'UPLOADED_FILE',
+      entityId: result.uploadedFile.id,
+      action: 'UPLOAD',
+      afterValue: { fileName, provider: result.provider, rowCount: result.totalRows, accountId: result.uploadedFile.accountId },
+      userId: actorUserId,
+    });
+
+    return result;
   }
 
   // ─── Finalization ───────────────────────────────────────────────────
@@ -523,61 +669,70 @@ class ImportSessionService {
     if (!session) throw new Error('Import session not found');
     if (session.status === 'FINALIZED') throw new Error('Session already finalized');
     if (session.status === 'CANCELLED') throw new Error('Cannot finalize a cancelled session');
-
-    // Ensure bookkeeping is set up
-    await bookkeepingService.setupIfEmpty(tenantId);
-
-    const { deterministicAccountingEngine: deterministicAccountingService } = await import('../deterministic-engine/deterministic-accounting.service');
-
-    let totalCreated = 0;
-    let totalSkipped = 0;
-    let totalTransfers = 0;
-
-    // Get all non-skipped, non-duplicate raw transactions
-    const rawTxs = await prisma.rawTransaction.findMany({
-      where: {
-        sessionId,
-        tenantId,
-        duplicateScore: { lt: 95 },
-        status: { in: ['CATEGORIZED', 'MATCHED', 'NEEDS_REVIEW', 'PENDING'] },
-      },
+    if (session.status !== 'REVIEW') throw new Error('Process this import session before posting');
+    const claim = await prisma.importSession.updateMany({
+      where: { id: sessionId, tenantId, status: 'REVIEW' }, data: { status: 'PROCESSING' },
     });
+    if (claim.count !== 1) throw new Error('Import session changed while posting');
 
-    for (const rawTx of rawTxs) {
-      try {
-        const posted = await deterministicAccountingService.processAndPost(rawTx.id, tenantId, actorUserId);
-        if (posted) {
-          if (rawTx.transferScore >= 80) totalTransfers++;
-          else totalCreated++;
-        } else {
-          totalSkipped++; // Routed to review queue
+    try {
+      await bookkeepingService.setupIfEmpty(tenantId);
+      const { deterministicAccountingEngine: deterministicAccountingService } = await import('../deterministic-engine/deterministic-accounting.service');
+      let totalCreated = 0;
+      let totalSkipped = 0;
+      let totalTransfers = 0;
+
+      const rawTxs = await prisma.rawTransaction.findMany({
+        where: {
+          sessionId,
+          tenantId,
+          duplicateScore: { lt: 95 },
+          status: { in: ['CATEGORIZED', 'MATCHED', 'NEEDS_REVIEW', 'PENDING'] },
+        },
+      });
+
+      for (const rawTx of rawTxs) {
+        try {
+          const posted = await deterministicAccountingService.processAndPost(rawTx.id, tenantId, actorUserId);
+          if (posted) {
+            if (rawTx.transferScore >= 80) totalTransfers++;
+            else totalCreated++;
+          } else {
+            totalSkipped++; // Routed to review queue
+          }
+        } catch (err) {
+          console.error(`Failed to process raw transaction ${rawTx.id}:`, err);
+          totalSkipped++;
         }
-      } catch (err) {
-        console.error(`Failed to process raw transaction ${rawTx.id}:`, err);
-        totalSkipped++;
       }
+
+      await prisma.importSession.update({
+        where: { id: sessionId },
+        data: {
+          status: totalSkipped > 0 ? 'REVIEW' : 'FINALIZED',
+          completedAt: totalSkipped > 0 ? null : new Date(),
+          totalCreated: { increment: totalCreated },
+          totalSkipped,
+        },
+      });
+
+      const journalEntriesCreated = totalCreated + totalTransfers;
+      await bookkeepingAuditService.log({
+        tenantId,
+        entityType: 'IMPORT_SESSION',
+        entityId: sessionId,
+        action: 'FINALIZE',
+        afterValue: { totalCreated, totalSkipped, totalTransfers, journalEntriesCreated },
+        userId: actorUserId,
+      });
+
+      return { totalCreated, totalSkipped, totalTransfers, journalEntriesCreated };
+    } catch (error) {
+      await prisma.importSession.updateMany({
+        where: { id: sessionId, tenantId, status: 'PROCESSING' }, data: { status: 'REVIEW' },
+      });
+      throw error;
     }
-
-    await prisma.importSession.update({
-      where: { id: sessionId },
-      data: {
-        status: totalSkipped > 0 ? 'REVIEW' : 'FINALIZED',
-        completedAt: totalSkipped > 0 ? null : new Date(),
-        totalCreated: { increment: totalCreated },
-        totalSkipped,
-      },
-    });
-
-    await bookkeepingAuditService.log({
-      tenantId,
-      entityType: 'IMPORT_SESSION',
-      entityId: sessionId,
-      action: 'FINALIZE',
-      afterValue: { totalCreated, totalSkipped, totalTransfers, journalEntriesCreated: totalCreated * 2 },
-      userId: actorUserId,
-    });
-
-    return { totalCreated, totalSkipped, totalTransfers, journalEntriesCreated: totalCreated * 2 };
   }
 
   // ─── Raw Transaction Queries ────────────────────────────────────────
@@ -605,9 +760,14 @@ class ImportSessionService {
       }),
       prisma.rawTransaction.count({ where }),
     ]);
+    const postedIds = data.map((row) => row.transactionId).filter((id): id is string => Boolean(id));
+    const posted = postedIds.length ? await prisma.bookkeepingTransaction.findMany({
+      where: { tenantId, id: { in: postedIds } }, select: { id: true, type: true },
+    }) : [];
+    const postedTypes = new Map(posted.map((transaction) => [transaction.id, transaction.type]));
 
     return {
-      data,
+      data: data.map((row) => ({ ...row, postedType: row.transactionId ? postedTypes.get(row.transactionId) : undefined })),
       meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)), hasNextPage: page < Math.ceil(total / limit), hasPrevPage: page > 1 },
     };
   }
@@ -622,6 +782,8 @@ class ImportSessionService {
     const rawTx = await prisma.rawTransaction.findFirst({ where: { id: rawTxId, sessionId, tenantId } });
     if (!rawTx) throw new Error('Raw transaction not found');
     if (rawTx.status === 'FINALIZED') throw new Error('Cannot update a finalized transaction');
+    const session = await prisma.importSession.findFirst({ where: { id: sessionId, tenantId } });
+    if (!session || ['PROCESSING', 'FINALIZED', 'CANCELLED'].includes(session.status)) throw new Error('Import session is closed');
 
     const manualOverrides = { ...(rawTx.manualOverrides as any || {}), ...updates };
     const updateData: any = { manualOverrides };
@@ -634,6 +796,7 @@ class ImportSessionService {
       if (!['MATCHED', 'FINALIZED', 'SKIPPED'].includes(rawTx.status)) {
         updateData.status = 'CATEGORIZED';
         updateData.requiresReview = false;
+        updateData.validationStatus = [];
       }
     }
 

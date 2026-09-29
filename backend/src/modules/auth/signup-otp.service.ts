@@ -106,7 +106,11 @@ class SignupOtpService {
     });
 
     if (!delivery.sent) {
-      this.records.delete(key);
+      if (existing && existing.expiresAt > now) {
+        this.records.set(key, existing);
+      } else {
+        this.records.delete(key);
+      }
       logger.error('[Signup OTP] Failed to send email OTP', {
         email,
         senderEmail: delivery.senderEmail,

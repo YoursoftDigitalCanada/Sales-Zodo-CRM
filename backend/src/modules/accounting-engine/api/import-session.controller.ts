@@ -50,6 +50,11 @@ class ImportSessionController {
         req.body.fileName,
         req.body.accountId,
         actor(req),
+        req.body.statementType ? {
+          statementType: req.body.statementType,
+          bankInflowSide: req.body.bankInflowSide,
+          cardPurchaseSide: req.body.cardPurchaseSide,
+        } : undefined,
       );
       sendSuccess(res, result, 'File uploaded and parsed');
     } catch (error) { next(error); }

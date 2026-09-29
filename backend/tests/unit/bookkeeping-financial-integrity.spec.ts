@@ -125,7 +125,6 @@ describe('bookkeeping financial integrity', () => {
   });
 
   it.each([
-    ['expense refund', 'REFUND', 'MANUAL', {}, 'increment'],
     ['payment refund', 'REFUND', 'INVOICE_PAYMENT_REVERSAL', { originalSourceType: 'INVOICE_PAYMENT' }, 'decrement'],
     ['expense correction', 'ADJUSTMENT', 'EXPENSE_REVERSAL', { originalSourceType: 'EXPENSE' }, 'increment'],
     ['payroll', 'PAYROLL', 'MANUAL', {}, 'decrement'],

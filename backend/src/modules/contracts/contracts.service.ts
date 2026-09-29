@@ -375,6 +375,7 @@ export class ContractsService {
                 ];
                 const delivery = await tenantMailerService.sendTenantEmail({
                     tenantId,
+                    useSystemSender: true,
                     preferredUserId: actorUserId,
                     to: recipientEmail,
                     subject: `Contract ${current.contractNumber} from ${company.companyName}`,

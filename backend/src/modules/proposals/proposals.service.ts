@@ -818,6 +818,7 @@ export class ProposalsService {
                             const safeLink = this.escapeHtml(absoluteProposalLink);
                             const delivery = await tenantMailerService.sendTenantEmail({
                                 tenantId,
+                                useSystemSender: true,
                                 preferredUserId: lead?.assignedTo?.userId || undefined,
                                 to: leadEmail!,
                                 subject: `Proposal ${proposalNumber} from ${company.companyName || 'your sales team'}`,

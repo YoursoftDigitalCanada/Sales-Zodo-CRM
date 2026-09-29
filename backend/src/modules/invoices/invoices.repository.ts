@@ -316,6 +316,9 @@ export class InvoicesRepository {
         return this.runSerializable(async (tx) => {
             const invoice = await tx.invoice.findFirst({ where: { id, tenantId } });
             if (!invoice) throw new Error('Invoice not found or access denied');
+            if (invoice.status === 'CANCELLED') {
+                throw new BadRequestError('Cancelled invoices cannot accept payments');
+            }
 
             const existingPayments = await tx.invoicePayment.findMany({
                 where: { invoiceId: id, tenantId },

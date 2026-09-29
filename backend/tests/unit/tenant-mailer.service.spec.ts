@@ -17,6 +17,18 @@ const mockActivityLogger = {
   log: jest.fn(),
 };
 
+const mockConfig = {
+  email: {
+    host: 'smtp.hostinger.com',
+    port: 465,
+    user: 'no-reply@zodo.ca',
+    pass: 'test-password',
+    from: 'no-reply@zodo.ca',
+  },
+};
+
+jest.mock('../../src/config', () => ({ config: mockConfig }));
+
 jest.mock('../../src/modules/emails/mailbox.repository', () => ({
   mailboxRepository: mockMailboxRepository,
 }));
@@ -191,6 +203,59 @@ describe('TenantMailerService', () => {
 
     expect(mockMailerService.sendMailWithConfigDetailed).not.toHaveBeenCalled();
     expect(mockActivityLogger.log).not.toHaveBeenCalled();
+  });
+
+  it('uses the system mailbox for transactional mail even when tenant SMTP exists', async () => {
+    mockMailerService.sendGlobalMailDetailed.mockResolvedValue({ sent: true, messageId: 'system-1' });
+
+    const result = await tenantMailerService.sendTenantEmail({
+      tenantId: 'tenant-1',
+      useSystemSender: true,
+      to: 'buyer@example.com',
+      subject: 'Proposal PR-1',
+      html: '<p>Proposal ready.</p>',
+      relatedEntityType: 'Proposal',
+      relatedEntityId: 'proposal-1',
+    });
+
+    expect(result).toEqual(expect.objectContaining({ sent: true, senderEmail: 'no-reply@zodo.ca' }));
+    expect(mockMailerService.sendGlobalMailDetailed).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'buyer@example.com',
+      fromName: 'Acme Sales',
+      fromEmail: 'no-reply@zodo.ca',
+    }));
+    expect(mockMailerService.sendMailWithConfigDetailed).not.toHaveBeenCalled();
+    expect(mockMailboxRepository.getRuntimeConfig).not.toHaveBeenCalled();
+  });
+
+  it('does not silently use a tenant mailbox when the system sender is unavailable', async () => {
+    mockConfig.email.pass = '';
+    try {
+      await expect(tenantMailerService.sendTenantEmail({
+        tenantId: 'tenant-1', useSystemSender: true,
+        to: 'buyer@example.com', subject: 'Proposal PR-1', html: '<p>Proposal ready.</p>',
+      })).rejects.toThrow('System email delivery is not configured');
+      expect(mockMailerService.sendMailWithConfigDetailed).not.toHaveBeenCalled();
+    } finally {
+      mockConfig.email.pass = 'test-password';
+    }
+  });
+
+  it('authenticates as the configured tenant mailbox even when its reply-to alias differs', async () => {
+    mockSettingsRepository.getSmtpConfig.mockResolvedValue({
+      host: 'smtp.hostinger.com', port: 465, user: 'sales@example.com', pass: 'secret',
+      encryption: 'SSL/TLS', senderName: 'Acme Sales', senderEmail: 'contact@example.com',
+    });
+
+    const result = await tenantMailerService.sendTenantEmail({
+      tenantId: 'tenant-1', to: 'buyer@example.com', subject: 'Invoice', html: '<p>Invoice</p>',
+    });
+
+    expect(result.senderEmail).toBe('sales@example.com');
+    expect(mockMailerService.sendMailWithConfigDetailed).toHaveBeenCalledWith(
+      expect.objectContaining({ user: 'sales@example.com', senderEmail: 'sales@example.com' }),
+      expect.any(Object),
+    );
   });
 
   it('uses generic Sales CRM-safe proposal copy in the tested template payload', async () => {

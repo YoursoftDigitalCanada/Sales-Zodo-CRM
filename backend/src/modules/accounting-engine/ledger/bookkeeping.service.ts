@@ -72,7 +72,7 @@ const TRANSFER_JOURNAL_SOURCE = 'BOOKKEEPING_TRANSFER';
 const OPENING_JOURNAL_SOURCE = 'BOOKKEEPING_OPENING';
 const RESERVED_JOURNAL_SOURCES = [TRANSACTION_JOURNAL_SOURCE, TRANSFER_JOURNAL_SOURCE, OPENING_JOURNAL_SOURCE];
 const BALANCED_SOURCE_TYPES = new Set(['INVOICE_PAYMENT', 'EXPENSE']);
-const CSV_IMPORT_REVIEW_REASON = 'Map this transaction to an active asset account and a same-currency income or expense category before posting';
+const CSV_IMPORT_REVIEW_REASON = 'Map this transaction to a same-currency income or expense account; credit-card payments, refunds, and rewards need explicit review before posting';
 
 type HistoricalBackfillApproval = {
   transactionId: string;
@@ -114,7 +114,7 @@ function historicalSourceHash(record: Record<string, any>) {
 function requiresBalancedJournal(sourceType: string | null | undefined, type: string) {
   if (BALANCED_SOURCE_TYPES.has(sourceType || '') || sourceType === 'CSV_IMPORT') return true;
   return (sourceType === 'MANUAL' || sourceType === 'RECURRING_RULE' || !sourceType)
-    && (type === 'INCOME' || type === 'EXPENSE');
+    && (type === 'INCOME' || type === 'EXPENSE' || type === 'REFUND');
 }
 
 function db(client?: any): any {
@@ -123,6 +123,13 @@ function db(client?: any): any {
 
 function isDebitIncrease(type: string) {
   return type === 'ASSET' || type === 'EXPENSE';
+}
+
+function isCreditCardLiability(account: Record<string, any>) {
+  if (account.type !== 'LIABILITY' || account.isSystem) return false;
+  const subtype = String(account.subtype || '').toUpperCase().replace(/[\s-]+/g, '_');
+  const name = `${account.name || ''} ${account.institutionName || ''}`.toLowerCase();
+  return subtype === 'CREDIT_CARD' || /credit card|mastercard|visa|amex/.test(name);
 }
 
 function applyJournalAmount(accountType: string, debit: Prisma.Decimal, credit: Prisma.Decimal) {
@@ -512,6 +519,9 @@ export class BookkeepingService {
     const amount = ledgerMoneyString(data.amount, true);
     const sourceType = data.sourceType || 'MANUAL';
     const sourceId = data.sourceId || null;
+    if (sourceType === 'MANUAL' && data.type === 'ADJUSTMENT') {
+      throw new BadRequestError('Use a balanced journal entry for manual adjustments', ErrorCodes.INVALID_INPUT);
+    }
     let created = false;
 
     const execute = async (database: any) => {
@@ -916,8 +926,10 @@ export class BookkeepingService {
     const cashAccount = await database.bookkeepingAccount.findFirst({ where: { id: tx.accountId, tenantId: tx.tenantId, isActive: true } });
     const offsetAccount = await database.bookkeepingAccount.findFirst({ where: { id: category.accountId, tenantId: tx.tenantId, isActive: true } });
     const offsetType = !income.isZero() ? 'INCOME' : 'EXPENSE';
+    const validFundingAccount = cashAccount?.type === 'ASSET'
+      || (offsetType === 'EXPENSE' && cashAccount && isCreditCardLiability(cashAccount));
     if (!cashAccount || !offsetAccount || cashAccount.id === offsetAccount.id
-      || cashAccount.type !== 'ASSET' || offsetAccount.type !== offsetType
+      || !validFundingAccount || offsetAccount.type !== offsetType
       || (category.type && category.type !== offsetType)
       || String(cashAccount.currency || 'CAD').toUpperCase() !== String(tx.currency || 'CAD').toUpperCase()
       || String(offsetAccount.currency || 'CAD').toUpperCase() !== String(tx.currency || 'CAD').toUpperCase()
@@ -1777,13 +1789,16 @@ export class BookkeepingService {
     // The ledger is the reporting source of truth. Invoice payments are already
     // synchronized into bookkeeping transactions and must not be counted twice.
     const transactions: any[] = await this.reportTransactions(tenantId, from, to);
-    const [accounts, journals, unpaidInvoices, overdueInvoices, pendingExpenses, recentTransactions] = await Promise.all([
+    const [accounts, journals, unpaidInvoices, overdueInvoices, pendingExpenses, recentTransactions, unlinkedPostedTransactions] = await Promise.all([
       db().bookkeepingAccount.findMany({ where: { tenantId } }),
       this.reportJournals(tenantId, from, to),
       prisma.invoice.count({ where: { tenantId, status: { in: ['SENT', 'OVERDUE', 'PARTIALLY_PAID'] } as any } }),
       prisma.invoice.count({ where: { tenantId, dueDate: { lt: new Date() }, status: { notIn: ['PAID', 'CANCELLED'] } as any } }),
       prisma.expense.count({ where: { tenantId, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } as any } }),
       db().bookkeepingTransaction.findMany({ where: { tenantId }, orderBy: { transactionDate: 'desc' }, take: 8 }),
+      db().bookkeepingTransaction.count({ where: {
+        tenantId, status: { in: ['POSTED', 'RECONCILED'] }, journalEntryId: null, type: { not: 'TRANSFER' },
+      } }),
     ]);
     const before = new Date(from.getTime() - 1);
     const [priorTransactions, priorJournals] = from.getTime() > 0
@@ -1820,6 +1835,7 @@ export class BookkeepingService {
       topCustomersByIncome: await this.topCustomersByIncome(tenantId, from, to),
       topVendorsBySpend: await this.topVendorsBySpend(tenantId, from, to),
       importStats: await this.getImportStats(tenantId),
+      accountingReview: { unlinkedPostedTransactions },
     };
   }
 
@@ -2227,7 +2243,9 @@ export class BookkeepingService {
   }
 
   private isCashAccount(account: any) {
-    return account.type === 'ASSET' && (account.isBankAccount || ['Cash', 'Bank Account'].includes(account.name));
+    return account.type === 'ASSET' && (account.isBankAccount
+      || ['CHECKING', 'SAVINGS', 'CASH'].includes(String(account.subtype || '').toUpperCase())
+      || ['Cash', 'Bank Account'].includes(account.name));
   }
 
   private isDirectCostAccount(account: any) {
@@ -2469,7 +2487,9 @@ export class BookkeepingService {
     if (!cashAccount || !category?.accountId) return false;
     const offsetAccount = await database.bookkeepingAccount.findFirst({ where: { id: category.accountId, tenantId, isActive: true } });
     const currency = String(row.currency || 'CAD').toUpperCase();
-    return cashAccount.type === 'ASSET' && category.type === row.type
+    const validFundingAccount = cashAccount.type === 'ASSET'
+      || (row.type === 'EXPENSE' && isCreditCardLiability(cashAccount));
+    return validFundingAccount && category.type === row.type
       && offsetAccount?.type === row.type && cashAccount.id !== offsetAccount.id
       && String(cashAccount.currency || 'CAD').toUpperCase() === currency
       && String(offsetAccount.currency || 'CAD').toUpperCase() === currency;

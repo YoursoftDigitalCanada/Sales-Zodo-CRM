@@ -1,7 +1,7 @@
 const mockDb = {
   bookkeepingAccount: { findMany: jest.fn(), count: jest.fn() },
   bookkeepingCategory: { findMany: jest.fn() },
-  bookkeepingTransaction: { findMany: jest.fn() },
+  bookkeepingTransaction: { findMany: jest.fn(), count: jest.fn() },
   bookkeepingJournalEntry: { findMany: jest.fn() },
   bookkeepingVendor: { findMany: jest.fn() },
   client: { findMany: jest.fn() },
@@ -40,6 +40,10 @@ function loadLedger(accounts: any[], transactions: any[] = [], journals: any[] =
     transactions.filter((row) => row.tenantId === where.tenantId
       && (!where.status || where.status.in.includes(row.status))
       && inRange(row.transactionDate, where.transactionDate)),
+  ));
+  mockDb.bookkeepingTransaction.count.mockImplementation(({ where }) => Promise.resolve(
+    transactions.filter((row) => row.tenantId === where.tenantId
+      && where.status.in.includes(row.status) && !row.journalEntryId && row.type !== where.type.not).length,
   ));
   mockDb.bookkeepingJournalEntry.findMany.mockImplementation(({ where }) => Promise.resolve(
     journals.filter((entry) => entry.tenantId === where.tenantId
@@ -144,6 +148,15 @@ describe('bookkeeping report accounting', () => {
     expect(sheet.isBalanced).toBe(true);
   });
 
+  it('counts an imported checking account as cash even if its bank flag was not set', async () => {
+    const checking = { ...bank(100), name: 'Operating Chequing', subtype: 'CHECKING', isBankAccount: false };
+    loadLedger([checking], [transaction('INCOME', 100)]);
+
+    const cash = await bookkeepingService.cashFlow('tenant-1', may);
+    expect(cash.moneyIn).toBe(100);
+    expect(cash.closingBalance).toBe(100);
+  });
+
   it('includes posted journal income, expense, and cash legs but excludes void journals', async () => {
     const incomeAccount = { id: 'income-1', tenantId: 'tenant-1', name: 'Service Revenue', type: 'INCOME', currentBalance: 1200, openingBalance: 0 };
     const expenseAccount = { id: 'expense-1', tenantId: 'tenant-1', name: 'Software', type: 'EXPENSE', currentBalance: 200, openingBalance: 0 };
@@ -243,6 +256,17 @@ describe('bookkeeping report accounting', () => {
 
     expect(dashboard.totals).toEqual(expect.objectContaining({ totalIncome: 50, cashBankBalance: 650, currency: 'CAD' }));
     expect(dashboard.monthlyIncomeTrend).toEqual([{ month: '2026-05', total: 50 }]);
+    expect(dashboard.accountingReview.unlinkedPostedTransactions).toBe(2);
+    expect(mockDb.bookkeepingTransaction.count).toHaveBeenCalledWith({ where: {
+      tenantId: 'tenant-1', status: { in: ['POSTED', 'RECONCILED'] }, journalEntryId: null,
+      type: { not: 'TRANSFER' },
+    } });
+  });
+
+  it('does not warn a fresh tenant whose posted transactions have linked journals', async () => {
+    loadLedger([bank(50)], [transaction('INCOME', 50, '2026-05-15', { journalEntryId: 'journal-1' })]);
+    const dashboard = await bookkeepingService.dashboard('tenant-1', may);
+    expect(dashboard.accountingReview.unlinkedPostedTransactions).toBe(0);
   });
 
   it('does not conceal an unmatched opening bank balance', async () => {

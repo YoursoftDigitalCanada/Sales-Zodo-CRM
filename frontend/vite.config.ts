@@ -30,20 +30,6 @@ export default defineConfig(() => ({
 
   build: {
     chunkSizeWarningLimit: 1000,
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          minSize: 20_000,
-          maxSize: 900_000,
-          groups: [
-            {
-              name: "vendor",
-              test: /node_modules/,
-            },
-          ],
-        },
-      },
-    },
   },
 
   resolve: {

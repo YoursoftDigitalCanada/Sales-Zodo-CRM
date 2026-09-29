@@ -216,12 +216,19 @@ export async function getImportSession(id: string) {
   return unwrap<BookkeepingRecord>((await api.get(`/bookkeeping/import-sessions/${id}`)));
 }
 
-export async function uploadStatementCsv(sessionId: string, file: File, accountId?: string) {
+export type StatementUploadConfirmation = {
+  statementType: "BANK" | "CREDIT_CARD";
+  bankInflowSide?: "DEBIT" | "CREDIT";
+  cardPurchaseSide?: "DEBIT" | "CREDIT";
+};
+
+export async function uploadStatementCsv(sessionId: string, file: File, accountId: string, confirmation: StatementUploadConfirmation) {
   const fileContent = await file.text();
   return unwrap<BookkeepingRecord>((await api.post(`/bookkeeping/import-sessions/${sessionId}/upload`, {
     fileContent,
     fileName: file.name,
-    ...(accountId ? { accountId } : {}),
+    accountId,
+    ...confirmation,
   })));
 }
 

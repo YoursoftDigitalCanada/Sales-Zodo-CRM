@@ -11,6 +11,7 @@ const router = Router();
 router.use(authenticate);
 router.use(loadEmployee);
 
+router.get('/defaults', requirePermission(PERMISSIONS.INVOICES_CREATE), invoicesController.getCreationDefaults.bind(invoicesController));
 router.get('/', requirePermission(PERMISSIONS.INVOICES_VIEW), validate(invoiceQuerySchema), invoicesController.getMany.bind(invoicesController));
 router.post('/', requirePermission(PERMISSIONS.INVOICES_CREATE), validate(createInvoiceSchema), invoicesController.create.bind(invoicesController));
 router.get('/export/csv', requirePermission(PERMISSIONS.INVOICES_VIEW), validate(invoiceQuerySchema), invoicesController.exportCsv.bind(invoicesController));

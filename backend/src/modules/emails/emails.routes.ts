@@ -36,7 +36,7 @@ router.get(
 );
 router.put(
     '/mailbox/settings',
-    requireAnyPermission([PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+    requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_SEND]),
     validate(updateMailboxSettingsSchema),
     emailsController.updateMailboxSettings.bind(emailsController),
 );

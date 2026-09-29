@@ -100,7 +100,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createInvoice, downloadInvoicePdf, getInvoiceById, sendInvoice, updateInvoice } from "@/services/invoiceService";
+import { createInvoice, downloadInvoicePdf, getInvoiceById, getInvoiceCreationDefaults, sendInvoice, updateInvoice } from "@/services/invoiceService";
 import { printInvoiceDocument } from "@/features/invoices/utils/invoice-print";
 import { createClient, getClients } from "@/features/clients/services/clients-service";
 import { getLeadById, type LeadEntity } from "@/features/leads";
@@ -108,6 +108,7 @@ import { getProjectById, type ProjectEntity } from "@/features/projects/services
 import { getCompanyProfile, type CompanyProfile } from "@/features/settings/services/settings-service";
 import { getServices } from "@/features/services";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 
 // ============================================
@@ -295,11 +296,11 @@ const formatCurrency = (amount: number, currency = "CAD") => {
   }).format(amount);
 };
 
-const generateInvoiceNumber = () => {
+const generateInvoiceNumber = (prefix = "INV-") => {
   const date = new Date();
   const year = date.getFullYear();
   const random = Math.floor(Math.random() * 10000).toString().padStart(4, "0");
-  return `INV-${year}-${random}`;
+  return `${prefix}${year}-${random}`;
 };
 
 const calculateDueDate = (invoiceDate: string, days: number) => {
@@ -438,15 +439,8 @@ const renderInvoiceAddressLines = (party: InvoiceFormData["billedBy"] | InvoiceF
     <p key={`${line}-${index}`} className="text-sm text-[#475569]">{line}</p>
   ));
 
-const getProjectInvoice = (project: ProjectEntity, invoiceId?: string | null) => {
-  if (!Array.isArray(project.invoices) || project.invoices.length === 0) return null;
-  const invoices = project.invoices as Array<Record<string, unknown>>;
-  if (invoiceId) {
-    const exact = invoices.find((invoice) => readText(invoice.id) === invoiceId);
-    if (exact) return exact;
-  }
-  return invoices.find((invoice) => readText(invoice.status).toUpperCase() === "DRAFT") ?? invoices[0] ?? null;
-};
+const getProjectInvoice = (project: ProjectEntity, invoiceId: string) =>
+  (project.invoices || []).find((invoice) => readText(invoice.id) === invoiceId) || null;
 
 const findMatchingClient = (clients: Client[], billedTo: InvoiceFormData["billedTo"]) => {
   const email = billedTo.email.trim().toLowerCase();
@@ -1346,8 +1340,11 @@ const CreateInvoicePage = () => {
   const linkedQuoteId = searchParams.get("quoteId") || searchParams.get("proposalId");
   const linkedContractId = searchParams.get("contractId");
   const requestedInvoiceId = searchParams.get("invoiceId") || routeInvoiceId;
-  const isProjectReviewMode = Boolean(linkedProjectId);
+  const isProjectReviewMode = Boolean(linkedProjectId && requestedInvoiceId);
   const isEditMode = Boolean(requestedInvoiceId) && !isProjectReviewMode;
+  const pageTitle = isProjectReviewMode ? "Review Deal Invoice" : isEditMode ? "Edit Invoice" : linkedProjectId ? "Create Deal Invoice" : "Create Invoice";
+  const canUpdateInvoices = useCanPerformAction("invoices", "update");
+  const invoiceContextKey = JSON.stringify([linkedProjectId, linkedLeadId, linkedContactId, linkedQuoteId, linkedContractId, requestedInvoiceId]);
 
   // State
   const [user, setUser] = useState<AppUser | null>(null);
@@ -1359,14 +1356,21 @@ const CreateInvoicePage = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [linkedProjectName, setLinkedProjectName] = useState("");
-  const [linkedInvoiceId, setLinkedInvoiceId] = useState<string | null>(requestedInvoiceId);
+  const [linkedInvoiceId, setLinkedInvoiceId] = useState<string | null>(null);
   const [autoSaveState, setAutoSaveState] = useState<AutoSaveState>("idle");
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<Date | null>(null);
   const selectedClientIdRef = React.useRef<string | null>(null);
   const autoSaveTimerRef = React.useRef<number | null>(null);
   const autoSaveInFlightRef = React.useRef(false);
+  const autoSavePromiseRef = React.useRef<Promise<void> | null>(null);
+  const isSavingRef = React.useRef(false);
+  const hasCompletedSaveRef = React.useRef(false);
   const lastAutoSaveSignatureRef = React.useRef("");
-  const linkedInvoiceIdRef = React.useRef<string | null>(requestedInvoiceId);
+  const linkedInvoiceIdRef = React.useRef<string | null>(null);
+  const loadedInvoiceIdRef = React.useRef<string | null>(null);
+  const createdDraftRef = React.useRef<{ id: string; contextKey: string } | null>(null);
+  const invoiceContextKeyRef = React.useRef(invoiceContextKey);
+  invoiceContextKeyRef.current = invoiceContextKey;
   const isHydratingInvoiceRef = React.useRef(false);
 
   // Form
@@ -1499,8 +1503,13 @@ const CreateInvoicePage = () => {
 
   // Effects
   useEffect(() => {
-    linkedInvoiceIdRef.current = linkedInvoiceId;
-  }, [linkedInvoiceId]);
+    linkedInvoiceIdRef.current = null;
+    loadedInvoiceIdRef.current = null;
+    createdDraftRef.current = null;
+    lastAutoSaveSignatureRef.current = "";
+    hasCompletedSaveRef.current = false;
+    setLinkedInvoiceId(null);
+  }, [invoiceContextKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1519,6 +1528,42 @@ const CreateInvoicePage = () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (requestedInvoiceId) return;
+    let cancelled = false;
+    const initialNumber = getValues("invoiceNumber");
+    const initialDueDate = getValues("dueDate");
+
+    getInvoiceCreationDefaults()
+      .then((defaults) => {
+        if (cancelled || isHydratingInvoiceRef.current) return;
+        if (getValues("invoiceNumber") === initialNumber) {
+          setValue("invoiceNumber", generateInvoiceNumber(defaults.invoicePrefix || "INV-"));
+        }
+        if (getValues("dueDate") === initialDueDate) {
+          const days = defaults.paymentTermsDays;
+          const option = paymentTermsOptions.find((term) => term.days === days);
+          setValue("paymentTerms", option?.value || "custom");
+          setValue("dueDate", calculateDueDate(getValues("invoiceDate"), days));
+        }
+        if (defaults.terms && getValues("terms") === DEFAULT_INVOICE_TERMS) {
+          setValue("terms", defaults.terms);
+        }
+        if (getValues("currency") === "CAD" && defaults.currency === "USD") {
+          setValue("currency", "USD");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast({
+          title: "Invoice defaults unavailable",
+          description: "Review the invoice number and due date before saving.",
+          variant: "destructive",
+        });
+      });
+
+    return () => { cancelled = true; };
+  }, [getValues, requestedInvoiceId, setValue, toast]);
 
   useEffect(() => {
     if (!companyProfile || isEditMode) {
@@ -1584,7 +1629,10 @@ const CreateInvoicePage = () => {
       .then((project) => {
         if (cancelled) return;
 
-        const invoice = getProjectInvoice(project, requestedInvoiceId);
+        const invoice = requestedInvoiceId ? getProjectInvoice(project, requestedInvoiceId) : null;
+        if (requestedInvoiceId && !invoice) {
+          throw new Error("Requested invoice does not belong to this deal");
+        }
         const provinceCode = getProvinceCode(project.client?.province || project.territory);
         const provinceTax = canadianProvinces.find((entry) => entry.code === provinceCode) || canadianProvinces.find((entry) => entry.code === "ON")!;
         const invoiceDateValue = invoice ? toDateInputValue(invoice.issueDate) : new Date().toISOString().split("T")[0];
@@ -1596,9 +1644,14 @@ const CreateInvoicePage = () => {
 
         selectedClientIdRef.current = readText(project.client?.id) || null;
         setLinkedProjectName(readText(project.name) || "Linked Deal");
-        setLinkedInvoiceId(readText(invoice?.id) || requestedInvoiceId || null);
+        if (requestedInvoiceId) {
+          linkedInvoiceIdRef.current = requestedInvoiceId;
+          loadedInvoiceIdRef.current = requestedInvoiceId;
+          setLinkedInvoiceId(requestedInvoiceId);
+        }
 
         const currentValues = getValues();
+        isHydratingInvoiceRef.current = true;
         reset({
           ...currentValues,
           invoiceNumber: readText(invoice?.invoiceNumber) || currentValues.invoiceNumber,
@@ -1635,15 +1688,21 @@ const CreateInvoicePage = () => {
           isRecurring: false,
           recurringFrequency: currentValues.recurringFrequency || "monthly",
         });
+        window.setTimeout(() => {
+          isHydratingInvoiceRef.current = false;
+        }, 0);
       })
       .catch((error) => {
         console.error("Failed to load linked project invoice:", error);
         if (!cancelled) {
           toast({
-            title: "Invoice review unavailable",
-            description: "The linked deal invoice could not be loaded right now.",
+            title: requestedInvoiceId ? "Invoice review unavailable" : "Linked deal unavailable",
+            description: requestedInvoiceId
+              ? "The requested invoice was not found on this deal."
+              : "The linked deal could not be loaded right now.",
             variant: "destructive",
           });
+          if (requestedInvoiceId) navigate(`/deals?dealId=${encodeURIComponent(linkedProjectId)}`);
         }
       })
       .finally(() => {
@@ -1655,7 +1714,7 @@ const CreateInvoicePage = () => {
     return () => {
       cancelled = true;
     };
-  }, [getValues, linkedProjectId, requestedInvoiceId, reset, toast]);
+  }, [getValues, linkedProjectId, navigate, requestedInvoiceId, reset, toast]);
 
   useEffect(() => {
     if (!requestedInvoiceId || linkedProjectId) return;
@@ -1666,6 +1725,9 @@ const CreateInvoicePage = () => {
     getInvoiceById(requestedInvoiceId)
       .then((invoice: any) => {
         if (cancelled) return;
+        if (readText(invoice?.id) !== requestedInvoiceId) {
+          throw new Error("Requested invoice did not match the loaded invoice");
+        }
 
         const currentValues = getValues();
         const client = invoice?.client && typeof invoice.client === "object" ? invoice.client : null;
@@ -1696,7 +1758,9 @@ const CreateInvoicePage = () => {
         );
 
         selectedClientIdRef.current = readText(client?.id) || null;
-        setLinkedInvoiceId(readText(invoice?.id) || requestedInvoiceId);
+        linkedInvoiceIdRef.current = requestedInvoiceId;
+        loadedInvoiceIdRef.current = requestedInvoiceId;
+        setLinkedInvoiceId(requestedInvoiceId);
 
         isHydratingInvoiceRef.current = true;
         reset({
@@ -1989,18 +2053,57 @@ const CreateInvoicePage = () => {
     };
   };
 
-  const saveInvoiceDraftSilently = async (rawData: InvoiceFormData) => {
-    if (isProjectReviewMode || isSaving || autoSaveInFlightRef.current || !canAutoSaveInvoiceDraft(rawData)) {
-      if (!canAutoSaveInvoiceDraft(rawData)) {
-        setAutoSaveState("waiting");
+  const resolveUpdateTarget = () => {
+    const currentId = linkedInvoiceIdRef.current;
+    if (requestedInvoiceId) {
+      if (!canUpdateInvoices || loadedInvoiceIdRef.current !== requestedInvoiceId || currentId !== requestedInvoiceId) {
+        throw new Error("This invoice is not available for editing.");
       }
+      return { id: requestedInvoiceId, createdDraft: false };
+    }
+
+    if (!currentId) return null;
+    const draft = createdDraftRef.current;
+    if (!canUpdateInvoices || !draft || draft.id !== currentId || draft.contextKey !== invoiceContextKey) {
+      throw new Error("This draft is not available for editing.");
+    }
+    return { id: currentId, createdDraft: true };
+  };
+
+  const rememberCreatedDraft = (invoice: Awaited<ReturnType<typeof createInvoice>>) => {
+    const id = readText(invoice?.id);
+    if (invoiceContextKeyRef.current !== invoiceContextKey || !id) {
+      throw new Error("The new invoice could not be confirmed as an editable draft.");
+    }
+    linkedInvoiceIdRef.current = id;
+    setLinkedInvoiceId(id);
+    if (readText(invoice?.status).toUpperCase() !== "DRAFT" || invoice?.sentAt || invoice?.viewedAt || invoice?.paidAt) {
+      throw new Error("The new invoice could not be confirmed as an editable draft.");
+    }
+    createdDraftRef.current = { id, contextKey: invoiceContextKey };
+    return id;
+  };
+
+  const saveInvoiceDraftSilently = async (rawData: InvoiceFormData) => {
+    if (requestedInvoiceId || linkedProjectId || !canUpdateInvoices || isSavingRef.current || hasCompletedSaveRef.current || autoSaveInFlightRef.current) {
+      return;
+    }
+    if (!canAutoSaveInvoiceDraft(rawData)) {
+      setAutoSaveState("waiting");
       return;
     }
 
     const data = normalizeAutoSaveInvoiceData(rawData);
-    const currentInvoiceId = linkedInvoiceIdRef.current;
+    let updateTarget: ReturnType<typeof resolveUpdateTarget>;
+    try {
+      updateTarget = resolveUpdateTarget();
+    } catch (error) {
+      console.error("Invoice autosave target unavailable:", error);
+      setAutoSaveState("error");
+      return;
+    }
     const signature = JSON.stringify({
-      linkedInvoiceId: currentInvoiceId,
+      linkedInvoiceId: updateTarget?.id,
       invoiceNumber: data.invoiceNumber,
       invoiceDate: data.invoiceDate,
       dueDate: data.dueDate,
@@ -2072,15 +2175,12 @@ const CreateInvoicePage = () => {
 
       selectedClientIdRef.current = resolvedClientId;
       const apiPayload = buildInvoicePayload(data, resolvedClientId);
-      const savedInvoice = currentInvoiceId
-        ? await updateInvoice(currentInvoiceId, apiPayload)
+      if (invoiceContextKeyRef.current !== invoiceContextKey) return;
+      updateTarget = resolveUpdateTarget();
+      const savedInvoice = updateTarget
+        ? await updateInvoice(updateTarget.id, { ...apiPayload, status: "DRAFT" })
         : await createInvoice(apiPayload);
-      const savedInvoiceId = readText(savedInvoice?.id) || currentInvoiceId;
-
-      if (savedInvoiceId && !currentInvoiceId) {
-        linkedInvoiceIdRef.current = savedInvoiceId;
-        setLinkedInvoiceId(savedInvoiceId);
-      }
+      if (!updateTarget) rememberCreatedDraft(savedInvoice);
 
       lastAutoSaveSignatureRef.current = signature;
       setLastAutoSavedAt(new Date());
@@ -2092,9 +2192,11 @@ const CreateInvoicePage = () => {
       autoSaveInFlightRef.current = false;
     }
   };
+  const saveInvoiceDraftSilentlyRef = React.useRef(saveInvoiceDraftSilently);
+  saveInvoiceDraftSilentlyRef.current = saveInvoiceDraftSilently;
 
   useEffect(() => {
-    if (isProjectReviewMode) {
+    if (requestedInvoiceId || linkedProjectId || !canUpdateInvoices) {
       return undefined;
     }
 
@@ -2104,7 +2206,11 @@ const CreateInvoicePage = () => {
       }
 
       autoSaveTimerRef.current = window.setTimeout(() => {
-        void saveInvoiceDraftSilently(value as InvoiceFormData);
+        const promise = saveInvoiceDraftSilentlyRef.current(value as InvoiceFormData);
+        autoSavePromiseRef.current = promise;
+        void promise.finally(() => {
+          if (autoSavePromiseRef.current === promise) autoSavePromiseRef.current = null;
+        });
       }, 2500);
     });
 
@@ -2114,11 +2220,20 @@ const CreateInvoicePage = () => {
       }
       subscription.unsubscribe();
     };
-  }, [isProjectReviewMode, saveInvoiceDraftSilently, watch]);
+  }, [canUpdateInvoices, linkedProjectId, requestedInvoiceId, watch]);
 
   const persistInvoice = async (data: InvoiceFormData, options?: { send?: boolean }) => {
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    if (autoSaveTimerRef.current) window.clearTimeout(autoSaveTimerRef.current);
     setIsSaving(true);
     try {
+      if (options?.send && !canUpdateInvoices) {
+        throw new Error("Sending invoices requires update permission.");
+      }
+      if (autoSavePromiseRef.current) await autoSavePromiseRef.current;
+      resolveUpdateTarget();
+
       const matchedClient = selectedClientIdRef.current ? null : findMatchingClient(clients, data.billedTo);
       let resolvedClientId = selectedClientIdRef.current || (matchedClient ? String(matchedClient.id) : null);
 
@@ -2166,21 +2281,22 @@ const CreateInvoicePage = () => {
       selectedClientIdRef.current = resolvedClientId;
 
       const apiPayload = buildInvoicePayload(data, resolvedClientId);
-      const currentInvoiceId = linkedInvoiceIdRef.current;
-      const savedInvoice = currentInvoiceId
-        ? await updateInvoice(currentInvoiceId, apiPayload)
+      const updateTarget = resolveUpdateTarget();
+      const savedInvoice = updateTarget
+        ? await updateInvoice(updateTarget.id, updateTarget.createdDraft ? { ...apiPayload, status: "DRAFT" } : apiPayload)
         : await createInvoice(apiPayload);
-      const savedInvoiceId = readText(savedInvoice?.id) || currentInvoiceId;
+      const savedInvoiceId = updateTarget?.id || rememberCreatedDraft(savedInvoice);
 
       if (options?.send && savedInvoiceId) {
         await sendInvoice(savedInvoiceId, data.billedTo.email || undefined);
       }
 
+      hasCompletedSaveRef.current = true;
       toast({
-        title: options?.send ? "Invoice Sent!" : linkedInvoiceId ? "Invoice Updated!" : "Invoice Created!",
+        title: options?.send ? "Invoice Sent!" : updateTarget ? "Invoice Updated!" : "Invoice Created!",
         description: options?.send
           ? `Invoice ${data.invoiceNumber} was reviewed and sent successfully.`
-          : linkedInvoiceId
+          : updateTarget
             ? `Invoice ${data.invoiceNumber} has been updated successfully.`
             : `Invoice ${data.invoiceNumber} has been saved successfully.`,
       });
@@ -2190,10 +2306,13 @@ const CreateInvoicePage = () => {
       console.error("Save Error:", error);
       toast({
         title: "Error",
-        description: options?.send ? "Failed to send invoice. Please try again." : "Failed to save invoice. Please try again.",
+        description: error instanceof Error && (error.message.includes("permission") || error.message.includes("not available for editing") || error.message.includes("editable draft"))
+          ? error.message
+          : options?.send ? "Failed to send invoice. Please try again." : "Failed to save invoice. Please try again.",
         variant: "destructive",
       });
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -2310,7 +2429,7 @@ const CreateInvoicePage = () => {
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                onClick={() => navigate(linkedProjectId ? `/deals/${linkedProjectId}` : "/invoice")}
+                onClick={() => navigate(linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice")}
                 className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors"
               >
                 <ArrowLeft size={20} />
@@ -2320,13 +2439,13 @@ const CreateInvoicePage = () => {
                 <span className="text-[#475569]">Invoices</span>
                 <ChevronRight size={16} className="text-[#475569]" />
                 <span className="font-medium text-[#0F172A]">
-                  {isProjectReviewMode ? "Review Deal Invoice" : isEditMode ? "Edit Invoice" : "Create Invoice"}
+                  {pageTitle}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
-              {!isProjectReviewMode && (
+              {!requestedInvoiceId && !linkedProjectId && canUpdateInvoices && (
                 <div className="hidden items-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-white/70 px-3 py-2 text-xs text-[#64748B] lg:flex">
                   {autoSaveState === "saving" ? <Loader2 size={14} className="animate-spin text-[#0891B2]" /> : null}
                   {autoSaveState === "saved" ? <CheckCircle2 size={14} className="text-emerald-600" /> : null}
@@ -2377,7 +2496,7 @@ const CreateInvoicePage = () => {
                 type="button"
                 variant="outline"
                 onClick={handleSubmit(onSave)}
-                disabled={isSaving || isLoadingLinkedInvoice}
+                disabled={isSaving || isLoadingLinkedInvoice || (Boolean(requestedInvoiceId) && !canUpdateInvoices)}
                 className="rounded-md border-[rgba(15,23,42,0.06)]"
               >
                 {isSaving ? (
@@ -2385,14 +2504,15 @@ const CreateInvoicePage = () => {
                 ) : (
                   <Save size={16} className="mr-2" />
                 )}
-                  {isProjectReviewMode ? "Save Changes" : isEditMode ? "Save Changes" : "Save Draft"}
+                {requestedInvoiceId ? "Save Changes" : "Save Draft"}
               </Button>
 
               {/* Save & Send */}
               <Button
                 type="button"
                 onClick={handleSaveAndSend}
-                disabled={isSaving || isLoadingLinkedInvoice}
+                disabled={isSaving || isLoadingLinkedInvoice || !canUpdateInvoices}
+                title={!canUpdateInvoices ? "Sending invoices requires update permission" : undefined}
                 className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md "
               >
                 <Send size={16} className="mr-2" />
@@ -2411,12 +2531,14 @@ const CreateInvoicePage = () => {
               <div className={cn("grid gap-6", showPreview ? "grid-cols-2" : "grid-cols-1")}>
                 {/* Form Section */}
                 <div className="space-y-6">
-                  {isProjectReviewMode ? (
+                  {linkedProjectId ? (
                     <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Linked Deal Invoice</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Linked Deal</p>
                       <p className="mt-2 text-sm font-semibold text-[#0F172A]">{linkedProjectName || "Linked deal"}</p>
                       <p className="mt-1 text-sm text-[#64748B]">
-                        Core deal values are locked here. You can review line items, adjust tax, add a discount, and update notes before sending.
+                        {isProjectReviewMode
+                          ? "Core deal values are locked here. Review line items, tax, discounts, and notes before sending."
+                          : "This will create a new invoice linked to the deal."}
                       </p>
                     </div>
                   ) : null}
@@ -2432,13 +2554,15 @@ const CreateInvoicePage = () => {
                     </div>
                     <div>
                       <h1 className="text-lg sm:text-2xl font-bold text-[#0F172A]">
-                        {isProjectReviewMode ? "Review Deal Invoice" : isEditMode ? "Edit Invoice" : "Create Invoice"}
+                        {pageTitle}
                       </h1>
                       <p className="text-[#94A3B8]">
                         {isProjectReviewMode
-                          ? "The deal already built this invoice draft. Review it here and send when ready."
+                          ? "Review the selected deal invoice and send when ready."
                           : isEditMode
                             ? "Update the existing invoice details and keep the same billing pattern."
+                            : linkedProjectId
+                              ? "Fill in the details for a new invoice linked to this deal."
                             : "Fill in the details to generate a new invoice"}
                       </p>
                     </div>
@@ -2973,14 +3097,14 @@ const CreateInvoicePage = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => navigate(linkedProjectId ? `/deals/${linkedProjectId}` : "/invoice")}
+                      onClick={() => navigate(linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice")}
                       className="flex-1 rounded-md"
                     >
                       Cancel
                     </Button>
                     <Button
                       type="submit"
-                      disabled={isSaving || isLoadingLinkedInvoice}
+                      disabled={isSaving || isLoadingLinkedInvoice || (Boolean(requestedInvoiceId) && !canUpdateInvoices)}
                       className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
                     >
                       {isSaving ? (

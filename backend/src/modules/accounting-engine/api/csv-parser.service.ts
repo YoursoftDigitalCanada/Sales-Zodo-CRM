@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 
 export type ProviderType = 'BANK' | 'CREDIT_CARD' | 'STRIPE' | 'PAYPAL' | 'MANUAL' | 'UNKNOWN';
+export type DirectionFormat = 'DEBIT_CREDIT_COLUMNS' | 'SIGNED_AMOUNT' | 'UNKNOWN';
 
 export interface NormalizedTransaction {
   date: string;
@@ -20,6 +21,7 @@ export interface ParsedCSV {
   headers: string[];
   rows: Record<string, any>[];
   provider: ProviderType;
+  directionFormat: DirectionFormat;
   normalized: NormalizedTransaction[];
 }
 
@@ -27,9 +29,9 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   date: ['Transaction Date', 'Date', 'date', 'transaction_date', 'Trans Date', 'Posted Date', 'Posting Date', 'created', 'Txn Date'],
   description: ['Description 1', 'Description', 'description', 'Merchant', 'merchant', 'Name', 'Payee', 'Item Title', 'Subject', 'Memo'],
   description2: ['Description 2', 'description_2', 'Additional Info', 'Notes'],
-  amountCad: ['CAD$', 'CAD', 'cad', 'Amount', 'amount', 'Transaction Amount', 'Debit Amount', 'Amount (CAD)'],
+  amountCad: ['CAD$', 'CAD', 'cad', 'Amount', 'amount', 'Transaction Amount', 'Amount (CAD)'],
   amountUsd: ['USD$', 'USD', 'usd', 'Amount (USD)'],
-  debit: ['Debit', 'debit', 'Withdrawals', 'Money Out'],
+  debit: ['Debit', 'debit', 'Debit Amount', 'Withdrawals', 'Money Out'],
   credit: ['Credit', 'credit', 'Deposits', 'Money In'],
   reference: ['Reference', 'reference', 'Cheque Number', 'cheque_number', 'Check Number', 'Transaction ID', 'id', 'Ref'],
   balance: ['Balance', 'balance', 'Running Balance', 'Closing Balance'],
@@ -42,11 +44,12 @@ const COLUMN_ALIASES: Record<string, string[]> = {
 class CsvParserService {
   parse(content: string, fileName: string): ParsedCSV {
     const rows = this.parseCSVContent(content);
-    if (!rows.length) return { headers: [], rows: [], provider: 'UNKNOWN', normalized: [] };
+    if (!rows.length) return { headers: [], rows: [], provider: 'UNKNOWN', directionFormat: 'UNKNOWN', normalized: [] };
     const headers = Object.keys(rows[0]);
     const provider = this.detectProvider(headers, rows, fileName);
-    const normalized = rows.map(row => this.normalizeRow(row, headers, provider)).filter(Boolean) as NormalizedTransaction[];
-    return { headers, rows, provider, normalized };
+    const directionFormat = this.detectDirectionFormat(headers);
+    const normalized = rows.map(row => this.normalizeRow(row, headers)).filter(Boolean) as NormalizedTransaction[];
+    return { headers, rows, provider, directionFormat, normalized };
   }
 
   private parseCSVContent(content: string): Record<string, any>[] {
@@ -95,19 +98,26 @@ class CsvParserService {
     const headerStr = headers.join(' ').toLowerCase();
     const fileNameLower = fileName.toLowerCase();
 
-    if (fileNameLower.includes('stripe') || headerStr.includes('stripe') || headerStr.includes('payout')) return 'STRIPE';
-    if (fileNameLower.includes('paypal') || headerStr.includes('paypal') || headers.includes('Gross')) return 'PAYPAL';
-
-    if (headerStr.includes('credit limit') || headerStr.includes('card number') ||
-        headers.some(h => /credit|mastercard|visa|amex/i.test(h))) return 'CREDIT_CARD';
+    if (fileNameLower.includes('stripe') || headerStr.includes('stripe')) return 'STRIPE';
+    if (fileNameLower.includes('paypal') || headerStr.includes('paypal')) return 'PAYPAL';
 
     const accountTypeCol = this.findColumn(headers, 'accountType');
-    if (accountTypeCol) {
-      const types = rows.slice(0, 10).map(r => (r[accountTypeCol] || '').toLowerCase());
-      if (types.some(t => /credit|mastercard|visa|amex/i.test(t))) return 'CREDIT_CARD';
-    }
+    const accountTypes = accountTypeCol
+      ? rows.slice(0, 10).map((row) => String(row[accountTypeCol] || '').toLowerCase()) : [];
+    const cardEvidence = headers.some((header) => /^(card (number|type)|credit limit|cardholder)$/i.test(header.trim()))
+      || accountTypes.some((type) => /\b(credit card|mastercard|visa|amex)\b/i.test(type));
+    const bankEvidence = headers.some((header) => /^(bank account|routing number|transit number|institution number)$/i.test(header.trim()))
+      || accountTypes.some((type) => /\b(checking|chequing|savings)\b/i.test(type));
 
-    if (headerStr.includes('account') || headerStr.includes('balance') || headerStr.includes('cheque')) return 'BANK';
+    if (cardEvidence && bankEvidence) return 'UNKNOWN';
+    if (cardEvidence) return 'CREDIT_CARD';
+    if (bankEvidence) return 'BANK';
+    return 'UNKNOWN';
+  }
+
+  private detectDirectionFormat(headers: string[]): DirectionFormat {
+    if (this.findColumn(headers, 'debit') && this.findColumn(headers, 'credit')) return 'DEBIT_CREDIT_COLUMNS';
+    if (this.findColumn(headers, 'amountCad') || this.findColumn(headers, 'gross')) return 'SIGNED_AMOUNT';
     return 'UNKNOWN';
   }
 
@@ -120,7 +130,7 @@ class CsvParserService {
     return null;
   }
 
-  private normalizeRow(row: Record<string, any>, headers: string[], provider: ProviderType): NormalizedTransaction | null {
+  private normalizeRow(row: Record<string, any>, headers: string[]): NormalizedTransaction | null {
     const dateCol = this.findColumn(headers, 'date');
     const descCol = this.findColumn(headers, 'description');
     const desc2Col = this.findColumn(headers, 'description2');
@@ -149,6 +159,7 @@ class CsvParserService {
     if (debitCol && creditCol) {
       const debitVal = this.parseMoney(row[debitCol]);
       const creditVal = this.parseMoney(row[creditCol]);
+      if (debitVal > 0 && creditVal > 0) return null;
       if (debitVal > 0) { amount = debitVal; type = 'DEBIT'; }
       else if (creditVal > 0) { amount = creditVal; type = 'CREDIT'; }
       else return null;
@@ -156,6 +167,7 @@ class CsvParserService {
       const rawAmount = this.parseMoney(row[amountCol]);
       if (rawAmount === 0) return null;
       amount = Math.abs(rawAmount);
+      // These are observed signs, not bank inflows or card purchases.
       type = rawAmount < 0 ? 'DEBIT' : 'CREDIT';
     } else {
       return null;
@@ -195,9 +207,9 @@ class CsvParserService {
 
     // Unambiguous DD/MM is accepted; ambiguous numeric dates keep the
     // North-American MM/DD convention used by Canadian bank exports.
-    const slashMatch = cleaned.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    const slashMatch = cleaned.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
     if (slashMatch) {
-      let [, p1, p2, p3] = slashMatch;
+      const [, p1, p2, p3] = slashMatch;
       let year = parseInt(p3);
       if (year < 100) year += year < 50 ? 2000 : 1900;
       const first = parseInt(p1);
@@ -221,9 +233,12 @@ class CsvParserService {
 
   private parseMoney(value: any): number {
     if (value === null || value === undefined || value === '') return 0;
-    const cleaned = String(value).replace(/[^\d.\-+]/g, '');
-    const num = parseFloat(cleaned);
-    return isNaN(num) ? 0 : num;
+    const raw = String(value).trim();
+    const negativeWrapper = /^\([^()]+\)$/.test(raw) || /-$/.test(raw);
+    const cleaned = raw.replace(/[^\d.\-+]/g, '').replace(/-$/, '');
+    if (!/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) return 0;
+    const amount = Number(cleaned);
+    return negativeWrapper ? -Math.abs(amount) : amount;
   }
 
   private cleanAccountNumber(raw: any): string {
@@ -253,6 +268,11 @@ class CsvParserService {
   }
 
   generateHash(normalized: NormalizedTransaction, accountId: string): string {
+    const input = `${normalized.date}|${normalized.amount.toFixed(2)}|${normalized.type}|${this.normalizeDescription(normalized.description)}|${accountId}`;
+    return createHash('sha256').update(input).digest('hex');
+  }
+
+  generateLegacyHash(normalized: NormalizedTransaction, accountId: string): string {
     const input = `${normalized.date}|${normalized.amount.toFixed(2)}|${this.normalizeDescription(normalized.description)}|${accountId}`;
     return createHash('sha256').update(input).digest('hex');
   }

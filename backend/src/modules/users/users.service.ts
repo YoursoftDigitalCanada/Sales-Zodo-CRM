@@ -109,7 +109,7 @@ export class UsersService {
         throw new BadRequestError('Email already exists', ErrorCodes.USER_EMAIL_TAKEN);
       }
 
-      const inviteEmailSent = await this.sendInviteSetPasswordEmail({
+      const inviteEmailSent = data.sendInviteEmail === false ? false : await this.sendInviteSetPasswordEmail({
         tenantId,
         user: workspaceUser,
         roleName: workspaceUser.employees[0]?.role?.name || 'Team Member',

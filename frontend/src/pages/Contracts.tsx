@@ -302,10 +302,10 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger, prefill
       try {
         let dealId = prefill.dealId || null;
         let quoteId = prefill.quoteId || null;
-        if (prefill.proposalId && canViewProposals) {
+        if (!quoteId && prefill.proposalId && canViewProposals) {
           const response = await api.get(`/proposals/${encodeURIComponent(prefill.proposalId)}`);
           const proposal = response.data?.data || response.data;
-          quoteId = proposal.quoteId || quoteId;
+          quoteId = proposal.quoteId || null;
           dealId = dealId || proposal.projectId || null;
         }
         const deal = dealId && canViewDeals ? toDealChoice(await getDealById(dealId)) : null;
@@ -315,6 +315,9 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger, prefill
           throw new Error("The Deal and Proposal belong to different companies.");
         }
         if (deal?.quoteId && proposal?.id && deal.quoteId !== proposal.id) {
+          throw new Error("The Proposal does not belong to the selected Deal.");
+        }
+        if (deal && proposal?.linkedProjectId && proposal.linkedProjectId !== deal.id) {
           throw new Error("The Proposal does not belong to the selected Deal.");
         }
         if (cancelled) return;

@@ -152,6 +152,8 @@ if [ ! -s "$RELEASE_DIR/backend/dist/backend/src/server.js" ]; then
   echo "Deployment failed: release backend entrypoint is missing." >&2
   exit 1
 fi
+echo "Validating production secrets before migration or runtime changes..."
+NODE_ENV=production "$NODE_RUNTIME" -e "require('./dist/backend/src/config/index.js')"
 
 echo "Installing and building frontend in the release worktree..."
 cd "$RELEASE_DIR/frontend"

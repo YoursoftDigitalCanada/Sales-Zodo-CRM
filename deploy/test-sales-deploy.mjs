@@ -59,6 +59,7 @@ function fixture(name) {
   writeFileSync(path.join(bin, 'node'), [
     '#!/bin/sh',
     'if [ "$1" = --version ]; then printf "%s\\n" "${SALES_TEST_NODE_VERSION:-v22.23.3}"; exit 0; fi',
+    "if [ \"$1\" = -e ] && [ \"$2\" = \"require('./dist/backend/src/config/index.js')\" ]; then printf 'config:production-check\\n' >> \"$SALES_TEST_LOG\"; [ \"${NODE_ENV:-}\" = production ] || exit 72; [ \"${SALES_TEST_CONFIG_FAIL:-}\" != 1 ] || exit 73; exit 0; fi",
     `exec "${process.execPath}" "$@"`,
     '',
   ].join('\n'), { mode: 0o755 });
@@ -259,6 +260,7 @@ try {
   const steps = healthy.commands();
   const at = (prefix) => steps.findIndex((step) => step.startsWith(prefix));
   assert(at('npm:frontend:run build') < at('npm:backend:run prisma:migrate:prod'));
+  assert(at('config:production-check') < at('npm:backend:run prisma:migrate:prod'));
   assert(at('npm:backend:run prisma:verify-schema') < at('exchange:'));
   assert(at('exchange:') < at('pm2:reload'));
   assert(at('pm2:reload') < at('curl:'));
@@ -269,6 +271,15 @@ try {
   assert.equal(readFileSync(path.join(healthy.backend, backendPrevious, 'backend', 'src', 'server.js'), 'utf8'), 'old backend\n');
   assert.equal(readFileSync(path.join(healthy.frontend, frontendPrevious, 'index.html'), 'utf8'), 'old frontend\n');
   pass('built release switches only after migration; PM2 variant, cwd and health gate frontend');
+
+  const invalidConfig = fixture('production-config-failure');
+  invalidConfig.publish('tracked.txt', 'release\n');
+  const configFailure = invalidConfig.runWithEnv({ SALES_TEST_FAIL_STEP: '', SALES_TEST_CONFIG_FAIL: '1' });
+  assert.equal(configFailure.status, 73, configFailure.stderr);
+  invalidConfig.oldRuntime();
+  assert(!invalidConfig.commands().some((step) => step.startsWith('npm:backend:run prisma:migrate:prod')));
+  assert(!invalidConfig.commands().some((step) => step.startsWith('pm2:reload')));
+  pass('missing production secrets stop before migration and preserve old runtime');
 
   for (const [name, fail] of [
     ['backend-generate', 'npm:backend:run prisma:generate'],

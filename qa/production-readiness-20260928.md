@@ -1,5 +1,12 @@
 # Sales CRM Production Readiness QA
 
+## 2026-09-29 Production Release Attempt and Recovery
+
+- Release `6c3e97a` passed clean CI and both isolated VPS builds. All 16 pending production migrations applied, and strict Prisma schema verification passed while preserving the two historical email backup tables. The new backend then failed its first PM2 reload because production lacked `ADMIN_JWT_SECRET` and `SETTINGS_ENCRYPTION_KEY`; the deployment withheld the new frontend. This was a **failed deployment**, not a successful release.
+- The previous backend assets were restored with an atomic exchange. PM2 restarted the old backend under its previous Node 20 runtime, the process list was saved, and `https://salesapi.zodo.ca/api/health` again reported a healthy database. The previous frontend remained published. The migrations are now present in the live database; no historical bookkeeping backfill or data rewrite was performed.
+- Forward fix: the release script validates production secrets after building and **before migration**. A dedicated settings encryption key can read existing tenant ciphertext created under the JWT access key, while new writes use the dedicated key. The old environment file was backed up root-only before any SMTP change. The no-reply SMTP environment was verified against Hostinger and is owner-only; the new admin/settings secrets are not yet present at this checkpoint.
+- Focused key-rotation tests and backend TypeScript build passed; the deploy safety suite now has 25 passing cases, including a missing-secret pre-migration refusal. A local full-suite rerun hit `ENOSPC` in Jest's generated transform cache after 1,078 assertions passed; the task-specific cache was removed. Clean CI must pass again before another production attempt.
+
 ## 2026-09-29 No-Reply Mail and Release Verification
 
 **Release scope:** new-record and system-mail corrections; historical bookkeeping remains unchanged for accountant review. Passing tests do not certify every Sales CRM module or legacy financial report.

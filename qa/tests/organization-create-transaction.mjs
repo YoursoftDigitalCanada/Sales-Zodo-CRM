@@ -15,8 +15,11 @@ if (!apiUrl || !/^http:\/\/127\.0\.0\.1:\d+$/.test(apiUrl)) {
   throw new Error('QA_API_URL must point to an explicit 127.0.0.1 port');
 }
 const database = new URL(databaseUrl || '');
-if (database.hostname !== '127.0.0.1' || !database.pathname.startsWith('/qa_codex_')) {
-  throw new Error('DATABASE_URL must target a disposable local qa_codex_ database');
+if (
+  !['127.0.0.1', 'localhost'].includes(database.hostname)
+  || !['/qa_codex_', '/sales_crm_qa_'].some((prefix) => database.pathname.startsWith(prefix))
+) {
+  throw new Error('DATABASE_URL must target a disposable local QA database');
 }
 if (!password || !runId) throw new Error('QA_SEED_PASSWORD and QA_RUN_ID are required');
 

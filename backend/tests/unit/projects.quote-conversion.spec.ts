@@ -1,6 +1,9 @@
 const mockDb = {
   quote: { findFirst: jest.fn() },
+  client: { findFirst: jest.fn() },
   project: { findMany: jest.fn(), findFirst: jest.fn(), findFirstOrThrow: jest.fn(), update: jest.fn() },
+  contact: { findFirst: jest.fn() },
+  contactDeal: { create: jest.fn() },
   file: { updateMany: jest.fn() },
   $queryRaw: jest.fn(),
   $transaction: jest.fn(),
@@ -18,7 +21,7 @@ const quote = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('transactional proposal-to-Deal conversion', () => {
-  let deals: Array<{ id: string; quoteId: string | null; deletedAt: Date | null }>;
+  let deals: Array<{ id: string; quoteId: string | null; clientId: string | null; leadId: string | null; deletedAt: Date | null }>;
   let createSpy: jest.SpyInstance;
 
   beforeEach(() => {
@@ -26,6 +29,8 @@ describe('transactional proposal-to-Deal conversion', () => {
     deals = [];
     mockDb.$queryRaw.mockResolvedValue([{ id: 'quote-1' }]);
     mockDb.quote.findFirst.mockResolvedValue(quote());
+    mockDb.client.findFirst.mockResolvedValue({ id: 'client-1' });
+    mockDb.contact.findFirst.mockResolvedValue(null);
     mockDb.project.findMany.mockImplementation(async () => deals.map(({ id, deletedAt }) => ({ id, deletedAt })));
     mockDb.project.findFirstOrThrow.mockImplementation(async ({ where }) => deals.find((deal) => deal.id === where.id));
     mockDb.project.findFirst.mockResolvedValue(null);
@@ -47,7 +52,7 @@ describe('transactional proposal-to-Deal conversion', () => {
       finally { release(); }
     });
     createSpy = jest.spyOn(projectsRepository, 'create').mockImplementation(async () => {
-      const deal = { id: `deal-${deals.length + 1}`, quoteId: 'quote-1', deletedAt: null };
+      const deal = { id: `deal-${deals.length + 1}`, quoteId: 'quote-1', clientId: 'client-1', leadId: 'lead-1', deletedAt: null };
       deals.push(deal);
       return deal as any;
     });
@@ -81,9 +86,9 @@ describe('transactional proposal-to-Deal conversion', () => {
 
   it('adopts the tenant-owned mirrored Deal instead of creating another one', async () => {
     mockDb.quote.findFirst.mockResolvedValue(quote({ proposals: [{ id: 'proposal-1', projectId: 'deal-1' }] }));
-    deals.push({ id: 'deal-1', quoteId: null, deletedAt: null });
+    deals.push({ id: 'deal-1', quoteId: null, clientId: 'client-1', leadId: 'lead-1', deletedAt: null });
     mockDb.project.findMany.mockResolvedValue([]);
-    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', quoteId: null });
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', quoteId: null, clientId: 'client-1', leadId: 'lead-1' });
     const onCreated = jest.fn();
 
     const result = await projectsRepository.createFromQuote('tenant-1', 'quote-1', 'user-1', onCreated);
@@ -105,5 +110,64 @@ describe('transactional proposal-to-Deal conversion', () => {
     await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
       .rejects.toThrow('linked Deal is missing');
     expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not adopt a same-tenant Deal from another organization', async () => {
+    deals.push({ id: 'deal-1', quoteId: 'quote-1', clientId: 'client-2', leadId: 'lead-1', deletedAt: null });
+    await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
+      .rejects.toThrow('linked Deal belongs to a different organization');
+
+    deals = [];
+    mockDb.project.findMany.mockResolvedValue([]);
+    mockDb.quote.findFirst.mockResolvedValue(quote({ proposals: [{ id: 'proposal-1', projectId: 'deal-2' }] }));
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-2', quoteId: null, clientId: 'client-2', leadId: 'lead-1' });
+    await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
+      .rejects.toThrow('linked Deal belongs to a different organization');
+    expect(mockDb.project.update).not.toHaveBeenCalled();
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Proposal organization outside this tenant before creating a Deal', async () => {
+    mockDb.client.findFirst.mockResolvedValue(null);
+    await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
+      .rejects.toThrow('Proposal organization does not belong to this tenant');
+    expect(mockDb.client.findFirst).toHaveBeenCalledWith({
+      where: { id: 'client-1', tenantId: 'tenant-1' }, select: { id: true },
+    });
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps the tenant-owned Proposal Contact on a newly converted Deal', async () => {
+    mockDb.quote.findFirst.mockResolvedValue(quote({
+      proposals: [{ id: 'proposal-1', projectId: null, contactId: 'contact-1' }],
+    }));
+    mockDb.contact.findFirst.mockResolvedValue({ id: 'contact-1', companyId: 'client-1' });
+
+    await projectsRepository.createFromQuote('tenant-1', 'quote-1');
+
+    expect(mockDb.contact.findFirst).toHaveBeenCalledWith({
+      where: { id: 'contact-1', tenantId: 'tenant-1' },
+      select: { id: true, companyId: true },
+    });
+    expect(createSpy).toHaveBeenCalledWith('tenant-1', expect.objectContaining({
+      clientId: 'client-1', contactId: 'contact-1', quoteId: 'quote-1',
+    }), undefined, mockDb);
+    expect(mockDb.contactDeal.create).toHaveBeenCalledWith({
+      data: { tenantId: 'tenant-1', contactId: 'contact-1', dealId: 'deal-1', role: 'Decision Maker', isPrimary: true },
+    });
+  });
+
+  it('rejects a Proposal Contact from another tenant or organization', async () => {
+    mockDb.quote.findFirst.mockResolvedValue(quote({
+      proposals: [{ id: 'proposal-1', projectId: null, contactId: 'foreign-contact' }],
+    }));
+
+    await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
+      .rejects.toThrow('Proposal Contact is missing');
+    mockDb.contact.findFirst.mockResolvedValue({ id: 'foreign-contact', companyId: 'client-2' });
+    await expect(projectsRepository.createFromQuote('tenant-1', 'quote-1'))
+      .rejects.toThrow('different organization');
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(mockDb.contactDeal.create).not.toHaveBeenCalled();
   });
 });

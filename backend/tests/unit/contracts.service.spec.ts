@@ -13,6 +13,7 @@ const mockDb = {
   client: { findFirst: jest.fn() },
   contact: { findFirst: jest.fn() },
   quote: { findFirst: jest.fn() },
+  proposal: { findMany: jest.fn() },
   project: { findFirst: jest.fn() },
   invoice: { count: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
   file: { findFirst: jest.fn() },
@@ -108,6 +109,7 @@ describe('ContractsService Sales CRM readiness', () => {
     mockDb.client.findFirst.mockResolvedValue({ id: 'client-1' });
     mockDb.contact.findFirst.mockResolvedValue({ id: 'contact-1', companyId: 'client-1' });
     mockDb.quote.findFirst.mockResolvedValue({ id: 'quote-1', clientId: 'client-1' });
+    mockDb.proposal.findMany.mockResolvedValue([]);
     mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', clientId: 'client-1', quoteId: 'quote-1' });
     mockDb.invoice.count.mockResolvedValue(7);
     mockDb.invoice.findFirst.mockResolvedValue(null);
@@ -514,6 +516,51 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(result).toEqual(expect.objectContaining({ projectId: 'deal-1', quoteId: 'quote-1' }));
   });
 
+  it('uses the tenant-scoped Proposal mirror Deal when the contract omits it', async () => {
+    mockDb.proposal.findMany.mockResolvedValue([{ projectId: 'deal-1', clientId: 'client-1' }]);
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', clientId: 'client-1', quoteId: null });
+    mockRepository.create.mockImplementation(async (_tenantId, input) => ({ ...baseContract, projectId: input.projectId }));
+
+    const result = await contractsService.create('tenant-1', {
+      title: 'Sales Contract', clientId: 'client-1', quoteId: 'quote-1', value: 2500,
+      startDate: '2026-05-01', endDate: '2026-06-01',
+    });
+
+    expect(mockDb.proposal.findMany).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant-1', quoteId: 'quote-1' },
+      select: { projectId: true, clientId: true },
+      take: 2,
+    });
+    expect(mockRepository.create).toHaveBeenCalledWith('tenant-1', expect.objectContaining({ projectId: 'deal-1' }), undefined, mockDb);
+    expect(result.projectId).toBe('deal-1');
+    expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'contract.created', expect.objectContaining({ projectId: 'deal-1' }), expect.anything());
+  });
+
+  it('rejects a same-company Proposal linked to another Deal', async () => {
+    mockDb.proposal.findMany.mockResolvedValue([{ projectId: 'deal-2', clientId: 'client-1' }]);
+
+    await expect(contractsService.create('tenant-1', {
+      title: 'Wrong Deal', clientId: 'client-1', projectId: 'deal-1', quoteId: 'quote-1', value: 100,
+      startDate: '2026-05-01', endDate: '2026-06-01',
+    })).rejects.toThrow('Proposal does not belong to the selected deal.');
+
+    expect(mockRepository.create).not.toHaveBeenCalled();
+    expect(domainEventOutbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('rejects ambiguous Proposal mirrors before writing the contract', async () => {
+    mockDb.proposal.findMany.mockResolvedValue([
+      { projectId: 'deal-1', clientId: 'client-1' },
+      { projectId: 'deal-2', clientId: 'client-1' },
+    ]);
+
+    await expect(contractsService.create('tenant-1', {
+      title: 'Ambiguous', clientId: 'client-1', quoteId: 'quote-1', value: 100,
+      startDate: '2026-05-01', endDate: '2026-06-01',
+    })).rejects.toThrow('ambiguous Deal links');
+    expect(mockRepository.create).not.toHaveBeenCalled();
+  });
+
   it('rejects cross-tenant or cross-company proposal and deal links', async () => {
     const input = { title: 'Contract', clientId: 'client-1', projectId: 'deal-1', quoteId: 'quote-1', value: 100, startDate: '2026-05-01', endDate: '2026-06-01' };
     mockDb.project.findFirst.mockResolvedValueOnce(null);
@@ -559,5 +606,16 @@ describe('ContractsService Sales CRM readiness', () => {
     const result = await contractsService.update('contract-1', 'tenant-1', { quoteId: null, projectId: null });
     expect(mockRepository.update).toHaveBeenCalledWith('contract-1', 'tenant-1', { quoteId: null, projectId: null }, mockDb);
     expect(result).toEqual(expect.objectContaining({ quoteId: null, projectId: null }));
+  });
+
+  it('repairs a missing Contract Deal link on edit when its Proposal has one', async () => {
+    mockRepository.findById.mockResolvedValue({ ...baseContract, projectId: null, project: null });
+    mockDb.proposal.findMany.mockResolvedValue([{ projectId: 'deal-1', clientId: 'client-1' }]);
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', clientId: 'client-1', quoteId: null });
+    mockRepository.update.mockResolvedValue({ ...baseContract, title: 'Revised', projectId: 'deal-1' });
+
+    await contractsService.update('contract-1', 'tenant-1', { title: 'Revised' });
+
+    expect(mockRepository.update).toHaveBeenCalledWith('contract-1', 'tenant-1', { title: 'Revised', projectId: 'deal-1' }, mockDb);
   });
 });

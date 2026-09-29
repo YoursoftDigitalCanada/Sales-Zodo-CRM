@@ -529,7 +529,7 @@ describe('BookkeepingService', () => {
       accountId: 'account-1', statementDate: '2026-05-23', statementEndingBalance: 1000, transactionIds: ['pending-tx'],
     })).rejects.toThrow('Reconciliation includes invalid transactions');
     expect(mockDb.bookkeepingTransaction.findMany).toHaveBeenCalledWith({
-      where: { tenantId: 'tenant-1', id: { in: ['pending-tx'] }, accountId: 'account-1', transactionDate: { lte: new Date('2026-05-23') }, status: 'POSTED', isReconciled: false },
+      where: { tenantId: 'tenant-1', id: { in: ['pending-tx'] }, accountId: 'account-1', transactionDate: { lt: new Date('2026-05-24') }, status: 'POSTED', isReconciled: false },
     });
   });
 
@@ -556,6 +556,9 @@ describe('BookkeepingService', () => {
     await expect(bookkeepingService.completeReconciliation('rec-1', 'tenant-1'))
       .rejects.toThrow('later account activity');
     expect(mockDb.bookkeepingReconciliation.updateMany).not.toHaveBeenCalled();
+    expect(mockDb.bookkeepingTransaction.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({ transactionDate: { gte: new Date('2026-05-24') } }),
+    });
   });
 
   it('prevents direct completed status in reconciliation edits', async () => {

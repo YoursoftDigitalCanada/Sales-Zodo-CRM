@@ -1,4 +1,4 @@
-import { emailsRepository } from './emails.repository';
+import { emailsRepository, SCHEDULED_EMAIL_LEASE_MS } from './emails.repository';
 import { EmailFolder } from '@prisma/client';
 import {
     SendEmailDto,
@@ -472,8 +472,18 @@ export class EmailsService {
 
     async sendDueScheduledDrafts(workerId: string = `email-scheduler:${process.pid}`) {
         const drafts = await emailsRepository.claimScheduledDraftsDue(workerId);
+        const heartbeats = new Map(drafts.map((draft) => {
+            const heartbeat = setInterval(() => {
+                void emailsRepository.renewScheduledDraftClaim(draft.id, workerId).catch((error) => {
+                    console.error('[EmailScheduler] Failed to renew scheduled draft claim', draft.id, error);
+                });
+            }, Math.floor(SCHEDULED_EMAIL_LEASE_MS / 3));
+            heartbeat.unref?.();
+            return [draft.id, heartbeat] as const;
+        }));
 
         for (const draft of drafts) {
+            let smtpAccepted = false;
             try {
                 const mailboxOwnerUserId = draft.mailboxOwnerUserId;
                 if (!mailboxOwnerUserId) {
@@ -549,6 +559,7 @@ export class EmailsService {
                     continue;
                 }
 
+                smtpAccepted = true;
                 await emailsRepository.markDraftSent(draft.id, workerId, {
                     fromName: senderName,
                     fromAddress: senderEmail,
@@ -556,14 +567,19 @@ export class EmailsService {
                     messageId: delivery.messageId,
                 });
             } catch (error) {
-                await emailsRepository.markDraftFailed(
-                    draft.id,
-                    workerId,
-                    error instanceof Error ? error.message : String(error),
-                ).catch((markError) => {
-                    console.error('[EmailScheduler] Failed to persist scheduled draft failure', draft.id, markError);
-                });
+                const message = error instanceof Error ? error.message : String(error);
+                if (smtpAccepted) {
+                    await emailsRepository.markDraftDeliveryUncertain(draft.id, workerId, message).catch((markError) => {
+                        console.error('[EmailScheduler] Failed to persist uncertain scheduled draft delivery', draft.id, markError);
+                    });
+                } else {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, message).catch((markError) => {
+                        console.error('[EmailScheduler] Failed to persist scheduled draft failure', draft.id, markError);
+                    });
+                }
                 console.error('[EmailScheduler] Failed to send scheduled draft', draft.id, error);
+            } finally {
+                clearInterval(heartbeats.get(draft.id));
             }
         }
     }

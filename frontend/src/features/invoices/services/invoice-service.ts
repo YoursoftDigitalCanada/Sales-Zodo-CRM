@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import { withPaymentIntent } from "@/lib/payment-intent";
 import { extractApiArray, extractApiData } from "@/types/api";
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto } from "@contracts/invoice";
 import type { Currency } from "@contracts/enums";
@@ -184,8 +185,12 @@ export async function sendInvoice(id: number | string, recipientEmail?: string, 
 }
 
 export async function recordInvoicePayment(id: number | string, payload: RecordInvoicePaymentPayload) {
-  const response = await api.post(`/invoices/${id}/payments`, payload);
-  return extractApiData<InvoiceEntity>(response.data);
+  return withPaymentIntent(`invoice:${id}`, payload, async (idempotencyKey) => {
+    const response = await api.post(`/invoices/${id}/payments`, payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+    return extractApiData<InvoiceEntity>(response.data);
+  });
 }
 
 export async function updateInvoicePaymentStatus(

@@ -42,6 +42,40 @@ export interface DocumentsResponse {
   meta: { page: number; limit: number; total: number; totalPages: number; hasNextPage?: boolean; hasPrevPage?: boolean };
 }
 
+export interface DocumentPreview {
+  url: string;
+  kind: "image" | "pdf";
+}
+
+const INLINE_IMAGE_TYPES = new Set([
+  "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+  "image/apng", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon",
+]);
+
+function hasPreviewSignature(mimeType: string, bytes: Uint8Array): boolean {
+  const matches = (offset: number, signature: number[]) => signature.every((byte, index) => bytes[offset + index] === byte);
+  const ascii = (offset: number, value: string) => matches(offset, [...value].map((character) => character.charCodeAt(0)));
+
+  if (mimeType === "application/pdf") return ascii(0, "%PDF-");
+  if (mimeType === "image/png" || mimeType === "image/apng") return matches(0, [137, 80, 78, 71, 13, 10, 26, 10]);
+  if (mimeType === "image/jpeg") return matches(0, [255, 216, 255]);
+  if (mimeType === "image/gif") return ascii(0, "GIF87a") || ascii(0, "GIF89a");
+  if (mimeType === "image/webp") return ascii(0, "RIFF") && ascii(8, "WEBP");
+  if (mimeType === "image/avif") return ascii(4, "ftyp") && (ascii(8, "avif") || ascii(8, "avis"));
+  if (mimeType === "image/bmp") return ascii(0, "BM");
+  if (mimeType === "image/x-icon" || mimeType === "image/vnd.microsoft.icon") return matches(0, [0, 0, 1, 0]);
+  return false;
+}
+
+function readPreviewHeader(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob.slice(0, 16));
+  });
+}
+
 function extract<T>(res: any): T {
   return res.data?.data ?? res.data ?? res;
 }
@@ -129,11 +163,22 @@ export function getDocumentDownloadUrl(id: string): string {
   return `${api.defaults.baseURL}/documents/${id}/download`;
 }
 
-export async function fetchDocumentPreviewBlob(id: string): Promise<string> {
+export async function fetchDocumentPreview(id: string): Promise<DocumentPreview | null> {
   const res = await api.get(`/documents/${id}/preview`, { responseType: "blob" });
   const contentType = res.headers["content-type"];
-  const blob = new Blob([res.data], { type: typeof contentType === "string" ? contentType : "application/octet-stream" });
-  return window.URL.createObjectURL(blob);
+  const mimeType = typeof contentType === "string" ? contentType.split(";", 1)[0].trim().toLowerCase() : "";
+  const kind = mimeType === "application/pdf" ? "pdf" : INLINE_IMAGE_TYPES.has(mimeType) ? "image" : null;
+  if (!kind) return null;
+
+  const blob = new Blob([res.data], { type: mimeType });
+  if (!hasPreviewSignature(mimeType, await readPreviewHeader(blob))) return null;
+  return { url: window.URL.createObjectURL(blob), kind };
+}
+
+export async function fetchDocumentPreviewBlob(id: string): Promise<string> {
+  const preview = await fetchDocumentPreview(id);
+  if (!preview) throw new Error("Preview is unavailable for this file type");
+  return preview.url;
 }
 
 export async function downloadDocument(id: string, fileName: string): Promise<void> {

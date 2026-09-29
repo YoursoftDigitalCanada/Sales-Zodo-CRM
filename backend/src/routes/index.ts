@@ -3,6 +3,7 @@ import { config } from '../config';
 import { authenticate } from '../common/middleware/auth.middleware';
 import { tenantContext } from '../common/middleware/tenant.middleware';
 import { moduleGuard } from '../common/middleware/module.middleware';
+import { apiRateLimiter } from '../common/middleware/rateLimiter.middleware';
 import { stripTenantFromBody } from '../common/middleware/sanitize-body.middleware';
 import { requestContextStore } from '../common/services/request-context.store';
 
@@ -156,6 +157,7 @@ export function registerRoutes(app: Application): void {
   const protectedRouter = Router();
   protectedRouter.use(authenticate);
   protectedRouter.use(tenantContext);
+  protectedRouter.use(apiRateLimiter);
   protectedRouter.use((req, _res, next) => requestContextStore.run(req, next));
   protectedRouter.use(moduleGuard);
 

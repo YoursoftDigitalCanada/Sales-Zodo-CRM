@@ -3726,6 +3726,8 @@ model InvoiceItem {
 model InvoicePayment {
   id            String  @id @default(uuid())
   paymentNumber String?
+  idempotencyKey String? @db.Uuid
+  requestFingerprint String? @db.VarChar(64)
 
   // Invoice link (optional — allows standalone payments like deposits, retainers)
   invoiceId String?
@@ -3760,6 +3762,7 @@ model InvoicePayment {
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, paymentNumber])
+  @@unique([tenantId, idempotencyKey])
   @@index([invoiceId])
   @@index([clientId])
   @@index([projectId])

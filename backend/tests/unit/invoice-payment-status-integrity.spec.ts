@@ -80,11 +80,11 @@ describe('invoice payment status transaction integrity', () => {
     expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
     expect(transactionClient.invoicePayment.update).toHaveBeenCalled();
     expect(transactionClient.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ amountPaid: 375, amountDue: 125, status: 'PARTIALLY_PAID' }),
+      data: expect.objectContaining({ amountPaid: '375.00', amountDue: '125.00', status: 'PARTIALLY_PAID' }),
     }));
     expect(transactionClient.client.updateMany).toHaveBeenCalledWith({
       where: { id: 'client-1', tenantId: 'tenant-1' },
-      data: { totalRevenue: { increment: -125 } },
+      data: { totalRevenue: { increment: '-125.00' } },
     });
     expect(mockBookkeeping.createInvoicePaymentReversal).toHaveBeenCalledWith(
       'tenant-1', 'payment-1', 125, 'PARTIALLY_REFUNDED', 'user-1', transactionClient,

@@ -204,6 +204,7 @@ export class LeadsService {
       }
     }
 
+    let preparedRecords: Awaited<ReturnType<LeadsService['ensureLeadSalesRecords']>> | undefined;
     const lead = await leadsRepository.create(tenantId, data as any, createdById, async (tx, created) => {
       await domainEventOutbox.enqueue(tx, 'lead.created', {
         tenantId,
@@ -217,8 +218,11 @@ export class LeadsService {
         companyName: created.companyName || undefined,
         leadNumber: created.leadNumber || undefined,
       }, { entityType: 'Lead', entityId: created.id, dedupeKey: `lead.created:${created.id}` });
+      preparedRecords = await this.ensureLeadSalesRecords(tenantId, created, createdById, { logPreparation: false, tx });
     });
-    await this.ensureLeadSalesRecords(tenantId, lead as any, createdById);
+    if (preparedRecords) {
+      await this.logLeadSalesPreparation(tenantId, lead as any, createdById, preparedRecords);
+    }
 
     const hydratedLead = await leadsRepository.findById((lead as any).id, tenantId);
     const dto = toLeadResponseDto(hydratedLead || lead);
@@ -247,8 +251,8 @@ export class LeadsService {
     tenantId: string,
     lead: any,
     createdById?: string,
-    options: { logPreparation?: boolean } = {},
-  ): Promise<void> {
+    options: { logPreparation?: boolean; tx?: Prisma.TransactionClient } = {},
+  ) {
     const { logPreparation = true } = options;
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = (lead.companyName || lead.organization || fullName || 'New Lead').trim();
@@ -258,31 +262,29 @@ export class LeadsService {
       ? new Date(lead.followUpDateTime)
       : new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const result = await this.runSerializable(async (tx: Prisma.TransactionClient) => {
-      const clientSearch: Prisma.ClientWhereInput[] = [
-        { clientName: organizationName },
-        { companyName: organizationName },
-      ];
-
-      if (email) {
-        clientSearch.push({ primaryEmail: email });
-      }
+    const prepare = async (tx: Prisma.TransactionClient) => {
+      const clientSearch: Prisma.ClientWhereInput[] = lead.companyName || lead.organization
+        ? [
+          { clientName: { equals: organizationName, mode: 'insensitive' } },
+          { companyName: { equals: organizationName, mode: 'insensitive' } },
+        ]
+        : email ? [{ primaryEmail: { equals: email, mode: 'insensitive' } }] : [];
 
       const existingClient = lead.convertedToClientId
         ? await tx.client.findFirst({ where: { id: lead.convertedToClientId, tenantId } })
-        : await tx.client.findFirst({
+        : clientSearch.length ? await tx.client.findFirst({
           where: {
             tenantId,
             OR: clientSearch,
           },
-        });
+        }) : null;
 
       const client = existingClient || await tx.client.create({
         data: {
           tenantId,
-          clientType: 'BUSINESS',
+          clientType: lead.companyName || lead.organization ? 'BUSINESS' : 'INDIVIDUAL',
           clientName: organizationName,
-          companyName: organizationName,
+          companyName: lead.companyName || lead.organization ? organizationName : null,
           primaryEmail: email,
           primaryPhone: phone,
           status: 'PROSPECT',
@@ -405,9 +407,23 @@ export class LeadsService {
         contactWasCreated: !existingContact,
         taskWasCreated: !existingTask,
       };
-    });
+    };
+    const result = options.tx ? await prepare(options.tx) : await this.runSerializable(prepare);
 
     if (logPreparation) {
+      await this.logLeadSalesPreparation(tenantId, lead, createdById, result);
+    }
+    return result;
+  }
+
+  private async logLeadSalesPreparation(
+    tenantId: string,
+    lead: any,
+    createdById: string | undefined,
+    result: { client: any; contact: any; task: any; clientWasCreated: boolean; contactWasCreated: boolean; taskWasCreated: boolean },
+  ): Promise<void> {
+    const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
+    const organizationName = (lead.companyName || lead.organization || fullName || 'New Lead').trim();
       await this.logActivity(tenantId, lead.id, 'CREATED', 'Account, contact and follow-up task prepared', {
         clientId: result.client.id,
         contactId: result.contact.id,
@@ -451,7 +467,7 @@ export class LeadsService {
         entityId: result.contact.id,
         action: result.contactWasCreated ? 'CREATE' : 'UPDATE',
         module: 'lead-automation',
-        description: `Primary contact prepared from lead: ${fullName || email || organizationName}`,
+        description: `Primary contact prepared from lead: ${fullName || lead.email || organizationName}`,
         userId: createdById,
         metadata: {
           leadId: lead.id,
@@ -476,7 +492,6 @@ export class LeadsService {
           autoCreated: result.taskWasCreated,
         },
       });
-    }
   }
 
   private async ensureQualifiedLeadDeal(
@@ -610,6 +625,22 @@ export class LeadsService {
             referenceDocname: `${lead.id}:schedule-demo`,
           },
         });
+
+      await domainEventOutbox.enqueue(tx, 'deal.created', {
+        tenantId,
+        dealId: createdDeal.id,
+        projectId: createdDeal.id,
+        dealName: createdDeal.name,
+        clientId: lead.convertedToClientId,
+        contactId: lead.convertedToContactId,
+        leadId: lead.id,
+        stageName: 'Qualification',
+        value: dealValue ? Number(dealValue) : 0,
+        probability: 25,
+        expectedCloseDate: lead.followUpDateTime || undefined,
+        ownerId: lead.assignedToId || undefined,
+        ownerUserId: lead.assignedTo?.userId || undefined,
+      }, { entityType: 'Deal', entityId: createdDeal.id, dedupeKey: `deal.created:${createdDeal.id}` });
 
       return {
         deal: createdDeal,
@@ -1487,10 +1518,14 @@ export class LeadsService {
         : await tx.client.findFirst({
           where: {
             tenantId,
-            OR: [
-              ...(lead.email ? [{ primaryEmail: lead.email }] : []),
-              { clientName: organizationName },
-            ],
+            OR: isBusinessClient
+              ? [
+                { clientName: { equals: organizationName, mode: 'insensitive' } },
+                { companyName: { equals: organizationName, mode: 'insensitive' } },
+              ]
+              : lead.email ? [{ primaryEmail: { equals: lead.email, mode: 'insensitive' } }] : [
+                { clientName: { equals: leadFullName, mode: 'insensitive' } },
+              ],
           },
         });
 
@@ -1563,6 +1598,9 @@ export class LeadsService {
       const existingDeal = lead.convertedToDealId
         ? await tx.project.findFirst({ where: { id: lead.convertedToDealId, tenantId, deletedAt: null } })
         : await tx.project.findFirst({ where: { tenantId, leadId: lead.id, deletedAt: null } });
+      if (existingDeal && existingDeal.clientId !== client.id) {
+        throw new BadRequestError('The linked deal belongs to a different organization and requires review', ErrorCodes.VALIDATION_FAILED);
+      }
 
       const deal = existingDeal || await tx.project.create({
         data: {
@@ -1608,8 +1646,22 @@ export class LeadsService {
         },
       });
 
+      if (contact) {
+        await tx.contactDeal.upsert({
+          where: { contactId_dealId: { contactId: contact.id, dealId: deal.id } },
+          create: {
+            tenantId,
+            contactId: contact.id,
+            dealId: deal.id,
+            role: 'Decision Maker',
+            isPrimary: true,
+          },
+          update: {},
+        });
+      }
+
       // 4. Mark lead as converted and store all crm-develop-style links.
-      await tx.lead.update({
+      const convertedLead = await tx.lead.update({
         where: { id_tenantId: { id: leadId, tenantId } },
         data: {
           status: 'WON',
@@ -1620,6 +1672,7 @@ export class LeadsService {
           convertedToDealId: deal.id,
         },
       });
+      await this.enqueueStatusEvents(tx, tenantId, lead, convertedLead, 'WON', `conversion:${leadId}`);
 
       if (!existingClient) {
         await domainEventOutbox.enqueue(tx, 'client.created', {
@@ -1629,6 +1682,22 @@ export class LeadsService {
           clientType: client.clientType,
           ownerUserId: actorUserId,
         }, { entityType: 'Client', entityId: client.id, dedupeKey: `client.created:${client.id}` });
+      }
+      if (!existingDeal) {
+        await domainEventOutbox.enqueue(tx, 'deal.created', {
+          tenantId,
+          dealId: deal.id,
+          projectId: deal.id,
+          dealName: deal.name,
+          clientId: client.id,
+          contactId: contact?.id,
+          leadId,
+          value: dealValue ? Number(dealValue) : 0,
+          probability: 25,
+          ownerId: lead.assignedToId || undefined,
+          stageName: 'Qualification',
+          expectedCloseDate: lead.followUpDateTime || undefined,
+        }, { entityType: 'Deal', entityId: deal.id, dedupeKey: `deal.created:${deal.id}` });
       }
       await domainEventOutbox.enqueue(tx, 'lead.converted', {
         tenantId,

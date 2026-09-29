@@ -99,8 +99,17 @@ export class DomainEventOutboxService {
       let claimed = 0;
       for (const candidate of candidates) {
         if (candidate.attemptCount >= candidate.maxAttempts) {
+          const eligible = candidate.status === 'PROCESSING'
+            ? { status: 'PROCESSING', processingStartedAt: { lte: expired } }
+            : { status: candidate.status, nextAttemptAt: { lte: now } };
           await prisma.domainEventOutbox.updateMany({
-            where: { id: candidate.id, tenantId: candidate.tenantId, status: candidate.status, claimToken: candidate.claimToken },
+            where: {
+              id: candidate.id,
+              tenantId: candidate.tenantId,
+              attemptCount: candidate.attemptCount,
+              claimToken: candidate.claimToken,
+              ...eligible,
+            },
             data: { status: 'EXHAUSTED', processingStartedAt: null, claimToken: null, claimedBy: null,
               lastError: candidate.lastError || 'Worker lease expired after the final attempt' },
           });

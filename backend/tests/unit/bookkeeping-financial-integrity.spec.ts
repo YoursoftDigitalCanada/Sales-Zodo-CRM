@@ -200,6 +200,34 @@ describe('bookkeeping financial integrity', () => {
     }));
   });
 
+  it('offsets a reconciled expense that has become non-posted without editing its original row', async () => {
+    const client = ledgerClient();
+    const date = new Date('2026-09-01T00:00:00.000Z');
+    client.expense.findFirst.mockResolvedValue({
+      id: 'expense-1', tenantId: 'tenant-1', title: 'Hosting', category: 'SOFTWARE',
+      amount: 75, currency: 'CAD', paymentDate: date, paymentMethod: 'CREDIT_CARD',
+      vendor: null, receiptNumber: null, status: 'PENDING_APPROVAL',
+    });
+    client.bookkeepingAccount.findFirst.mockResolvedValue({ id: 'account-1', tenantId: 'tenant-1', name: 'Bank Account' });
+    client.bookkeepingCategory.findFirst.mockResolvedValue({ id: 'category-1', tenantId: 'tenant-1', name: 'Software', type: 'EXPENSE' });
+    client.bookkeepingTransaction.findFirst.mockResolvedValueOnce({
+      id: 'tx-original', tenantId: 'tenant-1', sourceType: 'EXPENSE', sourceId: 'expense-1', type: 'EXPENSE',
+      status: 'RECONCILED', isReconciled: true, accountId: 'account-1', categoryId: 'category-1', vendorId: null,
+      amount: 75, currency: 'CAD', transactionDate: date, paymentMethod: 'CREDIT_CARD', reference: null,
+      clientId: null, projectId: null, invoiceId: null, expenseId: 'expense-1', fileId: null,
+    }).mockResolvedValueOnce(null);
+    client.bookkeepingTransaction.findMany.mockResolvedValue([]);
+    client.bookkeepingTransaction.count.mockResolvedValue(1);
+    client.bookkeepingTransaction.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'correction-1', ...data }));
+
+    await bookkeepingService.syncExpense('tenant-1', 'expense-1', client as any);
+
+    expect(client.bookkeepingTransaction.update).not.toHaveBeenCalled();
+    expect(client.bookkeepingTransaction.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sourceType: 'EXPENSE_REVERSAL', type: 'ADJUSTMENT', amount: '75.00' }),
+    }));
+  });
+
   it('removes a deleted reconciled expense with a correction that does not relink the deleted source', async () => {
     const client = ledgerClient();
     const original = {

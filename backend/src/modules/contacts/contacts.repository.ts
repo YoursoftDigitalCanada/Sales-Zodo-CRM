@@ -11,9 +11,10 @@ const contactInclude = {
         },
     },
     deals: {
-        include: { deal: { select: { id: true, name: true } } },
+        include: { deal: { select: { id: true, name: true, clientId: true } } },
     },
 };
+type ContactDb = Pick<Prisma.TransactionClient, 'contact' | 'contactDeal'>;
 
 export class ContactsRepository {
     async create(tenantId: string, data: CreateContactDto) {
@@ -64,9 +65,9 @@ export class ContactsRepository {
         });
     }
 
-    async findById(id: string, tenantId: string, dataAccess?: DataAccessContext) {
+    async findById(id: string, tenantId: string, dataAccess?: DataAccessContext, client: ContactDb = prisma) {
         const where = mergeWhereWithAccess({ id, tenantId }, buildContactAccessWhere(dataAccess));
-        return prisma.contact.findFirst({ where, include: contactInclude });
+        return client.contact.findFirst({ where, include: contactInclude });
     }
 
     async findMany(tenantId: string, query: ContactQueryDto, dataAccess?: DataAccessContext) {
@@ -91,12 +92,12 @@ export class ContactsRepository {
         return { data, total };
     }
 
-    async update(id: string, tenantId: string, data: UpdateContactDto, dataAccess?: DataAccessContext) {
+    async update(id: string, tenantId: string, data: UpdateContactDto, dataAccess?: DataAccessContext, client: ContactDb = prisma) {
         // Verify tenant ownership
-        const existing = await this.findById(id, tenantId, dataAccess);
+        const existing = await this.findById(id, tenantId, dataAccess, client);
         if (!existing) throw new Error('Contact not found or access denied');
 
-        return prisma.contact.update({
+        return client.contact.update({
             where: { id_tenantId: { id, tenantId } },
             data: {
                 ...(data.contactName !== undefined && { contactName: data.contactName }),
@@ -130,8 +131,8 @@ export class ContactsRepository {
         });
     }
 
-    async linkDeal(tenantId: string, contactId: string, dealId: string, role?: string | null) {
-        await prisma.contactDeal.upsert({
+    async linkDeal(tenantId: string, contactId: string, dealId: string, role?: string | null, client: ContactDb = prisma) {
+        await client.contactDeal.upsert({
             where: { contactId_dealId: { contactId, dealId } },
             create: {
                 tenantId,

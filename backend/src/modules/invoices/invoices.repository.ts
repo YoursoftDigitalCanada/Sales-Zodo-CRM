@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto, RecordInvoicePaymentDto } from '@contracts/invoice';
 import { prisma } from '../../config/database';
-import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../common/errors/HttpErrors';
+import { ledgerMoney } from '../accounting-engine/ledger/ledger-money';
+import { parsePaymentIdempotencyKey, paymentRequestFingerprint } from './payment-idempotency';
 const invoiceInclude = {
     client: {
         select: {
@@ -35,22 +37,42 @@ const invoiceInclude = {
     },
 };
 
+function itemAmount(item: { quantity?: number; unitPrice?: number; rate?: number; amount?: number; lineTotal?: number }) {
+    const amount = item.amount ?? item.lineTotal ?? new Prisma.Decimal(String(item.quantity ?? 0))
+        .times(new Prisma.Decimal(String(item.unitPrice ?? item.rate ?? 0)));
+    return new Prisma.Decimal(String(amount))
+        .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
 function calculateTotals(
     items: Array<{ quantity?: number; unitPrice?: number; rate?: number; amount?: number; lineTotal?: number }>,
     taxRate?: number | null,
     discountAmount?: number | null,
 ) {
-    const subtotal = items.reduce((sum, item) => {
-        const amt = Number(item.amount || item.lineTotal || ((item.quantity || 0) * (item.unitPrice ?? item.rate ?? 0)));
-        return sum + amt;
-    }, 0);
-    const safeTaxRate = taxRate ? Number(taxRate) : 0;
-    const safeDiscount = discountAmount ? Math.max(Number(discountAmount), 0) : 0;
-    const discount = Math.min(safeDiscount, subtotal);
-    const taxableAmount = Math.max(subtotal - discount, 0);
-    const taxAmount = safeTaxRate ? (taxableAmount * safeTaxRate) / 100 : 0;
-    const total = Math.max(taxableAmount + taxAmount, 0);
-    return { subtotal, taxAmount, total, amountDue: total };
+    const lineAmounts = items.map(itemAmount);
+    const subtotal = lineAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
+    const requestedDiscount = ledgerMoney(discountAmount ?? 0);
+    if (requestedDiscount.lessThan(0)) throw new BadRequestError('Discount cannot be negative');
+    const discount = Prisma.Decimal.min(requestedDiscount, subtotal);
+    const taxableAmount = subtotal.minus(discount);
+    const rate = new Prisma.Decimal(String(taxRate ?? 0)).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const taxAmount = taxableAmount.times(rate).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    const total = taxableAmount.plus(taxAmount);
+    return {
+        subtotal: subtotal.toFixed(2), taxAmount: taxAmount.toFixed(2),
+        discountAmount: discount.toFixed(2), total: total.toFixed(2), amountDue: total.toFixed(2),
+        lineAmounts: lineAmounts.map((amount) => amount.toFixed(2)),
+    };
+}
+
+function invoiceDates(issueValue: Date | string | undefined, dueValue: Date | string | undefined) {
+    const issueDate = issueValue ? new Date(issueValue) : new Date();
+    const dueDate = dueValue ? new Date(dueValue) : new Date(NaN);
+    if (Number.isNaN(issueDate.getTime()) || Number.isNaN(dueDate.getTime())
+        || dueDate.toISOString().slice(0, 10) < issueDate.toISOString().slice(0, 10)) {
+        throw new BadRequestError('Invoice due date must be on or after the issue date');
+    }
+    return { issueDate, dueDate };
 }
 
 function invoiceSnapshotData(data: Record<string, any>) {
@@ -73,11 +95,11 @@ function invoiceSnapshotData(data: Record<string, any>) {
 
 function effectivePaymentAmount(payment: { amount: unknown; refundAmount?: unknown; status?: unknown }) {
     const status = String(payment.status || 'SUCCESSFUL').toUpperCase();
-    if (status === 'SUCCESSFUL') return Number(payment.amount || 0);
+    if (status === 'SUCCESSFUL') return ledgerMoney(payment.amount);
     if (status === 'PARTIALLY_REFUNDED') {
-        return Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0);
+        return Prisma.Decimal.max(ledgerMoney(payment.amount).minus(ledgerMoney(payment.refundAmount ?? 0)), 0);
     }
-    return 0;
+    return new Prisma.Decimal(0);
 }
 
 function isTransactionWriteConflict(error: unknown) {
@@ -85,6 +107,17 @@ function isTransactionWriteConflict(error: unknown) {
 }
 
 export class InvoicesRepository {
+    private async findPaymentReplay(database: Prisma.TransactionClient, id: string, tenantId: string, key: string, fingerprint: string) {
+        const prior = await database.invoicePayment.findFirst({ where: { tenantId, idempotencyKey: key } });
+        if (!prior) return null;
+        if (prior.invoiceId !== id || prior.requestFingerprint !== fingerprint) {
+            throw new ConflictError('Idempotency-Key was already used for a different payment request');
+        }
+        const invoice = await database.invoice.findFirst({ where: { id, tenantId }, include: invoiceInclude });
+        if (!invoice) throw new NotFoundError('Invoice not found');
+        return Object.assign(invoice, { recordedPayment: prior, paymentWasCreated: false });
+    }
+
     private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
         const maxAttempts = 3;
         for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -105,7 +138,8 @@ export class InvoicesRepository {
         onCreated?: (tx: Prisma.TransactionClient, invoice: any) => Promise<void>,
         automationKey?: string,
     ) {
-        const { subtotal, taxAmount, total, amountDue } = calculateTotals(
+        const dates = invoiceDates(data.issueDate ?? data.invoiceDate, data.dueDate);
+        const { subtotal, taxAmount, discountAmount, total, amountDue, lineAmounts } = calculateTotals(
             data.items as any,
             data.taxRate as any,
             data.discountAmount as any,
@@ -119,8 +153,8 @@ export class InvoicesRepository {
                 contactId: (data as any).contactId || undefined,
                 contractId: (data as any).contractId || undefined,
                 automationKey,
-                issueDate: data.issueDate ? new Date(data.issueDate) : data.invoiceDate ? new Date(data.invoiceDate as any) : new Date(),
-                dueDate: new Date(data.dueDate),
+                issueDate: dates.issueDate,
+                dueDate: dates.dueDate,
                 currency: data.currency || 'USD',
                 status: 'DRAFT',
                 ...invoiceSnapshotData(data as any),
@@ -131,7 +165,7 @@ export class InvoicesRepository {
                 projectId: (data as any).projectId || undefined,
                 subtotal,
                 taxAmount,
-                discountAmount: data.discountAmount ?? 0,
+                discountAmount,
                 total,
                 amountPaid: 0,
                 amountDue,
@@ -146,7 +180,7 @@ export class InvoicesRepository {
                             description: itemName,
                             quantity: item.quantity || 0,
                             unitPrice: item.unitPrice ?? item.rate ?? 0,
-                            amount: item.amount || item.lineTotal || ((item.quantity || 0) * (item.unitPrice ?? item.rate ?? 0)),
+                            amount: lineAmounts[index],
                             taxRate: item.taxRate,
                             sortOrder: item.sortOrder || index,
                         };
@@ -212,8 +246,15 @@ export class InvoicesRepository {
                 throw new BadRequestError('Issued invoices cannot return to draft');
             }
 
+            const changingDates = data.issueDate !== undefined || (data as any).invoiceDate !== undefined || data.dueDate !== undefined;
+            const dates = changingDates
+                ? invoiceDates(data.issueDate ?? (data as any).invoiceDate ?? existing.issueDate, data.dueDate ?? existing.dueDate)
+                : null;
+
             const changingAmounts = Boolean(data.items || data.taxRate !== undefined || data.discountAmount !== undefined);
-            if (changingAmounts || (data.status !== undefined && data.status !== existing.status)) {
+            const changingFinancialLinks = ['clientId', 'currency', 'projectId', 'quoteId', 'contractId']
+                .some((field) => (data as any)[field] !== undefined && (data as any)[field] !== (existing as any)[field]);
+            if (changingAmounts || changingFinancialLinks || (data.status !== undefined && data.status !== existing.status)) {
                 const paymentCount = await tx.invoicePayment.count({ where: { invoiceId: id, tenantId } });
                 if (paymentCount > 0 || Number(existing.amountPaid || 0) > 0) {
                     throw new BadRequestError('Invoices with payments cannot change amounts or status');
@@ -221,6 +262,7 @@ export class InvoicesRepository {
             }
 
             let totals = {};
+            let lineAmounts: string[] = [];
             if (changingAmounts) {
                 const itemsForTotals = data.items
                     ? (data.items as any)
@@ -234,7 +276,14 @@ export class InvoicesRepository {
                     data.taxRate !== undefined ? (data.taxRate as any) : existing.taxRate,
                     data.discountAmount !== undefined ? (data.discountAmount as any) : existing.discountAmount,
                 );
-                totals = calculated;
+                lineAmounts = calculated.lineAmounts;
+                totals = {
+                    subtotal: calculated.subtotal,
+                    taxAmount: calculated.taxAmount,
+                    discountAmount: calculated.discountAmount,
+                    total: calculated.total,
+                    amountDue: calculated.amountDue,
+                };
                 if (data.items) {
                     await tx.invoiceItem.deleteMany({ where: { invoiceId: id, tenantId } });
                 }
@@ -244,10 +293,8 @@ export class InvoicesRepository {
                 where: { id_tenantId: { id, tenantId } },
                 data: {
                     ...(data.invoiceNumber !== undefined && { invoiceNumber: data.invoiceNumber }),
-                    ...((data.issueDate !== undefined || (data as any).invoiceDate !== undefined) && {
-                        issueDate: new Date((data.issueDate ?? (data as any).invoiceDate) as any),
-                    }),
-                    ...(data.dueDate !== undefined && { dueDate: new Date(data.dueDate) }),
+                    ...((data.issueDate !== undefined || (data as any).invoiceDate !== undefined) && { issueDate: dates!.issueDate }),
+                    ...(data.dueDate !== undefined && { dueDate: dates!.dueDate }),
                     ...((data as any).sentAt !== undefined && { sentAt: new Date((data as any).sentAt) }),
                     ...((data as any).viewedAt !== undefined && { viewedAt: new Date((data as any).viewedAt) }),
                     ...(data.currency !== undefined && { currency: data.currency }),
@@ -275,7 +322,7 @@ export class InvoicesRepository {
                                     description: itemName,
                                     quantity: item.quantity || 0,
                                     unitPrice: item.unitPrice ?? item.rate ?? 0,
-                                    amount: item.amount || item.lineTotal || ((item.quantity || 0) * (item.unitPrice ?? item.rate ?? 0)),
+                                    amount: lineAmounts[index],
                                     taxRate: item.taxRate,
                                     sortOrder: item.sortOrder || index,
                                 };
@@ -306,66 +353,82 @@ export class InvoicesRepository {
         id: string,
         tenantId: string,
         data: RecordInvoicePaymentDto,
-        onRecorded?: (tx: Prisma.TransactionClient, payment: Record<string, any>, invoice: Record<string, any>) => Promise<void>,
+        onRecorded?: (tx: Prisma.TransactionClient, payment: Record<string, any>, invoice: Record<string, any>, previous: Record<string, any>) => Promise<void>,
+        idempotencyKey?: string,
     ) {
-        const paymentAmount = Number(data.amount || 0);
-        if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
-            throw new Error('Payment amount must be greater than zero');
+        const paymentAmount = ledgerMoney(data.amount, true);
+        const key = parsePaymentIdempotencyKey(idempotencyKey);
+        const reference = data.reference?.trim() || null;
+        const fingerprint = key ? paymentRequestFingerprint(id, data) : undefined;
+
+        try {
+            return await this.runSerializable(async (tx) => {
+                if (key && fingerprint) {
+                    const replay = await this.findPaymentReplay(tx, id, tenantId, key, fingerprint);
+                    if (replay) return replay;
+                }
+                const invoice = await tx.invoice.findFirst({ where: { id, tenantId } });
+                if (!invoice) throw new NotFoundError('Invoice not found');
+                if (invoice.status === 'CANCELLED') {
+                    throw new BadRequestError('Cancelled invoices cannot accept payments');
+                }
+
+                const existingPayments = await tx.invoicePayment.findMany({
+                    where: { invoiceId: id, tenantId },
+                    select: { amount: true, refundAmount: true, status: true },
+                });
+                const currentAmountPaid = existingPayments.reduce(
+                    (sum, payment) => sum.plus(effectivePaymentAmount(payment)),
+                    new Prisma.Decimal(0),
+                );
+                const invoiceTotal = ledgerMoney(invoice.total);
+                const currentBalance = Prisma.Decimal.max(invoiceTotal.minus(currentAmountPaid), 0);
+                if (paymentAmount.greaterThan(currentBalance)) {
+                    throw new BadRequestError('Payment cannot exceed invoice balance');
+                }
+
+                const payment = await tx.invoicePayment.create({
+                    data: {
+                        invoiceId: id,
+                        clientId: invoice.clientId,
+                        projectId: invoice.projectId,
+                        tenantId,
+                        idempotencyKey: key || null,
+                        requestFingerprint: fingerprint || null,
+                        amount: paymentAmount.toFixed(2),
+                        paymentMethod: data.paymentMethod,
+                        paymentDate: data.paymentDate ? new Date(data.paymentDate) : new Date(),
+                        reference,
+                        notes: data.notes ?? null,
+                    },
+                });
+
+                const nextAmountPaid = currentAmountPaid.plus(paymentAmount);
+                const nextAmountDue = Prisma.Decimal.max(invoiceTotal.minus(nextAmountPaid), 0);
+
+                const updatedInvoice = await tx.invoice.update({
+                    where: { id_tenantId: { id, tenantId } },
+                    data: {
+                        amountPaid: nextAmountPaid.toFixed(2),
+                        amountDue: nextAmountDue.toFixed(2),
+                        paidAt: nextAmountDue.isZero() ? (invoice.paidAt || new Date()) : null,
+                        status: nextAmountDue.isZero() ? 'PAID' : 'PARTIALLY_PAID',
+                    },
+                    include: invoiceInclude,
+                });
+
+                if (onRecorded) await onRecorded(tx, payment, updatedInvoice, invoice);
+
+                return Object.assign(updatedInvoice, { recordedPayment: payment, paymentWasCreated: true });
+            });
+        } catch (error) {
+            if (!key || !fingerprint || !error || typeof error !== 'object' || (error as { code?: string }).code !== 'P2002') {
+                throw error;
+            }
+            const replay = await this.findPaymentReplay(prisma, id, tenantId, key, fingerprint);
+            if (replay) return replay;
+            throw error;
         }
-
-        return this.runSerializable(async (tx) => {
-            const invoice = await tx.invoice.findFirst({ where: { id, tenantId } });
-            if (!invoice) throw new Error('Invoice not found or access denied');
-            if (invoice.status === 'CANCELLED') {
-                throw new BadRequestError('Cancelled invoices cannot accept payments');
-            }
-
-            const existingPayments = await tx.invoicePayment.findMany({
-                where: { invoiceId: id, tenantId },
-                select: { amount: true, refundAmount: true, status: true },
-            });
-            const currentAmountPaid = existingPayments.reduce(
-                (sum, payment) => sum + effectivePaymentAmount(payment),
-                0,
-            );
-            const invoiceTotal = Number(invoice.total || 0);
-            const currentBalance = Math.max(invoiceTotal - currentAmountPaid, 0);
-            if (paymentAmount > currentBalance) {
-                throw new Error('Payment cannot exceed invoice balance');
-            }
-
-            const payment = await tx.invoicePayment.create({
-                data: {
-                    invoiceId: id,
-                    clientId: invoice.clientId,
-                    projectId: invoice.projectId,
-                    tenantId,
-                    amount: paymentAmount,
-                    paymentMethod: data.paymentMethod,
-                    paymentDate: data.paymentDate ? new Date(data.paymentDate) : new Date(),
-                    reference: data.reference ?? null,
-                    notes: data.notes ?? null,
-                },
-            });
-
-            const nextAmountPaid = currentAmountPaid + paymentAmount;
-            const nextAmountDue = Math.max(invoiceTotal - nextAmountPaid, 0);
-
-            const updatedInvoice = await tx.invoice.update({
-                where: { id_tenantId: { id, tenantId } },
-                data: {
-                    amountPaid: nextAmountPaid,
-                    amountDue: nextAmountDue,
-                    paidAt: nextAmountDue === 0 ? (invoice.paidAt || new Date()) : null,
-                    status: nextAmountDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
-                },
-                include: invoiceInclude,
-            });
-
-            if (onRecorded) await onRecorded(tx, payment, updatedInvoice);
-
-            return Object.assign(updatedInvoice, { recordedPayment: payment });
-        });
     }
 
     async delete(id: string, tenantId: string) {

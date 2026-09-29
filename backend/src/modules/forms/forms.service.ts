@@ -238,11 +238,9 @@ export class FormsService {
 
     return {
       success: true,
-      status: updatedSubmission.status,
-      leadId: updatedSubmission.leadId,
+      status: 'RECEIVED' as const,
       thankYouMessage: form.thankYouMessage,
       redirectUrl: form.redirectUrl,
-      submissionId: updatedSubmission.id,
     };
   }
 

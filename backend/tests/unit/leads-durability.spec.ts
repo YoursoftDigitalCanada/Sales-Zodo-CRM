@@ -224,7 +224,8 @@ describe('durable lead lifecycle transitions', () => {
     const responses = await Promise.all([first, second]);
     expect(responses.map((response) => response.convertedToDealId)).toEqual(['deal-1', 'deal-1']);
     expect(state.deals).toHaveLength(1);
-    expect(state.events.map((event) => event.eventName)).toEqual(['lead.statusChanged', 'lead.qualified']);
+    expect(state.events.map((event) => event.eventName)).toEqual(['deal.created', 'lead.statusChanged', 'lead.qualified']);
+    expect(state.events[0].payload).toMatchObject({ tenantId: 'tenant-a', dealId: 'deal-1', clientId: 'client-a', contactId: 'contact-a' });
 
     mockDispatchDurable.mockImplementation(async (name: string, payload: any, completed: Set<string>, acknowledge: (key: string) => Promise<void>) => {
       if (name === 'lead.qualified') {
@@ -234,7 +235,7 @@ describe('durable lead lifecycle transitions', () => {
       await acknowledge('lead-test-handler');
       completed.add('lead-test-handler');
     });
-    expect(await new DomainEventOutboxService().processDue()).toBe(2);
+    expect(await new DomainEventOutboxService().processDue()).toBe(3);
   });
 
   it('does not redispatch an acknowledged handler after an outbox replay', async () => {
@@ -257,7 +258,7 @@ describe('durable lead lifecycle transitions', () => {
     const result = await service.updateStatus('lead-a', 'tenant-a', 'QUALIFIED');
     expect(result.convertedToDealId).toBe('deal-1');
     expect(state.deals).toHaveLength(1);
-    expect(state.events.map((event) => event.eventName)).toEqual(['lead.statusChanged', 'lead.qualified']);
+    expect(state.events.map((event) => event.eventName)).toEqual(['deal.created', 'lead.statusChanged', 'lead.qualified']);
   });
 
   it('keeps tenant isolation and persists a disqualification reason', async () => {
@@ -285,7 +286,7 @@ describe('durable lead lifecycle transitions', () => {
     expect(result.status).toBe('QUALIFIED');
     expect(state.leads['lead-a'].lifecycleStage).toBe('MQL');
     expect(state.leads['lead-a'].convertedToDealId).toBe('deal-1');
-    expect(state.events.map((event) => event.eventName)).toEqual(['lead.statusChanged', 'lead.qualified', 'lead.updated']);
+    expect(state.events.map((event) => event.eventName)).toEqual(['deal.created', 'lead.statusChanged', 'lead.qualified', 'lead.updated']);
   });
 
   it('persists changed-field automation with the edit and skips a repeated no-op edit', async () => {
@@ -327,8 +328,8 @@ describe('durable lead lifecycle transitions', () => {
     state.leads['lead-a'].status = 'QUALIFIED';
     const first = await service.setEstimationMethod('lead-a', 'tenant-a', 'AI_ESTIMATION');
     expect(first.convertedToDealId).toBe('deal-1');
-    expect(state.events.map((event) => event.eventName)).toEqual(['lead.qualified']);
+    expect(state.events.map((event) => event.eventName)).toEqual(['deal.created', 'lead.qualified']);
     await service.setEstimationMethod('lead-a', 'tenant-a', 'AI_ESTIMATION');
-    expect(state.events).toHaveLength(1);
+    expect(state.events).toHaveLength(2);
   });
 });

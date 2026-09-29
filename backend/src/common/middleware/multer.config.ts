@@ -4,12 +4,7 @@ import fs from 'fs';
 import { randomUUID as uuidv4 } from 'crypto';
 import { Request } from 'express';
 import { config } from '../../config';
-
-// Blocked file extensions (security)
-const BLOCKED_EXTENSIONS = new Set([
-    '.exe', '.bat', '.cmd', '.sh', '.ps1', '.msi', '.dll', '.com', '.vbs',
-    '.js', '.jar', '.scr', '.pif', '.hta', '.cpl', '.inf', '.reg',
-]);
+import { isBlockedUploadType } from '../../modules/files/file-content-policy';
 
 const MAX_FILE_SIZE = config.upload.maxFileSize;
 
@@ -37,11 +32,10 @@ const storage = multer.diskStorage({
     },
 });
 
-// File filter — block dangerous extensions
+// Reject active content before it reaches tenant storage.
 const fileFilter = (_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (BLOCKED_EXTENSIONS.has(ext)) {
-        cb(new Error(`File type ${ext} is not allowed for security reasons`));
+    if (isBlockedUploadType(file.originalname, file.mimetype)) {
+        cb(new Error('Active or executable file types are not allowed'));
         return;
     }
     cb(null, true);

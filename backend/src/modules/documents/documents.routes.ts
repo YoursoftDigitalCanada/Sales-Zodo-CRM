@@ -25,7 +25,7 @@ router.post('/folders', requirePermission(PERMISSIONS.FILES_CREATE), documentsCo
 router.get('/:id', requirePermission(PERMISSIONS.FILES_VIEW), validate(idSchema), documentsController.get.bind(documentsController));
 router.put('/:id', requirePermission(PERMISSIONS.FILES_UPDATE), validate(idSchema), documentsController.update.bind(documentsController));
 router.delete('/:id', requirePermission(PERMISSIONS.FILES_DELETE), validate(idSchema), documentsController.delete.bind(documentsController));
-router.get('/:id/preview', requirePermission(PERMISSIONS.FILES_VIEW), validate(idSchema), documentsController.preview.bind(documentsController));
+router.get('/:id/preview', requirePermission(PERMISSIONS.FILES_DOWNLOAD), validate(idSchema), documentsController.preview.bind(documentsController));
 router.get('/:id/download', requirePermission(PERMISSIONS.FILES_DOWNLOAD), validate(idSchema), documentsController.download.bind(documentsController));
 router.post('/:id/share', requirePermission(PERMISSIONS.FILES_UPDATE), validate(idSchema), documentsController.share.bind(documentsController));
 router.delete('/:id/share', requirePermission(PERMISSIONS.FILES_UPDATE), validate(idSchema), documentsController.revokeShare.bind(documentsController));

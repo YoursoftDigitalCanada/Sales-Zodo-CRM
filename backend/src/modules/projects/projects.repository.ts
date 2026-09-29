@@ -290,7 +290,7 @@ export class ProjectsRepository {
       if (!locked.length) throw new Error('QUOTE_NOT_FOUND');
       const quote = await tx.quote.findFirst({
         where: { id: quoteId, tenantId },
-        include: { client: true, lead: true, items: true, proposals: { select: { id: true, projectId: true }, take: 2 } },
+        include: { client: true, lead: true, items: true, proposals: { select: { id: true, projectId: true, contactId: true }, take: 2 } },
       });
       if (!quote) throw new Error('QUOTE_NOT_FOUND');
       if (!['SIGNED', 'ACCEPTED'].includes(String(quote.status))) {
@@ -308,24 +308,59 @@ export class ProjectsRepository {
       if (quote.proposals.length > 1) {
         throw new ConflictError('This proposal has multiple mirror records. Review them before conversion.');
       }
+      if (quote.lead && quote.lead.tenantId !== tenantId) {
+        throw new ConflictError('The Proposal Lead does not belong to this tenant. Review its links before conversion.');
+      }
+      const leadClientId = quote.lead?.convertedToClientId || null;
+      if (quote.clientId && leadClientId && quote.clientId !== leadClientId) {
+        throw new ConflictError('The Proposal and Lead point to different organizations. Review their links before conversion.');
+      }
+      const contactId = quote.proposals[0]?.contactId || quote.lead?.convertedToContactId || null;
+      const contact = contactId
+        ? await tx.contact.findFirst({
+          where: { id: contactId, tenantId },
+          select: { id: true, companyId: true },
+        })
+        : null;
+      if (contactId && (!contact?.companyId || (quote.clientId && contact.companyId !== quote.clientId))) {
+        throw new ConflictError('The Proposal Contact is missing or belongs to a different organization. Review its links before conversion.');
+      }
+      if (contact && leadClientId && contact.companyId !== leadClientId) {
+        throw new ConflictError('The Proposal Contact and Lead point to different organizations. Review their links before conversion.');
+      }
+      const clientId = quote.clientId || leadClientId || contact?.companyId || null;
+      if (clientId && !await tx.client.findFirst({ where: { id: clientId, tenantId }, select: { id: true } })) {
+        throw new ConflictError('The Proposal organization does not belong to this tenant. Review its links before conversion.');
+      }
+      const assertDealLinks = (deal: { clientId: string | null; leadId: string | null }) => {
+        if (clientId && deal.clientId !== clientId) {
+          throw new ConflictError('The linked Deal belongs to a different organization. Review its links before conversion.');
+        }
+        if (quote.leadId && deal.leadId && deal.leadId !== quote.leadId) {
+          throw new ConflictError('The linked Deal belongs to a different Lead. Review its links before conversion.');
+        }
+      };
       const mirroredDealId = quote.proposals[0]?.projectId;
       if (existing.length === 1 && mirroredDealId && existing[0].id !== mirroredDealId) {
         throw new ConflictError('The proposal and Quote point to different Deals. Review them before conversion.');
       }
       if (existing.length === 1) {
-        return tx.project.findFirstOrThrow({
+        const linkedDeal = await tx.project.findFirstOrThrow({
           where: { id: existing[0].id, tenantId, deletedAt: null },
           include: projectDetailInclude,
         });
+        assertDealLinks(linkedDeal);
+        return linkedDeal;
       }
       if (mirroredDealId) {
         const linkedDeal = await tx.project.findFirst({
           where: { id: mirroredDealId, tenantId, deletedAt: null },
-          select: { id: true, quoteId: true },
+          select: { id: true, quoteId: true, clientId: true, leadId: true },
         });
         if (!linkedDeal || (linkedDeal.quoteId && linkedDeal.quoteId !== quoteId)) {
           throw new ConflictError('The linked Deal is missing or belongs to a different proposal. Review it before conversion.');
         }
+        assertDealLinks(linkedDeal);
         if (!linkedDeal.quoteId) {
           await tx.project.update({
             where: { id: linkedDeal.id, tenantId, deletedAt: null, quoteId: null },
@@ -344,7 +379,8 @@ export class ProjectsRepository {
       const project = await this.create(tenantId, {
         name,
         description: quote.notes || undefined,
-        clientId: quote.clientId,
+        clientId,
+        contactId,
         quoteId: quote.id,
         leadId: quote.leadId,
         status: 'ACTIVE',
@@ -356,6 +392,12 @@ export class ProjectsRepository {
         estimatedCost: 0,
         budget: toNumber(quote.total),
       }, userId, tx);
+
+      if (contactId) {
+        await tx.contactDeal.create({
+          data: { tenantId, contactId, dealId: project.id, role: 'Decision Maker', isPrimary: true },
+        });
+      }
 
       if (quote.signedPdfFileId) {
         await tx.file.updateMany({

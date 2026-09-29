@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { billingService } from './billing.service';
 import { sendCreated, sendSuccess } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { parsePaymentIdempotencyKey } from '../invoices/payment-idempotency';
 
 export class BillingController {
   async listSubscriptions(req: Request, res: Response, next: NextFunction) {
@@ -69,7 +70,10 @@ export class BillingController {
   }
 
   async recordPayment(req: Request, res: Response, next: NextFunction) {
-    try { sendCreated(res, await billingService.recordPayment(req.context.tenantId, sanitizeBody(req.body), req.user?.userId), 'Payment recorded'); } catch (error) { next(error); }
+    try {
+      const idempotencyKey = parsePaymentIdempotencyKey(req.get('Idempotency-Key'));
+      sendCreated(res, await billingService.recordPayment(req.context.tenantId, sanitizeBody(req.body), req.user?.userId, idempotencyKey), 'Payment recorded');
+    } catch (error) { next(error); }
   }
 
   async updatePayment(req: Request, res: Response, next: NextFunction) {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
-  Download, Eye, File, FileArchive, FileImage, FileSpreadsheet, FileText, FileVideo,
+  Copy, Download, Eye, File, FileArchive, FileImage, FileSpreadsheet, FileText, FileVideo,
   FolderOpen, Globe, Grid2X2, Link2, List, MoreVertical, Pencil, RefreshCw, Search,
   Share2, Star, StarOff, Trash2, Upload, X, FolderPlus,
   type LucideIcon,
@@ -25,7 +25,7 @@ import {
   createDocumentFolder,
   deleteDocument,
   downloadDocument,
-  fetchDocumentPreviewBlob,
+  fetchDocumentPreview,
   getDocumentCategories,
   getDocumentFolders,
   getDocumentShareUrl,
@@ -35,6 +35,7 @@ import {
   updateDocument,
   uploadDocument,
   type BusinessDocument,
+  type DocumentPreview,
 } from "@/features/documents";
 
 const typeIcons: Record<string, LucideIcon> = {
@@ -145,9 +146,10 @@ export default function DocumentsPage() {
   const [folderOpen, setFolderOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<BusinessDocument | null>(null);
   const previewDocId = previewDoc?.id;
-  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<DocumentPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [createdShare, setCreatedShare] = useState<{ documentId: string; url: string } | null>(null);
   const [editDoc, setEditDoc] = useState<BusinessDocument | null>(null);
   const [linkDoc, setLinkDoc] = useState<BusinessDocument | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -155,7 +157,7 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     if (!previewDocId) {
-      setPreviewBlobUrl(null);
+      setPreview(null);
       setPreviewError(null);
       return;
     }
@@ -164,11 +166,17 @@ export default function DocumentsPage() {
     let objectUrl: string | null = null;
     setPreviewLoading(true);
     setPreviewError(null);
+    setPreview(null);
 
-    fetchDocumentPreviewBlob(previewDocId)
-      .then((url) => {
-        objectUrl = url;
-        if (!cancelled) setPreviewBlobUrl(url);
+    fetchDocumentPreview(previewDocId)
+      .then((result) => {
+        objectUrl = result?.url || null;
+        if (cancelled) {
+          if (objectUrl) window.URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        if (result) setPreview(result);
+        else setPreviewError("Preview is unavailable for this file type.");
       })
       .catch(() => {
         if (!cancelled) setPreviewError("Could not load this document preview. Download the file to open it locally.");
@@ -348,16 +356,43 @@ export default function DocumentsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteDocument,
-    onSuccess: () => { toast({ title: "Document moved to trash" }); setDeleteId(null); setSelected(new Set()); invalidate(); },
+    onSuccess: (_result, id) => {
+      toast({ title: "Document moved to trash" });
+      setCreatedShare((current) => current?.documentId === id ? null : current);
+      setDeleteId(null);
+      setSelected(new Set());
+      invalidate();
+    },
   });
 
   const shareMutation = useMutation({
     mutationFn: async (doc: BusinessDocument) => doc.isShared ? revokeDocumentShare(doc.id) : shareDocument(doc.id),
-    onSuccess: (doc) => {
-      toast({ title: doc.isShared ? "Share link created" : "Share link revoked" });
+    onSuccess: (result, doc) => {
+      if (doc.isShared) {
+        setCreatedShare((current) => current?.documentId === doc.id ? null : current);
+        toast({ title: "Share link revoked" });
+      } else if (result?.isShared && result.shareLink) {
+        setCreatedShare({ documentId: doc.id, url: getDocumentShareUrl(result.shareLink) });
+        toast({ title: "Share link created", description: "Copy the new link before leaving this page." });
+      } else {
+        setCreatedShare(null);
+        toast({ title: "Share URL unavailable", description: "Revoke the share and create a new link to get a copyable URL.", variant: "destructive" });
+      }
       invalidate();
     },
+    onError: () => toast({ title: "Sharing failed", description: "The share setting was not changed. Please try again.", variant: "destructive" }),
   });
+
+  const copyCreatedShare = async () => {
+    if (!createdShare) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(createdShare.url);
+      toast({ title: "Share link copied" });
+    } catch {
+      toast({ title: "Could not copy link", description: "Select the URL and copy it manually.", variant: "destructive" });
+    }
+  };
 
   const startEdit = (doc: BusinessDocument) => {
     setEditDoc(doc);
@@ -399,6 +434,20 @@ export default function DocumentsPage() {
             {canCreate && <Button className="bg-[#0891B2] text-white hover:bg-[#0E7490]" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>}
           </div>
         </header>
+
+        {createdShare ? (
+          <section role="status" className="flex flex-col gap-3 border-l-4 border-cyan-600 bg-cyan-50 px-4 py-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 sm:w-52">
+              <p className="text-sm font-semibold text-[#0F172A]">Share link created</p>
+              <p className="text-xs text-[#475569]">Copy it now; it cannot be retrieved later.</p>
+            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Input aria-label="New share URL" readOnly value={createdShare.url} onFocus={(event) => event.currentTarget.select()} className="min-w-0 flex-1 bg-white" />
+              <Button variant="outline" onClick={() => void copyCreatedShare()}><Copy size={16} className="mr-2" />Copy</Button>
+              <Button variant="ghost" size="icon" aria-label="Dismiss share link" title="Dismiss share link" onClick={() => setCreatedShare(null)}><X size={16} /></Button>
+            </div>
+          </section>
+        ) : null}
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -664,7 +713,10 @@ export default function DocumentsPage() {
           <DialogHeader><DialogTitle>{previewDoc?.name}</DialogTitle><DialogDescription>{previewDoc?.category?.name || "Document"} · {previewDoc ? formatFileSize(previewDoc.size) : ""}{previewDoc?.expiresAt ? ` · Expires ${formatDate(previewDoc.expiresAt)}` : ""}</DialogDescription></DialogHeader>
           {previewLoading ? <div className="flex h-[70vh] items-center justify-center text-sm text-[#64748B]">Loading preview...</div> : null}
           {previewError ? <div className="flex h-[70vh] items-center justify-center px-8 text-center text-sm text-[#64748B]">{previewError}</div> : null}
-          {previewDoc && previewBlobUrl && !previewLoading && !previewError ? <iframe title={previewDoc.name} src={previewBlobUrl} className="h-[70vh] w-full rounded-md border bg-white" /> : null}
+          {previewDoc && preview && !previewLoading && !previewError ? preview.kind === "image"
+            ? <img alt={previewDoc.name} src={preview.url} className="h-[70vh] w-full rounded-md border bg-white object-contain" />
+            : <iframe title={previewDoc.name} src={preview.url} sandbox="" className="h-[70vh] w-full rounded-md border bg-white" />
+            : null}
           {canDownload && <DialogFooter><Button variant="outline" onClick={() => previewDoc && openDownload(previewDoc)}><Download size={16} className="mr-2" />Download</Button></DialogFooter>}
         </DialogContent>
       </Dialog>
@@ -730,7 +782,6 @@ function DocumentActions({ doc, onPreview, onEdit, onDownload, onShare, onDelete
         {canUpdate && <DropdownMenuItem onClick={() => onEdit(doc)}><Pencil size={14} className="mr-2" />Edit metadata</DropdownMenuItem>}
         {canUpdate && <DropdownMenuItem onClick={() => onStar(doc)}>{doc.isStarred ? <StarOff size={14} className="mr-2" /> : <Star size={14} className="mr-2" />}{doc.isStarred ? "Unstar" : "Star"}</DropdownMenuItem>}
         {canUpdate && <DropdownMenuItem onClick={() => onShare(doc)}><Share2 size={14} className="mr-2" />{doc.isShared ? "Revoke share" : "Create share link"}</DropdownMenuItem>}
-        {doc.isShared && doc.shareLink ? <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(getDocumentShareUrl(doc.shareLink || ""))}><Link2 size={14} className="mr-2" />Copy share link</DropdownMenuItem> : null}
         {canUpdate && <DropdownMenuItem onClick={() => onLink(doc)}><Link2 size={14} className="mr-2" />Link to record</DropdownMenuItem>}
         {canDelete && <DropdownMenuSeparator />}
         {canDelete && <DropdownMenuItem className="text-red-600" onClick={() => onDelete(doc.id)}><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>}

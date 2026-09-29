@@ -51,9 +51,11 @@ export class DocumentsController {
 
   async preview(req: Request, res: Response, next: NextFunction) {
     try {
-      const { filePath, fileName, mimeType } = await filesService.download(req.params.id, req.context.tenantId);
+      const { filePath, fileName, mimeType } = await filesService.preview(req.params.id, req.context.tenantId);
       res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(fileName)}"`);
       res.setHeader('Content-Type', mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
       res.sendFile(path.resolve(filePath));
     } catch (error) { next(error); }
   }
@@ -63,6 +65,8 @@ export class DocumentsController {
       const { filePath, fileName, mimeType } = await filesService.download(req.params.id, req.context.tenantId);
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
       res.setHeader('Content-Type', mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
       res.sendFile(path.resolve(filePath));
     } catch (error) { next(error); }
   }

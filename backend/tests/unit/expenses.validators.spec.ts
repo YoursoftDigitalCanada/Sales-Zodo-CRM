@@ -57,4 +57,10 @@ describe('expenses.validators', () => {
 
     expect(parsed.query.sortBy).toBe('paymentDate');
   });
+
+  it('rejects impossible calendar dates and sub-cent amounts', () => {
+    expect(createExpenseSchema.safeParse({ body: { ...validBody, paymentDate: '2026-02-30' } }).success).toBe(false);
+    expect(createExpenseSchema.safeParse({ body: { ...validBody, amount: 1.001 } }).success).toBe(false);
+    expect(createExpenseSchema.safeParse({ body: { ...validBody, paymentDate: '2028-02-29' } }).success).toBe(true);
+  });
 });

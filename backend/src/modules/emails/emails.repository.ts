@@ -11,6 +11,9 @@ const DEFAULT_EMAIL_LABELS = [
     { name: 'Social', color: '#EC4899' },
 ] as const;
 
+export const SCHEDULED_EMAIL_LEASE_MS = 15 * 60 * 1000;
+const UNCERTAIN_DELIVERY_ERROR = 'Scheduled email worker stopped during delivery. Delivery outcome is uncertain; verify the mailbox before rescheduling.';
+
 const emailInclude = {
     sentBy: { include: { user: { select: { firstName: true, lastName: true } } } },
     labels: { include: { label: true } },
@@ -339,20 +342,32 @@ export class EmailsRepository {
     async claimScheduledDraftsDue(
         workerId: string,
         limit: number = 25,
-        stuckAfterMs: number = 15 * 60 * 1000,
+        stuckAfterMs: number = SCHEDULED_EMAIL_LEASE_MS,
     ) {
         const now = new Date();
         const staleBefore = new Date(now.getTime() - stuckAfterMs);
+        await prisma.email.updateMany({
+            where: {
+                deletedAt: null,
+                folder: 'DRAFTS',
+                status: 'PROCESSING',
+                processingStartedAt: { lte: staleBefore },
+            },
+            data: {
+                status: 'FAILED',
+                lastError: UNCERTAIN_DELIVERY_ERROR,
+                claimedAt: null,
+                claimedBy: null,
+                processingStartedAt: null,
+            },
+        });
         const candidates = await prisma.email.findMany({
             where: {
                 deletedAt: null,
                 folder: 'DRAFTS',
                 mailboxOwnerUserId: { not: null },
                 scheduledFor: { lte: now },
-                OR: [
-                    { status: 'DRAFT' },
-                    { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
-                ],
+                status: 'DRAFT',
             },
             orderBy: { scheduledFor: 'asc' },
             take: Math.max(limit * 2, limit),
@@ -369,10 +384,7 @@ export class EmailsRepository {
                     deletedAt: null,
                     folder: 'DRAFTS',
                     scheduledFor: { lte: now },
-                    OR: [
-                        { status: 'DRAFT' },
-                        { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
-                    ],
+                    status: 'DRAFT',
                 },
                 data: {
                     status: 'PROCESSING',
@@ -393,6 +405,26 @@ export class EmailsRepository {
         }
 
         return claimed;
+    }
+
+    async renewScheduledDraftClaim(id: string, workerId: string) {
+        return prisma.email.updateMany({
+            where: { id, status: 'PROCESSING', claimedBy: workerId },
+            data: { processingStartedAt: new Date() },
+        });
+    }
+
+    async markDraftDeliveryUncertain(id: string, workerId: string, error: string) {
+        return prisma.email.updateMany({
+            where: { id, status: 'PROCESSING', claimedBy: workerId },
+            data: {
+                status: 'FAILED',
+                lastError: `SMTP accepted the email, but saving sent status failed. Verify the mailbox before rescheduling. ${error}`.slice(0, 4000),
+                claimedAt: null,
+                claimedBy: null,
+                processingStartedAt: null,
+            },
+        });
     }
 
     async markDraftSent(
@@ -423,7 +455,7 @@ export class EmailsRepository {
             },
         });
         if (updated.count !== 1) throw new Error('Scheduled email claim was lost before marking sent');
-        return prisma.email.findUniqueOrThrow({ where: { id }, include: emailInclude });
+        return updated.count;
     }
 
     async markDraftFailed(id: string, workerId: string, error: string) {

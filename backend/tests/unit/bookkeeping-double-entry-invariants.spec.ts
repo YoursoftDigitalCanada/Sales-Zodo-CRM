@@ -587,6 +587,22 @@ describe('bookkeeping double-entry invariants', () => {
     expect(mockDb.bookkeepingAccount.updateMany).not.toHaveBeenCalled();
   });
 
+  it('rejects a later timestamp on the same UTC statement date', async () => {
+    const closedDate = new Date('2026-09-28T00:00:00.000Z');
+    mockDb.bookkeepingReconciliation.findFirst.mockImplementation(({ where }: any) => Promise.resolve(
+      where.tenantId === 'tenant-1' && where.accountId === 'bank'
+        && where.statementDate?.gte <= closedDate
+        ? { id: 'closed-1', status: 'RECONCILED' } : null,
+    ));
+
+    await expect(bookkeepingService.createTransaction('tenant-1', {
+      accountId: 'bank', categoryId: 'sales', type: 'INCOME', description: 'Same-day late receipt',
+      amount: 20, transactionDate: '2026-09-28T18:00:00.000Z',
+    })).rejects.toThrow('reconciled statement period');
+
+    expect(mockDb.bookkeepingAccount.updateMany).not.toHaveBeenCalled();
+  });
+
   it('keeps large cent amounts exact in source rows, journal lines, and balance writes', async () => {
     const posted = await bookkeepingService.createTransaction('tenant-1', {
       accountId: 'bank', categoryId: 'sales', type: 'INCOME', sourceType: 'IMPORT', sourceId: 'large-1',

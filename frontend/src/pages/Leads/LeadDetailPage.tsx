@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
     Select,
     SelectContent,
@@ -26,6 +25,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { getLeadById, updateLead, updateLeadStatus, convertLead } from "@/features/leads";
 import type { LeadEntity } from "@/features/leads/services/leads-service";
+import { leadConversionState } from "@/features/leads/utils/conversion-state";
 import { formatLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
 import { getFiles, getDownloadUrl } from "@/features/files/services/files-service";
 import { getProjects } from "@/features/projects/services/projects-service";
@@ -34,6 +34,8 @@ import { getQuotes } from "@/features/quotes/services/quotes-service";
 import { getEmails } from "@/features/emails/services/emails-service";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { canAccessFeature, canPerformAction } from "@/lib/access-control";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
@@ -72,6 +74,7 @@ interface LeadData {
     temperature: string;
     potentialValue: number | string | null;
     notes: string | null;
+    converted: boolean;
     convertedAt: string | null;
     convertedToClientId: string | null;
     convertedToContactId?: string | null;
@@ -192,6 +195,7 @@ function leadResponseToData(entity: LeadEntity): LeadData {
         temperature: stringOrNull(entity.temperature) || "WARM",
         potentialValue: typeof entity.potentialValue === "number" || typeof entity.potentialValue === "string" ? entity.potentialValue : null,
         notes: stringOrNull(entity.notes),
+        converted: entity.converted === true,
         convertedAt: stringOrNull(entity.convertedAt),
         convertedToClientId: stringOrNull(entity.convertedToClientId),
         convertedToContactId: stringOrNull(entity.convertedToContactId),
@@ -454,16 +458,19 @@ interface ConvertDialogProps {
 
 const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProps) => {
     const [clientType, setClientType] = useState<"INDIVIDUAL" | "COMPANY">(lead.companyName ? "COMPANY" : "INDIVIDUAL");
-    const [createContact, setCreateContact] = useState(true);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { toast } = useToast();
 
     const handleConvert = async () => {
+        if (!canPerformAction("leads", "convert")) {
+            setError("You no longer have permission to convert leads.");
+            return;
+        }
         setLoading(true);
         setError(null);
         try {
-            const data = await convertLead(lead.id, { clientType, createContact });
+            const data = await convertLead(lead.id, { clientType });
             toast({
                 title: "🎉 Lead Converted!",
                 description: `${lead.firstName} ${lead.lastName} is now linked to an account, contact, and deal.`,
@@ -484,10 +491,10 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-lg">
                         <ArrowRightLeft className="h-5 w-5 text-[#6637F4]" />
-                        Convert Lead to Deal
+                        {lead.convertedToDealId ? "Complete Lead Conversion" : "Convert Lead to Deal"}
                     </DialogTitle>
                     <DialogDescription>
-                        This will create an account, contact, and deal from <strong>{lead.firstName} {lead.lastName}</strong>
+                        This will create or link an account, contact, and deal for <strong>{lead.firstName} {lead.lastName}</strong>
                         {lead.companyName && <> at <strong>{lead.companyName}</strong></>}.
                         The lead will be marked as <strong>Won</strong>.
                     </DialogDescription>
@@ -525,33 +532,18 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                         </div>
                     </div>
 
-                    {/* Create Contact Toggle */}
-                    {clientType === "COMPANY" && (
-                        <div className="flex items-center justify-between p-4 rounded-lg bg-[#F7F7FB] border">
-                            <div>
-                                <Label className="text-sm font-medium text-[#0F172A]">Create Primary Contact</Label>
-                                <p className="text-xs text-gray-500 mt-0.5">
-                                    Add {lead.firstName} {lead.lastName} as the contact person
-                                </p>
-                            </div>
-                            <Switch checked={createContact} onCheckedChange={setCreateContact} />
-                        </div>
-                    )}
-
                     {/* Preview */}
                     <div className="p-4 rounded-lg border bg-gray-50/50 space-y-2">
                         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">What will be created</p>
                         <div className="space-y-1.5">
                             <div className="flex items-center gap-2 text-sm">
                                 <CheckCircle2 className="h-4 w-4 text-green-500" />
-                                <span>New <strong>{clientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
+                                <span>Create or link a <strong>{clientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
                             </div>
-                            {clientType === "COMPANY" && createContact && (
-                                <div className="flex items-center gap-2 text-sm">
-                                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                                    <span>Primary contact: <strong>{lead.firstName} {lead.lastName}</strong></span>
-                                </div>
-                            )}
+                            <div className="flex items-center gap-2 text-sm">
+                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <span>Create or link contact: <strong>{lead.firstName} {lead.lastName}</strong></span>
+                            </div>
                             <div className="flex items-center gap-2 text-sm">
                                 <CheckCircle2 className="h-4 w-4 text-green-500" />
                                 <span>Sales deal linked to this lead</span>
@@ -576,7 +568,7 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                         className="bg-green-600 hover:bg-green-700 text-white gap-2"
                     >
                         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
-                        {loading ? "Converting..." : "Convert to Deal"}
+                        {loading ? "Converting..." : lead.convertedToDealId ? "Complete Conversion" : "Convert to Deal"}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -592,6 +584,14 @@ const LeadDetailPage = () => {
     const location = useLocation();
     const { toast } = useToast();
     const { isMobile } = useIsMobile();
+    const canUpdateLeads = useCanPerformAction("leads", "update");
+    const canConvertLeads = useCanPerformAction("leads", "convert");
+    const canViewDeals = useCanPerformAction("projects", "view") && canAccessFeature("projects");
+    const canViewClients = useCanPerformAction("clients", "view") && canAccessFeature("clients");
+    const canViewMeetings = useCanPerformAction("meetings", "view") && canAccessFeature("calendar");
+    const canViewTasks = useCanPerformAction("tasks", "view") && canAccessFeature("tasks");
+    const canViewSalesAssistant = useCanPerformAction("sales_assistant", "view") && canAccessFeature("aiAssistant");
+    const canViewLeadScoring = useCanPerformAction("lead_scoring", "view") && canAccessFeature("aiAssistant");
     const [lead, setLead] = useState<LeadData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -787,7 +787,7 @@ const LeadDetailPage = () => {
     }, []);
 
     const handleAddNote = async () => {
-        if (!id || !lead || !newNote.trim() || isSavingNote) return;
+        if (!id || !lead || !newNote.trim() || isSavingNote || !canPerformAction("leads", "update")) return;
 
         const noteEntry: NoteEntry = {
             id: Date.now(),
@@ -819,11 +819,17 @@ const LeadDetailPage = () => {
 
     const handleConvertSuccess = (result: { clientId: string; dealId?: string }) => {
         setShowConvertDialog(false);
-        navigate(result.dealId ? `/deals?dealId=${result.dealId}` : `/client-list/${result.clientId}`);
+        if (result.dealId && canViewDeals) {
+            navigate(`/deals?dealId=${encodeURIComponent(result.dealId)}`);
+        } else if (result.clientId && canViewClients) {
+            navigate(`/client-list/${encodeURIComponent(result.clientId)}`);
+        } else {
+            void fetchLead();
+        }
     };
 
     const handleQualifyLead = async () => {
-        if (!id || !lead) return;
+        if (!id || !lead || !canPerformAction("leads", "update")) return;
         try {
             const updatedLead = await updateLeadStatus(id, "QUALIFIED");
             applyLeadState(leadResponseToData(updatedLead));
@@ -839,7 +845,7 @@ const LeadDetailPage = () => {
     };
 
     const handleManualStageChange = async (nextStatus: string) => {
-        if (!id || !lead || nextStatus === lead.status || isUpdatingStage) return;
+        if (!id || !lead || nextStatus === lead.status || isUpdatingStage || !canPerformAction("leads", "update")) return;
         const selectedStage = MANUAL_STAGE_OPTIONS.find((option) => option.value === nextStatus);
         if (!selectedStage) return;
 
@@ -902,8 +908,8 @@ const LeadDetailPage = () => {
     const statusCfg = STATUS_CONFIG[lead.status] || STATUS_CONFIG.NEW;
     const tempCfg = TEMP_CONFIG[lead.temperature] || TEMP_CONFIG.WARM;
     const TempIcon = tempCfg.icon;
-    const isConverted = lead.status === "WON" && !!lead.convertedToClientId;
-    const canConvert = lead.status !== "WON" && lead.status !== "LOST";
+    const { hasDeal, isConverted, needsReview } = leadConversionState(lead);
+    const canConvert = canConvertLeads && !lead.converted && lead.status !== "WON" && lead.status !== "LOST";
     const ownerName = lead.assignedTo
         ? `${lead.assignedTo.user.firstName} ${lead.assignedTo.user.lastName}`
         : "Unassigned";
@@ -944,7 +950,7 @@ const LeadDetailPage = () => {
                         <BreadcrumbItem><BreadcrumbPage className="text-xs font-semibold text-[#14B8A6]">{fullName}</BreadcrumbPage></BreadcrumbItem>
                     </BreadcrumbList></Breadcrumb>
                 </div>
-                <div className="px-6 pb-3 flex items-center justify-between gap-4">
+                <div className="px-4 pb-3 flex flex-col gap-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
                     <div className="flex items-center gap-3 min-w-0">
                         <button onClick={handleBackNavigation} className="p-1.5 rounded-lg hover:bg-[#F9FAFB] text-[#6B7280] transition-colors flex-shrink-0"><ArrowLeft size={18} /></button>
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#14B8A6] to-[#0D9488] flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow-sm">
@@ -964,9 +970,9 @@ const LeadDetailPage = () => {
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                        <div className="hidden md:block min-w-[150px]">
-                            <Select value={lead.status} onValueChange={handleManualStageChange} disabled={isUpdatingStage}>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <div className="w-full min-w-[150px] sm:w-auto">
+                            <Select value={lead.status} onValueChange={handleManualStageChange} disabled={!canUpdateLeads || isUpdatingStage}>
                                 <SelectTrigger className="h-9 rounded-lg border-[#E5E7EB] bg-white text-xs font-medium">
                                     <SelectValue placeholder="Change stage" />
                                 </SelectTrigger>
@@ -979,11 +985,11 @@ const LeadDetailPage = () => {
                                 </SelectContent>
                             </Select>
                         </div>
-                        <Button variant="outline" size="sm" onClick={() => navigate(`/ai/sales-assistant?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Sparkles size={14} />Ask AI</Button>
-                        <Button variant="outline" size="sm" onClick={() => navigate(`/ai/lead-scoring?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Target size={14} />Score Lead</Button>
-                        {lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" && <Button size="sm" onClick={handleQualifyLead} className="hidden md:inline-flex bg-[#0891B2] text-white hover:bg-[#0E7490] gap-1.5 text-xs"><TrendingUp size={14} />Qualify Lead</Button>}
-                        <Button variant="outline" size="sm" onClick={() => navigate(`/tasks?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><CheckSquare size={14} />Create Task</Button>
-                        <Button variant="outline" size="sm" onClick={() => lead.convertedToDealId ? navigate(`/deals?dealId=${lead.convertedToDealId}`) : handleQualifyLead()} className="hidden lg:inline-flex gap-1.5 text-xs"><Calendar size={14} />Schedule Demo</Button>
+                        {canViewSalesAssistant && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/sales-assistant?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Sparkles size={14} />Ask AI</Button>}
+                        {canViewLeadScoring && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/lead-scoring?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Target size={14} />Score Lead</Button>}
+                        {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" && <Button size="sm" onClick={handleQualifyLead} className="inline-flex bg-[#0891B2] text-white hover:bg-[#0E7490] gap-1.5 text-xs"><TrendingUp size={14} />Qualify Lead</Button>}
+                        {canViewTasks && <Button variant="outline" size="sm" onClick={() => navigate("/tasks")} className="hidden lg:inline-flex gap-1.5 text-xs"><CheckSquare size={14} />Tasks</Button>}
+                        {canViewMeetings && <Button variant="outline" size="sm" onClick={() => navigate("/meetings")} className="hidden lg:inline-flex gap-1.5 text-xs"><Calendar size={14} />Meetings</Button>}
                         {lead.phone && <a href={`tel:${lead.phone}`} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] text-xs font-medium text-[#374151] hover:bg-[#F9FAFB] transition-all"><Phone size={14} className="text-[#14B8A6]" />Call</a>}
                         {lead.email && <button type="button" onClick={() => setShowComposeEmail(true)} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] text-xs font-medium text-[#374151] hover:bg-[#F9FAFB] transition-all"><Mail size={14} className="text-[#14B8A6]" />Email</button>}
                         <WhatsAppActionButton
@@ -991,8 +997,8 @@ const LeadDetailPage = () => {
                             phoneNumber={lead.phone}
                             className="hidden sm:inline-flex h-auto px-3 py-2"
                         />
-                        {isConverted && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 text-green-600 border-green-200 hover:bg-green-50 text-xs"><ExternalLink size={14} />View Deal</Button></Link>}
-                        {canConvert && <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs shadow-sm"><ArrowRightLeft size={14} />Convert</Button>}
+                        {hasDeal && canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 text-green-600 border-green-200 hover:bg-green-50 text-xs"><ExternalLink size={14} />View Deal</Button></Link>}
+                        {canConvert && <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs shadow-sm"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert"}</Button>}
                     </div>
                 </div>
                 {/* Pipeline Progress Bar */}
@@ -1006,18 +1012,23 @@ const LeadDetailPage = () => {
 
                 {/* Convert/Converted Banner */}
                 {canConvert && (
-                    <div className="rounded-xl border border-green-200 bg-gradient-to-r from-green-50 to-emerald-50 p-4 flex items-center justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                        <div><h3 className="font-semibold text-green-800 text-sm">Ready to convert?</h3><p className="text-xs text-green-600 mt-0.5">Turn this lead into an account, contact, and sales deal.</p></div>
-                        <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs"><ArrowRightLeft size={14} />Convert to Deal</Button>
+                    <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
+                        <div><h3 className="font-semibold text-green-800 text-sm">Ready to convert?</h3><p className="text-xs text-green-600 mt-0.5">{hasDeal ? "Complete the lead conversion using its linked account, contact, and deal." : "Turn this lead into an account, contact, and sales deal."}</p></div>
+                        <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert to Deal"}</Button>
                     </div>
                 )}
                 {isConverted && (
-                    <div className="rounded-xl border border-green-200 bg-green-50 p-4 flex items-center justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
+                    <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
                         <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" /><div><h3 className="font-semibold text-green-800 text-sm">Lead Converted</h3><p className="text-xs text-green-600">Account, contact, and deal linked on {formatDate(lead.convertedAt)}</p></div></div>
-                        <div className="flex items-center gap-2">
-                            {lead.convertedToClientId && <Link to={`/client-list/${lead.convertedToClientId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Account</Button></Link>}
-                            {lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Deal</Button></Link>}
+                        <div className="flex flex-wrap items-center gap-2">
+                            {canViewClients && lead.convertedToClientId && <Link to={`/client-list/${lead.convertedToClientId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Account</Button></Link>}
+                            {canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Deal</Button></Link>}
                         </div>
+                    </div>
+                )}
+                {needsReview && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                        This lead was marked converted, but its deal link is missing. Review the conversion before continuing.
                     </div>
                 )}
 
@@ -1033,7 +1044,7 @@ const LeadDetailPage = () => {
                         <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                             <p className="text-[11px] font-semibold uppercase text-[#64748B]">Organization</p>
                             <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToClient?.clientName || lead.companyName || "Preparing account"}</p>
-                            {lead.convertedToClientId ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open account</Link> : <p className="mt-2 text-xs text-[#64748B]">Created/reused when lead is saved.</p>}
+                            {lead.convertedToClientId && canViewClients ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open account</Link> : null}
                         </div>
                         <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                             <p className="text-[11px] font-semibold uppercase text-[#64748B]">Lead Contact</p>
@@ -1043,7 +1054,7 @@ const LeadDetailPage = () => {
                         <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
                             <p className="text-[11px] font-semibold uppercase text-[#64748B]">Deal</p>
                             <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToDeal?.name || (lead.status === "QUALIFIED" ? "Qualification deal ready" : "Not created yet")}</p>
-                            {lead.convertedToDealId ? <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open deal</Link> : <p className="mt-2 text-xs text-[#64748B]">Created only when status becomes Qualified.</p>}
+                            {lead.convertedToDealId && canViewDeals ? <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open deal</Link> : !lead.convertedToDealId ? <p className="mt-2 text-xs text-[#64748B]">Created when qualified or converted.</p> : null}
                         </div>
                     </div>
                 </div>
@@ -1305,8 +1316,8 @@ const LeadDetailPage = () => {
                             <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FEF9C3] flex items-center justify-center"><FileText size={14} className="text-[#CA8A04]" /></div><h3 className="text-sm font-semibold text-[#111827]">Notes</h3></div>
                         </div>
                         <div className="bg-[#F9FAFB] p-3 rounded-lg mb-3 border border-[#E5E7EB]">
-                            <Textarea placeholder="Type your note here..." className="resize-none min-h-[60px] bg-white text-sm" value={newNote} onChange={(e) => setNewNote(e.target.value)} />
-                            <div className="flex justify-end mt-2"><Button size="sm" className="bg-[#14B8A6] text-white hover:bg-[#0D9488] text-xs" onClick={handleAddNote} disabled={!newNote.trim() || isSavingNote}>{isSavingNote && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}Save Note</Button></div>
+                            <Textarea placeholder="Type your note here..." className="resize-none min-h-[60px] bg-white text-sm" value={newNote} onChange={(e) => setNewNote(e.target.value)} disabled={!canUpdateLeads} />
+                            <div className="flex justify-end mt-2"><Button size="sm" className="bg-[#14B8A6] text-white hover:bg-[#0D9488] text-xs" onClick={handleAddNote} disabled={!canUpdateLeads || !newNote.trim() || isSavingNote}>{isSavingNote && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}Save Note</Button></div>
                         </div>
                         {notes.length === 0 ? <p className="text-center text-xs text-[#9CA3AF] py-4">No notes yet</p> :
                             <div className="space-y-2 max-h-[200px] overflow-y-auto">{notes.map(note => (
@@ -1354,14 +1365,14 @@ const LeadDetailPage = () => {
                         <Mail size={15} className="mr-1.5" />
                         Email
                     </Button>
-                    <Button
+                    {canUpdateLeads && <Button
                         type="button"
                         className="rounded-xl bg-[#14B8A6] hover:bg-[#0D9488]"
                         onClick={() => navigate("/leads", { state: { editLeadId: lead.id } })}
                     >
                         <Pencil size={15} className="mr-1.5" />
                         Edit
-                    </Button>
+                    </Button>}
                 </div>
             )}
 

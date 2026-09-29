@@ -7,6 +7,7 @@ import { recordingStorageService } from './recording-storage.service';
 import { llmAdapterService } from '../copilot/llm-adapter.service';
 import { websiteAnalyticsLiveBroadcaster } from './live-broadcaster.service';
 import { config } from '../../config';
+import { postWebhook, validateWebhookUrl } from './webhook-http';
 
 const db = prisma as any;
 const MAX_EVENTS_PER_BATCH = 50;
@@ -162,21 +163,6 @@ function hostnameFromUrl(value: unknown) {
   } catch {
     return null;
   }
-}
-
-function validateWebhookUrl(value: unknown) {
-  const raw = cleanString(value, 2000);
-  if (!raw) throw new BadRequestError('Webhook URL is required', ErrorCodes.VALIDATION_FAILED);
-  let parsed: URL;
-  try { parsed = new URL(raw); } catch { throw new BadRequestError('Webhook URL is invalid', ErrorCodes.VALIDATION_FAILED); }
-  if (!['http:', 'https:'].includes(parsed.protocol)) throw new BadRequestError('Webhook URL must use http or https', ErrorCodes.VALIDATION_FAILED);
-  const host = parsed.hostname.toLowerCase();
-  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1' || host.endsWith('.local');
-  const isPrivate = /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) || /^169\.254\./.test(host);
-  if ((isLocal || isPrivate) && process.env.WEBSITE_ANALYTICS_ALLOW_PRIVATE_WEBHOOKS !== 'true') {
-    throw new BadRequestError('Private or local webhook URLs are not allowed', ErrorCodes.VALIDATION_FAILED);
-  }
-  return parsed.toString();
 }
 
 function hashIp(ip: string | undefined) {
@@ -2441,11 +2427,10 @@ export class WebsiteAnalyticsService {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (secret) headers['X-YS-Signature'] = crypto.createHmac('sha256', secret).update(body).digest('hex');
     try {
-      const response = await fetch(webhookUrl, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000) } as any);
-      const text = await response.text().catch(() => '');
+      const response = await postWebhook(webhookUrl, body, headers);
       return db.websiteAnalyticsWebhookDelivery.update({
         where: { id: delivery.id },
-        data: { status: response.ok ? 'SENT' : 'FAILED', attempts: { increment: 1 }, lastAttemptAt: new Date(), responseStatus: response.status, responseBody: text.slice(0, 1000) },
+        data: { status: response.ok ? 'SENT' : 'FAILED', attempts: { increment: 1 }, lastAttemptAt: new Date(), responseStatus: response.status, responseBody: response.body },
       });
     } catch (error: any) {
       return db.websiteAnalyticsWebhookDelivery.update({

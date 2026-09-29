@@ -144,6 +144,28 @@ describe('transactional domain-event outbox', () => {
     }));
   });
 
+  it('does not exhaust a final-attempt claim whose lease was renewed after the due scan', async () => {
+    const active = row({
+      status: 'PROCESSING', attemptCount: 5, maxAttempts: 5,
+      processingStartedAt: new Date(0), claimToken: 'active-token',
+    });
+    table.findMany.mockResolvedValue([active]);
+    table.updateMany.mockImplementation(async ({ where }: any) => ({
+      count: where.processingStartedAt?.lte ? 0 : 1,
+    }));
+
+    await new DomainEventOutboxService().processDue();
+
+    expect(table.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: active.id, tenantId: active.tenantId, status: 'PROCESSING',
+        attemptCount: 5, claimToken: 'active-token', processingStartedAt: { lte: expect.any(Date) },
+      }),
+      data: expect.objectContaining({ status: 'EXHAUSTED' }),
+    }));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('reclaims a stale processing event with a new claim token', async () => {
     table.findMany.mockResolvedValue([row({
       status: 'PROCESSING', attemptCount: 1, processingStartedAt: new Date(0), claimToken: 'dead-worker',

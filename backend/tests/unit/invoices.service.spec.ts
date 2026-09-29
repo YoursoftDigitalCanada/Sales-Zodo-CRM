@@ -363,11 +363,11 @@ describe('InvoicesService Sales CRM readiness', () => {
     expect(bookkeepingService.createInvoicePaymentReversal).toHaveBeenCalledWith('tenant-1', 'payment-1', 125, 'PARTIALLY_REFUNDED', 'user-1');
     expect(mockDb.client.updateMany).toHaveBeenCalledWith({
       where: { id: 'client-1', tenantId: 'tenant-1' },
-      data: { totalRevenue: { increment: -125 } },
+      data: { totalRevenue: { increment: '-125.00' } },
     });
     expect(mockDb.invoice.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id_tenantId: { id: 'invoice-1', tenantId: 'tenant-1' } },
-      data: expect.objectContaining({ amountPaid: 375, amountDue: 625, status: 'PARTIALLY_PAID' }),
+      data: expect.objectContaining({ amountPaid: '375.00', amountDue: '625.00', status: 'PARTIALLY_PAID' }),
     }));
     expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'payment.partiallyRefunded', expect.objectContaining({
       tenantId: 'tenant-1',
@@ -402,7 +402,7 @@ describe('InvoicesService Sales CRM readiness', () => {
       status: 'SUCCESSFUL',
     };
     mockRepository.recordPayment.mockImplementation(async (_id, _tenantId, _data, onRecorded) => {
-      await onRecorded(transactionClient, payment, { ...baseInvoice, status: 'PARTIALLY_PAID' });
+      await onRecorded(transactionClient, payment, { ...baseInvoice, status: 'PARTIALLY_PAID' }, baseInvoice);
       return {
         ...baseInvoice,
         status: 'PARTIALLY_PAID',
@@ -420,7 +420,7 @@ describe('InvoicesService Sales CRM readiness', () => {
 
     expect(transactionClient.client.updateMany).toHaveBeenCalledWith({
       where: { id: 'client-1', tenantId: 'tenant-1' },
-      data: { totalRevenue: { increment: 250 } },
+      data: { totalRevenue: { increment: '250.00' } },
     });
     expect(bookkeepingService.syncInvoicePayment).toHaveBeenCalledWith('tenant-1', 'payment-1', transactionClient);
     expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(transactionClient, 'payment.received', expect.objectContaining({
@@ -439,5 +439,45 @@ describe('InvoicesService Sales CRM readiness', () => {
       direction: 'OUTBOUND',
       to: 'billing@example.com',
     }));
+  });
+
+  it('does not repeat revenue, events, lifecycle changes, or mail for an exact keyed replay', async () => {
+    const key = '11111111-1111-4111-8111-111111111111';
+    mockRepository.recordPayment.mockResolvedValue({
+      ...baseInvoice, status: 'PAID', amountPaid: 1000, amountDue: 0,
+      paymentWasCreated: false,
+      recordedPayment: { id: 'payment-1', amount: 1000, status: 'SUCCESSFUL' },
+    });
+
+    await invoicesService.recordPayment('invoice-1', 'tenant-1', {
+      amount: 1000, paymentMethod: 'BANK_TRANSFER',
+    } as any, 'user-1', key);
+
+    expect(mockRepository.recordPayment).toHaveBeenCalledWith(
+      'invoice-1', 'tenant-1', expect.objectContaining({ amount: 1000 }), expect.any(Function), key,
+    );
+    expect(mockDb.client.updateMany).not.toHaveBeenCalled();
+    expect(bookkeepingService.syncInvoicePayment).not.toHaveBeenCalled();
+    expect(domainEventOutbox.enqueue).not.toHaveBeenCalled();
+    expect(tenantMailerService.sendPrivilegedTenantEmail).not.toHaveBeenCalled();
+    expect(activityLogger.log).not.toHaveBeenCalled();
+  });
+
+  it('rejects a refund decrease or restoration without changing financial records', async () => {
+    mockDb.invoicePayment.findFirst.mockResolvedValue({
+      id: 'payment-1', invoiceId: 'invoice-1', tenantId: 'tenant-1', clientId: 'client-1',
+      amount: 500, refundAmount: 125, status: 'PARTIALLY_REFUNDED', invoice: baseInvoice,
+    });
+
+    await expect(invoicesService.updatePaymentStatus('invoice-1', 'payment-1', 'tenant-1', {
+      status: 'PARTIALLY_REFUNDED', refundAmount: 100,
+    })).rejects.toThrow('A refund cannot be reduced');
+    await expect(invoicesService.updatePaymentStatus('invoice-1', 'payment-1', 'tenant-1', {
+      status: 'SUCCESSFUL',
+    })).rejects.toThrow('A refund cannot be reduced');
+
+    expect(mockDb.invoicePayment.update).not.toHaveBeenCalled();
+    expect(mockDb.client.updateMany).not.toHaveBeenCalled();
+    expect(bookkeepingService.createInvoicePaymentReversal).not.toHaveBeenCalled();
   });
 });

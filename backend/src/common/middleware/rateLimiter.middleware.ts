@@ -3,6 +3,26 @@ import { Request, Response } from 'express';
 import { config } from '../../config';
 import { TooManyRequestsError } from '../errors/HttpErrors';
 import { getRequestIp } from '../utils/request-ip';
+import { CORE_MODULES, ROUTE_MODULE_MAP } from '../constants/modules.guard';
+
+export function isBearerProtectedRequest(req: Request): boolean {
+  if (!/^Bearer\s+\S+$/i.test(req.get('authorization') || '')) return false;
+  const prefix = req.originalUrl.match(/^\/api\/v\d+\/([^/?]+)/)?.[1];
+  if (!prefix || prefix === 'auth') return false;
+  return (CORE_MODULES as readonly string[]).includes(prefix)
+    || Object.prototype.hasOwnProperty.call(ROUTE_MODULE_MAP, prefix);
+}
+
+export function shouldSkipDefaultRateLimit(req: Request): boolean {
+  return req.path === '/health' || req.path === '/api/health'
+    || isBearerProtectedRequest(req);
+}
+
+export function protectedRateLimitKey(req: Request): string {
+  const tenantId = req.context?.tenantId;
+  const userId = req.user?.userId;
+  return tenantId && userId ? `${tenantId}:${userId}` : getRequestIp(req);
+}
 
 /**
  * Default rate limiter configuration
@@ -21,12 +41,27 @@ export const defaultRateLimiter = rateLimit({
     });
   },
   keyGenerator: (req: Request) => {
-    // Use user ID if authenticated, otherwise use real client IP
-    return req.user?.userId || getRequestIp(req);
+    return getRequestIp(req);
   },
-  skip: (req: Request) => {
-    // Skip rate limiting for health checks
-    return req.path === '/health' || req.path === '/api/health';
+  skip: shouldSkipDefaultRateLimit,
+});
+
+// Bearer-protected routes also have a much higher, coarse IP ceiling before
+// JWT verification. The normal quota is applied per tenant/user after auth.
+export const protectedPreAuthRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: getRequestIp,
+  skip: (req: Request) => !isBearerProtectedRequest(req),
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({
+      success: false,
+      message: 'Too many requests. Please try again later.',
+      code: 'TOO_MANY_REQUESTS',
+      retryAfter: 60,
+    });
   },
 });
 
@@ -67,7 +102,8 @@ export const strictRateLimiter = rateLimiter({
  */
 export const apiRateLimiter = rateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  max: 1000, // 1000 requests per minute
+  max: 4000, // Module navigation can fan out into many authenticated requests.
+  keyGenerator: protectedRateLimitKey,
 });
 
 /**

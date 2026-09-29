@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import { Currency, ExpenseCategory, ExpenseStatus, PaymentMethod } from '@prisma/client';
+import { ledgerMoney } from '../accounting-engine/ledger/ledger-money';
 
 const expenseDate = z.string().trim().min(1, 'Payment date is required').refine(
-    (value) => !Number.isNaN(new Date(value).getTime()),
+    (value) => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(value);
+        if (!match || Number.isNaN(new Date(value).getTime())) return false;
+        const [, year, month, day] = match.map(Number);
+        const parsed = new Date(Date.UTC(year, month - 1, day));
+        return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
+    },
     'Enter a valid payment date',
 );
 
@@ -15,7 +22,9 @@ const expenseBody = z.object({
     title: z.string().trim().min(1, 'Title is required').max(200),
     description: z.string().trim().max(2000).optional().nullable(),
     category: z.nativeEnum(ExpenseCategory),
-    amount: z.coerce.number().finite().positive('Amount must be greater than zero'),
+    amount: z.coerce.number().finite().positive('Amount must be greater than zero').refine((value) => {
+        try { ledgerMoney(value, true); return true; } catch { return false; }
+    }, 'Amount must have cent precision'),
     currency: z.nativeEnum(Currency).default(Currency.CAD),
     paymentMethod: z.nativeEnum(PaymentMethod),
     paymentDate: expenseDate,

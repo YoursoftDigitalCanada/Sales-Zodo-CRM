@@ -180,6 +180,42 @@ describe('permission.middleware', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
+  it.each(['leads.view', 'lead-sources.view'])(
+    'does not let %s authorize Form submission reads and exports',
+    async (legacyPermission) => {
+      const next = jest.fn();
+      await requirePermission('forms.submissions.view')({
+        permissions: [legacyPermission],
+        employee: { role: { name: 'Sales' } },
+      } as any, {} as any, next);
+      expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
+    },
+  );
+
+  it.each(['website_analytics.create', 'website_analytics.update', 'website_analytics.delete'])(
+    'does not let analytics.export authorize %s',
+    async (permission) => {
+      const next = jest.fn();
+      await requirePermission(permission)({
+        permissions: ['analytics.export'],
+        employee: { role: { name: 'Analyst' } },
+      } as any, {} as any, next);
+      expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
+    },
+  );
+
+  it.each(['forms.submissions.view', 'website_analytics.delete'])(
+    'still allows explicit %s permission',
+    async (permission) => {
+      const next = jest.fn();
+      await requirePermission(permission)({
+        permissions: [permission],
+        employee: { role: { name: 'Analyst' } },
+      } as any, {} as any, next);
+      expect(next).toHaveBeenCalledWith();
+    },
+  );
+
   it('allows system owners through ownership checks when legacy permissions are missing', async () => {
     const getResourceOwnerId = jest.fn();
     const middleware = requireOwnershipOrPermission('employees.update', getResourceOwnerId);

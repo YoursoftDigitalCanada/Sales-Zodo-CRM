@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import { withPaymentIntent } from "@/lib/payment-intent";
 import { extractApiArray, extractApiData } from "@/types/api";
 
 export type BillingRecord = Record<string, any>;
@@ -74,8 +75,12 @@ export async function getPayments(params?: Record<string, unknown>) {
 }
 
 export async function recordPayment(data: BillingRecord) {
-  const response = await api.post("/billing/payments", data);
-  return extractApiData<BillingRecord>(response.data);
+  return withPaymentIntent('billing', data, async (idempotencyKey) => {
+    const response = await api.post("/billing/payments", data, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+    return extractApiData<BillingRecord>(response.data);
+  });
 }
 
 export async function getPayment(id: string) {

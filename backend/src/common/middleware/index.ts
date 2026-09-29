@@ -51,6 +51,7 @@ export {
   defaultRateLimiter,
   rateLimiter,
   strictRateLimiter,
+  protectedPreAuthRateLimiter,
   apiRateLimiter,
   uploadRateLimiter,
 } from './rateLimiter.middleware';

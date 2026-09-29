@@ -2333,6 +2333,25 @@ class SalesAutomationService {
     const claimed: any[] = [];
     for (const candidate of candidates) {
       if (claimed.length >= limit) break;
+      if (candidate.status === 'PROCESSING' && Number(candidate.attemptCount || 0) >= REMINDER_MAX_ATTEMPTS) {
+        await db.salesReminderSchedule.updateMany({
+          where: {
+            id: candidate.id,
+            tenantId: candidate.tenantId,
+            status: 'PROCESSING',
+            attemptCount: candidate.attemptCount,
+            processingStartedAt: { lte: staleBefore },
+          },
+          data: {
+            status: 'FAILED',
+            lastError: 'Reminder worker stopped during the final attempt; verify side effects before rescheduling',
+            claimedAt: null,
+            claimedBy: null,
+            processingStartedAt: null,
+          },
+        });
+        continue;
+      }
       if (candidate.status === 'FAILED') {
         const attemptCount = Number(candidate.attemptCount || 0);
         const lastAttemptAt = new Date(candidate.updatedAt).getTime();

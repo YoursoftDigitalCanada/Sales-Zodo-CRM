@@ -9,7 +9,7 @@ const mockProjectsRepository = {
 
 const mockDb = {
   client: { findFirst: jest.fn(), update: jest.fn() },
-  contact: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+  contact: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
   contactDeal: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
   lead: { findFirst: jest.fn(), update: jest.fn() },
   employee: { findFirst: jest.fn() },
@@ -103,6 +103,7 @@ describe('Sales CRM deal pipeline hardening', () => {
     mockAutomationIdempotencyService.getByKey.mockReset();
     mockDb.client.findFirst.mockResolvedValue({ id: 'client-1' });
     mockDb.contact.findFirst.mockResolvedValue({ id: 'contact-1', companyId: 'client-1' });
+    mockDb.contact.findMany.mockResolvedValue([]);
     mockDb.lead.findFirst.mockResolvedValue({ id: 'lead-1' });
     mockDb.employee.findFirst.mockResolvedValue({ id: 'employee-1' });
     mockDb.leadSource.findFirst.mockResolvedValue({ id: 'source-1' });
@@ -247,6 +248,26 @@ describe('Sales CRM deal pipeline hardening', () => {
     })).rejects.toThrow('Linked account does not belong to this tenant');
 
     expect(mockProjectsRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit Contact when a Deal email matches multiple people', async () => {
+    mockDb.contact.findMany.mockResolvedValue([
+      { id: 'contact-1', companyId: 'client-1' },
+      { id: 'contact-2', companyId: 'client-1' },
+    ]);
+
+    await expect(projectsService.createDeal('tenant-1', {
+      name: 'Ambiguous buyer', clientId: 'client-1',
+      email: 'buyer@example.test', phone: '+14165550100',
+    })).rejects.toThrow('Multiple Contacts use this email address');
+
+    expect(mockDb.contact.findMany).toHaveBeenCalledWith({
+      where: { tenantId: 'tenant-1', email: { equals: 'buyer@example.test', mode: 'insensitive' } },
+      take: 2,
+    });
+    expect(mockDb.contact.create).not.toHaveBeenCalled();
+    expect(mockProjectsRepository.create).not.toHaveBeenCalled();
+    expect(mockDomainEventOutbox.enqueue).not.toHaveBeenCalled();
   });
 
   it('returns a Sales CRM-safe deal projection without legacy project fields', async () => {

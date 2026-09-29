@@ -311,6 +311,7 @@ describe('BillingService production integrity', () => {
       tenantId,
       expect.objectContaining({ amount: 500, paymentMethod: 'BANK_TRANSFER' }),
       expect.any(Function),
+      undefined,
     );
     expect(mockTx.client.updateMany).toHaveBeenCalledWith({
       where: { id: invoice.clientId, tenantId },
@@ -331,6 +332,29 @@ describe('BillingService production integrity', () => {
       invoiceId: invoice.id,
     }), { entityType: 'InvoicePayment', entityId: payment.id, dedupeKey: `payment.received:${payment.id}` });
     expect(mockEventEmit).not.toHaveBeenCalledWith('payment.received', expect.anything());
+  });
+
+  it('returns an exact keyed replay after full payment without repeating revenue or bookkeeping', async () => {
+    const key = '11111111-1111-4111-8111-111111111111';
+    const payment = { id: 'payment-a', amount: 500 };
+    mockPrisma.invoice.findFirst.mockResolvedValue({ ...invoice, status: 'PAID', amountPaid: 500, amountDue: 0 });
+    mockCanonicalRecordPayment.mockResolvedValue({
+      ...invoice, status: 'PAID', amountPaid: 500, amountDue: 0,
+      recordedPayment: payment, paymentWasCreated: false,
+    });
+
+    const result = await new BillingService().recordPayment(tenantId, {
+      invoiceId: invoice.id, amount: 500, paymentMethod: 'BANK_TRANSFER',
+    }, 'actor-a', key);
+
+    expect(mockCanonicalRecordPayment).toHaveBeenCalledWith(
+      invoice.id, tenantId, expect.objectContaining({ amount: 500 }), expect.any(Function), key,
+    );
+    expect(result.payment).toBe(payment);
+    expect(mockTx.client.updateMany).not.toHaveBeenCalled();
+    expect(mockBookkeepingSync).not.toHaveBeenCalled();
+    expect(mockOutboxEnqueue).not.toHaveBeenCalled();
+    expect(mockActivityLog).not.toHaveBeenCalledWith(expect.objectContaining({ entityType: 'InvoicePayment', action: 'CREATE' }));
   });
 
   it('does not emit or log payment success when transactional bookkeeping fails', async () => {

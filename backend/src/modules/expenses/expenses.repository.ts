@@ -1,6 +1,7 @@
 import { Prisma, ExpenseStatus, ExpenseCategory } from '@prisma/client';
 import { CreateExpenseDto, UpdateExpenseDto, ExpenseQueryDto } from './expenses.dto';
 import { prisma } from '../../config/database';
+import { BadRequestError } from '../../common/errors/HttpErrors';
 
 const expenseInclude = {
     createdBy: { include: { user: { select: { firstName: true, lastName: true } } } },
@@ -8,7 +9,14 @@ const expenseInclude = {
 };
 
 export class ExpensesRepository {
+    private async assertTenantBudget(tenantId: string, budgetId: string | null | undefined, client: any) {
+        if (!budgetId) return;
+        const budget = await client.expenseBudget.findFirst({ where: { id: budgetId, tenantId }, select: { id: true } });
+        if (!budget) throw new BadRequestError('Expense budget does not belong to this tenant');
+    }
+
     async create(tenantId: string, data: CreateExpenseDto, createdById: string, client: any = prisma) {
+        await this.assertTenantBudget(tenantId, data.budgetId, client);
         return client.expense.create({
             data: {
                 tenantId,
@@ -58,6 +66,7 @@ export class ExpensesRepository {
         // Verify tenant ownership
         const existing = await client.expense.findFirst({ where: { id, tenantId } });
         if (!existing) throw new Error('Expense not found or access denied');
+        if (data.budgetId !== undefined) await this.assertTenantBudget(tenantId, data.budgetId, client);
 
         return client.expense.update({
             where: { id },

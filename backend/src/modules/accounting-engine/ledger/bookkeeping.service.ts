@@ -142,6 +142,17 @@ function addMonths(date: Date, months: number) {
   return next;
 }
 
+function utcDayStart(value: Date) {
+  const date = toDate(value);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function nextUtcDay(value: Date) {
+  const date = utcDayStart(value);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date;
+}
+
 function csvEscape(value: unknown) {
   const raw = value === null || value === undefined ? '' : String(value);
   const str = typeof value === 'string' && /^[\t\r ]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
@@ -900,7 +911,7 @@ export class BookkeepingService {
 
   private async assertPostingPeriodOpen(tenantId: string, accountId: string, postingDate: Date, database: any) {
     const closed = await database.bookkeepingReconciliation.findFirst({
-      where: { tenantId, accountId, status: 'RECONCILED', statementDate: { gte: toDate(postingDate) } },
+      where: { tenantId, accountId, status: 'RECONCILED', statementDate: { gte: utcDayStart(postingDate) } },
       select: { id: true, status: true },
     });
     if (closed?.status === 'RECONCILED') {
@@ -1610,7 +1621,7 @@ export class BookkeepingService {
     const statementDate = toDate(data.statementDate);
     const selectedIds = Array.isArray(data.transactionIds) ? data.transactionIds : [];
     if (new Set(selectedIds).size !== selectedIds.length) throw new BadRequestError('Reconciliation includes duplicate transactions', ErrorCodes.INVALID_INPUT);
-    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId: data.accountId, transactionDate: { lte: statementDate }, status: 'POSTED', isReconciled: false } }) : [];
+    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId: data.accountId, transactionDate: { lt: nextUtcDay(statementDate) }, status: 'POSTED', isReconciled: false } }) : [];
     if (selected.length !== selectedIds.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
     const systemEndingBalance = ledgerMoney(account.currentBalance);
     const statementEndingBalance = ledgerMoney(data.statementEndingBalance);
@@ -1629,7 +1640,7 @@ export class BookkeepingService {
     const selectedIds = data.transactionIds ?? (Array.isArray(existing.metadata?.transactionIds) ? existing.metadata.transactionIds : []);
     if (new Set(selectedIds).size !== selectedIds.length) throw new BadRequestError('Reconciliation includes duplicate transactions', ErrorCodes.INVALID_INPUT);
     const statementDate = data.statementDate ? toDate(data.statementDate) : existing.statementDate;
-    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId, transactionDate: { lte: statementDate }, status: 'POSTED', isReconciled: false }, select: { id: true } }) : [];
+    const selected = selectedIds.length ? await db().bookkeepingTransaction.findMany({ where: { tenantId, id: { in: selectedIds }, accountId, transactionDate: { lt: nextUtcDay(statementDate) }, status: 'POSTED', isReconciled: false }, select: { id: true } }) : [];
     if (selected.length !== selectedIds.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
     const systemEndingBalance = ledgerMoney(account.currentBalance);
     const statementEndingBalance = ledgerMoney(data.statementEndingBalance === undefined ? existing.statementEndingBalance : data.statementEndingBalance);
@@ -1678,12 +1689,12 @@ export class BookkeepingService {
         where: {
           tenantId, accountId: reconciliation.accountId,
           status: { in: ['POSTED', 'RECONCILED'] },
-          transactionDate: { gt: reconciliation.statementDate },
+          transactionDate: { gte: nextUtcDay(reconciliation.statementDate) },
         },
       });
       const futureJournal = await database.bookkeepingJournalEntry.findFirst({
         where: {
-          tenantId, status: 'POSTED', entryDate: { gt: reconciliation.statementDate },
+          tenantId, status: 'POSTED', entryDate: { gte: nextUtcDay(reconciliation.statementDate) },
           lines: { some: { tenantId, accountId: reconciliation.accountId } },
         },
         select: { id: true },
@@ -1695,7 +1706,7 @@ export class BookkeepingService {
         throw new BadRequestError('Reconciliation difference must be zero against the current account balance', ErrorCodes.INVALID_INPUT);
       }
       const selected = ids.length
-        ? await database.bookkeepingTransaction.findMany({ where: { tenantId, id: { in: ids }, accountId: reconciliation.accountId, transactionDate: { lte: reconciliation.statementDate }, status: 'POSTED', isReconciled: false }, select: { id: true } })
+        ? await database.bookkeepingTransaction.findMany({ where: { tenantId, id: { in: ids }, accountId: reconciliation.accountId, transactionDate: { lt: nextUtcDay(reconciliation.statementDate) }, status: 'POSTED', isReconciled: false }, select: { id: true } })
         : [];
       if (selected.length !== ids.length) throw new BadRequestError('Reconciliation includes invalid transactions', ErrorCodes.INVALID_INPUT);
       const reconciledAt = new Date();
@@ -2071,9 +2082,9 @@ export class BookkeepingService {
       const category = await this.defaultCategory(tenantId, this.invoiceIncomeCategoryName(payment), 'INCOME', database)
         || await this.defaultCategory(tenantId, 'Sales', 'INCOME', database);
       const created = await this.createTransaction(tenantId, this.invoicePaymentTransactionData(payment, account, category), actorUserId, client);
-      return this.syncPaymentReversalTarget(tenantId, created, amount, reason, actorUserId, client, payment.refundedAt || payment.voidedAt || undefined);
+      return this.syncPaymentReversalTarget(tenantId, created, amount, reason, actorUserId, client);
     }
-    return this.syncPaymentReversalTarget(tenantId, original, amount, reason, actorUserId, client, payment.refundedAt || payment.voidedAt || undefined);
+    return this.syncPaymentReversalTarget(tenantId, original, amount, reason, actorUserId, client);
   }
 
   async syncExpense(tenantId: string, expenseId: string, client?: Prisma.TransactionClient): Promise<Record<string, any> | null> {
@@ -2123,7 +2134,7 @@ export class BookkeepingService {
         if (!reconciledSourceIdentityMatches(existing, data)) {
           throw new BadRequestError('Reconciled expense transactions cannot change account, category, vendor, currency, payment date, or payment reference.', ErrorCodes.INVALID_INPUT);
         }
-        return this.syncSourceCorrectionTarget(tenantId, existing, expense.amount, 'EXPENSE_REDUCED', undefined, client);
+        return this.syncSourceCorrectionTarget(tenantId, existing, posted ? expense.amount : 0, 'EXPENSE_REDUCED', undefined, client);
       }
       if (transactionDataMatches(existing, data)) return existing;
       return this.updateTransaction(existing.id, tenantId, data, undefined, client);

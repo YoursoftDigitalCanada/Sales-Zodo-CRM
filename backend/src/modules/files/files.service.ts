@@ -1,6 +1,6 @@
 import { filesRepository } from './files.repository';
 import { UploadFileDto, UpdateFileDto, FileQueryDto, toFileResponseDto, StorageAnalyticsDto } from './files.dto';
-import { NotFoundError, ForbiddenError } from '../../common/errors/HttpErrors';
+import { NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { prisma } from '../../config/database';
 import { activityLogger } from '../../common/services/activity-logger.service';
@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { resolveTenantUploadPath } from './file-storage-path';
+import { isBlockedUploadType, safeDownloadMime, safePreviewMime } from './file-content-policy';
 
 // Default storage limit: 10GB per tenant
 const DEFAULT_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
@@ -58,6 +59,9 @@ export class FilesService {
     ) {
         let registered = false;
         try {
+            if (isBlockedUploadType(file.originalname, file.mimetype)) {
+                throw new BadRequestError('Active or executable file types are not allowed');
+            }
             await this.validateUploadLinks(tenantId, opts);
 
             const storagePath = resolveTenantUploadPath(file.path, tenantId);
@@ -152,7 +156,7 @@ export class FilesService {
     }
 
     // ── DOWNLOAD ──
-    async download(id: string, tenantId: string): Promise<{ filePath: string; fileName: string; mimeType: string }> {
+    private async resolveDownload(id: string, tenantId: string): Promise<{ filePath: string; fileName: string; mimeType: string }> {
         const file = await filesRepository.findById(id, tenantId);
         if (!file) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
@@ -170,6 +174,18 @@ export class FilesService {
         });
 
         return { filePath, fileName: file.originalName, mimeType: file.mimeType };
+    }
+
+    async download(id: string, tenantId: string): Promise<{ filePath: string; fileName: string; mimeType: string }> {
+        const file = await this.resolveDownload(id, tenantId);
+        return { ...file, mimeType: safeDownloadMime(file.fileName, file.mimeType) };
+    }
+
+    async preview(id: string, tenantId: string): Promise<{ filePath: string; fileName: string; mimeType: string }> {
+        const file = await this.resolveDownload(id, tenantId);
+        const mimeType = safePreviewMime(file.fileName, file.mimeType);
+        if (!mimeType) throw new BadRequestError('File type cannot be previewed safely');
+        return { ...file, mimeType };
     }
 
     // ── DOWNLOAD BY SHARE LINK ──
@@ -191,7 +207,7 @@ export class FilesService {
             throw new NotFoundError('File no longer exists', ErrorCodes.RESOURCE_NOT_FOUND);
         }
 
-        return { filePath, fileName: file.originalName, mimeType: file.mimeType };
+        return { filePath, fileName: file.originalName, mimeType: safeDownloadMime(file.originalName, file.mimeType) };
     }
 
     // ── UPDATE ──

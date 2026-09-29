@@ -1960,6 +1960,26 @@ describe('SalesAutomationService', () => {
     }));
   });
 
+  it('does not re-send a stale reminder after its final allowed attempt', async () => {
+    const { tenantMailerService } = require('../../src/common/services/tenant-mailer.service');
+    mockDb.salesReminderSchedule.findMany.mockResolvedValueOnce([{
+      id: 'reminder-exhausted', tenantId: 'tenant-1', entityType: 'Invoice', entityId: 'invoice-1',
+      reminderType: 'invoice.due.today', channel: 'EMAIL', status: 'PROCESSING',
+      processingStartedAt: new Date('2026-05-01T00:00:00.000Z'),
+      scheduledFor: new Date('2026-05-01T00:00:00.000Z'), attemptCount: 3,
+      payload: { recipientEmail: 'customer@example.com' },
+    }]);
+
+    const result = await salesAutomationService.processDueReminders(1, { workerId: 'worker-b', stuckAfterMs: 1 });
+
+    expect(result.processed).toBe(0);
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+    expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'reminder-exhausted', status: 'PROCESSING', attemptCount: 3, processingStartedAt: { lte: expect.any(Date) } }),
+      data: expect.objectContaining({ status: 'FAILED', lastError: expect.stringContaining('verify side effects') }),
+    }));
+  });
+
   it('test-trigger defaults to dry-run and creates no side effects', async () => {
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-lead', name: 'Lead follow-up', conditions: {}, actions: ['create_followup_task'], runOncePerEntity: false },

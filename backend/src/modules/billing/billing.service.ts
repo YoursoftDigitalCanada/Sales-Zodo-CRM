@@ -863,17 +863,13 @@ export class BillingService {
     return this.getPayment(id, tenantId);
   }
 
-  async recordPayment(tenantId: string, data: Record<string, any>, actorUserId?: string) {
+  async recordPayment(tenantId: string, data: Record<string, any>, actorUserId?: string, idempotencyKey?: string) {
     const invoiceId = data.invoiceId;
     if (!invoiceId) throw new BadRequestError('Payment must be linked to an invoice', ErrorCodes.VALIDATION_FAILED);
     const invoice = await prisma.invoice.findFirst({ where: { id: invoiceId, tenantId } });
     if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const amount = toNumber(data.amount);
-    const balance = toNumber((invoice as any).amountDue);
     if (amount <= 0) throw new BadRequestError('Payment amount must be greater than zero', ErrorCodes.VALIDATION_FAILED);
-    if (amount > balance) {
-      throw new BadRequestError('Payment cannot exceed invoice balance', ErrorCodes.VALIDATION_FAILED);
-    }
     await bookkeepingService.setupIfEmpty(tenantId);
     let result: Record<string, any>;
     try {
@@ -921,6 +917,7 @@ export class BillingService {
             paidByUserId: actorUserId,
           }, { entityType: 'InvoicePayment', entityId: payment.id, dedupeKey: `payment.received:${payment.id}` });
         },
+        idempotencyKey,
       ) as any;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -933,9 +930,11 @@ export class BillingService {
 
     const payment = result.recordedPayment;
     if (!payment) throw new BadRequestError('Payment could not be recorded', ErrorCodes.INVALID_INPUT);
-    const { recordedPayment: _recordedPayment, ...updatedInvoice } = result;
+    const { recordedPayment: _recordedPayment, paymentWasCreated, ...updatedInvoice } = result;
     const status = String(updatedInvoice.status || 'PARTIALLY_PAID');
-    activityLogger.log({ tenantId, entityType: 'InvoicePayment', entityId: payment.id, action: 'CREATE', module: 'billing', description: `Payment recorded for invoice ${invoice.invoiceNumber}`, userId: actorUserId, metadata: { invoiceId, amount, status } });
+    if (paymentWasCreated !== false) {
+      activityLogger.log({ tenantId, entityType: 'InvoicePayment', entityId: payment.id, action: 'CREATE', module: 'billing', description: `Payment recorded for invoice ${invoice.invoiceNumber}`, userId: actorUserId, metadata: { invoiceId, amount, status } });
+    }
     return { payment, invoice: updatedInvoice };
   }
 

@@ -12,6 +12,7 @@ const mockDb = {
   project: { findFirst: jest.fn() },
   employee: { findFirst: jest.fn() },
   contact: { findFirst: jest.fn() },
+  $transaction: jest.fn(),
 };
 
 jest.mock('../../src/modules/contacts/contacts.repository', () => ({
@@ -85,7 +86,7 @@ function contactRecord(overrides: Record<string, unknown> = {}) {
         dealId: 'deal-1',
         role: 'Decision Maker',
         isPrimary: true,
-        deal: { id: 'deal-1', name: 'Expansion Deal' },
+        deal: { id: 'deal-1', name: 'Expansion Deal', clientId: 'client-1' },
       },
     ],
     lastContactedAt: null,
@@ -101,7 +102,8 @@ describe('Sales CRM contact hardening', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDb.client.findFirst.mockResolvedValue({ id: 'client-1' });
-    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1' });
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', clientId: 'client-1' });
+    mockDb.$transaction.mockImplementation(async (work) => work(mockDb));
     mockDb.employee.findFirst.mockResolvedValue({ id: 'employee-1' });
     mockDb.contact.findFirst.mockResolvedValue(null);
     mockContactsRepository.create.mockResolvedValue(contactRecord());
@@ -188,7 +190,7 @@ describe('Sales CRM contact hardening', () => {
     });
     expect(mockDb.project.findFirst).toHaveBeenCalledWith({
       where: { id: 'deal-1', tenantId: 'tenant-1', deletedAt: null },
-      select: { id: true },
+      select: { id: true, clientId: true },
     });
     expect(mockDb.employee.findFirst).toHaveBeenCalledWith({
       where: { id: 'employee-1', tenantId: 'tenant-1', isActive: true },
@@ -224,7 +226,7 @@ describe('Sales CRM contact hardening', () => {
       dealId: 'other-deal',
     } as any)).rejects.toThrow('Linked deal does not belong to this tenant');
 
-    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1' });
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-1', clientId: 'client-1' });
     mockDb.employee.findFirst.mockResolvedValueOnce(null);
     await expect(contactsService.create('tenant-1', {
       firstName: 'Ava',
@@ -234,6 +236,17 @@ describe('Sales CRM contact hardening', () => {
       companyId: 'client-1',
       assignedToId: 'other-employee',
     } as any)).rejects.toThrow('Assigned owner does not belong to this tenant');
+  });
+
+  it('does not link a contact to a Deal from another organization in the same tenant', async () => {
+    mockDb.project.findFirst.mockResolvedValue({ id: 'deal-2', clientId: 'client-2' });
+
+    await expect(contactsService.create('tenant-1', {
+      firstName: 'Ava', lastName: 'Chen', email: 'ava@acme.test',
+      companyId: 'client-1', dealId: 'deal-2',
+    } as any)).rejects.toThrow('Linked deal belongs to a different organization');
+
+    expect(mockContactsRepository.create).not.toHaveBeenCalled();
   });
 
   it('prevents duplicate contact emails within a tenant', async () => {
@@ -264,7 +277,7 @@ describe('Sales CRM contact hardening', () => {
 
     expect(mockDb.project.findFirst).toHaveBeenCalledWith({
       where: { id: 'deal-1', tenantId: 'tenant-1', deletedAt: null },
-      select: { id: true },
+      select: { id: true, clientId: true },
     });
     expect(mockDb.contact.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
@@ -272,7 +285,7 @@ describe('Sales CRM contact hardening', () => {
         id: { not: 'contact-1' },
       }),
     }));
-    expect(mockContactsRepository.linkDeal).toHaveBeenCalledWith('tenant-1', 'contact-1', 'deal-1', undefined);
+    expect(mockContactsRepository.linkDeal).toHaveBeenCalledWith('tenant-1', 'contact-1', 'deal-1', undefined, mockDb);
   });
 
   it('returns relationship visibility for organization, owner, and deals', () => {

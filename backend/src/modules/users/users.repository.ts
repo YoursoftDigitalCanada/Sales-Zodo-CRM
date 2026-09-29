@@ -9,6 +9,7 @@ const tenantMembershipInclude = (tenantId: string) => ({
     select: {
       id: true,
       isActive: true,
+      employmentStatus: true,
       department: true,
       position: true,
       role: {
@@ -33,6 +34,7 @@ export class UsersRepository {
         id: true,
         name: true,
         isSystemRole: true,
+        permissions: { select: { permission: { select: { code: true } } } },
       },
     });
   }
@@ -47,6 +49,7 @@ export class UsersRepository {
         id: true,
         name: true,
         isSystemRole: true,
+        permissions: { select: { permission: { select: { code: true } } } },
       },
     });
   }
@@ -107,12 +110,19 @@ export class UsersRepository {
 
   async findMany(query: UserQueryDto, tenantId: string) {
     const { page = 1, limit = 20, search, status, sortBy = 'createdAt', sortOrder = 'desc' } = query;
+    const membershipWhere: Prisma.EmployeeWhereInput = {
+      tenantId,
+      ...(status === 'ACTIVE' ? { isActive: true } : {}),
+      ...(status === 'SUSPENDED' || status === 'INACTIVE'
+        ? { isActive: false, employmentStatus: status.toLowerCase() }
+        : {}),
+    };
 
     const where: Prisma.UserWhereInput = {
       employees: {
-        some: { tenantId },
+        some: membershipWhere,
       },
-      ...(status ? { status } : {}),
+      ...(status === 'ACTIVE' || status === 'PENDING_VERIFICATION' ? { status } : {}),
       ...(search
         ? {
             OR: [
@@ -177,34 +187,15 @@ export class UsersRepository {
 
   async updateStatus(id: string, tenantId: string, status: UserStatus) {
     await prisma.$transaction(async (tx) => {
-      const result = await tx.user.updateMany({
-        where: {
-          id,
-          employees: {
-            some: { tenantId },
-          },
+      const result = await tx.employee.updateMany({
+        where: { tenantId, userId: id },
+        data: {
+          isActive: status === 'ACTIVE',
+          employmentStatus: status.toLowerCase(),
         },
-        data: { status },
       });
       if (result.count === 0) {
         throw new Error('User not found or access denied');
-      }
-
-      await tx.employee.updateMany({
-        where: {
-          tenantId,
-          userId: id,
-        },
-        data: {
-          isActive: status === 'ACTIVE' || status === 'PENDING_VERIFICATION',
-        },
-      });
-
-      if (status !== 'ACTIVE') {
-        await tx.refreshToken.updateMany({
-          where: { userId: id, revokedAt: null },
-          data: { revokedAt: new Date(), revokedReason: 'ACCOUNT_STATUS_CHANGED' },
-        });
       }
     });
 
@@ -250,40 +241,19 @@ export class UsersRepository {
 
   async deactivateMembership(id: string, tenantId: string) {
     await prisma.$transaction(async (tx) => {
-      await tx.employee.updateMany({
+      const result = await tx.employee.updateMany({
         where: {
           tenantId,
           userId: id,
         },
         data: {
           isActive: false,
-        },
-      });
-
-      const result = await tx.user.updateMany({
-        where: {
-          id,
-          employees: {
-            some: { tenantId },
-          },
-        },
-        data: {
-          status: 'INACTIVE',
+          employmentStatus: 'inactive',
         },
       });
       if (result.count === 0) {
         throw new Error('User not found or access denied');
       }
-
-      await tx.refreshToken.updateMany({
-        where: {
-          userId: id,
-          revokedAt: null,
-        },
-        data: {
-          revokedAt: new Date(),
-        },
-      });
     });
   }
 }

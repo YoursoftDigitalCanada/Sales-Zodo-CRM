@@ -47,9 +47,6 @@ export class TenantsRepository {
             data: {
                 ...(data.name !== undefined && { name: data.name }),
                 ...(data.domain !== undefined && { domain: data.domain }),
-                ...(data.status !== undefined && { status: data.status }),
-                ...(data.settings !== undefined && { settings: data.settings as PrismaTypes.InputJsonValue }),
-                ...(data.subscriptionTier !== undefined && { subscriptionTier: data.subscriptionTier }),
             },
             include: tenantInclude,
         });

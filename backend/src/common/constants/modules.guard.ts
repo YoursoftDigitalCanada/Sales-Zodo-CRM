@@ -30,7 +30,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'leads': ['leads'],
     'lead-sources': ['leads'],        // sub-feature of leads
     'forms': ['leads'],               // lead capture form builder
-    'pipeline': ['leads'],
+    'pipeline': ['leads', 'projects'],
     'clients': ['clients'],
     'organizations': ['clients'],
     'contacts': ['clients'],      // sub-feature of clients
@@ -45,14 +45,14 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'timeline': ['leads', 'clients', 'projects', 'tasks', 'finance', 'team'],
 
     // Finance
-    'invoices': ['finance', 'invoices'],
+    'invoices': ['invoices'],
     'billing': ['finance', 'invoices', 'payments', 'subscriptions', 'pricing-plans'],
     'quotes': ['finance', 'quotes', 'proposals'],
     'contracts': ['finance'],
     'proposals': ['finance', 'quotes', 'proposals'],
     'services': ['finance'],
     'expenses': ['finance'],
-    'bookkeeping': ['finance', 'bookkeeping'],
+    'bookkeeping': ['bookkeeping'],
     'bookings': ['finance'],
 
     // File Management
@@ -99,10 +99,10 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'roofing-automation': ['roofing-automation'],
 
     // Tenant finance
-    'wallet': ['finance'],
+    'wallet': ['roofing-automation'],
 
     // Compatibility mount for /api/v1/v1/bookkeeping
-    'v1': ['finance', 'bookkeeping'],
+    'v1': ['bookkeeping'],
 };
 
 /**

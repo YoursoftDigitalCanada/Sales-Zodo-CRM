@@ -4,10 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Index from "./Index";
 
-const { fetchDashboardData, loadAllDeals, getNotifications } = vi.hoisted(() => ({
+const { fetchDashboardData, loadAllDeals, getNotifications, canAccessModule } = vi.hoisted(() => ({
   fetchDashboardData: vi.fn(),
   loadAllDeals: vi.fn(),
   getNotifications: vi.fn(),
+  canAccessModule: vi.fn(),
 }));
 
 vi.mock("@/features/dashboard", () => ({ fetchDashboardData }));
@@ -23,7 +24,7 @@ vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light", setTh
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/lib/access-control", () => ({
   canAccessFeature: () => true,
-  canAccessModule: () => true,
+  canAccessModule,
   canPerformAction: () => true,
 }));
 vi.mock("@/lib/public-product-config", () => ({ isRoofingProductVariant: false }));
@@ -49,6 +50,7 @@ describe("Sales dashboard deal KPIs", () => {
     fetchDashboardData.mockReset();
     loadAllDeals.mockReset();
     getNotifications.mockReset().mockResolvedValue([]);
+    canAccessModule.mockReset().mockReturnValue(true);
   });
 
   afterEach(async () => {
@@ -118,5 +120,25 @@ describe("Sales dashboard deal KPIs", () => {
     expect(container.textContent).not.toContain("Website100%");
     expect(container.textContent).not.toContain("May 16");
     expect(container.textContent).not.toContain("09:30 AM");
+  });
+
+  it("hides inaccessible dashboard widgets and dead-end AI actions for a restricted employee", async () => {
+    canAccessModule.mockImplementation((module: string) => ["dashboard", "projects"].includes(module));
+    fetchDashboardData.mockResolvedValue({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: false, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+    });
+    loadAllDeals.mockResolvedValue([]);
+
+    await act(async () => root.render(<Index />));
+
+    expect(container.textContent).toContain("Sales Pipeline");
+    expect(container.textContent).toContain("Recent Deals");
+    expect(container.textContent).not.toContain("Upcoming Activities");
+    expect(container.textContent).not.toContain("Sales Highlights");
+    expect(container.textContent).not.toContain("Deal Sources");
+    expect(container.textContent).not.toContain("Let AI work for you");
+    expect([...container.querySelectorAll("button")].some((button) => button.textContent === "Ask AI")).toBe(false);
   });
 });

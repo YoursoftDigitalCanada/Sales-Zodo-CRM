@@ -5,6 +5,7 @@ import {
     loadEmployee,
 } from '../../common/middleware/auth.middleware';
 import { requireAnyPermission, requirePermission } from '../../common/middleware/permission.middleware';
+import { requireExplicitRoofingModule } from '../../common/middleware/module.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import {
@@ -17,6 +18,7 @@ const router = Router();
 
 router.use(authenticate);
 router.use(loadEmployee);
+router.use(requireExplicitRoofingModule);
 
 // ── Get wallet info (balance, currency) ──────────────────────────────────
 router.get(

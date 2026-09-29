@@ -219,6 +219,12 @@ export class UsersService {
     if (!existing) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
+    if (status === 'PENDING_VERIFICATION') {
+      throw new BadRequestError('Verification status cannot be changed by a workspace administrator', ErrorCodes.INVALID_INPUT);
+    }
+    if (status === 'ACTIVE' && existing.status !== 'ACTIVE') {
+      throw new BadRequestError('This account is disabled at the platform level', ErrorCodes.INVALID_INPUT);
+    }
     await this.assertCanModifyMembership(actor, existing, tenantId, status !== 'ACTIVE');
 
     const user = await usersRepository.updateStatus(id, tenantId, status);
@@ -294,13 +300,34 @@ export class UsersService {
     return Boolean(actor?.role?.isSystemRole && actor.role.name === 'Owner');
   }
 
+  private isSystemAdministrator(actor?: MembershipMutationActor): boolean {
+    return Boolean(actor?.role?.isSystemRole && ['Owner', 'Admin'].includes(actor.role.name));
+  }
+
   private assertCanAssignRole(
     actor: MembershipMutationActor | undefined,
-    role: { name: string; isSystemRole?: boolean },
+    role: { name: string; isSystemRole?: boolean; permissions?: Array<{ permission: { code: string } }> },
   ): void {
     if (role.isSystemRole && ['Owner', 'Admin'].includes(role.name) && !this.isSystemOwner(actor)) {
       throw new ForbiddenError(
         'Only the workspace owner can assign Owner or Admin roles',
+        ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
+      );
+    }
+
+    if (this.isSystemAdministrator(actor)) return;
+
+    const grants = role.permissions;
+    if (!Array.isArray(grants) || !Array.isArray(actor?.permissions)) {
+      throw new ForbiddenError(
+        'Role assignment could not be verified',
+        ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
+      );
+    }
+    const actorGrants = new Set(actor.permissions);
+    if (grants.some(({ permission }) => !actorGrants.has(permission.code))) {
+      throw new ForbiddenError(
+        'You cannot assign a role with permissions you do not hold',
         ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS,
       );
     }

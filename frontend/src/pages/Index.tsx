@@ -201,7 +201,8 @@ const dashboardWidgetConfig = {
   roofEstimator: { featureId: "roofEstimator" as const, permissionModule: "roof-estimator" },
   inspections: { featureId: "leads" as const, permissionModule: "leads" },
   tasks: { featureId: "tasks" as const, permissionModule: "tasks" },
-  aiAssistant: { featureId: "aiAssistant" as const },
+  calendar: { featureId: "calendar" as const, permissionModule: "calendar" },
+  aiAssistant: { featureId: "aiAssistant" as const, permissionModule: "sales_assistant" },
 } as const;
 
 const bellTypeConfig: Record<string, { icon: ElementType; color: ThemeColor }> = {
@@ -839,7 +840,8 @@ const Index = () => {
     canViewRoofEstimator: isRoofingProductVariant && canAccessFeature(dashboardWidgetConfig.roofEstimator.featureId) && canAccessModule(dashboardWidgetConfig.roofEstimator.permissionModule),
     canViewSiteVisits: isRoofingProductVariant && canAccessFeature(dashboardWidgetConfig.inspections.featureId) && canAccessModule(dashboardWidgetConfig.inspections.permissionModule),
     canViewTasks: canAccessFeature(dashboardWidgetConfig.tasks.featureId) && canAccessModule(dashboardWidgetConfig.tasks.permissionModule),
-    canViewAiAssistant: canAccessFeature(dashboardWidgetConfig.aiAssistant.featureId),
+    canViewCalendar: canAccessFeature(dashboardWidgetConfig.calendar.featureId) && canAccessModule(dashboardWidgetConfig.calendar.permissionModule),
+    canViewAiAssistant: canAccessFeature(dashboardWidgetConfig.aiAssistant.featureId) && canAccessModule(dashboardWidgetConfig.aiAssistant.permissionModule),
     canCreateLeads: canPerformAction("leads", "create"),
     canCreateProjects: canPerformAction("projects", "create"),
   }), [accessRevision]);
@@ -1380,7 +1382,10 @@ const Index = () => {
     dashboardAccess.canViewProjects ||
     dashboardAccess.canViewClients ||
     dashboardAccess.canViewRoofEstimator ||
-    dashboardAccess.canViewSiteVisits;
+    dashboardAccess.canViewSiteVisits ||
+    dashboardAccess.canViewTasks ||
+    dashboardAccess.canViewCalendar ||
+    dashboardAccess.canViewAiAssistant;
 
   const wonLeads = leads.filter((lead) => lead.stage === "won");
   const openDeals = isRoofingProductVariant
@@ -1584,7 +1589,7 @@ const Index = () => {
       </section>
 
         <section className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1.65fr_0.9fr]">
-          <div className={`${compactCard} overflow-hidden`}>
+          {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
             <div className="flex h-12 items-center justify-between border-b border-[rgba(15,23,42,0.06)] px-4">
               <div>
                 <h2 className="text-sm font-semibold text-[#0F172A]">Sales Pipeline</h2>
@@ -1623,10 +1628,10 @@ const Index = () => {
                 </div>
               ))}
             </div>
-          </div>
+          </div> : null}
 
           <div className="space-y-3">
-            <div className={`${compactCard} overflow-hidden`}>
+            {dashboardAccess.canViewCalendar ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-11 items-center justify-between border-b border-[rgba(15,23,42,0.06)] px-4">
                 <h2 className="text-sm font-semibold text-[#0F172A]">Upcoming Activities</h2>
                 <button onClick={() => navigate("/calendar")} className="text-[11px] font-semibold text-[#159A62]">View Calendar</button>
@@ -1645,9 +1650,9 @@ const Index = () => {
                 ))}
                 {upcomingActivities.length === 0 && <p className="px-4 py-4 text-xs text-[#64748B]">No upcoming activities.</p>}
               </div>
-            </div>
+            </div> : null}
 
-            <div className={`${compactCard} overflow-hidden`}>
+            {dashboardAccess.canViewTasks ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
                 <div>
                   <h2 className="text-sm font-semibold text-[#0F172A]">Tasks</h2>
@@ -1656,29 +1661,29 @@ const Index = () => {
                 <button onClick={() => navigate("/tasks")} className="text-[11px] font-semibold text-[#159A62]">View All</button>
               </div>
               <p className="px-4 py-3 text-xs text-[#64748B]">{pendingTasksCount === 0 ? "No open tasks." : "Open Tasks to review due dates and assignments."}</p>
-            </div>
+            </div> : null}
 
-            <div className={`${compactCard} overflow-hidden`}>
+            {dashboardAccess.canViewAiAssistant && (dashboardAccess.canViewLeads || dashboardAccess.canViewTasks || dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
                 <h2 className="text-sm font-semibold text-[#0F172A]">Sales Highlights</h2>
                 <button onClick={() => navigate("/ai/sales-assistant")} className="text-[11px] font-semibold text-[#159A62]">Ask AI</button>
               </div>
               <div className="space-y-2 px-4 pb-3">
                 {[
-                  `${hotLeads.length} hot leads need attention`,
-                  `${leads.filter((lead) => lead.isStalled).length} stalled leads need follow-up`,
-                  `${pendingTasksCount} open follow-ups remain`,
-                  `${openDeals.slice(0, 3).length} deals should have next action checked`,
-                ].map((insight) => (
+                  dashboardAccess.canViewLeads && `${hotLeads.length} hot leads need attention`,
+                  dashboardAccess.canViewLeads && `${leads.filter((lead) => lead.isStalled).length} stalled leads need follow-up`,
+                  dashboardAccess.canViewTasks && `${pendingTasksCount} open follow-ups remain`,
+                  dashboardAccess.canViewProjects && `${openDeals.slice(0, 3).length} deals should have next action checked`,
+                ].filter((insight): insight is string => Boolean(insight)).map((insight) => (
                   <button key={insight} onClick={() => navigate("/ai/sales-assistant")} className="flex w-full items-center gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-left text-[11px] text-[#475569] hover:bg-[#ECFEFF]">
                     <Sparkles size={13} className="text-[#0891B2]" />
                     {insight}
                   </button>
                 ))}
               </div>
-            </div>
+            </div> : null}
 
-            <div className={`${compactCard} overflow-hidden`}>
+            {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
                 <h2 className="text-sm font-semibold text-[#0F172A]">Recent Deals</h2>
                 <button onClick={() => navigate("/deals")} className="text-[11px] font-semibold text-[#159A62]">View All</button>
@@ -1694,7 +1699,7 @@ const Index = () => {
                   </button>
                 ))}
               </div>
-            </div>
+            </div> : null}
           </div>
         </section>
 
@@ -1727,7 +1732,7 @@ const Index = () => {
             ) : <p className="pt-4 text-xs text-[#64748B]">Collection data is unavailable.</p>}
           </div> : null}
 
-          <div className={`${compactCard} p-4`}>
+          {dashboardAccess.canViewLeads ? <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#0F172A]">Deal Sources</h2>
               <span className="text-[11px] text-[#475569]">All time</span>
@@ -1749,16 +1754,16 @@ const Index = () => {
                 {sourceTotal === 0 && <p className="text-xs text-[#64748B]">No lead sources yet.</p>}
               </div>
             </div>
-          </div>
+          </div> : null}
 
-          <div className={`${compactCard} flex items-center gap-4 p-4`}>
+          {dashboardAccess.canViewAiAssistant ? <div className={`${compactCard} flex items-center gap-4 p-4`}>
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F0EEFF] text-[#6637F4]"><Sparkles size={22} /></div>
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold text-[#0F172A]">Let AI work for you</h2>
               <p className="mt-1 text-[11px] text-[#64748B]">Your AI Sales Assistant is ready to help close more deals.</p>
             </div>
             <button onClick={() => navigate("/ai/sales-assistant")} className="rounded-lg bg-[#159A62] px-4 py-2 text-[11px] font-semibold text-white shadow-sm">Open AI Assistant</button>
-          </div>
+          </div> : null}
         </section>
       </div>
     );

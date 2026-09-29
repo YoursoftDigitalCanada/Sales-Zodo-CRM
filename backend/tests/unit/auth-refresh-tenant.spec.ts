@@ -84,6 +84,7 @@ function membership(id: string, tenantId: string, status = 'ACTIVE') {
   return {
     id,
     tenantId,
+    isActive: true,
     department: null,
     position: null,
     role: {
@@ -211,6 +212,31 @@ describe('AuthService tenant-bound sessions', () => {
       message: expect.stringContaining('revoked'),
     });
     expect(mockGenerateAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects refresh for a suspended membership without revoking another tenant session', async () => {
+    mockFindRefreshToken.mockResolvedValue({
+      id: 'session-a', userId: 'user-1', revokedAt: null,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      user: {
+        id: 'user-1', email: 'user@example.com', status: 'ACTIVE',
+        employees: [
+          { ...membership('employee-a', 'tenant-a'), isActive: false },
+          membership('employee-b', 'tenant-b'),
+        ],
+      },
+    });
+    mockVerifyRefreshToken.mockReturnValue({
+      type: 'refresh', userId: 'user-1', tenantId: 'tenant-a',
+      employeeId: 'employee-a', sessionId: 'session-a',
+    });
+
+    await expect(new AuthService().refreshToken('old-refresh-token', {})).rejects.toMatchObject({
+      statusCode: 401,
+      message: expect.stringContaining('inactive'),
+    });
+    expect(mockGenerateAccessToken).not.toHaveBeenCalled();
+    expect(mockRevokeAllUserRefreshTokens).not.toHaveBeenCalled();
   });
 
   it('uses the active primary tenant membership at login', async () => {

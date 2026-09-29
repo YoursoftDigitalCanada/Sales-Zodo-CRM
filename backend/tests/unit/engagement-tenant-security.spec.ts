@@ -369,4 +369,17 @@ describe('EngagementService tenant relationship validation', () => {
 
     expect(calendarUpdate).not.toHaveBeenCalled();
   });
+
+  it('does not complete a non-meeting calendar event through the engagement endpoint', async () => {
+    calendarFindFirst.mockResolvedValue(null);
+
+    await expect(engagementService.completeMeeting('calendar-task-1', 'tenant-1', {}))
+      .rejects.toThrow('Meeting not found');
+
+    expect(calendarFindFirst).toHaveBeenCalledWith({
+      where: { id: 'calendar-task-1', tenantId: 'tenant-1', eventType: 'MEETING' },
+      select: { id: true },
+    });
+    expect(calendarUpdate).not.toHaveBeenCalled();
+  });
 });

@@ -63,13 +63,10 @@ class CopilotController {
 
             const { message, context } = parsed.data;
             const tenantId = req.context.tenantId;
-            const employeeId = (req as any).employee?.id || 'anonymous';
+            const employeeId = req.employee!.id;
 
-            // 1.5 Permission guard — block access to unauthorized module data
-            copilotPermissionGuard.validateModuleAccess(
-                req.permissions || [],
-                context?.module,
-            );
+            const access = copilotPermissionGuard.forRequest(req);
+            access.requireContext(context?.module, context?.page);
 
             // 2. Resolve entity context (hydrate lightweight context → full data)
             const resolvedContext = await contextResolverService.resolve(
@@ -77,23 +74,19 @@ class CopilotController {
                 context?.module,
                 context?.entityId,
                 message,
+                access,
+                context?.page,
             );
 
-            // 2.5 Load session history for conversational continuity
-            const sessionHistory = await copilotSessionService.getHistory(tenantId, employeeId);
-            const historyForLLM = sessionHistory.map(m => ({
-                role: m.role,
-                content: m.content,
-            }));
+            // Do not replay stored answers after their underlying data grants may have changed.
 
             // 3. Conversational CRM actions (read/update) take priority when they match
-            const actionResponse = await copilotCRMActionService.tryHandle(tenantId, employeeId, message);
+            const actionResponse = await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
 
             // 3.5 Otherwise route to intelligence strategy + generate response
             const response = actionResponse || await copilotIntelligenceService.generateResponse(
                 message,
                 resolvedContext,
-                historyForLLM,
             );
 
             // 4. Persist messages to session (user message + assistant response)
@@ -114,7 +107,6 @@ class CopilotController {
                 module: context?.module || 'general',
                 entityId: context?.entityId || null,
                 page: context?.page || null,
-                sessionMessages: sessionHistory.length + 2,
                 durationMs: Date.now() - startTime,
             });
 
@@ -124,7 +116,7 @@ class CopilotController {
                 context: {
                     module: resolvedContext.module,
                     entityId: resolvedContext.entityId || null,
-                    businessType: resolvedContext.aiContext.businessType,
+                    businessType: resolvedContext.aiContext?.businessType || 'general',
                 },
                 suggestedActions: response.suggestedActions,
                 suggestedFollowUps: response.suggestedFollowUps,
@@ -143,7 +135,8 @@ class CopilotController {
     async clearHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
-            const employeeId = (req as any).employee?.id || 'anonymous';
+            copilotPermissionGuard.forRequest(req);
+            const employeeId = req.employee!.id;
 
             await copilotSessionService.clearHistory(tenantId, employeeId);
 

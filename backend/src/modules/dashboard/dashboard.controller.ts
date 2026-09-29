@@ -39,6 +39,12 @@ export class DashboardController {
       const summary = await dashboardService.getSummary({
         tenantId: req.context.tenantId,
         permissions: req.permissions || [],
+        enabledModules: Array.isArray((req.tenant?.settings as { enabledModules?: unknown } | null)?.enabledModules)
+          ? ((req.tenant?.settings as { enabledModules: unknown[] }).enabledModules)
+              .filter((value): value is string => typeof value === 'string')
+          : [],
+        isSystemAdmin: Boolean(req.employee?.role?.isSystemRole
+          && ['Owner', 'Admin'].includes(req.employee.role.name)),
         dataAccess: req.dataAccess,
         includes,
       });

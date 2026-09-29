@@ -34,7 +34,7 @@ router.put('/pricing-plans/:id', requirePermission(PERMISSIONS.PRICING_PLANS_UPD
 router.get('/invoices', requirePermission(PERMISSIONS.INVOICES_VIEW), billingController.listInvoices.bind(billingController));
 router.post('/invoices', requirePermission(PERMISSIONS.INVOICES_CREATE), validate(bodySchema), billingController.createInvoice.bind(billingController));
 router.patch('/invoices/:id/sent', requirePermission(PERMISSIONS.INVOICES_UPDATE), validate(idSchema), billingController.markInvoiceSent.bind(billingController));
-router.patch('/invoices/:id/paid', requirePermission(PERMISSIONS.INVOICES_MARK_PAID), validate(idSchema), validate(bodySchema), billingController.markInvoicePaid.bind(billingController));
+router.patch('/invoices/:id/paid', requireTenantModules('payments'), requirePermission(PERMISSIONS.PAYMENTS_CREATE), requirePermission(PERMISSIONS.INVOICES_MARK_PAID), validate(idSchema), validate(bodySchema), billingController.markInvoicePaid.bind(billingController));
 
 router.get('/payments', requirePermission(PERMISSIONS.PAYMENTS_VIEW), billingController.listPayments.bind(billingController));
 router.post('/payments', requirePermission(PERMISSIONS.PAYMENTS_CREATE), validate(createPaymentBodySchema), billingController.recordPayment.bind(billingController));

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, loadEmployee } from '../../common/middleware/auth.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
+import { requireTenantModules } from '../../common/middleware/module.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { engagementController } from './engagement.controller';
@@ -28,8 +29,8 @@ router.post('/calls', requirePermission(PERMISSIONS.CALLS_CREATE), validate(body
 router.put('/calls/:id', requirePermission(PERMISSIONS.CALLS_UPDATE), validate(idSchema), validate(bodySchema), engagementController.updateCall.bind(engagementController));
 router.delete('/calls/:id', requirePermission(PERMISSIONS.CALLS_DELETE), validate(idSchema), engagementController.deleteCall.bind(engagementController));
 
-router.post('/meetings', requirePermission(PERMISSIONS.MEETINGS_CREATE), validate(bodySchema), engagementController.scheduleMeeting.bind(engagementController));
-router.patch('/meetings/:id/complete', requirePermission(PERMISSIONS.MEETINGS_UPDATE), validate(idSchema), validate(bodySchema), engagementController.completeMeeting.bind(engagementController));
-router.post('/notes', requirePermission(PERMISSIONS.TASKS_CREATE), validate(bodySchema), engagementController.logNote.bind(engagementController));
+router.post('/meetings', requireTenantModules('calendar'), requirePermission(PERMISSIONS.MEETINGS_CREATE), validate(bodySchema), engagementController.scheduleMeeting.bind(engagementController));
+router.patch('/meetings/:id/complete', requireTenantModules('calendar'), requirePermission(PERMISSIONS.MEETINGS_UPDATE), validate(idSchema), validate(bodySchema), engagementController.completeMeeting.bind(engagementController));
+router.post('/notes', requireTenantModules('tasks'), requirePermission(PERMISSIONS.TASKS_CREATE), validate(bodySchema), engagementController.logNote.bind(engagementController));
 
 export default router;

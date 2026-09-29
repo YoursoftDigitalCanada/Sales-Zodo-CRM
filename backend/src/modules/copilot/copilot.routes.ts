@@ -11,6 +11,8 @@
 
 import { Router } from 'express';
 import { loadEmployee } from '../../common/middleware/auth.middleware';
+import { requirePermission } from '../../common/middleware/permission.middleware';
+import { PERMISSIONS } from '../../common/constants/permissions';
 import { copilotController } from './copilot.controller';
 
 const router = Router();
@@ -20,11 +22,13 @@ router.use(loadEmployee);
 
 // ── Main copilot endpoint ───────────────────────────────────────────────
 router.post('/ask',
+    requirePermission(PERMISSIONS.SALES_ASSISTANT_VIEW),
     copilotController.ask.bind(copilotController),
 );
 
 // ── Clear session history ───────────────────────────────────────────────
 router.delete('/history',
+    requirePermission(PERMISSIONS.SALES_ASSISTANT_VIEW),
     copilotController.clearHistory.bind(copilotController),
 );
 

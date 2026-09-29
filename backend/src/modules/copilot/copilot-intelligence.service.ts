@@ -137,6 +137,9 @@ class CopilotIntelligenceService {
         ctx: ResolvedCopilotContext,
         history?: Array<{ role: 'user' | 'assistant'; content: string }>,
     ): Promise<CopilotResponse> {
+        if (!ctx.hasMetrics) {
+            return this.generateWithoutMetrics(ctx);
+        }
         const intent = classifyIntent(message);
 
         // Try LLM for generative intents
@@ -149,6 +152,27 @@ class CopilotIntelligenceService {
 
         // Deterministic engine (primary path)
         return this.generateDeterministicResponse(message, ctx);
+    }
+
+    private generateWithoutMetrics(ctx: ResolvedCopilotContext): CopilotResponse {
+        if (!ctx.entityData) {
+            return {
+                answer: ctx.metricLines.length
+                    ? ctx.metricLines.join('\n')
+                    : 'Business metrics are unavailable with your current access. I can still help with records you are permitted to view.',
+                suggestedActions: [],
+                suggestedFollowUps: [],
+            };
+        }
+
+        const lines = [`**${ctx.entityData.name || 'Record'}**`, ''];
+        for (const [key, value] of Object.entries(ctx.entityData)) {
+            if (key !== 'type' && key !== 'id' && key !== 'name' && value !== null && value !== undefined) {
+                lines.push(`• **${key}:** ${String(value)}`);
+            }
+        }
+        if (ctx.metricLines.length) lines.push('', ...ctx.metricLines);
+        return { answer: lines.join('\n'), suggestedActions: [], suggestedFollowUps: [] };
     }
 
     /** Attempt LLM-based generation with proper context and fallback */

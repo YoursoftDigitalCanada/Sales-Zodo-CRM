@@ -155,6 +155,11 @@ router.delete(
 
 // Data-level access management
 router.get('/:id/access', requirePermission(PERMISSIONS.EMPLOYEES_VIEW), validate(employeeIdSchema), employeesController.getAccess.bind(employeesController));
-router.put('/:id/access', requirePermission(PERMISSIONS.EMPLOYEES_UPDATE), validate(employeeIdSchema), employeesController.setAccess.bind(employeesController));
+// setAccess replaces both grant lists, including when either list is omitted.
+router.put('/:id/access', requireAllPermissions([
+    PERMISSIONS.EMPLOYEES_UPDATE,
+    PERMISSIONS.CLIENTS_ASSIGN,
+    PERMISSIONS.PROJECTS_MANAGE_MEMBERS,
+]), validate(employeeIdSchema), employeesController.setAccess.bind(employeesController));
 
 export default router;

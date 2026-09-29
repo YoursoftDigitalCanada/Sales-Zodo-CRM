@@ -12,6 +12,7 @@ import { invoicesService } from '../invoices/invoices.service';
 import { projectsService } from '../projects/projects.service';
 import { quotesService } from '../quotes/quotes.service';
 import { tasksService } from '../tasks/tasks.service';
+import { isLegacyRoofingDeploymentEnabled, LEGACY_ROOFING_AUTOMATION_MODULE } from '../automation/legacy-automation.guard';
 
 type LeadsListResult = Awaited<ReturnType<typeof leadsService.getMany>>;
 type ClientsListResult = Awaited<ReturnType<typeof clientsService.getMany>>;
@@ -207,8 +208,13 @@ export class DashboardService {
     enabled: boolean | undefined,
     permissions: Set<string>,
     permissionCode: string,
+    enabledModules: Set<string>,
+    moduleSlug: string,
+    isSystemAdmin: boolean,
   ): boolean {
-    return enabled !== false && permissions.has(permissionCode);
+    return enabled !== false
+      && enabledModules.has(moduleSlug)
+      && (isSystemAdmin || permissions.has(permissionCode));
   }
 
   private async safeLoad<T>(label: string, fallback: T, loader: () => Promise<T>): Promise<T> {
@@ -310,13 +316,18 @@ export class DashboardService {
   async getSummary(input: {
     tenantId: string;
     permissions: string[];
+    enabledModules: string[];
+    isSystemAdmin?: boolean;
     dataAccess?: DataAccessContext;
     includes?: DashboardSummaryIncludes;
   }): Promise<DashboardSummaryDto> {
     const permissions = new Set(input.permissions);
+    const enabledModules = new Set(input.enabledModules);
     const includes = input.includes ?? {};
+    const shouldLoad = (enabled: boolean | undefined, permission: string, moduleSlug: string) =>
+      this.shouldLoad(enabled, permissions, permission, enabledModules, moduleSlug, Boolean(input.isSystemAdmin));
 
-    const leadsPromise = this.shouldLoad(includes.includeLeads, permissions, PERMISSIONS.LEADS_VIEW)
+    const leadsPromise = shouldLoad(includes.includeLeads, PERMISSIONS.LEADS_VIEW, 'leads')
       ? this.safeLoad('leads', EMPTY_LEADS_RESULT, () => leadsService.getMany(input.tenantId, {
           limit: 20,
           sortBy: 'createdAt',
@@ -324,7 +335,7 @@ export class DashboardService {
         }, input.dataAccess))
       : Promise.resolve(EMPTY_LEADS_RESULT);
 
-    const invoicesPromise = this.shouldLoad(includes.includeInvoices, permissions, PERMISSIONS.INVOICES_VIEW)
+    const invoicesPromise = shouldLoad(includes.includeInvoices, PERMISSIONS.INVOICES_VIEW, 'invoices')
       ? this.safeLoad('invoices', EMPTY_INVOICES_RESULT, () => invoicesService.getMany(input.tenantId, {
           limit: 20,
           sortBy: 'issueDate',
@@ -332,12 +343,13 @@ export class DashboardService {
         }))
       : Promise.resolve(EMPTY_INVOICES_RESULT);
 
-    const revenuePromise = this.shouldLoad(includes.includeInvoices, permissions, PERMISSIONS.INVOICES_VIEW)
+    const revenuePromise = shouldLoad(includes.includeInvoices, PERMISSIONS.INVOICES_VIEW, 'invoices')
+      && shouldLoad(includes.includeInvoices, PERMISSIONS.PAYMENTS_VIEW, 'payments')
       ? this.safeLoad<RevenueSummary>('revenue', { collected: 0, currentPeriod: 0, previousPeriod: 0, available: false },
           () => this.getRevenueSummary(input.tenantId))
       : Promise.resolve<RevenueSummary>({ collected: 0, currentPeriod: 0, previousPeriod: 0, available: false });
 
-    const projectsPromise = this.shouldLoad(includes.includeProjects, permissions, PERMISSIONS.PROJECTS_VIEW)
+    const projectsPromise = shouldLoad(includes.includeProjects, PERMISSIONS.PROJECTS_VIEW, 'projects')
       ? this.safeLoad('projects', EMPTY_PROJECTS_RESULT, () => projectsService.getMany(input.tenantId, {
           limit: 20,
           sortBy: 'createdAt',
@@ -345,7 +357,7 @@ export class DashboardService {
         }, input.dataAccess))
       : Promise.resolve(EMPTY_PROJECTS_RESULT);
 
-    const clientsPromise = this.shouldLoad(includes.includeClients, permissions, PERMISSIONS.CLIENTS_VIEW)
+    const clientsPromise = shouldLoad(includes.includeClients, PERMISSIONS.CLIENTS_VIEW, 'clients')
       ? this.safeLoad('clients', EMPTY_CLIENTS_RESULT, () => clientsService.getMany(input.tenantId, {
           limit: 20,
           sortBy: 'createdAt',
@@ -353,11 +365,11 @@ export class DashboardService {
         }, input.dataAccess))
       : Promise.resolve(EMPTY_CLIENTS_RESULT);
 
-    const tasksPromise = this.shouldLoad(includes.includeTasks, permissions, PERMISSIONS.TASKS_VIEW)
+    const tasksPromise = shouldLoad(includes.includeTasks, PERMISSIONS.TASKS_VIEW, 'tasks')
       ? this.safeLoad('tasks', EMPTY_TASK_STATS, () => tasksService.getStatistics(input.tenantId, input.dataAccess))
       : Promise.resolve(EMPTY_TASK_STATS);
 
-    const quotesPromise = this.shouldLoad(includes.includeQuotes, permissions, PERMISSIONS.QUOTES_VIEW)
+    const quotesPromise = shouldLoad(includes.includeQuotes, PERMISSIONS.QUOTES_VIEW, 'finance')
       ? this.safeLoad('quotes', EMPTY_QUOTES_RESULT, () => quotesService.getMany(input.tenantId, {
           limit: 20,
           sortBy: 'createdAt',
@@ -365,7 +377,8 @@ export class DashboardService {
         }))
       : Promise.resolve(EMPTY_QUOTES_RESULT);
 
-    const inspectionsPromise = this.shouldLoad(includes.includeInspections, permissions, PERMISSIONS.LEADS_VIEW)
+    const inspectionsPromise = isLegacyRoofingDeploymentEnabled()
+      && shouldLoad(includes.includeInspections, PERMISSIONS.LEADS_VIEW, LEGACY_ROOFING_AUTOMATION_MODULE)
       ? this.safeLoad('inspections', [], () => this.getRecentInspections(input.tenantId, input.dataAccess))
       : Promise.resolve([]);
 

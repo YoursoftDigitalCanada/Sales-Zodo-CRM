@@ -26,6 +26,7 @@ export interface InviteUserDto {
 
 export interface MembershipMutationActor {
   employeeId?: string;
+  permissions?: string[];
   role?: {
     name: string;
     isSystemRole: boolean;
@@ -103,6 +104,7 @@ type UserMembershipRecord = {
   employees?: Array<{
     id: string;
     isActive: boolean;
+    employmentStatus?: string;
     department: string | null;
     position: string | null;
     role: { id: string; name: string } | null;
@@ -111,10 +113,15 @@ type UserMembershipRecord = {
 
 export function toUserResponseDto(user: UserMembershipRecord): UserResponseDto {
   const membership = user.employees?.[0] || null;
+  const status: UserStatus = user.status !== 'ACTIVE'
+    ? user.status
+    : membership && !membership.isActive
+      ? membership.employmentStatus === 'suspended' ? 'SUSPENDED' : 'INACTIVE'
+      : 'ACTIVE';
   const membershipStatus: UserResponseDto['membershipStatus'] =
-    !membership || !membership.isActive || user.status === 'INACTIVE' || user.status === 'SUSPENDED'
+    !membership || !membership.isActive || status === 'INACTIVE' || status === 'SUSPENDED'
       ? 'suspended'
-      : user.status === 'PENDING_VERIFICATION' || !user.lastLoginAt
+      : status === 'PENDING_VERIFICATION' || !user.lastLoginAt
         ? 'invited'
         : 'active';
 
@@ -126,7 +133,7 @@ export function toUserResponseDto(user: UserMembershipRecord): UserResponseDto {
     fullName: `${user.firstName} ${user.lastName}`.trim(),
     phone: user.phone,
     avatar: user.avatar,
-    status: user.status,
+    status,
     emailVerified: user.emailVerified,
     lastLoginAt: user.lastLoginAt,
     employeeId: membership?.id || null,

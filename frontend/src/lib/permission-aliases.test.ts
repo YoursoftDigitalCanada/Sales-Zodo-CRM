@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasPermissionWithAliases } from './permission-aliases';
 
-describe('permission aliases', () => {
+describe('independent permission grants', () => {
   it.each([
     ['sales_assistant.view', 'analytics.view'],
     ['email_generator.view', 'emails.view'],
@@ -12,11 +12,17 @@ describe('permission aliases', () => {
     expect(hasPermissionWithAliases([required], required)).toBe(true);
   });
 
-  it('retains documented compatibility aliases outside the independent AI tools', () => {
-    expect(hasPermissionWithAliases(['tasks.view'], 'calls.view')).toBe(true);
-  });
-
-  it('keeps Form Builder compatibility aliases aligned with lead access', () => {
-    expect(hasPermissionWithAliases(['lead-sources.view'], 'forms.view')).toBe(true);
+  it.each([
+    ['calls.view', 'tasks.view'],
+    ['meetings.view', 'calendar.view'],
+    ['payments.view', 'invoices.view'],
+    ['reports.view', 'analytics.view'],
+    ['forms.view', 'leads.view'],
+    ['forms.submissions.view', 'lead-sources.view'],
+    ['website_analytics.delete', 'analytics.export'],
+    ['email_templates.view', 'emails.view'],
+  ])('does not allow %s through %s', (required, legacy) => {
+    expect(hasPermissionWithAliases([legacy], required)).toBe(false);
+    expect(hasPermissionWithAliases([required], required)).toBe(true);
   });
 });

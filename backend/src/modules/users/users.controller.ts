@@ -9,6 +9,7 @@ export class UsersController {
   private getActor(req: Request) {
     return {
       employeeId: req.employee?.id,
+      permissions: req.permissions || [],
       role: req.employee?.role
         ? {
             name: req.employee.role.name,

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PERMISSIONS } from '../../../common/constants/permissions';
-import { requireAnyPermission } from '../../../common/middleware/permission.middleware';
+import { requireTenantModules } from '../../../common/middleware/module.middleware';
+import { requireAnyPermission, requirePermission } from '../../../common/middleware/permission.middleware';
 import { validate } from '../../../common/middleware/validate.middleware';
 import { importSessionController } from './import-session.controller';
 import {
@@ -17,11 +18,12 @@ import {
 } from './import-session.validators';
 
 const router = Router();
+router.use(requireTenantModules('bookkeeping'));
 
-const canCreateBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_CREATE, PERMISSIONS.EXPENSES_CREATE]);
-const canViewBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_VIEW]);
-const canUpdateBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_UPDATE, PERMISSIONS.EXPENSES_UPDATE]);
-const canDeleteBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_DELETE, PERMISSIONS.EXPENSES_DELETE]);
+const canCreateBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_CREATE);
+const canViewBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_VIEW);
+const canUpdateBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_UPDATE);
+const canDeleteBookkeeping = requirePermission(PERMISSIONS.BOOKKEEPING_DELETE);
 const canExportBookkeeping = requireAnyPermission([PERMISSIONS.BOOKKEEPING_EXPORT, PERMISSIONS.BOOKKEEPING_REPORTS, PERMISSIONS.BOOKKEEPING_VIEW]);
 
 // Import Sessions

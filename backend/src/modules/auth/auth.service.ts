@@ -503,6 +503,12 @@ export class AuthService {
         ErrorCodes.TENANT_ACCESS_DENIED
       );
     }
+    if (!employee.isActive) {
+      throw new UnauthorizedError(
+        'Your access to this organization is inactive',
+        ErrorCodes.TENANT_ACCESS_DENIED
+      );
+    }
 
     this.assertTenantCanAuthenticate(employee.tenant.status);
     await settingsManager.assertIpAllowed(employee.tenantId, metadata.ipAddress);

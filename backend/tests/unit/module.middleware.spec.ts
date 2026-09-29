@@ -114,14 +114,16 @@ describe('module.middleware', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  it('still blocks finance routes when neither finance nor a child module is enabled', () => {
+  it('requires the invoice child module even when finance is enabled', () => {
     const next = runModuleGuard('/invoices?limit=5', ['dashboard', 'leads']);
     const error = next.mock.calls[0]?.[0];
 
     expect(error).toMatchObject({
       statusCode: 403,
-      message: expect.stringContaining('finance'),
+      message: expect.stringContaining('invoices'),
     });
+    expect(runModuleGuard('/invoices?limit=5', ['dashboard', 'finance']).mock.calls[0]?.[0])
+      .toMatchObject({ statusCode: 403, message: expect.stringContaining('invoices') });
   });
 
   it('blocks stale roof-estimator access in Sales CRM deployments even if the tenant setting still exists', () => {

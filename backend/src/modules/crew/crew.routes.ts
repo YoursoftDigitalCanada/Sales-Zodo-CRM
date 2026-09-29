@@ -3,7 +3,7 @@ import { crewService } from './crew.service';
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { loadEmployee } from '../../common/middleware/auth.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
-import { requireExplicitRoofingModule } from '../../common/middleware/module.middleware';
+import { requireExplicitRoofingModule, requireTenantModules } from '../../common/middleware/module.middleware';
 
 const router = Router();
 
@@ -30,7 +30,7 @@ export function isGenericCrewRoute(path: string): boolean {
 
 export function requireCrewRouteModule(req: Request, res: Response, next: NextFunction): void {
     if (isGenericCrewRoute(req.path)) {
-        return next();
+        return requireTenantModules(req.path === '/profile' || req.path.startsWith('/profile/') ? 'team' : 'time-tracking')(req, res, next);
     }
     return requireExplicitRoofingModule(req, res, next);
 }

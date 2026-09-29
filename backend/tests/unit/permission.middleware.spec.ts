@@ -145,7 +145,7 @@ describe('permission.middleware', () => {
     });
   });
 
-  it('uses aliases for any/all permission checks', async () => {
+  it('requires explicit grants for any/all permission checks', async () => {
     const anyMiddleware = requireAnyPermission(['payments.view', 'reports.view']);
     const allMiddleware = requireAllPermissions(['payments.view', 'reports.view']);
     const anyNext = jest.fn();
@@ -159,11 +159,11 @@ describe('permission.middleware', () => {
     await anyMiddleware(req, {} as any, anyNext);
     await allMiddleware(req, {} as any, allNext);
 
-    expect(anyNext).toHaveBeenCalledWith();
-    expect(allNext).toHaveBeenCalledWith();
+    expect(anyNext.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
+    expect(allNext.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
   });
 
-  it('keeps Form Builder compatibility aliases aligned with lead access', async () => {
+  it('keeps Form Builder independent from lead-source access', async () => {
     const middleware = requirePermission('forms.view');
     const next = jest.fn();
 
@@ -177,7 +177,7 @@ describe('permission.middleware', () => {
       next,
     );
 
-    expect(next).toHaveBeenCalledWith();
+    expect(next.mock.calls[0]?.[0]).toMatchObject({ statusCode: 403 });
   });
 
   it.each(['leads.view', 'lead-sources.view'])(

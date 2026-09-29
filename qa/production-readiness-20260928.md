@@ -1,5 +1,15 @@
 # Sales CRM Production Readiness QA
 
+## 2026-09-29 Production Database Preflight (No Deployment)
+
+**Verdict: NO-GO.** A pinned-host-key SSH session reached the Sales CRM VPS. The running checkout remained at `ff71f655af442f9eceb8da1f3c01aae6906be981`, three commits behind the current `origin/main` baseline. Its production database (`sales_zodo_crm`) reported 64 applied migrations and no pending migrations for the running code. No production checkout, migration, process, or frontend asset was changed.
+
+- The live database contains 641 `POSTED` bookkeeping transactions across four tenants, zero reconciled transactions, and zero `BookkeepingJournalEntry` rows. This confirms that historical balanced-journal backfill and report parity are material deployment gates, not an empty-data hypothetical.
+- A root-only (`0600`) 109,018,905-byte custom-format `pg_dump` was saved at `/var/backups/sales-zodo-crm/preflight-20260929-e852540.dump`. `pg_restore --list` succeeded and the archive restored successfully to a disposable same-host database. Treat this file as sensitive customer data and apply the normal backup retention policy.
+- The disposable database retained the 641/0 transaction/journal counts. Against release `e852540`, all 15 pending migrations applied and Prisma reported 79 migrations up to date. The migrated clone still had 641 posted transactions and no journals; the migrations do not repair historical accounting.
+- The required `prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --exit-code` gate returned **2**, not zero. It found production-only `email_repair_backup_20260527` and `email_attachment_repair_backup_20260527` tables and unexpected `gen_random_uuid()` ID defaults on `ImportSession`, `RawTransaction`, and `UploadedFile`. The current deploy script would stop after applying production migrations and before restarting the backend. Preserve the backup tables; resolve this drift without weakening the verification gate, then repeat the clone rehearsal.
+- The disposable database and detached code worktree were removed after testing. The backup remains. The live database and service were not modified. The current workflow still lacks its SSH-key secrets, so transport also needs a reviewed repair before deployment.
+
 ## 2026-09-29 Checkpoint Publication
 
 The complete 545-path worktree, including 15 Prisma migrations, was committed as `c8533b2` and pushed to `codex/full-production-readiness-20260928`. This is a review checkpoint, not a production release. `main` and production remain unchanged. The local backend suite, backend build, frontend suite/build, disposable Prisma migration status, and schema diff passed. Production deployment remains blocked by the historical accounting and staging gates below and by missing `VPS_HOST`, `VPS_USER`, and `VPS_SSH_PRIVATE_KEY` Actions secrets required by the modified deploy workflow. Do not apply the historical reconciliation migration to production without a backup, populated-data review, and rollback rehearsal.

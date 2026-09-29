@@ -194,7 +194,10 @@ const normalizePrimaryNavigation = (markup, route) => {
     /<div\b[^>]*class=(['"])[^'"]*\bnav-links\b[^'"]*\1[^>]*>/i,
     navigation,
   );
-  updated = updated.replace(/\s*<a\b[^>]*class=(['"])[^'"]*\bnav-signin\b[^'"]*\1[^>]*>[\s\S]*?<\/a>/gi, "");
+  updated = updated.replace(
+    /\s*<a\b[^>]*class=(['"])[^'"]*\bnav-signin\b[^'"]*\1[^>]*>[\s\S]*?<\/a>/gi,
+    '\n        <a class="nav-login" href="/login">Login</a>',
+  );
   return updated;
 };
 

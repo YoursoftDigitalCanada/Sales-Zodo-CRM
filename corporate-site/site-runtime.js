@@ -671,6 +671,7 @@
             <img src="/zodo-site/assets/zodofavicon512by512.svg" alt="ZODO">
           </a>
           <div class="zodo-mobile-menu__header-actions">
+            <a class="zodo-mobile-menu__login" href="/login">Login</a>
             <a class="zodo-mobile-menu__demo" href="/book-demo">Get demo</a>
             <button class="zodo-mobile-menu__close" type="button" aria-label="Close menu">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>

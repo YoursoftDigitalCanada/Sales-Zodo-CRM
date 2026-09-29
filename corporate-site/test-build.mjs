@@ -94,8 +94,12 @@ for (const route of primaryPageRoutes) {
   assert.match(navbar, /href=["']\/contact["'][^>]*>Contact Us<\/a>/i, `${route} is missing Contact Us`);
   assert.match(navbar, />\s*Industries\s*<svg/i, `${route} is missing Industries`);
   assert.match(navbar, /class=["'][^"']*\bbtn-getdemo\b[^"']*["']/i, `${route} is missing Get demo`);
+  assert.match(navbar, /<a\s+class=["']nav-login["']\s+href=["']\/login["']>Login<\/a>\s*<button\s+class=["']btn-getdemo["']/i, `${route} is missing Login beside Get demo`);
   assert.doesNotMatch(navbar, /\bnav-signin\b|>\s*(?:About Us|Blog(?: details?)?|Sign in|Pricing)\s*</i, `${route} contains an excluded navbar item`);
 }
+
+const mobileRuntime = await readFile(path.join(dist, "assets/site-runtime.js"), "utf8");
+assert.match(mobileRuntime, /class="zodo-mobile-menu__login" href="\/login">Login<\/a>\s*<a class="zodo-mobile-menu__demo" href="\/book-demo">Get demo<\/a>/, "Mobile menu is missing Login beside Get demo");
 
 const primaryPagesHtml = (
   await Promise.all(primaryPageRoutes.map((route) => readFile(path.join(dist, route), "utf8")))

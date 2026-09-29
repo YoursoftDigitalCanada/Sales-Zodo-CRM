@@ -51,4 +51,15 @@ describe('CsvParserService', () => {
 
     expect(parsed.normalized).toEqual([]);
   });
+
+  it('keeps an equal debit and credit distinct for duplicate detection', () => {
+    const parsed = csvParserService.parse([
+      'Date,Description,Debit,Credit',
+      '2026-09-28,Payment correction,100,',
+      '2026-09-28,Payment correction,,100',
+    ].join('\n'), 'bank.csv');
+    expect(parsed.normalized).toHaveLength(2);
+    expect(csvParserService.generateHash(parsed.normalized[0], 'bank-1'))
+      .not.toBe(csvParserService.generateHash(parsed.normalized[1], 'bank-1'));
+  });
 });

@@ -8,6 +8,7 @@ const mockRepository = {
 };
 
 const mockDb = {
+  tenant: { findUnique: jest.fn() },
   client: { findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
   contact: { findFirst: jest.fn() },
   project: { findFirst: jest.fn() },
@@ -137,6 +138,21 @@ describe('InvoicesService Sales CRM readiness', () => {
     (tenantMailerService.getTenantSender as jest.Mock).mockResolvedValue({ senderName: 'Acme CRM', senderEmail: 'billing@example.com' });
     (tenantMailerService.sendTenantEmail as jest.Mock).mockResolvedValue({ sent: true });
     (communicationLogService.createSafe as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('returns only the current tenant invoice defaults, including due-on-receipt terms', async () => {
+    mockDb.tenant.findUnique.mockResolvedValue({
+      id: 'tenant-1',
+      settings: { financePreferences: { paymentTermsDays: 0 } },
+      tenantSettings: { invoicePrefix: 'ACME-', invoiceTerms: 'Payment due on receipt.', currency: 'CAD' },
+    });
+
+    await expect(invoicesService.getCreationDefaults('tenant-1')).resolves.toEqual({
+      invoicePrefix: 'ACME-', paymentTermsDays: 0, terms: 'Payment due on receipt.', currency: 'CAD',
+    });
+    expect(mockDb.tenant.findUnique).toHaveBeenCalledWith({
+      where: { id: 'tenant-1' }, include: { tenantSettings: true },
+    });
   });
 
   it('creates invoices with tenant-validated company, contact, deal, proposal, and contract links', async () => {
@@ -358,6 +374,18 @@ describe('InvoicesService Sales CRM readiness', () => {
       paymentId: 'payment-1',
       refundAmount: 125,
     }), expect.objectContaining({ entityType: 'InvoicePayment', entityId: 'payment-1' }));
+  });
+
+  it('rejects a cancelled invoice before initializing bookkeeping or recording a payment', async () => {
+    mockRepository.findById.mockResolvedValue({ ...baseInvoice, status: 'CANCELLED' });
+
+    await expect(invoicesService.recordPayment('invoice-1', 'tenant-1', {
+      amount: 250,
+      paymentMethod: 'BANK_TRANSFER',
+    } as any)).rejects.toThrow('Cancelled invoices cannot accept payments');
+
+    expect(bookkeepingService.setupIfEmpty).not.toHaveBeenCalled();
+    expect(mockRepository.recordPayment).not.toHaveBeenCalled();
   });
 
   it('records revenue and bookkeeping through the invoice payment transaction callback', async () => {

@@ -1607,7 +1607,8 @@ const QuotesPage = () => {
       return;
     }
     if (!quote.linkedProjectId) return;
-    navigate(`/contracts?dealId=${quote.linkedProjectId}&create=1`);
+    const params = new URLSearchParams({ dealId: quote.linkedProjectId, quoteId: quote.id, create: "1" });
+    navigate(`/contracts?${params}`);
   };
 
   const handleCreateInvoice = (quote: Quote) => {
@@ -1616,7 +1617,8 @@ const QuotesPage = () => {
       return;
     }
     if (!quote.linkedProjectId) return;
-    navigate(`/invoice/create?dealId=${quote.linkedProjectId}`);
+    const params = new URLSearchParams({ dealId: quote.linkedProjectId, quoteId: quote.id });
+    navigate(`/invoice/create?${params}`);
   };
 
   const handleMobileQuickAction = (quote: Quote) => {

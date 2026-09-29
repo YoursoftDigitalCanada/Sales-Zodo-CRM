@@ -995,6 +995,7 @@ export class QuotesService {
         const deliverEmail = async () => {
             const delivery = await tenantMailerService.sendTenantEmail({
                 tenantId,
+                useSystemSender: true,
                 preferredUserId: actorUserId,
                 to: recipient.email!,
                 subject: `Proposal ${q.quoteNumber} ready for signature`,

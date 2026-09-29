@@ -23,6 +23,8 @@ const router = Router();
 router.use(authenticate);
 router.use(loadEmployee);
 
+const canConfigureEmail = requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_SEND]);
+
 router.get('/', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.get.bind(settingsController));
 router.put('/', requirePermission(PERMISSIONS.SETTINGS_UPDATE), validate(updateSettingsSchema), settingsController.update.bind(settingsController));
 
@@ -47,31 +49,31 @@ router.get(
 );
 router.post(
   '/email/smtp',
-  requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+  canConfigureEmail,
   validate(updateSmtpSettingsSchema),
   settingsController.updateSmtp.bind(settingsController),
 );
 router.post(
   '/email/signature-assets/:kind',
-  requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+  canConfigureEmail,
   uploadEmailSignatureAsset,
   settingsController.uploadEmailSignatureAsset.bind(settingsController),
 );
 router.delete(
   '/email/signature-assets/:kind',
-  requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+  canConfigureEmail,
   settingsController.removeEmailSignatureAsset.bind(settingsController),
 );
 router.post(
   '/email/imap',
-  requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+  canConfigureEmail,
   validate(updateImapSettingsSchema),
   settingsController.updateImap.bind(settingsController),
 );
 router.put('/email/templates', requirePermission(PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS), validate(updateEmailTemplatesSchema), settingsController.updateTemplates.bind(settingsController));
 router.post(
   '/email/test',
-  requireAnyPermission([PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS, PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]),
+  canConfigureEmail,
   validate(sendTestEmailSchema),
   settingsController.sendTestEmail.bind(settingsController),
 );

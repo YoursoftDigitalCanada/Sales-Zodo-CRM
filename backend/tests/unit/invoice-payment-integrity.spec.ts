@@ -83,6 +83,21 @@ describe('invoice payment transaction integrity', () => {
     expect(tx.invoice.update).not.toHaveBeenCalled();
   });
 
+  it('rejects payment on a cancelled invoice before reading or creating payment rows', async () => {
+    tx.invoice.findFirst.mockResolvedValue({ ...invoice, status: 'CANCELLED' });
+    const onRecorded = jest.fn();
+
+    await expect(invoicesRepository.recordPayment('invoice-1', 'tenant-1', {
+      amount: 300,
+      paymentMethod: 'BANK_TRANSFER',
+    }, onRecorded)).rejects.toThrow('Cancelled invoices cannot accept payments');
+
+    expect(tx.invoicePayment.findMany).not.toHaveBeenCalled();
+    expect(tx.invoicePayment.create).not.toHaveBeenCalled();
+    expect(tx.invoice.update).not.toHaveBeenCalled();
+    expect(onRecorded).not.toHaveBeenCalled();
+  });
+
   it('retries a serializable write conflict before committing a payment', async () => {
     mockPrisma.$transaction
       .mockRejectedValueOnce(Object.assign(new Error('write conflict'), { code: 'P2034' }))

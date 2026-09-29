@@ -16,6 +16,10 @@ case "${1:-}" in
   *) echo "Usage: $0 [--preflight-only]" >&2; exit 64 ;;
 esac
 
+if [ "${1:-}" = "--preflight-only" ]; then
+  export GIT_OPTIONAL_LOCKS=0
+fi
+
 cd "$APP_DIR"
 
 if ! git diff --quiet --ignore-submodules=none || ! git diff --cached --quiet --ignore-submodules=none; then
@@ -24,44 +28,230 @@ if ! git diff --quiet --ignore-submodules=none || ! git diff --cached --quiet --
   exit 1
 fi
 
-echo "Pulling latest Sales CRM code..."
+if [ "${1:-}" = "--preflight-only" ]; then
+  if ! git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
+    echo "Preflight failed: origin/$BRANCH is unavailable." >&2
+    exit 1
+  fi
+  echo "Read-only preflight passed: tracked checkout clean and origin/$BRANCH reachable."
+  echo "Release ancestry and isolated build checks happen during deployment; checkout, environment and services unchanged."
+  exit 0
+fi
+
+NODE_RUNTIME="${SALES_CRM_NODE_BIN:-$APP_DIR/.runtime/node-v22.23.3-linux-x64/bin/node}"
+if [[ "$NODE_RUNTIME" != /* ]] || [ ! -x "$NODE_RUNTIME" ]; then
+  echo "Deployment refused: the reviewed absolute Node.js runtime is missing or not executable: $NODE_RUNTIME" >&2
+  exit 1
+fi
+export PATH="$(dirname "$NODE_RUNTIME"):$PATH"
+if ! NODE_VERSION="$("$NODE_RUNTIME" --version)"; then
+  echo "Deployment refused: the reviewed Node.js runtime could not report its version." >&2
+  exit 1
+fi
+if ! [[ "$NODE_VERSION" =~ ^v22\.([0-9]+)\.[0-9]+$ ]] || (( ${BASH_REMATCH[1]:-0} < 12 )); then
+  echo "Deployment refused: this release requires Node.js 22.12.0 or newer before checkout or migration." >&2
+  exit 1
+fi
+NPM_RUNTIME="$(dirname "$NODE_RUNTIME")/npm"
+if [ ! -x "$NPM_RUNTIME" ]; then
+  echo "Deployment refused: npm is missing beside the reviewed Node.js runtime: $NPM_RUNTIME" >&2
+  exit 1
+fi
+
+BACKUP_REFERENCE="${SALES_CRM_BACKUP_REFERENCE:-}"
+if [ "${SALES_CRM_BACKUP_CONFIRMED:-}" != "YES" ] || ! [[ "$BACKUP_REFERENCE" =~ [^[:space:]] ]]; then
+  echo "Deployment refused: an operator must confirm a verified, restorable production backup/snapshot before checkout or migration." >&2
+  echo "After verifying it outside this script, set SALES_CRM_BACKUP_CONFIRMED=YES and SALES_CRM_BACKUP_REFERENCE=<backup-or-snapshot-id>." >&2
+  echo "Hostinger hPanel snapshots are manual and cannot be verified from SSH; this script does not verify them." >&2
+  exit 1
+fi
+echo "Operator attested a backup/snapshot reference (not verified by this script)."
+unset SALES_CRM_BACKUP_CONFIRMED SALES_CRM_BACKUP_REFERENCE
+unset BACKUP_REFERENCE
+
+echo "Fetching the reviewed Sales CRM release..."
 git fetch origin "$BRANCH"
 TARGET_COMMIT="$(git rev-parse --verify "${RELEASE_SHA:-origin/$BRANCH}^{commit}")"
 if ! git merge-base --is-ancestor HEAD "$TARGET_COMMIT"; then
   echo "Deployment refused: server HEAD has commits absent from the requested release." >&2
   exit 1
 fi
-if [ "${1:-}" = "--preflight-only" ]; then
-  echo "Tracked checkout preflight passed; checkout, environment and services unchanged."
-  exit 0
+if ! git merge-base --is-ancestor "$TARGET_COMMIT" "origin/$BRANCH"; then
+  echo "Deployment refused: requested release is not on origin/$BRANCH." >&2
+  exit 1
 fi
 
-# Refuse colliding untracked/ignored files instead of discarding server edits.
-git merge --ff-only --no-overwrite-ignore "$TARGET_COMMIT"
-echo "Deploying Sales CRM commit $TARGET_COMMIT"
+BACKEND_LIVE="$APP_DIR/backend/dist"
+FRONTEND_LIVE="$APP_DIR/frontend/dist"
+EXPECTED_ENTRY="$BACKEND_LIVE/backend/src/server.js"
+if [ ! -s "$EXPECTED_ENTRY" ] || [ ! -d "$APP_DIR/backend/node_modules" ] || [ ! -s "$FRONTEND_LIVE/index.html" ]; then
+  echo "Deployment refused: existing backend runtime or frontend assets are missing; no live paths were changed." >&2
+  exit 1
+fi
 
-echo "Installing backend dependencies..."
-cd "$APP_DIR/backend"
-npm ci --include=dev
+pm2_cwd() {
+  local expected_interpreter="${1:-}"
+  pm2 jlist | SALES_CRM_PM2_APP_NAME="$PM2_APP" SALES_CRM_PM2_ENTRY="$EXPECTED_ENTRY" \
+    SALES_CRM_PM2_EXPECTED_CWD="$APP_DIR/backend" \
+    SALES_CRM_PM2_EXPECTED_INTERPRETER="$expected_interpreter" "$NODE_RUNTIME" -e '
+    let input = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", chunk => { input += chunk; });
+    process.stdin.on("end", () => {
+      try {
+        const matches = JSON.parse(input).filter(item => item.name === process.env.SALES_CRM_PM2_APP_NAME);
+        if (matches.length !== 1) throw new Error("expected exactly one API process");
+        const env = matches[0].pm2_env || {};
+        if (env.status !== "online" || env.pm_exec_path !== process.env.SALES_CRM_PM2_ENTRY ||
+            env.pm_cwd !== process.env.SALES_CRM_PM2_EXPECTED_CWD ||
+            (process.env.SALES_CRM_PM2_EXPECTED_INTERPRETER &&
+             (env.exec_interpreter !== process.env.SALES_CRM_PM2_EXPECTED_INTERPRETER ||
+              env.PRODUCT_VARIANT !== "sales-crm"))) {
+          throw new Error("PM2 script, live backend cwd, status, interpreter, or product variant does not match");
+        }
+        process.stdout.write(env.pm_cwd);
+      } catch (error) {
+        console.error(`PM2 verification failed: ${error.message}`);
+        process.exitCode = 1;
+      }
+    });
+  '
+}
 
-echo "Generating Prisma client and applying migrations..."
-npm run prisma:generate
-npm run prisma:migrate:prod
+if ! PM2_CWD="$(pm2_cwd)"; then
+  echo "Deployment refused: PM2 must run $EXPECTED_ENTRY from the live backend cwd before migration." >&2
+  exit 1
+fi
+
+RELEASE_ROOT="${SALES_CRM_RELEASE_ROOT:-${APP_DIR%/}-releases}"
+if [[ "$RELEASE_ROOT" != /* ]]; then
+  echo "Deployment refused: release root must be an absolute path." >&2
+  exit 1
+fi
+mkdir -p "$RELEASE_ROOT"
+RELEASE_ROOT="$(cd "$RELEASE_ROOT" && pwd -P)"
+APP_PHYSICAL="$(pwd -P)"
+if [[ "$RELEASE_ROOT" == "$APP_PHYSICAL" || "$RELEASE_ROOT" == "$APP_PHYSICAL/"* ]]; then
+  echo "Deployment refused: release worktrees must be outside the live checkout." >&2
+  exit 1
+fi
+
+RELEASE_DIR="$RELEASE_ROOT/$TARGET_COMMIT-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+echo "Preparing isolated release $RELEASE_DIR"
+git worktree add --detach "$RELEASE_DIR" "$TARGET_COMMIT"
+
+echo "Installing and building backend in the release worktree..."
+cd "$RELEASE_DIR/backend"
+"$NPM_RUNTIME" ci --include=dev
+if [ -f "$APP_DIR/backend/.env" ]; then
+  ln -s "$APP_DIR/backend/.env" "$RELEASE_DIR/backend/.env"
+fi
+"$NPM_RUNTIME" run prisma:generate
+"$NPM_RUNTIME" run build
+if [ ! -s "$RELEASE_DIR/backend/dist/backend/src/server.js" ]; then
+  echo "Deployment failed: release backend entrypoint is missing." >&2
+  exit 1
+fi
+
+echo "Installing and building frontend in the release worktree..."
+cd "$RELEASE_DIR/frontend"
+"$NPM_RUNTIME" ci
+VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca \
+  "$NPM_RUNTIME" run build -- --outDir "$RELEASE_DIR/frontend/dist"
+if [ ! -s "$RELEASE_DIR/frontend/dist/index.html" ]; then
+  echo "Deployment failed: release frontend index.html is missing." >&2
+  exit 1
+fi
+
+if ! command -v python3 >/dev/null || ! python3 -c 'import ctypes; assert hasattr(ctypes.CDLL(None), "renameat2")'; then
+  echo "Deployment refused: Linux renameat2 support is required for atomic runtime exchange." >&2
+  exit 1
+fi
+
+RELEASE_ID="${RELEASE_DIR##*/}"
+BACKEND_SWAP="$APP_DIR/backend/.dist-exchange-$RELEASE_ID"
+FRONTEND_SWAP="$APP_DIR/frontend/.dist-exchange-$RELEASE_ID"
+for path in "$BACKEND_SWAP" "$FRONTEND_SWAP"; do
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    echo "Deployment refused: release exchange path already exists: $path" >&2
+    exit 1
+  fi
+done
+ln -s "$RELEASE_DIR/backend/dist" "$BACKEND_SWAP"
+ln -s "$RELEASE_DIR/frontend/dist" "$FRONTEND_SWAP"
+
+atomic_exchange() {
+  python3 - "$1" "$2" <<'PY'
+import ctypes
+import os
+import sys
+
+libc = ctypes.CDLL(None, use_errno=True)
+renameat2 = libc.renameat2
+renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+if renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2]), 2) != 0:
+    error = ctypes.get_errno()
+    raise OSError(error, os.strerror(error), f"{sys.argv[1]} <-> {sys.argv[2]}")
+PY
+}
+
+echo "Applying production migrations from the built release..."
+cd "$RELEASE_DIR/backend"
+"$NPM_RUNTIME" run prisma:migrate:prod
 echo "Verifying the deployed database matches Prisma schema..."
-npm run prisma:verify-schema
+"$NPM_RUNTIME" run prisma:verify-schema
 
-echo "Building backend..."
-npm run build
+echo "Atomically switching backend runtime assets..."
+atomic_exchange "$BACKEND_SWAP" "$BACKEND_LIVE"
+if [ "$(readlink "$BACKEND_LIVE")" != "$RELEASE_DIR/backend/dist" ]; then
+  echo "Deployment failed: backend runtime did not point to the built release after exchange." >&2
+  exit 1
+fi
+echo "Reloading API under the reviewed Node.js runtime..."
+if PRODUCT_VARIANT=sales-crm pm2 reload "$PM2_APP" --interpreter "$NODE_RUNTIME" --update-env; then
+  :
+else
+  status=$?
+  echo "Deployment failed: PM2 reload failed; previous backend assets remain at $BACKEND_SWAP. Assess migration compatibility before rollback." >&2
+  exit "$status"
+fi
+if ! CURRENT_PM2_CWD="$(pm2_cwd "$NODE_RUNTIME")" || [ "$CURRENT_PM2_CWD" != "$PM2_CWD" ]; then
+  echo "Deployment failed: PM2 runtime verification failed; previous backend assets remain at $BACKEND_SWAP." >&2
+  exit 1
+fi
+echo "Checking production API and database health..."
+if ! HEALTH_RESPONSE="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 5 --retry-connrefused --retry-delay 3 https://salesapi.zodo.ca/api/health)"; then
+  echo "Deployment failed: https://salesapi.zodo.ca/api/health did not return a successful HTTP response after reload." >&2
+  exit 1
+fi
+if ! printf '%s' "$HEALTH_RESPONSE" | "$NODE_RUNTIME" -e '
+  let body = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => { body += chunk; });
+  process.stdin.on("end", () => {
+    try {
+      const health = JSON.parse(body);
+      if (health.success !== true || health.services?.database !== "healthy") {
+        throw new Error("API or database health is not healthy");
+      }
+    } catch (error) {
+      console.error(`Invalid /api/health response: ${error.message}`);
+      process.exitCode = 1;
+    }
+  });
+'; then
+  echo "Deployment failed: https://salesapi.zodo.ca/api/health reported an unhealthy API or database after reload." >&2
+  exit 1
+fi
 
-echo "Installing frontend dependencies..."
-cd "$APP_DIR/frontend"
-npm ci
-
-echo "Building frontend..."
-VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca npm run build
-
-echo "Restarting API..."
-pm2 restart "$PM2_APP"
+echo "Atomically publishing frontend after API health..."
+atomic_exchange "$FRONTEND_SWAP" "$FRONTEND_LIVE"
+if [ "$(readlink "$FRONTEND_LIVE")" != "$RELEASE_DIR/frontend/dist" ]; then
+  echo "Deployment failed: frontend assets did not point to the built release after exchange." >&2
+  exit 1
+fi
 pm2 save
-
+echo "Previous backend assets retained at $BACKEND_SWAP"
+echo "Previous frontend assets retained at $FRONTEND_SWAP"
+echo "Release worktree retained at $RELEASE_DIR"
 echo "Sales CRM deployment complete."

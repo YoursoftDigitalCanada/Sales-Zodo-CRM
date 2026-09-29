@@ -1,11 +1,17 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/database';
 import { AppError } from '../../../common/errors/AppError';
-import { aiCategorizationService } from '../ai-brain/ai-categorization.service';
+import { activityLogger } from '../../../common/services/activity-logger.service';
 import { bookkeepingService } from '../ledger/bookkeeping.service';
 
 export interface ValidationResult {
   isValid: boolean;
   errors: string[];
+}
+
+function isRetriablePostingConflict(error: unknown): boolean {
+  return error !== null && typeof error === 'object'
+    && ['P2034', 'P2002'].includes((error as { code?: string }).code || '');
 }
 
 class DeterministicAccountingEngine {
@@ -71,11 +77,51 @@ class DeterministicAccountingEngine {
   public async processAndPost(rawTxId: string, tenantId: string, actorUserId?: string): Promise<boolean> {
     const rawTx = await prisma.rawTransaction.findFirst({
       where: { id: rawTxId, tenantId },
-      include: { uploadedFile: { select: { accountId: true, provider: true } } },
+      include: { uploadedFile: { select: { accountId: true, provider: true, metadata: true } } },
     });
     if (!rawTx) throw new Error('Transaction not found');
 
     if (rawTx.status === 'FINALIZED' && rawTx.transactionId) return true;
+
+    const norm = rawTx.normalizedData as Record<string, any>;
+    const statement = (rawTx.uploadedFile?.metadata || {}) as Record<string, any>;
+    const provider = rawTx.uploadedFile?.provider;
+    const observedSide = norm?.type;
+    const review = async (reason: string) => {
+      await prisma.rawTransaction.update({
+        where: { id: rawTxId },
+        data: { status: 'NEEDS_REVIEW', requiresReview: true, validationStatus: [reason] },
+      });
+      return false;
+    };
+    if (!['DEBIT', 'CREDIT'].includes(observedSide)) {
+      return review('Statement debit or credit side is missing');
+    }
+    let bankInflowSide: 'DEBIT' | 'CREDIT' = 'CREDIT';
+    if (provider === 'CREDIT_CARD') {
+      if (statement.accountConfirmed !== true || statement.statementTypeConfirmed !== 'CREDIT_CARD'
+        || statement.directionConfirmed !== true || !['DEBIT', 'CREDIT'].includes(statement.cardPurchaseSide)) {
+        return review('Confirm the credit-card account, statement type, and purchase direction before posting');
+      }
+      if (observedSide !== statement.cardPurchaseSide) {
+        return review('Classify this card credit as a payment, refund, or reward and link its offset before posting');
+      }
+    } else if (provider === 'BANK') {
+      const signedAmount = statement.directionFormat === 'SIGNED_AMOUNT';
+      const twoColumns = statement.directionFormat === 'DEBIT_CREDIT_COLUMNS';
+      if (statement.directionConfirmed !== true || (!signedAmount && !twoColumns)) {
+        return review('Confirm the bank statement direction before posting');
+      }
+      if (signedAmount && (statement.accountConfirmed !== true || statement.statementTypeConfirmed !== 'BANK'
+        || !['DEBIT', 'CREDIT'].includes(statement.bankInflowSide))) {
+        return review('Confirm the bank account, statement type, and signed amount direction before posting');
+      }
+      if (['DEBIT', 'CREDIT'].includes(statement.bankInflowSide)) bankInflowSide = statement.bankInflowSide;
+    } else if (provider === 'STRIPE' || provider === 'PAYPAL') {
+      return review('Processor CSV imports are review-only and cannot be auto-posted by this importer');
+    } else {
+      return review('Confirm the statement account and bank or credit-card type before posting');
+    }
 
     const overrides = (rawTx.manualOverrides as Record<string, any>) || {};
     const hasManualReview = Boolean(overrides.category || overrides.vendor || overrides.transactionType);
@@ -88,38 +134,49 @@ class DeterministicAccountingEngine {
       });
       return false;
     }
+    if (rawTx.matchedRawTxId && rawTx.status !== 'MATCHED' && !overrides.transactionType) {
+      return review('Confirm or reject the possible transfer match, or review its transaction type before posting');
+    }
 
-    const norm = rawTx.normalizedData as any;
-    let txType = String(overrides.transactionType || rawTx.aiTransactionType || (norm.type === 'CREDIT' ? 'INCOME' : 'EXPENSE')).toUpperCase();
-    if (rawTx.transferType) {
+    const fallbackType = provider === 'CREDIT_CARD' ? 'EXPENSE' : observedSide === bankInflowSide ? 'INCOME' : 'EXPENSE';
+    const reviewedType = String(overrides.transactionType || '').trim().toUpperCase();
+    const matchedTransfer = rawTx.status === 'MATCHED' && Boolean(rawTx.matchedRawTxId);
+    let txType = reviewedType || String((provider === 'CREDIT_CARD' ? null : rawTx.aiTransactionType) || fallbackType).toUpperCase();
+    if (!reviewedType && rawTx.transferType) {
       if (['STRIPE_PAYOUT', 'PAYPAL_SETTLEMENT', 'BANK_TRANSFER'].includes(rawTx.transferType)) {
-        txType = 'TRANSFER';
+        if (matchedTransfer) txType = 'TRANSFER';
       } else {
         txType = rawTx.transferType; // CASHBACK, REFUND, OWNER_DRAW, PAYROLL, etc.
       }
     }
 
-    const transferDirection = norm.type === 'CREDIT' ? 'IN' : norm.type === 'DEBIT' ? 'OUT' : null;
-    if (txType === 'TRANSFER' && !transferDirection) {
-      await prisma.rawTransaction.update({
-        where: { id: rawTxId },
-        data: { status: 'NEEDS_REVIEW', requiresReview: true, validationStatus: ['Transfer statement direction is missing'] },
-      });
-      return false;
+    if (provider === 'CREDIT_CARD' && txType !== 'EXPENSE') {
+      return review('Card purchases require a reviewed expense classification');
     }
-
+    if (txType === 'TRANSFER' && !reviewedType && !matchedTransfer) {
+      return review('Confirm the transfer match or review its transaction type before posting');
+    }
+    const transferDirection = observedSide === bankInflowSide ? 'IN' : 'OUT';
+    if (provider === 'BANK') {
+      const bankTypeDirection: Record<string, 'IN' | 'OUT'> = {
+        INCOME: 'IN', CASHBACK: 'IN', REFUND: 'IN', OWNER_CONTRIBUTION: 'IN', LOAN_PRINCIPAL: 'IN',
+        EXPENSE: 'OUT', PAYROLL: 'OUT', TAX_PAYMENT: 'OUT', OWNER_DRAW: 'OUT',
+        LOAN_PAYMENT: 'OUT', CREDIT_CARD_PAYMENT: 'OUT', TRANSFER: transferDirection,
+      };
+      if (bankTypeDirection[txType] !== transferDirection) {
+        return review('Transaction type conflicts with the confirmed bank statement direction');
+      }
+    }
     const categoryType = txType === 'INCOME' || txType === 'REFUND' ? 'INCOME' : 'EXPENSE';
     const requestedCategory = String(overrides.category || rawTx.aiCategory || '').trim();
     const categoryName = requestedCategory && requestedCategory.toLowerCase() !== 'uncategorized'
       ? requestedCategory
       : `Uncategorized ${categoryType === 'INCOME' ? 'Income' : 'Expense'}`;
-    let category = await prisma.bookkeepingCategory.findFirst({
+    const category = await prisma.bookkeepingCategory.findFirst({
       where: { tenantId, name: { equals: categoryName, mode: 'insensitive' }, type: categoryType },
     });
     if (!category) {
-      category = await prisma.bookkeepingCategory.create({
-        data: { tenantId, name: categoryName, type: categoryType, isSystem: false, isActive: true },
-      });
+      return review(`Map category "${categoryName}" to an active ${categoryType.toLowerCase()} account before posting`);
     }
 
     const vendorName = String(overrides.vendor || rawTx.aiVendor || '').trim();
@@ -144,80 +201,89 @@ class DeterministicAccountingEngine {
       return false;
     }
 
-    const aiJournal = Array.isArray(rawTx.aiJournal) && (rawTx.aiJournal as any[]).length >= 2
-      ? rawTx.aiJournal as any[]
-      : aiCategorizationService.generateSimpleJournal(categoryName, Math.abs(Number(norm.amount)), norm.type);
-    const validation = await this.validateJournal(tenantId, aiJournal);
-    if (!validation.isValid) {
-      await prisma.rawTransaction.update({
-        where: { id: rawTxId },
-        data: {
-          status: 'NEEDS_REVIEW',
-          validationStatus: validation.errors,
-          requiresReview: true,
-        },
-      });
-      return false;
-    }
+    // AI journal suggestions are not posted; the ledger derives and validates the balanced journal.
+    let posted: { id: string; created: boolean } | undefined;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        posted = await prisma.$transaction(async (database) => {
+          const prior = await database.bookkeepingTransaction.findFirst({
+            where: { tenantId, sourceType: 'CSV_IMPORT', sourceId: rawTxId }, select: { id: true },
+          });
+          const bkTx = await bookkeepingService.createTransaction(tenantId, {
+            accountId,
+            categoryId: category.id,
+            vendorId: vendor?.id || null,
+            transactionDate: norm.date,
+            amount: Math.abs(Number(norm.amount)),
+            type: txType,
+            currency: norm.currency || 'CAD',
+            description: norm.description,
+            reference: norm.reference || null,
+            status: 'POSTED',
+            sourceType: 'CSV_IMPORT',
+            sourceId: rawTxId,
+            metadata: {
+              syncStatus: 'synced',
+              importSessionId: rawTx.sessionId,
+              uploadedFileId: rawTx.uploadedFileId,
+              rawTransactionId: rawTxId,
+              provider: rawTx.uploadedFile?.provider || null,
+              statementSide: observedSide,
+              statementDirectionFormat: statement.directionFormat,
+              ...(provider === 'CREDIT_CARD' ? { cardPurchaseSide: statement.cardPurchaseSide }
+                : { bankInflowSide }),
+              aiConfidence: rawTx.aiConfidence,
+              aiReason: rawTx.aiReason,
+              aiSuggestedTransactionType: rawTx.aiTransactionType,
+              taxTreatment: rawTx.taxTreatment,
+              ...(txType === 'TRANSFER' ? { transferDirection } : {}),
+            },
+          }, actorUserId, database);
 
-    let bkTx;
-    try {
-      bkTx = await bookkeepingService.createTransaction(tenantId, {
-        accountId,
-        categoryId: category.id,
-        vendorId: vendor?.id || null,
-        transactionDate: norm.date,
-        amount: Math.abs(Number(norm.amount)),
-        type: txType,
-        currency: norm.currency || 'CAD',
-        description: norm.description,
-        reference: norm.reference || null,
-        status: 'POSTED',
-        sourceType: 'CSV_IMPORT',
-        sourceId: rawTxId,
-        metadata: {
-          syncStatus: 'synced',
-          importSessionId: rawTx.sessionId,
-          uploadedFileId: rawTx.uploadedFileId,
-          rawTransactionId: rawTxId,
-          provider: rawTx.uploadedFile?.provider || null,
-          aiConfidence: rawTx.aiConfidence,
-          aiReason: rawTx.aiReason,
-          taxTreatment: rawTx.taxTreatment,
-          ...(txType === 'TRANSFER' ? { transferDirection } : {}),
-        },
-      }, actorUserId);
-    } catch (error) {
-      if (!(error instanceof AppError) || error.statusCode !== 400) throw error;
-      await prisma.rawTransaction.update({
-        where: { id: rawTxId },
-        data: { status: 'NEEDS_REVIEW', requiresReview: true, validationStatus: [error.message] },
-      });
-      return false;
-    }
+          await database.bookkeepingTransaction.update({
+            where: { id: bkTx.id },
+            data: {
+              hash: rawTx.hash,
+              confidenceScore: rawTx.aiConfidence,
+              importSessionId: rawTx.sessionId,
+              uploadedFileId: rawTx.uploadedFileId,
+              rawTransactionId: rawTxId,
+              isTransfer: txType === 'TRANSFER',
+            },
+          });
+          await database.rawTransaction.update({
+            where: { id: rawTxId },
+            data: {
+              status: 'FINALIZED',
+              transactionId: bkTx.id,
+              aiTransactionType: txType,
+              requiresReview: false,
+              validationStatus: { passed: true },
+            },
+          });
+          return { id: bkTx.id, created: !prior };
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        break;
+      } catch (error) {
+        if (error instanceof AppError && error.statusCode === 400) return review(error.message);
+        if (!isRetriablePostingConflict(error)) throw error;
 
-    await prisma.$transaction([
-      prisma.bookkeepingTransaction.update({
-        where: { id: bkTx.id },
-        data: {
-          hash: rawTx.hash,
-          confidenceScore: rawTx.aiConfidence,
-          importSessionId: rawTx.sessionId,
-          uploadedFileId: rawTx.uploadedFileId,
-          rawTransactionId: rawTxId,
-          isTransfer: rawTx.transferScore >= 80,
-        },
-      }),
-      prisma.rawTransaction.update({
-        where: { id: rawTxId },
-        data: {
-          status: 'FINALIZED',
-          transactionId: bkTx.id,
-          requiresReview: false,
-          validationStatus: { passed: true },
-        },
-      }),
-    ]);
+        const latest = await prisma.rawTransaction.findFirst({
+          where: { id: rawTxId, tenantId },
+          select: { status: true, transactionId: true },
+        });
+        if (latest?.status === 'FINALIZED' && latest.transactionId) return true;
+        if (attempt === 3) throw error;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 25));
+      }
+    }
+    if (!posted) throw new Error('Unable to complete accounting posting');
+
+    if (posted.created) void activityLogger.log({
+      tenantId, entityType: 'BookkeepingTransaction', entityId: posted.id, action: 'CREATE',
+      module: 'bookkeeping', description: `Posted ${txType.toLowerCase()} transaction "${norm.description}"`,
+      userId: actorUserId, metadata: { amount: Math.abs(Number(norm.amount)).toFixed(2) },
+    });
 
     return true;
   }

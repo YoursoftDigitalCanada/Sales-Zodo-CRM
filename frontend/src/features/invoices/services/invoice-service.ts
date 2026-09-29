@@ -96,6 +96,18 @@ export interface RecordInvoicePaymentPayload {
   notes?: string | null;
 }
 
+export interface InvoiceCreationDefaults {
+  invoicePrefix: string;
+  paymentTermsDays: number;
+  terms: string | null;
+  currency: Currency;
+}
+
+export async function getInvoiceCreationDefaults(): Promise<InvoiceCreationDefaults> {
+  const response = await api.get('/invoices/defaults');
+  return extractApiData<InvoiceCreationDefaults>(response.data);
+}
+
 async function fetchInvoicePdfBlob(id: number | string): Promise<Blob> {
   const response = await api.get(`/invoices/${id}/pdf`, { responseType: "blob" });
   return new Blob([response.data], { type: "application/pdf" });

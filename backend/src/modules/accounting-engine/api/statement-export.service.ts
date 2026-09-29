@@ -42,7 +42,9 @@ function overrides(row: any): Record<string, any> {
 
 function rowType(row: any): string {
   const data = normalized(row);
-  return String(overrides(row).transactionType || row.aiTransactionType || (data.type === 'CREDIT' ? 'INCOME' : 'EXPENSE')).toUpperCase();
+  return String(row.status === 'FINALIZED' && row.postedType
+    ? row.postedType
+    : overrides(row).transactionType || row.aiTransactionType || (data.type === 'CREDIT' ? 'INCOME' : 'EXPENSE')).toUpperCase();
 }
 
 function rowDate(row: any): string {
@@ -122,7 +124,14 @@ class StatementExportService {
       include: { uploadedFile: { select: { fileName: true, accountId: true, provider: true } } },
       orderBy: { createdAt: 'asc' },
     });
-    const filteredRows = filterStatementRows(rows, query);
+    const postedIds = rows.map((row) => row.transactionId).filter((id): id is string => Boolean(id));
+    const posted = postedIds.length ? await prisma.bookkeepingTransaction.findMany({
+      where: { tenantId, id: { in: postedIds } }, select: { id: true, type: true },
+    }) : [];
+    const postedTypes = new Map(posted.map((transaction) => [transaction.id, transaction.type]));
+    const filteredRows = filterStatementRows(rows.map((row) => ({
+      ...row, postedType: row.transactionId ? postedTypes.get(row.transactionId) : undefined,
+    })), query);
     const accountIds = Array.from(new Set(session.files.map((file) => file.accountId).filter((id): id is string => Boolean(id))));
     const accounts = accountIds.length
       ? await (prisma as any).bookkeepingAccount.findMany({ where: { tenantId, id: { in: accountIds } }, select: { name: true, code: true, institutionName: true, accountNumberLast4: true } })

@@ -3,13 +3,16 @@ const mockDb: any = {
   rawTransaction: { findFirst: jest.fn(), update: jest.fn() },
   bookkeepingCategory: { findFirst: jest.fn(), create: jest.fn() },
   bookkeepingVendor: { findFirst: jest.fn(), create: jest.fn() },
-  bookkeepingTransaction: { update: jest.fn() },
+  bookkeepingTransaction: { findFirst: jest.fn(), update: jest.fn() },
   $transaction: jest.fn(),
 };
 
 jest.mock('../../src/config/database', () => ({ prisma: mockDb }));
 jest.mock('../../src/modules/accounting-engine/ledger/bookkeeping.service', () => ({
   bookkeepingService: { createTransaction: mockCreateTransaction },
+}));
+jest.mock('../../src/common/services/activity-logger.service', () => ({
+  activityLogger: { log: jest.fn() },
 }));
 jest.mock('../../src/modules/accounting-engine/ai-brain/ai-categorization.service', () => ({
   aiCategorizationService: { generateSimpleJournal: jest.fn() },
@@ -28,10 +31,14 @@ describe('CSV statement posting review', () => {
       aiCategory: 'Sales', aiTransactionType: 'INCOME',
       normalizedData: { date: '2026-09-28', description: 'Deposit', amount: '40.00', type: 'CREDIT', currency: 'CAD' },
       aiJournal: [{ account: 'Bank Account', debit: 40, credit: 0 }, { account: 'Sales Revenue', debit: 0, credit: 40 }],
-      uploadedFile: { accountId: 'bank', provider: 'BANK' },
+      uploadedFile: { accountId: 'bank', provider: 'BANK', metadata: {
+        directionFormat: 'DEBIT_CREDIT_COLUMNS', directionConfirmed: true,
+      } },
     });
     mockDb.bookkeepingCategory.findFirst.mockResolvedValue({ id: 'sales', tenantId: 'tenant-1', type: 'INCOME', accountId: null });
     mockDb.rawTransaction.update.mockResolvedValue({});
+    mockDb.bookkeepingTransaction.findFirst.mockResolvedValue(null);
+    mockDb.$transaction.mockImplementation((work: (client: any) => Promise<unknown>) => work(mockDb));
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -46,7 +53,7 @@ describe('CSV statement posting review', () => {
     expect(await deterministicAccountingEngine.processAndPost('raw-1', 'tenant-1')).toBe(false);
     expect(mockCreateTransaction).toHaveBeenCalledWith('tenant-1', expect.objectContaining({
       sourceType: 'CSV_IMPORT', sourceId: 'raw-1', type: 'INCOME', status: 'POSTED',
-    }), undefined);
+    }), undefined, mockDb);
     expect(mockDb.rawTransaction.update).toHaveBeenCalledWith({
       where: { id: 'raw-1' },
       data: {
@@ -55,6 +62,6 @@ describe('CSV statement posting review', () => {
       },
     });
     expect(mockDb.bookkeepingTransaction.update).not.toHaveBeenCalled();
-    expect(mockDb.$transaction).not.toHaveBeenCalled();
+    expect(mockDb.$transaction).toHaveBeenCalledTimes(1);
   });
 });

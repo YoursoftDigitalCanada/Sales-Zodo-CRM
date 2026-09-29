@@ -101,4 +101,22 @@ describe("Sales dashboard deal KPIs", () => {
     expect(pipeline?.children[1]?.children[1]?.textContent).toContain("Demo deal");
     expect(pipeline?.children[1]?.children[4]?.textContent).toContain("3");
   });
+
+  it("shows empty dashboard data without fabricated tasks, activities, or lead sources", async () => {
+    fetchDashboardData.mockResolvedValue({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: true, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+    });
+    loadAllDeals.mockResolvedValue([]);
+
+    await act(async () => root.render(<Index />));
+
+    expect(container.textContent).toContain("No upcoming activities.");
+    expect(container.textContent).toContain("No open tasks.");
+    expect(container.textContent).toContain("No lead sources yet.");
+    expect(container.textContent).not.toContain("Website100%");
+    expect(container.textContent).not.toContain("May 16");
+    expect(container.textContent).not.toContain("09:30 AM");
+  });
 });

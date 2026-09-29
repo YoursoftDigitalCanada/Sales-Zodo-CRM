@@ -1993,7 +1993,8 @@ const LetterBoxPage = () => {
   const canViewEmails = useHasPermission("emails.view");
   const canSendEmails = useHasPermission("emails.send");
   const canDeleteEmails = useHasPermission("emails.delete");
-  const canAccessMailboxSettings = canViewEmails || canSendEmails;
+  const canReadMailboxSettings = canViewEmails || canSendEmails;
+  const canAccessMailboxSettings = canSendEmails;
 
   // State
   const [emails, setEmails] = useState<Email[]>([]);
@@ -2033,7 +2034,7 @@ const LetterBoxPage = () => {
   }, [toast]);
 
   const refreshMailboxState = useCallback(async () => {
-    if (!canAccessMailboxSettings) return;
+    if (!canReadMailboxSettings) return;
 
     try {
       const [status, settings] = await Promise.all([
@@ -2052,7 +2053,7 @@ const LetterBoxPage = () => {
       setMailboxSettings(null);
       setMailboxForm({ ...EMPTY_MAILBOX_FORM });
     }
-  }, [canAccessMailboxSettings]);
+  }, [canReadMailboxSettings]);
 
   useEffect(() => {
     void refreshMailboxState();
@@ -2953,10 +2954,18 @@ const LetterBoxPage = () => {
     const imapHost = mailboxForm.imapHost.trim();
     const imapUsername = mailboxForm.imapUsername.trim();
 
-    if (!smtpHost || !smtpUsername || !senderEmail || !imapHost || !imapUsername) {
+    if (!smtpHost || !smtpUsername) {
       toast({
-        title: "Missing Mailbox Fields",
-        description: "SMTP and IMAP host, username, and sender email are required.",
+        title: "Missing SMTP Fields",
+        description: "SMTP host and username are required to send mail.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (Boolean(imapHost) !== Boolean(imapUsername)) {
+      toast({
+        title: "Incomplete IMAP Settings",
+        description: "Enter both IMAP host and username to sync incoming mail.",
         variant: "destructive",
       });
       return;
@@ -2974,15 +2983,15 @@ const LetterBoxPage = () => {
           password: mailboxForm.smtpPassword,
           encryption: normalizeSmtpEncryption(smtpPort, mailboxForm.smtpEncryption),
           senderName: mailboxForm.senderName.trim(),
-          senderEmail,
+          senderEmail: senderEmail || smtpUsername,
         },
-        imap: {
+        ...(imapHost && imapUsername ? { imap: {
           host: imapHost,
           port: imapPort,
           username: imapUsername,
           password: mailboxForm.imapPassword,
           encryption: normalizeImapEncryption(imapPort, mailboxForm.imapEncryption),
-        },
+        } } : {}),
       };
 
       const settings = await apiUpdateMailboxSettings(payload);
@@ -3061,14 +3070,18 @@ const LetterBoxPage = () => {
                 </div>
               ) : null}
             </div>
-            <button
-              type="button"
-              onClick={handleOpenMailboxSettings}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-[#0891B2] text-white rounded-xl font-medium text-sm hover:bg-[#0891B2]/90 transition-colors"
-            >
-              <Settings size={16} />
-              Set Up My Mailbox
-            </button>
+            {canAccessMailboxSettings ? (
+              <button
+                type="button"
+                onClick={handleOpenMailboxSettings}
+                className="inline-flex items-center gap-2 px-6 py-3 bg-[#0891B2] text-white rounded-xl font-medium text-sm hover:bg-[#0891B2]/90 transition-colors"
+              >
+                <Settings size={16} />
+                Set Up My Mailbox
+              </button>
+            ) : (
+              <p className="text-sm text-[#64748B]">Ask a team member with mail access to configure this mailbox.</p>
+            )}
           </div>
         </motion.div>
         <MailboxSettingsDialog

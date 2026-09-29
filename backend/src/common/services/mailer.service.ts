@@ -49,7 +49,8 @@ class MailerService {
             user: config.email.user || '',
             pass: config.email.pass || '',
             senderName: overrides?.senderName || 'ZODO CRM',
-            senderEmail: overrides?.senderEmail || config.email.from || config.email.user || 'no-reply@zodo.ca',
+            // Hostinger rejects a From address that is not owned by the authenticated mailbox.
+            senderEmail: config.email.user || overrides?.senderEmail || config.email.from || 'no-reply@zodo.ca',
         };
     }
 
@@ -127,7 +128,12 @@ class MailerService {
             });
 
             const fromName = normalizedConfig.senderName || 'ZODO CRM';
-            const fromEmail = normalizedConfig.senderEmail || normalizedConfig.user;
+            const fromEmail = normalizedConfig.user;
+            const replyTo = opts.replyTo || (
+                normalizedConfig.senderEmail && normalizedConfig.senderEmail !== fromEmail
+                    ? normalizedConfig.senderEmail
+                    : undefined
+            );
 
             const info = await transport.sendMail({
                 from: `"${fromName}" <${fromEmail}>`,
@@ -137,7 +143,7 @@ class MailerService {
                 subject: opts.subject,
                 html: opts.html,
                 text: opts.text,
-                replyTo: opts.replyTo,
+                replyTo,
                 attachments: opts.attachments?.map((a) => ({
                     filename: a.filename,
                     content: a.content,

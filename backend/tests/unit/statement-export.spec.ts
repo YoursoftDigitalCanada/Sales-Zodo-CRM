@@ -19,6 +19,16 @@ describe('statement exports', () => {
     expect(summarizeStatementRows(rows)).toEqual({ rows: 2, charges: 75, credits: 1200, net: -1125, largestCharge: 75 });
   });
 
+  it('uses the posted ledger type instead of an earlier AI guess for finalized rows', () => {
+    const postedCardCharge = {
+      status: 'FINALIZED', postedType: 'EXPENSE', aiTransactionType: 'INCOME', duplicateScore: 0,
+      normalizedData: { date: '2026-02-14', description: 'Card charge', amount: 100, type: 'CREDIT' },
+    };
+    expect(filterStatementRows([postedCardCharge], { format: 'csv', mode: 'CREDIT_CARD', type: 'EXPENSE' }))
+      .toEqual([postedCardCharge]);
+    expect(summarizeStatementRows([postedCardCharge])).toEqual({ rows: 1, charges: 100, credits: 0, net: 100, largestCharge: 100 });
+  });
+
   it('QA-20260928-agent5 neutralizes spreadsheet formulas in statement CSV cells', () => {
     expect(escapeStatementCsvCell('=HYPERLINK("https://example.invalid")')).toBe(
       `"'=HYPERLINK(""https://example.invalid"")"`,

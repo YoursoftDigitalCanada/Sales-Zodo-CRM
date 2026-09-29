@@ -26,6 +26,8 @@ function positiveInteger(value: string | undefined, fallback: number) {
 }
 
 const REMINDER_PROCESSING_TIMEOUT_MS = positiveInteger(process.env.SALES_REMINDER_PROCESSING_TIMEOUT_MS, 15 * 60 * 1000);
+const REMINDER_RETRY_DELAY_MS = positiveInteger(process.env.SALES_REMINDER_RETRY_DELAY_MS, 5 * 60 * 1000);
+const REMINDER_MAX_ATTEMPTS = positiveInteger(process.env.SALES_REMINDER_MAX_ATTEMPTS, 3);
 const DEFAULT_REMINDER_WORKER_ID = process.env.SALES_AUTOMATION_WORKER_ID || `${os.hostname()}-${process.pid}`;
 const MUTABLE_REMINDER_ACTIONS = new Set([
   'schedule_no_response_reminder',
@@ -1244,8 +1246,12 @@ class SalesAutomationService {
         output.actions.push('proposal_contract_created');
       }
       if (hasAction('create_invoice_draft')) {
-        await this.createDraftInvoiceFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
-        output.actions.push('proposal_invoice_draft_created');
+        const invoiceOutcome = await this.createDraftInvoiceFromProposal(input.tenantId, input.proposalId || entityId, proposalContext, input);
+        output.actions.push(invoiceOutcome.executed && invoiceOutcome.result?.id
+          ? 'proposal_invoice_draft_created'
+          : invoiceOutcome.skippedReason === 'disabled_by_setting'
+            ? 'proposal_invoice_draft_disabled_by_setting'
+            : 'proposal_invoice_draft_not_created');
       }
       if (hasAction('create_onboarding_task')) {
         await this.handleProposalAccepted(input, proposalContext);
@@ -1350,8 +1356,12 @@ class SalesAutomationService {
         output.actions.push('contract_deal_won');
       }
       if (hasAction('create_invoice_draft')) {
-        await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
-        output.actions.push('contract_invoice_draft_created');
+        const invoiceOutcome = await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
+        output.actions.push(invoiceOutcome.executed && invoiceOutcome.result?.id
+          ? 'contract_invoice_draft_created'
+          : invoiceOutcome.skippedReason === 'disabled_by_setting'
+            ? 'contract_invoice_draft_disabled_by_setting'
+            : 'contract_invoice_draft_not_created');
       }
       if (hasAction('update_customer_lifecycle')) {
         await this.updateContractCustomerLifecycle(input.tenantId, input.contractId || entityId, contractContext);
@@ -2171,7 +2181,10 @@ class SalesAutomationService {
   async scheduleInvoiceReminders(tenantId: string, invoiceId: string, reason = 'invoice.sent') {
     const invoice = await prisma.invoice.findFirst({
       where: { id: invoiceId, tenantId },
-      include: { client: { select: { clientName: true, primaryEmail: true, email: true, assignedOwner: { select: { userId: true } } } } },
+      include: {
+        contact: { select: { contactName: true, email: true } },
+        client: { select: { clientName: true, primaryEmail: true, email: true, assignedOwner: { select: { userId: true } } } },
+      },
     } as any);
     if (!invoice) throw new NotFoundError('Invoice not found', ErrorCodes.RESOURCE_NOT_FOUND);
 
@@ -2184,8 +2197,8 @@ class SalesAutomationService {
       amountDue: Number((invoice as any).amountDue || (invoice as any).total || 0),
       dueDate: dueDate.toISOString(),
       ownerUserId: (invoice as any).client?.assignedOwner?.userId || null,
-      recipientEmail: (invoice as any).client?.primaryEmail || (invoice as any).client?.email || null,
-      recipientName: (invoice as any).client?.clientName || null,
+      recipientEmail: (invoice as any).contact?.email || (invoice as any).clientEmail || (invoice as any).client?.primaryEmail || (invoice as any).client?.email || null,
+      recipientName: (invoice as any).contact?.contactName || (invoice as any).client?.clientName || null,
       scheduleReason: reason,
     };
     await this.scheduleReminder(tenantId, 'Invoice', invoiceId, 'invoice.due.soon', addDays(dueDate, -3), 'NOTIFICATION', payload);
@@ -2302,13 +2315,16 @@ class SalesAutomationService {
   private async claimDueReminders(limit: number, workerId: string, stuckAfterMs = REMINDER_PROCESSING_TIMEOUT_MS) {
     const now = new Date();
     const staleBefore = new Date(now.getTime() - stuckAfterMs);
+    const retryBefore = new Date(now.getTime() - REMINDER_RETRY_DELAY_MS);
+    const claimable = [
+      { status: { in: ['SCHEDULED', 'PENDING'] } },
+      { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
+      { status: 'FAILED', attemptCount: { lt: REMINDER_MAX_ATTEMPTS }, updatedAt: { lte: retryBefore } },
+    ];
     const candidates = await db.salesReminderSchedule.findMany({
       where: {
         scheduledFor: { lte: now },
-        OR: [
-          { status: { in: ['SCHEDULED', 'PENDING'] } },
-          { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
-        ],
+        OR: claimable,
       },
       orderBy: { scheduledFor: 'asc' },
       take: Math.max(limit * 3, limit),
@@ -2317,6 +2333,12 @@ class SalesAutomationService {
     const claimed: any[] = [];
     for (const candidate of candidates) {
       if (claimed.length >= limit) break;
+      if (candidate.status === 'FAILED') {
+        const attemptCount = Number(candidate.attemptCount || 0);
+        const lastAttemptAt = new Date(candidate.updatedAt).getTime();
+        const delayMs = REMINDER_RETRY_DELAY_MS * 2 ** Math.max(0, attemptCount - 1);
+        if (attemptCount >= REMINDER_MAX_ATTEMPTS || !Number.isFinite(lastAttemptAt) || now.getTime() - lastAttemptAt < delayMs) continue;
+      }
       const wasStaleProcessing = candidate.status === 'PROCESSING';
       const result = await db.salesReminderSchedule.updateMany({
         where: {
@@ -2324,17 +2346,14 @@ class SalesAutomationService {
           tenantId: candidate.tenantId,
           scheduledFor: candidate.scheduledFor,
           ...(candidate.attemptCount === undefined ? {} : { attemptCount: candidate.attemptCount }),
-          OR: [
-            { status: { in: ['SCHEDULED', 'PENDING'] } },
-            { status: 'PROCESSING', processingStartedAt: { lte: staleBefore } },
-          ],
+          OR: claimable,
         },
         data: {
           status: 'PROCESSING',
           claimedAt: now,
           claimedBy: workerId,
           processingStartedAt: now,
-          lastError: wasStaleProcessing ? candidate.lastError || 'Retrying stuck reminder processing claim' : null,
+          lastError: wasStaleProcessing ? candidate.lastError || 'Retrying stuck reminder processing claim' : candidate.status === 'FAILED' ? candidate.lastError : null,
           attemptCount: { increment: 1 },
         },
       });
@@ -2482,7 +2501,9 @@ class SalesAutomationService {
     const recipient = this.resolveReminderRecipient(payload);
     if (!recipient) throw new Error('Email reminder is missing recipient email');
     const subject = this.emailReminderSubject(reminder);
-    const link = this.entityUrl(reminder);
+    const link = reminder.entityType === 'Proposal' && payload.publicToken
+      ? `/proposal/sign/${encodeURIComponent(String(payload.publicToken))}`
+      : undefined;
     const html = this.emailReminderHtml(reminder, payload, link);
     const text = this.emailReminderText(reminder, payload, link);
     const deliveryRun = await this.runSideEffect(
@@ -2495,6 +2516,7 @@ class SalesAutomationService {
       async () => {
         const delivery = await tenantMailerService.sendTenantEmail({
           tenantId: reminder.tenantId,
+          useSystemSender: true,
           preferredUserId: payload.ownerUserId || payload.senderUserId || payload.createdByUserId || undefined,
           to: recipient,
           subject,
@@ -2548,10 +2570,9 @@ class SalesAutomationService {
       throw new BadRequestError('Contract email recipient is required', ErrorCodes.VALIDATION_FAILED);
     }
     const contractNumber = contract?.contractNumber || input.contractNumber || contractId;
-    const link = `/contracts/${contractId}`;
     const subject = `Contract ${contractNumber} ready for review`;
-    const text = `Your contract ${contractNumber} is ready for review: ${link}`;
-    const html = `<p>Your contract <strong>${contractNumber}</strong> is ready for review.</p><p><a href="${link}">View contract</a></p>`;
+    const text = `Your contract ${contractNumber} is ready for review. A PDF copy is attached.`;
+    const html = `<p>Your contract <strong>${this.escapeHtml(contractNumber)}</strong> is ready for review. A PDF copy is attached.</p>`;
     return this.runSideEffect(
       tenantId,
       'contract.sent',
@@ -2560,13 +2581,16 @@ class SalesAutomationService {
       `email:${recipient}`,
       'emails',
       async () => {
+        const { buffer, fileName } = await contractsService.generatePdf(contractId, tenantId);
         const delivery = await tenantMailerService.sendTenantEmail({
           tenantId,
+          useSystemSender: true,
           preferredUserId: input.ownerUserId || contract?.createdBy?.userId || undefined,
           to: recipient,
           subject,
           html,
           text,
+          attachments: [{ filename: fileName, content: buffer, contentType: 'application/pdf' }],
           relatedEntityType: 'Contract',
           relatedEntityId: contractId,
         });
@@ -2608,11 +2632,12 @@ class SalesAutomationService {
     };
   }
 
-  private async createDraftInvoiceFromContract(tenantId: string, contractId: string, contract: any, input: Record<string, any>) {
+  private async createDraftInvoiceFromContract(tenantId: string, contractId: string, contract: any, input: Record<string, any>): Promise<{ executed: boolean; result?: { id?: string } | null; skippedReason?: string }> {
     const tenant = await db.tenant?.findUnique?.({ where: { id: tenantId }, select: { settings: true } });
     const settings = this.contractAutomationSettings(tenant);
     const clientId = contract?.clientId || contract?.client?.id || input.clientId;
-    if (!settings.createDraftInvoiceOnSigned || !clientId) return null;
+    if (!settings.createDraftInvoiceOnSigned) return { executed: false, skippedReason: 'disabled_by_setting' };
+    if (!clientId) return { executed: false, skippedReason: 'missing_client' };
     return this.runSideEffect(
       tenantId,
       'contract.signed',
@@ -2753,6 +2778,7 @@ class SalesAutomationService {
       async () => {
         const delivery = await tenantMailerService.sendTenantEmail({
           tenantId,
+          useSystemSender: true,
           preferredUserId: input.ownerUserId || input.senderUserId || undefined,
           to: recipient,
           subject,
@@ -2839,11 +2865,12 @@ class SalesAutomationService {
     );
   }
 
-  private async createDraftInvoiceFromProposal(tenantId: string, proposalId: string, proposal: any, input: Record<string, any>) {
+  private async createDraftInvoiceFromProposal(tenantId: string, proposalId: string, proposal: any, input: Record<string, any>): Promise<{ executed: boolean; result?: { id?: string } | null; skippedReason?: string }> {
     const tenant = await db.tenant?.findUnique?.({ where: { id: tenantId }, select: { settings: true } });
     const settings = this.proposalAutomationSettings(tenant);
     const clientId = proposal?.clientId || proposal?.quote?.clientId || proposal?.project?.clientId || input.clientId;
-    if (!settings.createDraftInvoiceOnAcceptance || !clientId) return null;
+    if (!settings.createDraftInvoiceOnAcceptance) return { executed: false, skippedReason: 'disabled_by_setting' };
+    if (!clientId) return { executed: false, skippedReason: 'missing_client' };
     const quoteItems = Array.isArray(proposal?.quote?.items) && proposal.quote.items.length
       ? proposal.quote.items
       : [{ description: `Accepted proposal ${proposal?.proposalNumber || proposalId}`, quantity: 1, unitPrice: Number(proposal?.quote?.total || input.total || 0) }];

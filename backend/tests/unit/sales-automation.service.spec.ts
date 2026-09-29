@@ -67,7 +67,7 @@ jest.mock('../../src/modules/proposals/proposals.service', () => ({
   proposalsService: { saveProposalPdfToDocuments: jest.fn() },
 }));
 jest.mock('../../src/modules/contracts/contracts.service', () => ({
-  contractsService: { saveContractPdfToDocuments: jest.fn(), createInvoiceFromContract: jest.fn() },
+  contractsService: { saveContractPdfToDocuments: jest.fn(), createInvoiceFromContract: jest.fn(), generatePdf: jest.fn() },
 }));
 jest.mock('../../src/common/services/tenant-mailer.service', () => ({
   tenantMailerService: { sendTenantEmail: jest.fn() },
@@ -175,6 +175,7 @@ describe('SalesAutomationService', () => {
     mockDb.contract.create.mockImplementation(({ data }) => Promise.resolve({ id: 'contract-created', ...data }));
     const { contractsService } = require('../../src/modules/contracts/contracts.service');
     contractsService.createInvoiceFromContract.mockResolvedValue({ id: 'invoice-created', contractId: 'contract-1' });
+    contractsService.generatePdf.mockResolvedValue({ buffer: Buffer.from('pdf'), fileName: 'contract.pdf' });
     mockDb.invoice.create.mockImplementation(({ data }) => Promise.resolve({ id: 'invoice-created', ...data }));
     mockDb.project.findFirst.mockResolvedValue({
       id: 'deal-1',
@@ -216,6 +217,23 @@ describe('SalesAutomationService', () => {
     }));
     expect(mockDb.salesReminderSchedule.upsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({ tenantId: 'tenant-1', entityType: 'Invoice', entityId: 'invoice-1', reminderType: 'invoice.due.today', channel: 'EMAIL' }),
+    }));
+  });
+
+  it('addresses invoice reminders to a linked Contact when there is no Organization email', async () => {
+    mockDb.invoice.findFirst.mockResolvedValue({
+      id: 'invoice-1', tenantId: 'tenant-1', invoiceNumber: 'INV-1',
+      dueDate: new Date('2026-06-10T00:00:00.000Z'), amountDue: 500, status: 'SENT',
+      contact: { contactName: 'Buyer', email: 'buyer@example.com' }, client: null,
+    });
+
+    await salesAutomationService.scheduleInvoiceReminders('tenant-1', 'invoice-1');
+
+    expect(mockDb.salesReminderSchedule.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        channel: 'EMAIL',
+        payload: expect.objectContaining({ recipientEmail: 'buyer@example.com', recipientName: 'Buyer' }),
+      }),
     }));
   });
 
@@ -815,6 +833,28 @@ describe('SalesAutomationService', () => {
     expect(mockDb.contract.create).toHaveBeenCalledTimes(1);
     expect(mockDb.invoice.create).toHaveBeenCalledTimes(1);
     expect(mockDb.project.findFirst).toHaveBeenCalledWith({ where: { id: 'deal-1', tenantId: 'tenant-1' } });
+    expect(mockDb.salesAutomationRun.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'SUCCESS', output: expect.objectContaining({
+        actions: expect.arrayContaining(['proposal_invoice_draft_created']),
+      }) }),
+    }));
+  });
+
+  it('proposal.accepted reports the default-disabled draft honestly', async () => {
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'rule-proposal-invoice', conditions: {}, actions: ['create_invoice_draft'], runOncePerEntity: false },
+    ]);
+
+    await salesAutomationService.executeTrigger('proposal.accepted', 'Proposal', 'proposal-1', {
+      tenantId: 'tenant-1', proposalId: 'proposal-1', clientId: 'client-1',
+    });
+
+    expect(mockDb.invoice.create).not.toHaveBeenCalled();
+    expect(mockDb.salesAutomationRun.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'SUCCESS', output: {
+        actions: ['proposal_invoice_draft_disabled_by_setting'],
+      } }),
+    }));
   });
 
   it('proposal.accepted does not assign onboarding to an unrelated deal when the proposal has no deal links', async () => {
@@ -941,7 +981,9 @@ describe('SalesAutomationService', () => {
       tenantId: 'tenant-1',
       to: 'buyer@example.com',
       subject: 'Contract CT-1 ready for review',
+      attachments: [expect.objectContaining({ filename: 'contract.pdf' })],
     }));
+    expect(String(tenantMailerService.sendTenantEmail.mock.calls[0][0].html)).not.toContain('/contracts/');
     expect(mockDb.salesReminderSchedule.upsert).toHaveBeenCalledTimes(4);
   });
 
@@ -976,9 +1018,32 @@ describe('SalesAutomationService', () => {
     expect(contractsService.createInvoiceFromContract).toHaveBeenCalledTimes(1);
     expect(contractsService.createInvoiceFromContract).toHaveBeenCalledWith('contract-1', 'tenant-1', { dueInDays: 14 });
     expect(mockDb.invoice.create).not.toHaveBeenCalled();
+    expect(mockDb.salesAutomationRun.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'SUCCESS', output: expect.objectContaining({
+        actions: expect.arrayContaining(['contract_invoice_draft_created']),
+      }) }),
+    }));
     expect(clientLifecycleService.progressTo).toHaveBeenCalledWith('client-1', 'tenant-1', 'ONBOARDING');
     expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ tenantId: 'tenant-1', entityType: 'Contract', entityId: 'contract-1', status: { in: ['SCHEDULED', 'PENDING', 'PROCESSING'] } }),
+    }));
+  });
+
+  it('contract.signed reports the default-disabled draft honestly', async () => {
+    const { contractsService } = require('../../src/modules/contracts/contracts.service');
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'rule-contract-invoice', conditions: {}, actions: ['create_invoice_draft'], runOncePerEntity: false },
+    ]);
+
+    await salesAutomationService.executeTrigger('contract.signed', 'Contract', 'contract-1', {
+      tenantId: 'tenant-1', contractId: 'contract-1', clientId: 'client-1',
+    });
+
+    expect(contractsService.createInvoiceFromContract).not.toHaveBeenCalled();
+    expect(mockDb.salesAutomationRun.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'SUCCESS', output: {
+        actions: ['contract_invoice_draft_disabled_by_setting'],
+      } }),
     }));
   });
 
@@ -1393,6 +1458,44 @@ describe('SalesAutomationService', () => {
       where: expect.objectContaining({ id: 'reminder-email-2' }),
       data: expect.objectContaining({ status: 'SENT' }),
     }));
+  });
+
+  it('reclaims a failed email reminder after backoff without changing its occurrence key', async () => {
+    const { tenantMailerService } = require('../../src/common/services/tenant-mailer.service');
+    tenantMailerService.sendTenantEmail.mockResolvedValue({ sent: true, senderEmail: 'no-reply@zodo.ca' });
+    mockDb.salesReminderSchedule.findMany.mockResolvedValueOnce([{
+      id: 'reminder-email-retry', tenantId: 'tenant-1', entityType: 'Invoice', entityId: 'invoice-1',
+      reminderType: 'invoice.due.today', channel: 'EMAIL', status: 'FAILED', attemptCount: 1,
+      scheduledFor: new Date('2026-05-01T00:00:00.000Z'), updatedAt: new Date('2026-05-02T00:00:00.000Z'),
+      payload: { recipientEmail: 'customer@example.com' },
+    }]);
+
+    await salesAutomationService.processDueReminders(100, { workerId: 'worker-retry' });
+
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledTimes(1);
+    expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'reminder-email-retry', status: 'PROCESSING', claimedBy: 'worker-retry', attemptCount: 2 }),
+      data: expect.objectContaining({ status: 'SENT' }),
+    }));
+  });
+
+  it('does not reclaim a failed reminder before backoff or after the attempt limit', async () => {
+    const { tenantMailerService } = require('../../src/common/services/tenant-mailer.service');
+    mockDb.salesReminderSchedule.findMany.mockResolvedValueOnce([
+      {
+        id: 'recent-failure', tenantId: 'tenant-1', status: 'FAILED', attemptCount: 1,
+        scheduledFor: new Date('2026-05-01T00:00:00.000Z'), updatedAt: new Date(),
+      },
+      {
+        id: 'exhausted-failure', tenantId: 'tenant-1', status: 'FAILED', attemptCount: 3,
+        scheduledFor: new Date('2026-05-01T00:00:00.000Z'), updatedAt: new Date('2026-05-02T00:00:00.000Z'),
+      },
+    ]);
+
+    await salesAutomationService.processDueReminders(100, { workerId: 'worker-retry' });
+
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+    expect(mockDb.salesReminderSchedule.updateMany).not.toHaveBeenCalled();
   });
 
   it('task reminder still creates a task and marks sent', async () => {

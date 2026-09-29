@@ -1517,28 +1517,14 @@ const Index = () => {
     const dateRange = `${currentTime.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${new Date(currentTime.getTime() + 6 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
     const pipelineColumns = pipelineHealthStages;
     const sourceColors = ["#22A06B", "#2F80ED", "#7C3AED", "#F97316", "#CBD5E1"];
-    const sourceTotal = Math.max(leadSourceBreakdown.reduce((sum, source) => sum + source.count, 0), 1);
-    const upcomingActivities = todaysActivities.length > 0
-      ? todaysActivities.slice(0, 5).map((activity, index) => ({
+    const sourceTotal = leadSourceBreakdown.reduce((sum, source) => sum + source.count, 0);
+    const upcomingActivities = todaysActivities.slice(0, 5).map((activity) => ({
           id: activity.id,
           title: activity.clientName,
           detail: activity.inspectionType,
           time: formatTimeLabel(activity.scheduledAt),
-          tag: index % 2 === 0 ? "Call" : "Meeting",
-        }))
-      : recentRevenueRecords.slice(0, 5).map((record, index) => ({
-          id: record.id,
-          title: record.title,
-          detail: record.meta,
-          time: ["09:30 AM", "11:00 AM", "01:30 PM", "03:30 PM", "04:30 PM"][index] || "Today",
-          tag: index % 3 === 0 ? "Call" : index % 3 === 1 ? "Meeting" : "Task",
+          tag: "Meeting",
         }));
-    const taskRows = actionCenterItems.slice(0, 4).map((item, index) => ({
-      id: item.id,
-      label: item.label,
-      date: index === 0 ? "Today" : index === 1 ? "Tomorrow" : `May ${14 + index}`,
-      done: index < 2,
-    }));
     const recentDeals = recentRevenueRecords.slice(0, 5);
 
     return (
@@ -1548,11 +1534,10 @@ const Index = () => {
             <h1 className="text-[22px] font-semibold tracking-tight text-[#111827]">{getGreeting()}, {user ? user.firstName : "there"}</h1>
             <p className="mt-0.5 text-xs text-[#64748B]">Here's what's happening with {companyName} today.</p>
           </div>
-          <button className="hidden items-center gap-2 rounded-lg border border-[rgba(15,23,42,0.08)] bg-white px-3 py-2 text-xs font-medium text-[#475569] shadow-sm lg:flex">
+          <div className="hidden items-center gap-2 rounded-lg border border-[rgba(15,23,42,0.08)] bg-white px-3 py-2 text-xs font-medium text-[#475569] shadow-sm lg:flex">
             <Calendar size={14} />
             {dateRange}
-            <ChevronDown size={14} />
-          </button>
+          </div>
         </div>
 
       {!hasAnyDashboardModuleAccess ? (
@@ -1658,6 +1643,7 @@ const Index = () => {
                     <span className="rounded-full bg-[#EAF7EF] px-2 py-0.5 text-[10px] font-semibold text-[#159A62]">{activity.tag}</span>
                   </div>
                 ))}
+                {upcomingActivities.length === 0 && <p className="px-4 py-4 text-xs text-[#64748B]">No upcoming activities.</p>}
               </div>
             </div>
 
@@ -1665,31 +1651,22 @@ const Index = () => {
               <div className="flex h-10 items-center justify-between px-4">
                 <div>
                   <h2 className="text-sm font-semibold text-[#0F172A]">Tasks</h2>
-                  <p className="text-[10px] text-[#64748B]">{Math.max(0, pendingTasksCount - taskRows.length)} pending</p>
+                  <p className="text-[10px] text-[#64748B]">{pendingTasksCount} pending</p>
                 </div>
                 <button onClick={() => navigate("/tasks")} className="text-[11px] font-semibold text-[#159A62]">View All</button>
               </div>
-              <div className="h-1 bg-[#E2E8F0]"><div className="h-1 bg-[#22A06B]" style={{ width: `${pendingTasksCount > 0 ? 52 : 100}%` }} /></div>
-              <div className="space-y-1 px-4 py-2">
-                {taskRows.map((task) => (
-                  <div key={task.id} className="flex items-center gap-2 text-[11px]">
-                    <span className={cn("flex h-3.5 w-3.5 items-center justify-center rounded border", task.done ? "border-[#22A06B] bg-[#22A06B]" : "border-[#CBD5E1] bg-white")} />
-                    <span className="min-w-0 flex-1 truncate text-[#475569]">{task.label}</span>
-                    <span className="text-[10px] text-[#64748B]">{task.date}</span>
-                  </div>
-                ))}
-              </div>
+              <p className="px-4 py-3 text-xs text-[#64748B]">{pendingTasksCount === 0 ? "No open tasks." : "Open Tasks to review due dates and assignments."}</p>
             </div>
 
             <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-[#0F172A]">AI Insights</h2>
+                <h2 className="text-sm font-semibold text-[#0F172A]">Sales Highlights</h2>
                 <button onClick={() => navigate("/ai/sales-assistant")} className="text-[11px] font-semibold text-[#159A62]">Ask AI</button>
               </div>
               <div className="space-y-2 px-4 pb-3">
                 {[
                   `${hotLeads.length} hot leads need attention`,
-                  `${leads.filter((lead) => lead.isStalled).length} stuck deals need follow-up`,
+                  `${leads.filter((lead) => lead.isStalled).length} stalled leads need follow-up`,
                   `${pendingTasksCount} open follow-ups remain`,
                   `${openDeals.slice(0, 3).length} deals should have next action checked`,
                 ].map((insight) => (
@@ -1753,22 +1730,23 @@ const Index = () => {
           <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#0F172A]">Deal Sources</h2>
-              <button className="rounded-lg border border-[rgba(15,23,42,0.08)] px-3 py-1.5 text-[11px] text-[#475569]">This Month</button>
+              <span className="text-[11px] text-[#475569]">All time</span>
             </div>
             <div className="flex items-center gap-4">
-              <div className="grid h-[132px] w-[132px] place-items-center rounded-full" style={{ background: `conic-gradient(${leadSourceBreakdown.map((source, index) => `${sourceColors[index]} 0 ${(source.count / sourceTotal) * 100}%`).join(", ") || "#22A06B 0 100%"})` }}>
+              <div className="grid h-[132px] w-[132px] place-items-center rounded-full" style={{ background: sourceTotal > 0 ? `conic-gradient(${leadSourceBreakdown.map((source, index) => `${sourceColors[index]} 0 ${(source.count / sourceTotal) * 100}%`).join(", ")})` : "#E2E8F0" }}>
                 <div className="grid h-[78px] w-[78px] place-items-center rounded-full bg-white text-center">
                   <span className="text-lg font-semibold text-[#0F172A]">{leads.length}</span>
                   <span className="-mt-6 text-[10px] text-[#64748B]">Total Leads</span>
                 </div>
               </div>
               <div className="min-w-0 flex-1 space-y-2">
-                {(leadSourceBreakdown.length ? leadSourceBreakdown : [{ source: "Website", count: leads.length || 1, value: 0 }]).slice(0, 5).map((source, index) => (
+                {leadSourceBreakdown.slice(0, 5).map((source, index) => (
                   <div key={source.source} className="flex items-center justify-between gap-3 text-[11px]">
                     <span className="flex min-w-0 items-center gap-2 truncate text-[#475569]"><span className="h-2 w-2 rounded-full" style={{ background: sourceColors[index] }} />{source.source}</span>
                     <span className="font-medium text-[#334155]">{Math.round((source.count / sourceTotal) * 100)}%</span>
                   </div>
                 ))}
+                {sourceTotal === 0 && <p className="text-xs text-[#64748B]">No lead sources yet.</p>}
               </div>
             </div>
           </div>

@@ -1,4 +1,5 @@
 const usersRepositoryMock = {
+  findByEmail: jest.fn(),
   findById: jest.fn(),
   findRoleById: jest.fn(),
   updateRole: jest.fn(),
@@ -37,6 +38,7 @@ const regularMembership = {
 describe('UsersService membership RBAC', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    usersRepositoryMock.findByEmail.mockResolvedValue(null);
     usersRepositoryMock.findById.mockResolvedValue(regularMembership);
     usersRepositoryMock.updateRole.mockResolvedValue(regularMembership);
     usersRepositoryMock.updateStatus.mockResolvedValue(regularMembership);
@@ -57,6 +59,16 @@ describe('UsersService membership RBAC', () => {
       { employeeId: 'employee-1', role: { name: 'Manager', isSystemRole: true } },
     )).rejects.toMatchObject({ statusCode: 403 });
     expect(usersRepositoryMock.updateRole).not.toHaveBeenCalled();
+  });
+
+  it('does not send a reinvitation when sendInviteEmail is false', async () => {
+    usersRepositoryMock.findByEmail.mockResolvedValue({ id: 'user-2' });
+    const result = await usersService.invite({
+      email: 'rep@example.com', roleId: 'role-sales', sendInviteEmail: false,
+    } as any, 'tenant-1');
+
+    expect(result.inviteEmailSent).toBe(false);
+    expect(require('../../src/common/services/tenant-mailer.service').tenantMailerService.sendSignupEmail).not.toHaveBeenCalled();
   });
 
   it('does not allow the last active workspace Owner to be suspended', async () => {

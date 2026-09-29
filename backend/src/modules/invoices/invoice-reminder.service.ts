@@ -171,6 +171,7 @@ class InvoiceReminderService {
 
     const delivery = await tenantMailerService.sendPrivilegedTenantEmail({
       tenantId: invoice.tenantId,
+      useSystemSender: true,
       to: recipientEmail,
       subject,
       html,

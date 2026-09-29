@@ -15,6 +15,22 @@ export const uploadFileSchema = z.object({
     fileContent: z.string().min(1, 'CSV content is required'),
     fileName: z.string().min(1, 'File name is required'),
     accountId: z.string().uuid().optional(),
+    statementType: z.enum(['BANK', 'CREDIT_CARD']).optional(),
+    bankInflowSide: z.enum(['DEBIT', 'CREDIT']).optional(),
+    cardPurchaseSide: z.enum(['DEBIT', 'CREDIT']).optional(),
+  }).strict().superRefine((body, context) => {
+    if (body.statementType && !body.accountId) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['accountId'], message: 'Statement confirmation requires an account' });
+    }
+    if ((body.bankInflowSide || body.cardPurchaseSide) && !body.statementType) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['statementType'], message: 'Direction confirmation requires a statement type' });
+    }
+    if (body.bankInflowSide && body.statementType !== 'BANK') {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bankInflowSide'], message: 'Bank inflow side requires BANK statement type' });
+    }
+    if (body.cardPurchaseSide && body.statementType !== 'CREDIT_CARD') {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['cardPurchaseSide'], message: 'Card purchase side requires CREDIT_CARD statement type' });
+    }
   }),
 });
 

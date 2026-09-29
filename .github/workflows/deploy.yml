@@ -9,6 +9,11 @@ on:
       - 'deploy/publish-public-site.sh'
       - '.github/workflows/public-site.yml'
   workflow_dispatch:
+    inputs:
+      backup_reference:
+        description: 'Verified current Hostinger VPS snapshot reference or completion timestamp'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -66,14 +71,21 @@ jobs:
           npm ci
           npm test
           npm run build
+      - name: Validate deployment safety gates
+        run: |
+          set -euo pipefail
+          bash -n deploy/sales-deploy.sh
+          node deploy/test-sales-deploy.mjs
 
   deploy:
     needs: validate
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
+      BACKUP_REFERENCE: ${{ inputs.backup_reference }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Configure SSH transport
@@ -93,11 +105,13 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 2
+          test -n "${BACKUP_REFERENCE:-}" || { echo "::error::A verified backup reference is required"; exit 1; }
+          [[ "$BACKUP_REFERENCE" =~ ^[A-Za-z0-9._:-]{1,100}$ ]] || { echo "::error::Backup reference has invalid characters"; exit 1; }
           bash -n deploy/sales-deploy.sh
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
           TARGET="$VPS_USER@$VPS_HOST"
           REMOTE_SCRIPT="/tmp/sales-crm-deploy-$RELEASE_SHA-$GITHUB_RUN_ID.sh"
           scp "${SSH_OPTIONS[@]}" deploy/sales-deploy.sh "$TARGET:$REMOTE_SCRIPT"
-          ssh "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; trap 'rm -f $REMOTE_SCRIPT' EXIT; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash '$REMOTE_SCRIPT'"
+          ssh "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; trap 'rm -f $REMOTE_SCRIPT' EXIT; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' SALES_CRM_BACKUP_CONFIRMED=YES SALES_CRM_BACKUP_REFERENCE='$BACKUP_REFERENCE' flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash '$REMOTE_SCRIPT'"
       - name: Verify production API health
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://salesapi.zodo.ca/health
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://salesapi.zodo.ca/api/health

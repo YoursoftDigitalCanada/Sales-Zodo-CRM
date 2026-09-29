@@ -1,5 +1,6 @@
 export {
   getInvoices,
+  getInvoiceCreationDefaults,
   getInvoiceById,
   exportInvoicesCsv,
   importInvoicesCsv,

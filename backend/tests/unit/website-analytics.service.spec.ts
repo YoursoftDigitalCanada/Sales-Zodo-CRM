@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
 jest.mock('../../src/config/database', () => ({
   prisma: {
     websiteAnalyticsSite: {
@@ -144,7 +148,9 @@ jest.mock('../../src/config/database', () => ({
   },
 }));
 
-process.env.RECORDING_STORAGE_PATH = '/private/tmp/ys-recording-tests';
+const previousRecordingStoragePath = process.env.RECORDING_STORAGE_PATH;
+const recordingStoragePath = mkdtempSync(join(tmpdir(), 'ys-recording-tests-'));
+process.env.RECORDING_STORAGE_PATH = recordingStoragePath;
 
 jest.mock('../../src/modules/copilot/llm-adapter.service', () => ({
   llmAdapterService: {
@@ -172,6 +178,12 @@ import { recordingStorageService } from '../../src/modules/website-analytics/rec
 const db = prisma as any;
 
 describe('WebsiteAnalyticsService', () => {
+  afterAll(() => {
+    rmSync(recordingStoragePath, { recursive: true, force: true });
+    if (previousRecordingStoragePath === undefined) delete process.env.RECORDING_STORAGE_PATH;
+    else process.env.RECORDING_STORAGE_PATH = previousRecordingStoragePath;
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     db.websiteSession.count.mockResolvedValue(0);

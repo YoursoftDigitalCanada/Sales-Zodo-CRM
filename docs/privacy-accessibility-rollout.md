@@ -16,7 +16,7 @@ General messaging help remains support@zodo.ca.
 
 Existing privacy pages were found, but their generic collection/tracking statements did not describe the inspected implementation closely enough. The new renderer supplies current policy content. Static reference HTML and older unreferenced page components are not the source of the published policy content.
 
-This work changes local source and generated builds; no production deployment was performed. Sales deployment must publish both its frontend and corporate public-site output and regenerate its public route configuration using the existing deployment process. Its public route map now includes cookie and accessibility routes. The Roofing/Corporate Nginx allowlist also includes both routes and the /legal/ asset directory; the hardening helper installs a dedicated asset location with revalidation. Corporate consent assets use content-versioned URLs. The Roofing workflow now runs npm run build so generated policy data is refreshed before bundling.
+Initial implementation and verification were completed locally. The scoped release is tracked in the privacy-release GitHub workflow. Sales deployment must publish both its frontend and corporate public-site output and regenerate its public route configuration using the existing deployment process. Its public route map now includes cookie and accessibility routes. The Roofing/Corporate Nginx allowlist also includes both routes and the /legal/ asset directory; the hardening helper installs a dedicated asset location with revalidation. Corporate consent assets use content-versioned URLs. The Roofing workflow now runs npm run build so generated policy data is refreshed before bundling.
 
 ## Content and maintenance
 
@@ -92,3 +92,7 @@ Checks rerun in the isolated checkout:
 - Automated accessibility checks: three policy pages, consent dialog, five additional public routes and four mobile/form states passed with zero reported axe violations.
 
 These checks used the production output served locally on port 8777. They do not prove production deployment or full accessibility conformance. No branch push or deployment was performed.
+
+## Scoped static release
+
+The isolated Sales release starts from the currently deployed `cb35f03`, excluding unrelated working-directory files. The dedicated privacy workflow publishes frontend/public files with persistent verified backups and automatic rollback, preserving backend, customer uploads and databases. All 17 publisher failure-injection tests pass; see `deployment/publish-privacy-README.md` for the exact scope and recovery instructions. The shared runtime clears legacy analytics visitor/session identifiers while preserving opt-out preferences.

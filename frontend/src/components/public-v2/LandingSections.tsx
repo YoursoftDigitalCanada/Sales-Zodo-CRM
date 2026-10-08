@@ -1609,7 +1609,7 @@ export function LandingFooter() {
           <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
             <div className="flex items-center gap-3">
               <BrandLogo variant="dark" />
-              <span className="ml-2 text-xs text-section-dark-foreground/40">{footerTagline}</span>
+              <span className="ml-2 text-xs text-section-dark-foreground/60">{footerTagline}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-4">
@@ -1624,7 +1624,7 @@ export function LandingFooter() {
               ))}
             </div>
 
-            <div className="text-xs text-section-dark-foreground/40">© 2026 Zodo Inc. All rights reserved.</div>
+            <div className="text-xs text-section-dark-foreground/60">© 2026 Yoursoft Digital Inc. All rights reserved.</div>
           </div>
         </div>
       </SectionShell>

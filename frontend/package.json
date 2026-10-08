@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "node ../corporate-site/build.mjs",
     "dev": "vite",
-    "prebuild": "node ../corporate-site/build.mjs && node ../corporate-site/test-build.mjs",
+    "prebuild": "node ../corporate-site/generate-legal-data.mjs && node ../corporate-site/build.mjs && node ../corporate-site/test-build.mjs",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",

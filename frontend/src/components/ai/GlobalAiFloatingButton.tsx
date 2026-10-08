@@ -21,6 +21,8 @@ const HIDDEN_ROUTES = new Set([
     "/pricing",
     "/contact",
     "/privacy-policy",
+    "/cookie-policy",
+    "/accessibility",
     "/terms-of-service",
     "/security",
     "/compare",

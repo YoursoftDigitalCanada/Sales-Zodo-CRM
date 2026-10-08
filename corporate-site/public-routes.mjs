@@ -1,7 +1,7 @@
 // Only marketing routes belong here; CRM, authentication and customer links stay in the SPA.
 export const publicRoutes = new Map([
   ["/", "index.html"],
-  ...["product", "whats-new", "contact", "about", "blog", "pricing", "book-demo", "privacy-policy", "terms-of-service", "about-us", "contact-us", "features", "solutions", "demo"].flatMap((route) => [
+  ...["product", "whats-new", "contact", "about", "blog", "pricing", "book-demo", "privacy-policy", "cookie-policy", "accessibility", "terms-of-service", "about-us", "contact-us", "features", "solutions", "demo"].flatMap((route) => [
     [`/${route}`, `${route}/index.html`],
     [`/${route}/`, `${route}/index.html`],
   ]),

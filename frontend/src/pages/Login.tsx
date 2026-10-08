@@ -122,7 +122,7 @@ export default function LoginPage() {
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <Label className="text-sm font-medium text-foreground">Password</Label>
-                  <Link className="text-xs font-medium text-accent hover:underline" to="/contact">
+                  <Link className="text-xs font-medium text-[#9a4310] hover:underline" to="/contact">
                     Need help?
                   </Link>
                 </div>
@@ -142,7 +142,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((current) => !current)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                     aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -165,7 +165,7 @@ export default function LoginPage() {
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
-            <Link className="font-medium text-accent hover:underline" to="/signup">
+            <Link className="font-medium text-[#9a4310] hover:underline" to="/signup">
               Sign up
             </Link>
           </p>

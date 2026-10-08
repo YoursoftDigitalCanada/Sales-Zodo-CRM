@@ -111,7 +111,7 @@ export default function SignupPage() {
   };
 
   return (
-    <PublicV2Shell>
+    <PublicV2Shell className="public-a11y-accent">
       <div className="relative min-h-screen overflow-hidden bg-hero-bg px-4 py-8">
         <div className="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-accent/5 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-accent/5 blur-3xl" />
@@ -138,15 +138,17 @@ export default function SignupPage() {
                   {wizard.step === 1 ? (
                     <div className="space-y-5">
                       <div>
-                        <h2 className="text-xl font-bold text-foreground">Create your account</h2>
+                        <h1 className="text-xl font-bold text-foreground">Create your account</h1>
                         <p className="mt-1 text-sm text-muted-foreground">{stepDescriptions[1]}</p>
                       </div>
 
                       <div className="space-y-4">
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Full Name</Label>
+                          <Label htmlFor="signup-name" className="mb-1.5 block text-sm font-medium text-foreground">Full Name</Label>
                           <input
                             className={inputClassName}
+                            id="signup-name"
+                            autoComplete="name"
                             value={wizard.form.name}
                             onBlur={() => wizard.markTouched(["name"])}
                             onChange={(event) => wizard.setField("name", event.target.value)}
@@ -156,10 +158,12 @@ export default function SignupPage() {
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Work Email</Label>
+                          <Label htmlFor="signup-email" className="mb-1.5 block text-sm font-medium text-foreground">Work Email</Label>
                           <input
                             className={inputClassName}
                             type="email"
+                            id="signup-email"
+                            autoComplete="email"
                             value={wizard.form.email}
                             onBlur={() => wizard.markTouched(["email"])}
                             onChange={(event) => wizard.setField("email", event.target.value)}
@@ -169,11 +173,13 @@ export default function SignupPage() {
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Password</Label>
+                          <Label htmlFor="signup-password" className="mb-1.5 block text-sm font-medium text-foreground">Password</Label>
                           <div className="relative">
                             <input
                               className={cn(inputClassName, "pr-10")}
                               type={wizard.showPassword ? "text" : "password"}
+                              id="signup-password"
+                              autoComplete="new-password"
                               value={wizard.form.password}
                               onBlur={() => wizard.markTouched(["password"])}
                               onChange={(event) => wizard.setField("password", event.target.value)}
@@ -181,7 +187,7 @@ export default function SignupPage() {
                             />
                             <button
                               type="button"
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                               onClick={() => wizard.setShowPassword(!wizard.showPassword)}
                               aria-label={wizard.showPassword ? "Hide password" : "Show password"}
                             >
@@ -192,11 +198,13 @@ export default function SignupPage() {
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Confirm Password</Label>
+                          <Label htmlFor="signup-confirmPassword" className="mb-1.5 block text-sm font-medium text-foreground">Confirm Password</Label>
                           <div className="relative">
                             <input
                               className={cn(inputClassName, "pr-10")}
                               type={wizard.showConfirmPassword ? "text" : "password"}
+                              id="signup-confirmPassword"
+                              autoComplete="new-password"
                               value={wizard.form.confirmPassword}
                               onBlur={() => wizard.markTouched(["confirmPassword"])}
                               onChange={(event) => wizard.setField("confirmPassword", event.target.value)}
@@ -204,7 +212,7 @@ export default function SignupPage() {
                             />
                             <button
                               type="button"
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                              className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                               onClick={() => wizard.setShowConfirmPassword(!wizard.showConfirmPassword)}
                               aria-label={wizard.showConfirmPassword ? "Hide password" : "Show password"}
                             >
@@ -231,14 +239,16 @@ export default function SignupPage() {
                   {wizard.step === 2 ? (
                     <div className="space-y-5">
                       <div>
-                        <h2 className="text-xl font-bold text-foreground">Company details</h2>
+                        <h1 className="text-xl font-bold text-foreground">Company details</h1>
                         <p className="mt-1 text-sm text-muted-foreground">{stepDescriptions[2]}</p>
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Company Name</Label>
+                        <Label htmlFor="signup-companyName" className="mb-1.5 block text-sm font-medium text-foreground">Company Name</Label>
                         <input
                           className={inputClassName}
+                          id="signup-companyName"
+                          autoComplete="organization"
                           value={wizard.form.companyName}
                           onBlur={() => wizard.markTouched(["companyName"])}
                           onChange={(event) => wizard.setField("companyName", event.target.value)}
@@ -257,6 +267,7 @@ export default function SignupPage() {
                               <button
                                 key={companyType.value}
                                 type="button"
+                                aria-pressed={isSelected}
                                 onClick={() => wizard.setField("companyType", companyType.value)}
                                 className={cn(
                                   "flex flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition-colors",
@@ -295,14 +306,16 @@ export default function SignupPage() {
                   {wizard.step === 3 ? (
                     <div className="space-y-5">
                       <div>
-                        <h2 className="text-xl font-bold text-foreground">Contact information</h2>
+                        <h1 className="text-xl font-bold text-foreground">Contact information</h1>
                         <p className="mt-1 text-sm text-muted-foreground">{stepDescriptions[3]}</p>
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Country</Label>
+                        <Label htmlFor="signup-countryCode" className="mb-1.5 block text-sm font-medium text-foreground">Country</Label>
                         <select
                           className={inputClassName}
+                          id="signup-countryCode"
+                          autoComplete="country"
                           value={wizard.form.countryCode}
                           onBlur={() => wizard.markTouched(["countryCode"])}
                           onChange={(event) => wizard.setField("countryCode", event.target.value as typeof wizard.form.countryCode)}
@@ -317,13 +330,15 @@ export default function SignupPage() {
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Phone Number</Label>
+                        <Label htmlFor="signup-phone" className="mb-1.5 block text-sm font-medium text-foreground">Phone Number</Label>
                         <div className="flex gap-2">
                           <div className="flex min-w-[76px] items-center justify-center rounded-xl border border-border bg-muted px-3 text-sm font-medium text-foreground">
                             {currentCountry.dialCode}
                           </div>
                           <input
                             className={cn(inputClassName, "flex-1")}
+                            id="signup-phone"
+                            autoComplete="tel-national"
                             value={wizard.form.phone}
                             onBlur={() => wizard.markTouched(["phone"])}
                             onChange={(event) => wizard.setField("phone", event.target.value)}
@@ -350,7 +365,7 @@ export default function SignupPage() {
                   {wizard.step === 4 ? (
                     <div className="space-y-5">
                       <div className="text-center">
-                        <h2 className="text-xl font-bold text-foreground">Choose your plan</h2>
+                        <h1 className="text-xl font-bold text-foreground">Choose your plan</h1>
                         <p className="mt-1 text-sm text-muted-foreground">{stepDescriptions[4]}</p>
                       </div>
 
@@ -361,6 +376,7 @@ export default function SignupPage() {
                             <button
                               key={plan.key}
                               type="button"
+                              aria-pressed={isSelected}
                               onClick={() => wizard.setField("plan", plan.key)}
                               className={cn(
                                 "relative flex h-full flex-col rounded-xl border-2 p-5 text-left transition-colors",
@@ -419,7 +435,7 @@ export default function SignupPage() {
                         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-accent/10">
                           <Mail className="h-7 w-7 text-accent" />
                         </div>
-                        <h2 className="text-xl font-bold text-foreground">Email verification</h2>
+                        <h1 className="text-xl font-bold text-foreground">Email verification</h1>
                         <p className="mt-2 text-sm text-muted-foreground">
                           We sent a signup code to <span className="font-medium text-foreground">{wizard.form.email || "your email"}</span>
                         </p>

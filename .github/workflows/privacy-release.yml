@@ -1,0 +1,67 @@
+name: Publish privacy and accessibility static release
+on:
+  push:
+    branches: [codex/privacy-accessibility]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sales-zodo-crm-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/codex/privacy-accessibility' && github.repository == 'YoursoftDigitalCanada/Sales-Zodo-CRM'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify publisher and rollback safeguards
+        run: |
+          set -euo pipefail
+          python3 deployment/publish-privacy-test.py
+          bash -n deployment/publish-privacy.sh
+      - name: Package the exact reviewed source commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git archive --format=tar "$GITHUB_SHA" | gzip > "$RUNNER_TEMP/source.tgz"
+          printf 'ARCHIVE_SHA256=%s\n' "$(sha256sum "$RUNNER_TEMP/source.tgz" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+
+      - name: Build in private staging and publish only frontend, public pages and legal routing
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+          RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_HOST" && test -n "$VPS_USER"
+          test -n "$VPS_SSH_PRIVATE_KEY"
+          install -m 700 -d "$RUNNER_TEMP/privacy-ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/privacy-ssh/key"
+          chmod 600 "$RUNNER_TEMP/privacy-ssh/key"
+          ssh_options=(
+            -o StrictHostKeyChecking=yes
+            -o HostKeyAlias=zodo-admin-vps
+            -o HostKeyAlgorithms=ssh-ed25519
+            -o UserKnownHostsFile="$GITHUB_WORKSPACE/deployment/publish-privacy-known-hosts"
+            -o ConnectTimeout=20
+            -o ServerAliveInterval=15
+            -o ServerAliveCountMax=3
+            -i "$RUNNER_TEMP/privacy-ssh/key" -o IdentitiesOnly=yes
+          )
+          target="$VPS_USER@$VPS_HOST"
+          stage=$(ssh "${ssh_options[@]}" "$target" 'umask 077; mktemp -d /tmp/zodo-privacy-release.XXXXXXXX')
+          [[ "$stage" =~ ^/tmp/zodo-privacy-release\.[a-zA-Z0-9]+$ ]]
+          cleanup() {
+            printf '%s\n' "$SSHPASS" | ssh "${ssh_options[@]}" "$target" \
+              "if [ \"\$(id -u)\" = 0 ]; then rm -rf -- '$stage'; else sudo -S -p '' rm -rf -- '$stage'; fi" || true
+          }
+          trap cleanup EXIT
+          scp "${ssh_options[@]}" "$RUNNER_TEMP/source.tgz" deployment/publish-privacy.sh "$target:$stage/"
+
+          printf '%s\n' "$SSHPASS" | ssh "${ssh_options[@]}" "$target" \
+            "bash '$stage/publish-privacy.sh' sales '$stage' '$RELEASE_ID' '$ARCHIVE_SHA256'"

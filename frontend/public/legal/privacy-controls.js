@@ -1,6 +1,9 @@
 /* Optional integrations must register here, never load an unconditional tracking script. */
 (() => {
   if (window.ZodoPrivacy) return;
+  // The legacy recorder is disabled: remove its identifiers, preserving any opt-out preference.
+  try { localStorage.removeItem('ys_analytics_visitor'); } catch { /* Storage may be denied. */ }
+  try { sessionStorage.removeItem('ys_analytics_session'); } catch { /* Storage may be denied. */ }
   const KEY = 'zodo-consent-v1';
   const TTL = 180 * 24 * 60 * 60 * 1000;
   const valid = value => value && value.version === 1 && typeof value.analytics === 'boolean' && typeof value.marketing === 'boolean' && Number.isFinite(value.savedAt) && value.savedAt <= Date.now() && Date.now() - value.savedAt < TTL;

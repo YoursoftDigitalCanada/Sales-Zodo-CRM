@@ -281,8 +281,15 @@ def patch_route_map(source):
         require('~^/(?:privacy-policy|cookie-policy|accessibility)/?$ 1;' in source and
                 '~^/legal(?:/|$) 1;' in source, 'Existing managed legal route marker has unexpected rules')
         return source
-    matches = [node for node in parse_config(source) if node.words == ['map', '$uri', '$zodo_known_route']]
-    require(len(matches) == 1, 'Expected the existing ZODO known-route map')
+    maps = parse_config(source)
+    matches = [node for node in maps if node.words in (
+        ['map', '$uri', '$zodo_known_route'], ['map', '$uri', '$zodo_shared_known_route'])]
+    require(len(matches) == 1, 'Expected one supported ZODO URI route map')
+    if matches[0].words[-1] == '$zodo_shared_known_route':
+        composed = [node for node in maps if node.words ==
+                    ['map', '$zodo_shared_known_route:$host:$uri', '$zodo_known_route']]
+        require(len(composed) == 1 and any(child.words == ['~^1:', '1'] for child in composed[0].children),
+                'Shared ZODO routes must feed the host-aware route map')
     start = matches[0].opening + 1
     insert = '\n    ' + marker + '\n    ~^/(?:privacy-policy|cookie-policy|accessibility)/?$ 1;\n    ~^/legal(?:/|$) 1;\n'
     return source[:start] + insert + source[start:]

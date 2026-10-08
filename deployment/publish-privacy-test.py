@@ -201,6 +201,17 @@ class PublisherTests(unittest.TestCase):
         with patch.object(release.subprocess, 'run', return_value=response), self.assertRaises(ValueError):
             release.verify_https(checks)
 
+    def test_host_aware_route_map_preserves_corporate_rules(self):
+        shared = 'map $uri $zodo_shared_known_route { default 0; ~^/payment-result/?$ 1; }\n'
+        host_map = 'map "$zodo_shared_known_route:$host:$uri" $zodo_known_route { default 0; ~^1: 1; ~^0:zodo\\.ca:/careers$ 1; }\n'
+        patched = release.patch_route_map(shared + host_map)
+        self.assertIn('~^/payment-result/?$ 1;', patched)
+        self.assertTrue(patched.endswith(host_map))
+        self.assertIn('~^/(?:privacy-policy|cookie-policy|accessibility)/?$ 1;', patched)
+        self.assertEqual(release.patch_route_map(patched), patched)
+        with self.assertRaises(ValueError):
+            release.patch_route_map(shared)
+
     def test_deployed_roofing_runtime_is_supported(self):
         release.validate_node_version('v20.20.0', 'roofing')
         release.validate_node_version('v22.23.3', 'roofing')

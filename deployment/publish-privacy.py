@@ -19,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 from urllib.parse import quote, unquote, urlsplit
 
 BACKUP_ROOT = Path('/var/backups/zodo-privacy')
@@ -463,25 +464,61 @@ def reload_nginx():
 
 
 def verify_https(checks, local=True):
+    # systemctl reload returns before every old Nginx worker has exited. Keep
+    # checking exact content for a short bounded readiness window per resource.
     for check in checks:
         host, route = check['host'], check['route']
         require(host in {'zodo.ca', 'www.zodo.ca', 'roofing.zodo.ca', 'sales.zodo.ca'}, 'Invalid verification host')
         require(route.startswith('/') and not route.startswith('//'), 'Invalid verification path')
-        arguments = ['curl', '--silent', '--show-error', '--fail', '--compressed', '--noproxy', '*',
-                     '--proto', '=https', '--connect-timeout', '10', '--max-time', '30',
-                     '--retry', '3', '--retry-delay', '1', '-H', 'Cache-Control: no-cache',
-                     '--location', '--max-redirs', '2', '--proto-redir', '=https',
-                     '--write-out', '\n%{http_code}\n%{url_effective}']
-        if local:
-            arguments += ['--resolve', host + ':443:127.0.0.1']
-        arguments.append('https://' + host + quote(route, safe='/?=&%'))
-        result = subprocess.run(arguments, check=True, capture_output=True)
-        body, status, effective = result.stdout.rsplit(b'\n', 2)
-        final_url, requested = urlsplit(effective.decode()), urlsplit(route)
-        require(status == b'200' and final_url.hostname == host and final_url.scheme == 'https' and
-                final_url.path.rstrip('/') == requested.path.rstrip('/') and
-                final_url.query == requested.query and sha(body) == check['sha256'],
-                'HTTPS content does not match release: ' + host + route)
+        requested = urlsplit(route)
+        deadline = time.monotonic() + 8.0
+        status_label = 'transport-error'
+        verified = False
+        for attempt in range(9):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            request_budget = min(3.0, remaining)
+            arguments = ['curl', '--silent', '--show-error', '--fail', '--compressed', '--noproxy', '*',
+                         '--proto', '=https', '--connect-timeout', str(min(2.0, request_budget)),
+                         '--max-time', str(request_budget), '-H', 'Cache-Control: no-cache',
+                         '--location', '--max-redirs', '2', '--proto-redir', '=https',
+                         '--write-out', '\n%{http_code}\n%{url_effective}']
+            if local:
+                arguments += ['--resolve', host + ':443:127.0.0.1']
+            arguments.append('https://' + host + quote(route, safe='/?=&%'))
+            try:
+                result = subprocess.run(arguments, check=False, capture_output=True, timeout=request_budget + 0.25)
+            except subprocess.TimeoutExpired:
+                result = subprocess.CompletedProcess(arguments, 28, b'')
+            footer = result.stdout.rsplit(b'\n', 2)
+            status = b'000'
+            if len(footer) == 3:
+                body, status, effective = footer
+                require(re.fullmatch(rb'[0-9]{3}', status), 'Invalid HTTPS status metadata: ' + host + route)
+                final_url = urlsplit(effective.decode())
+                # A redirect outside the exact requested origin/path is never a
+                # readiness condition, including during the retry window.
+                require(final_url.hostname == host and final_url.scheme == 'https' and
+                        final_url.port in {None, 443} and final_url.username is None and final_url.password is None and
+                        final_url.path.rstrip('/') == requested.path.rstrip('/') and final_url.query == requested.query,
+                        'Unexpected HTTPS redirect: ' + host + route)
+                if result.returncode == 0 and status == b'200' and sha(body) == check['sha256']:
+                    verified = True
+                    break
+            status_label = status.decode('ascii')
+            retryable_status = status in {b'000', b'200', b'404', b'408', b'425', b'429', b'500', b'502', b'503', b'504'}
+            retryable_transport = result.returncode in {0, 7, 18, 22, 28, 52, 56}
+            require(retryable_status and retryable_transport,
+                    'HTTPS verification failed: ' + host + route + ' status=' + status_label)
+            if attempt == 0:
+                # Never log response bodies, redirects, headers or credentials.
+                print('Waiting for Nginx readiness: ' + host + route + ' status=' + status_label, flush=True)
+            remaining = deadline - time.monotonic()
+            if attempt == 8 or remaining <= 0:
+                break
+            time.sleep(min(0.75, remaining))
+        require(verified, 'HTTPS readiness did not match release: ' + host + route + ' status=' + status_label)
 
 
 def rollback(backup, reload=reload_nginx):

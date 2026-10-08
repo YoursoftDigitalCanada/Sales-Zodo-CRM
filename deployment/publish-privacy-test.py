@@ -198,8 +198,65 @@ class PublisherTests(unittest.TestCase):
             with patch.object(release.subprocess, 'run', return_value=response), self.assertRaises(ValueError):
                 release.verify_https(checks)
         response = subprocess.CompletedProcess([], 0, b'old-policy\n200\nhttps://zodo.ca/privacy-policy')
-        with patch.object(release.subprocess, 'run', return_value=response), self.assertRaises(ValueError):
+        with patch.object(release.subprocess, 'run', return_value=response), patch.object(release.time, 'sleep'), self.assertRaises(ValueError):
             release.verify_https(checks)
+
+    def test_https_retries_transient_old_worker_404(self):
+        checks = [{'host': 'roofing.zodo.ca', 'route': '/legal/legal.css', 'sha256': release.sha(b'current css')}]
+        old = subprocess.CompletedProcess([], 22, b'\n404\nhttps://roofing.zodo.ca/legal/legal.css')
+        current = subprocess.CompletedProcess([], 0, b'current css\n200\nhttps://roofing.zodo.ca/legal/legal.css')
+        with patch.object(release.subprocess, 'run', side_effect=[old, current]) as request, \
+                patch.object(release.time, 'sleep') as sleep, patch('builtins.print'):
+            release.verify_https(checks)
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once()
+        self.assertLessEqual(request.call_args.kwargs['timeout'], 3.25)
+
+    def test_https_retries_stale_200_until_exact_hash(self):
+        checks = [{'host': 'zodo.ca', 'route': '/privacy-policy', 'sha256': release.sha(b'current policy')}]
+        old = subprocess.CompletedProcess([], 0, b'stale private response body\n200\nhttps://zodo.ca/privacy-policy/')
+        current = subprocess.CompletedProcess([], 0, b'current policy\n200\nhttps://zodo.ca/privacy-policy/')
+        with patch.object(release.subprocess, 'run', side_effect=[old, current]) as request, \
+                patch.object(release.time, 'sleep') as sleep, patch('builtins.print') as output:
+            release.verify_https(checks)
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_called_once()
+        self.assertIn('status=200', str(output.call_args))
+        self.assertNotIn('stale private response body', str(output.call_args))
+
+    def test_persistent_https_readiness_failure_is_bounded_and_rolls_back(self):
+        checks = [{'host': 'roofing.zodo.ca', 'route': '/legal/legal.css', 'sha256': release.sha(b'css')}]
+        missing = subprocess.CompletedProcess([], 22, b'\n404\nhttps://roofing.zodo.ca/legal/legal.css')
+        with patch.object(release.subprocess, 'run', return_value=missing) as request, \
+                patch.object(release.time, 'sleep') as sleep, patch('builtins.print'), \
+                self.assertRaisesRegex(ValueError, 'readiness did not match.*status=404'):
+            release.publish(self.changes, self.backup, [self.root], {self.config}, checks, 'roofing', 'test',
+                            reload=lambda: None, verify=release.verify_https)
+        self.assertEqual(request.call_count, 9)
+        self.assertEqual(sleep.call_count, 8)
+        self.assert_restored()
+
+    def test_https_redirect_rejection_is_immediate(self):
+        checks = [{'host': 'zodo.ca', 'route': '/privacy-policy', 'sha256': release.sha(b'policy')}]
+        for effective in ('https://other.ca/privacy-policy', 'https://zodo.ca/login',
+                          'http://zodo.ca/privacy-policy', 'https://zodo.ca:8443/privacy-policy'):
+            wrong = subprocess.CompletedProcess([], 0, b'policy\n200\n' + effective.encode())
+            with patch.object(release.subprocess, 'run', return_value=wrong) as request, \
+                    patch.object(release.time, 'sleep') as sleep, self.assertRaisesRegex(ValueError, 'Unexpected HTTPS redirect'):
+                release.verify_https(checks)
+            self.assertEqual(request.call_count, 1)
+            sleep.assert_not_called()
+
+    def test_https_deadline_stops_before_attempt_limit(self):
+        checks = [{'host': 'roofing.zodo.ca', 'route': '/legal/legal.css', 'sha256': release.sha(b'css')}]
+        missing = subprocess.CompletedProcess([], 22, b'\n404\nhttps://roofing.zodo.ca/legal/legal.css')
+        with patch.object(release.subprocess, 'run', return_value=missing) as request, \
+                patch.object(release.time, 'monotonic', side_effect=[0, 0, 8.1]), \
+                patch.object(release.time, 'sleep') as sleep, patch('builtins.print'), \
+                self.assertRaisesRegex(ValueError, 'readiness did not match'):
+            release.verify_https(checks)
+        self.assertEqual(request.call_count, 1)
+        sleep.assert_not_called()
 
     def test_host_aware_route_map_preserves_corporate_rules(self):
         shared = 'map $uri $zodo_shared_known_route { default 0; ~^/payment-result/?$ 1; }\n'

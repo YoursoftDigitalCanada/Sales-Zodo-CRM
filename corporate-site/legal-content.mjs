@@ -37,5 +37,40 @@ export function legalContent(product = 'corporate') {
     section('accessibility-limitations', 'Continuing improvements', '<p>Complex CRM workflows, uploaded customer documents and third-party integrations may have accessibility limitations. We review reported barriers and prioritize remediation. An accessibility statement does not replace testing the actual service with keyboards, screen readers and other assistive technology.</p>');
   return Object.fromEntries(Object.entries({ 'privacy-policy': privacy, 'cookie-policy': cookies, accessibility }).map(([slug, html]) => [slug, { title: legalTitles[slug], name, domain, html }]));
 }
-export function legalMain(page) { return `<main id="zodo-main" tabindex="-1" class="zodo-legal"><p class="zodo-legal-eyebrow">${page.name} · Yoursoft Digital Inc.</p><h1>${page.title}</h1>${page.html}</main>`; }
+// Reuse the original privacy-page layout and illustration assets for every policy.
+export function legalMain(page, assetBase = '../') {
+  const sections = [...page.html.matchAll(/<section id="([^"]+)"><h2>([\s\S]*?)<\/h2>([\s\S]*?)<\/section>/g)];
+  const intro = page.html.slice(0, page.html.indexOf('<section')).replace(/<p class="zodo-legal-date">[\s\S]*?<\/p>/, '');
+  const updated = page.html.match(/<p class="zodo-legal-date">(.*?)<\/p>/)?.[1] || '';
+  const description = page.title === 'Privacy Policy' ? 'How we collect, use, store and protect your information.' : page.title === 'Cookie Policy' ? 'Understand browser storage and manage your privacy choices.' : 'Our approach to accessible services and how to ask for support.';
+  const title = page.title.includes(' ') ? page.title.replace(/ (\S+)$/, ' <span class="pp-hero-title-accent">$1</span>') : `<span class="pp-hero-title-accent">${page.title}</span>`;
+  const icon = name => `${assetBase}${name}`;
+  const allSections = [['policy-introduction', 'Introduction', intro], ...sections.map(([, id, title, body]) => [id, title, body])];
+  return `<main id="zodo-main" tabindex="-1" class="zodo-legal privacy-page" data-zodo-policy-view>
+    <div class="privacy-container">
+      <section class="privacy-hero" aria-labelledby="privacy-hero-title">
+        <div class="privacy-hero-copy">
+          <nav class="privacy-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span>Company</span></li><li aria-current="page">${page.title}</li></ol></nav>
+          <span class="privacy-hero-badge">${page.title === 'Accessibility' ? 'ACCESSIBILITY' : 'LEGAL'}</span>
+          <h1 id="privacy-hero-title">${title}</h1>
+          <p class="privacy-hero-description">${description}</p>
+          <div class="privacy-hero-meta"><span class="privacy-meta-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><span>${updated}</span></div>
+        </div>
+        <div class="privacy-hero-visual" aria-hidden="true">
+          <div class="privacy-illustration"><div class="privacy-bg-circle privacy-bg-circle--large"></div><div class="privacy-bg-circle privacy-bg-circle--small"></div><div class="privacy-floating-dot dot--top"></div><div class="privacy-floating-dot dot--right"></div><div class="privacy-shield-lock"><img src="${icon('shieldprivacylock.svg')}" alt=""/></div></div>
+          <div class="privacy-shield-badge"><img src="${icon('tickingreen.svg')}" alt=""/></div><div class="privacy-card privacy-card--profile"><img src="${icon('linebig.svg')}" alt=""/></div><div class="privacy-card privacy-card--dash"><img src="${icon('line%20small.svg')}" alt=""/></div>
+        </div>
+      </section>
+      <div class="privacy-grid">
+        <aside class="privacy-sidebar">
+          <button type="button" class="privacy-nav-toggle" data-policy-navigation-toggle aria-expanded="false" aria-controls="zodoPolicyNavigation"><span>On this page</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <nav id="zodoPolicyNavigation" class="privacy-sidebar-nav" aria-label="${page.title} sections">${allSections.map(([id, title], i) => `<a href="#${id}" class="zodo-policy-nav-link"><span class="privacy-nav-index">${i+1}.</span><span>${title}</span></a>`).join('')}</nav>
+          <div class="privacy-support-card"><div class="privacy-support-icon" aria-hidden="true"><img src="${icon('headphoneblue.svg')}" alt=""/></div><div><p class="privacy-support-title">Questions or feedback?</p><p class="privacy-support-copy">We’re here to help.</p></div><a class="privacy-support-link" href="mailto:privacy@yoursoftdigital.ca">privacy@yoursoftdigital.ca <span aria-hidden="true">→</span></a></div>
+        </aside>
+        <article class="privacy-content">${allSections.map(([id, title, body], i) => `<section id="${id}" class="privacy-section"><h2 tabindex="-1"><span class="zodo-policy-heading-text">${i+1}. ${title}</span><button type="button" class="privacy-accordion-button" data-policy-section-toggle aria-controls="${id}-content" aria-expanded="true">${i+1}. ${title}</button></h2><div id="${id}-content" class="privacy-section-content">${body}</div></section>`).join('')}</article>
+      </div>
+      <div class="privacy-banner"><div class="privacy-banner-copy"><div class="privacy-banner-icon" aria-hidden="true"><img src="${icon('shieldterms.svg')}" alt=""/></div><div><p class="privacy-banner-title">Your trust matters at ${page.name}</p><p class="privacy-banner-text">Contact Yoursoft Digital Inc. about privacy or accessibility.</p></div></div><a class="privacy-banner-button" href="mailto:privacy@yoursoftdigital.ca">Contact us</a></div>
+    </div>
+  </main>`;
+}
 export const legalLinks = '<nav class="zodo-legal-links" aria-label="Legal and accessibility"><a href="/privacy-policy">Privacy Policy</a><a href="/cookie-policy">Cookie Policy</a><a href="/accessibility">Accessibility</a><button type="button" data-zodo-cookie-settings>Cookie settings</button></nav>';

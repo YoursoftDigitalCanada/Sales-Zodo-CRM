@@ -113,3 +113,136 @@
   // Expired consent must stop long-lived integrations even without a page reload.
   setInterval(() => { if (consent && !valid(consent)) refresh(); }, 60000);
 })();
+
+/* Policy navigation is independent of consent and supports React-inserted policy views. */
+(() => {
+  if (window.__zodoPolicyNavigationReady) return;
+  window.__zodoPolicyNavigationReady = true;
+  const SELECTOR = 'main[data-zodo-policy-view]';
+  const mobile = window.matchMedia('(max-width: 820px)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const views = new WeakMap();
+  const hashId = hash => { try { return decodeURIComponent(hash.replace(/^#/, '')); } catch { return ''; } };
+  const findSection = (state, id) => state.sections.find(item => item.section.id === id || item.heading.id === id || item.panel.id === id);
+
+  function select(state, item) {
+    state.activeId = item.section.id;
+    state.links.forEach(link => {
+      const active = findSection(state, hashId(link.getAttribute('href') || '')) === item;
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+
+  function render(state) {
+    const narrow = mobile.matches;
+    state.sections.forEach(item => {
+      const open = !narrow || state.openId === item.section.id;
+      // Move focus out before a resize hides a panel containing the current control.
+      if (!open && item.panel.contains(document.activeElement)) item.heading.focus({ preventScroll: true });
+      item.panel.hidden = !open;
+      item.toggle.hidden = !narrow;
+      item.toggle.setAttribute('aria-expanded', String(open));
+      item.section.classList.toggle('privacy-section--open', open);
+    });
+    if (state.nav && state.navToggle) {
+      const open = !narrow || state.navOpen;
+      state.navToggle.hidden = !narrow;
+      if (!open && state.nav.contains(document.activeElement)) state.navToggle.focus({ preventScroll: true });
+      state.nav.hidden = !open;
+      state.navToggle.setAttribute('aria-expanded', String(open));
+    }
+  }
+
+  function reveal(state, item, moveFocus) {
+    state.openId = item.section.id;
+    state.navOpen = false;
+    select(state, item);
+    render(state);
+    if (moveFocus) {
+      item.heading.focus({ preventScroll: true });
+      item.heading.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    }
+  }
+
+  function initialize(root) {
+    if (views.has(root)) return views.get(root);
+    const sections = Array.from(root.querySelectorAll('.privacy-section')).map(section => {
+      const heading = section.querySelector('h2');
+      const toggle = heading?.querySelector('[data-policy-section-toggle]');
+      const panel = document.getElementById(toggle?.getAttribute('aria-controls') || '');
+      if (!section.id || !heading || !toggle || !panel || !section.contains(panel)) return null;
+      heading.setAttribute('tabindex', '-1');
+      return { section, heading, toggle, panel };
+    }).filter(Boolean);
+    if (!sections.length) return null;
+    const navToggle = root.querySelector('[data-policy-navigation-toggle]');
+    const controlledNav = document.getElementById(navToggle?.getAttribute('aria-controls') || '');
+    const state = {
+      sections,
+      navToggle,
+      nav: controlledNav && root.contains(controlledNav) ? controlledNav : null,
+      links: Array.from(root.querySelectorAll('.zodo-policy-nav-link')),
+      openId: sections[0].section.id,
+      activeId: sections[0].section.id,
+      navOpen: false,
+    };
+    views.set(root, state);
+    root.setAttribute('data-policy-ready', '');
+    const target = findSection(state, hashId(window.location.hash));
+    reveal(state, target || sections[0], false);
+    if (target) requestAnimationFrame(() => { if (root.isConnected) reveal(state, target, true); });
+    return state;
+  }
+
+  document.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    const root = target?.closest(SELECTOR);
+    const state = root && initialize(root);
+    if (!state) return;
+    if (state.navToggle && target.closest('[data-policy-navigation-toggle]') === state.navToggle) {
+      if (mobile.matches) { state.navOpen = !state.navOpen; render(state); }
+      return;
+    }
+    const toggle = target.closest('[data-policy-section-toggle]');
+    if (toggle && mobile.matches) {
+      const item = state.sections.find(section => section.toggle === toggle);
+      if (!item) return;
+      state.openId = state.openId === item.section.id ? null : item.section.id;
+      select(state, item);
+      render(state);
+      return;
+    }
+    const link = target.closest('.zodo-policy-nav-link');
+    if (!link || !link.getAttribute('href')?.startsWith('#') || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const item = findSection(state, hashId(link.getAttribute('href')));
+    if (!item) return;
+    event.preventDefault();
+    const hash = `#${encodeURIComponent(item.section.id)}`;
+    if (window.location.hash !== hash) history.pushState(history.state, '', hash);
+    reveal(state, item, true);
+  });
+
+  mobile.addEventListener('change', () => {
+    document.querySelectorAll(SELECTOR).forEach(root => { const state = initialize(root); if (state) render(state); });
+  });
+  window.addEventListener('hashchange', () => {
+    document.querySelectorAll(SELECTOR).forEach(root => {
+      const state = initialize(root);
+      const item = state && findSection(state, hashId(window.location.hash));
+      if (item) reveal(state, item, true);
+    });
+  });
+  document.querySelectorAll(SELECTOR).forEach(initialize);
+  new MutationObserver(records => {
+    // Ignore attributes and text edits; only inspect inserted elements for a new policy view.
+    records.forEach(record => record.addedNodes.forEach(node => {
+      if (!(node instanceof Element)) return;
+      if (node.matches(SELECTOR)) initialize(node);
+      else node.querySelectorAll(SELECTOR).forEach(initialize);
+      const root = node.closest(SELECTOR);
+      if (root && !views.has(root)) initialize(root);
+    }));
+  }).observe(document.body, { childList: true, subtree: true });
+})();

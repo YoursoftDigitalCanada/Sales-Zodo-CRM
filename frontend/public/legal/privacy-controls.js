@@ -123,7 +123,7 @@
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const views = new WeakMap();
   const hashId = hash => { try { return decodeURIComponent(hash.replace(/^#/, '')); } catch { return ''; } };
-  const findSection = (state, id) => state.sections.find(item => item.section.id === id || item.heading.id === id || item.panel.id === id);
+  const findSection = (state, id) => id ? state.sections.find(item => item.section.id === id || item.heading.id === id || item.panel.id === id) : undefined;
 
   function select(state, item) {
     state.activeId = item.section.id;

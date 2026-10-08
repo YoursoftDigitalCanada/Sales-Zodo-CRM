@@ -201,6 +201,19 @@ class PublisherTests(unittest.TestCase):
         with patch.object(release.subprocess, 'run', return_value=response), self.assertRaises(ValueError):
             release.verify_https(checks)
 
+    def test_deployed_roofing_runtime_is_supported(self):
+        release.validate_node_version('v20.20.0', 'roofing')
+        release.validate_node_version('v22.23.3', 'roofing')
+        for version in ('v18.20.0', 'v20.19.0', 'v21.7.0', 'unknown'):
+            with self.assertRaises(ValueError):
+                release.validate_node_version(version, 'roofing')
+
+    def test_sales_runtime_requirement_remains_stricter(self):
+        release.validate_node_version('v22.23.3', 'sales')
+        for version in ('v20.20.0', 'v22.11.0'):
+            with self.assertRaises(ValueError):
+                release.validate_node_version(version, 'sales')
+
     def test_shared_lock_set_covers_existing_deploys(self):
         self.assertEqual(set(release.LOCKS), {'/run/lock/zodo-privacy-nginx.lock', '/tmp/zodo-roofing-deploy.lock',
             '/run/lock/sales-zodo-crm-deploy.lock', '/run/lock/sales-zodo-public.lock'})

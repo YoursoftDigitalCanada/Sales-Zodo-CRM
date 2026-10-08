@@ -526,6 +526,15 @@ def publish(changes, backup, roots, configs, checks, product, release_id,
     return manifest
 
 
+def validate_node_version(version, product):
+    match = re.fullmatch(r'v(\d+)\.(\d+)\.\d+', version)
+    require(match, 'Unrecognized Node.js runtime version')
+    major, minor = int(match[1]), int(match[2])
+    # Roofing's deployed/tested runtime is 20.20; Sales uses its dedicated 22.x runtime.
+    supported = (product == 'roofing' and major == 20 and minor >= 20) or (major >= 22 and (major > 22 or minor >= 12))
+    require(supported, 'Unsupported Node.js runtime for ' + product + ': ' + version)
+
+
 def build_source(source, product, node_runtime=None, settings=None):
     app = Path(PROFILES[product]['app'])
     require(source.is_dir() and not overlaps(source, app), 'Build must be outside the live checkout')
@@ -546,8 +555,7 @@ def build_source(source, product, node_runtime=None, settings=None):
                 all(value in {'', 'true', 'false'} for value in flags.values()), 'Invalid build flag transport')
         env.update(flags)
     version = subprocess.run(['node', '--version'], env=env, check=True, capture_output=True, text=True).stdout.strip()
-    match = re.fullmatch(r'v(\d+)\.(\d+)\.\d+', version)
-    require(match and (int(match[1]), int(match[2])) >= (22, 12), 'Node.js 22.12+ is required')
+    validate_node_version(version, product)
     # Never log/read these values into workflow output or copy them back to the runner.
     for name in ('.env', '.env.local', '.env.production', '.env.production.local'):
         live = app / 'frontend' / name

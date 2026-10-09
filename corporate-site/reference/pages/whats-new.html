@@ -67,8 +67,8 @@
         <h1 class="wn-hero-title wn-hero-title--mobile">We're always <span class="pp-hero-title-accent">building</span> <br>something better for you.</h1>
         <p class="wn-hero-desc">Stay up to date with the latest product updates, new features, improvements and bug fixes across YourSoftDigital and our products.</p>
         <div class="wn-hero-actions">
-          <button class="wn-btn-primary">Subscribe to Updates <i data-lucide="bell"></i></button>
-          <button class="wn-btn-secondary">RSS Feed <i data-lucide="rss"></i></button>
+          <a href="#updates-subscription" class="wn-btn-primary" data-updates-subscribe>Subscribe to Updates <i data-lucide="bell"></i></a>
+          <a href="/assets/updates.xml" class="wn-btn-secondary">RSS Feed <i data-lucide="rss"></i></a>
         </div>
       </div>
       
@@ -432,8 +432,22 @@
         <p class="wn-cta-desc">Subscribe to our newsletter and get the latest updates and feature releases delivered to your inbox.</p>
       </div>
       <div class="wn-cta-action">
-        <button class="wn-btn-primary">Subscribe Now <i data-lucide="arrow-right"></i></button>
+        <a href="#updates-subscription" class="wn-btn-primary" data-updates-subscribe>Subscribe Now <i data-lucide="arrow-right"></i></a>
       </div>
+    </div>
+  </section>
+
+  <section class="wn-subscription-section" id="updates-subscription" aria-labelledby="updates-subscription-title">
+    <div class="wn-subscription-inner">
+      <h2 id="updates-subscription-title">Get ZODO product updates</h2>
+      <p>Send your subscription request to the ZODO team. We will confirm your request before sending product updates.</p>
+      <form class="wn-subscription-form">
+        <label for="updates-email">Email address</label>
+        <input id="updates-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@company.ca">
+        <label class="wn-subscription-consent"><input type="checkbox" name="consent" required> <span>I would like to receive ZODO product updates from Yoursoft Digital Inc. I can withdraw consent by contacting <a href="mailto:contact@zodo.ca">contact@zodo.ca</a>. See our <a href="/privacy-policy">Privacy Policy</a>.</span></label>
+        <button type="submit" class="wn-btn-primary">Request subscription</button>
+        <p data-form-status role="status" aria-live="polite"></p>
+      </form>
     </div>
   </section>
 

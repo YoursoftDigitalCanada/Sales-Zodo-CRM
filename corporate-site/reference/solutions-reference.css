@@ -1,0 +1,1599 @@
+/* ==========================================================
+SOLUTIONS PAGE STARTS CSS HERE
+========================================================== */
+
+.sol-body {
+  font-family: 'Inter', sans-serif;
+  background-color: #FFFFFF;
+  color: #111827;
+  overflow-x: hidden;
+}
+
+.sol-main-wrapper {
+  overflow-x: hidden;
+}
+
+.sol-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-inline: 32px;
+}
+
+.sol-section-title {
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-bottom: 48px;
+  margin-top: 48px;
+}
+
+.solsctnttl2 {
+    margin-top: 0px;
+}
+
+.sol-section-title.text-center {
+  text-align: center;
+}
+
+.sol-text-blue {
+  color: #2563EB;
+}
+
+/* --- HERO SECTION --- */
+.sol-hero-section {
+  padding-top: 48px;
+  background: radial-gradient(50% 50% at 50% 0%, rgba(239, 246, 255, 0.7) 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+.sol-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.sol-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  background: #EFF6FF;
+  color: #2563EB;
+  border-radius: 99px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 20px;
+  border: 1px solid #DBEAFE;
+}
+
+.sol-hero-title {
+  font-size: clamp(38px, 4.4vw, 40px);
+  line-height: 1.12;
+  font-weight: 800;
+  color: #111827;
+  margin-bottom: 20px;
+  letter-spacing: -0.03em;
+}
+
+.sol-hero-desc {
+  font-size: 18px;
+  line-height: 1.6;
+  color: #4B5563;
+  margin-bottom: 36px;
+  max-width: 520px;
+}
+
+.sol-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sol-btn-primary {
+  background: #2563EB;
+  color: #ffffff !important;
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+}
+
+.sol-btn-primary:hover {
+  background: #1D4ED8;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.38);
+}
+
+.sol-btn-secondary {
+  background: #ffffff;
+  color: #2563EB !important;
+  border: 1.5px solid #BFDBFE;
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  transition: all 0.25s ease;
+}
+
+.sol-btn-secondary:hover {
+  background: #EFF6FF;
+  border-color: #2563EB;
+  transform: translateY(-2px);
+}
+
+/* --- HERO VISUAL MOCKUP --- */
+.sol-hero-right {
+  position: relative;
+}
+
+.sol-visual-container {
+  position: relative;
+  width: 100%;
+  padding: 20px 0;
+}
+
+.sol-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sol-glow-1 {
+  top: -5%;
+  right: -5%;
+  width: 280px;
+  height: 280px;
+  background: rgba(37, 99, 235, 0.14);
+  filter: blur(60px);
+}
+
+.sol-glow-2 {
+  bottom: -5%;
+  left: -5%;
+  width: 240px;
+  height: 240px;
+  background: rgba(139, 92, 246, 0.12);
+  filter: blur(60px);
+}
+
+/* Floating Badges */
+.sol-float-card {
+  position: absolute;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.08);
+  z-index: 10;
+  backdrop-filter: blur(8px);
+}
+
+.sol-ai-card {
+  top: -12px;
+  left: -15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 210px;
+}
+
+.sol-ai-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sol-ai-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sol-ai-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.sol-ai-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  color: #64748B;
+}
+
+.sol-ai-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ECFDF5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sol-workflow-card {
+  bottom: 24px;
+  left: -20px;
+  min-width: 190px;
+}
+
+.sol-wf-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sol-wf-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #EFF6FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sol-wf-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.sol-wf-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #64748B;
+  gap: 8px;
+}
+
+.sol-badge-active {
+  font-size: 10px;
+  font-weight: 600;
+  color: #059669;
+  background: #D1FAE5;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+
+.sol-integrations-card {
+  top: 36px;
+  right: -20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.sol-int-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sol-int-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sol-int-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.icon-gmail { background: #FEE2E2; color: #DC2626; }
+.icon-outlook { background: #DBEAFE; color: #2563EB; }
+.icon-slack { background: #F3E8FF; color: #7C3AED; }
+.icon-plus { background: #F1F5F9; color: #64748B; }
+
+/* Main Dashboard Card */
+.sol-dashboard-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 20px;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.12);
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.sol-db-appbar {
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.sol-db-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sol-db-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sol-dot-yellow { background: #F59E0B; }
+
+.sol-db-brand-text {
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  letter-spacing: 0.05em;
+}
+
+.sol-db-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.sol-db-nav-item {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748B;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sol-db-nav-item.active {
+  color: #2563EB;
+  background: #EFF6FF;
+  font-weight: 600;
+}
+
+.sol-db-content {
+  padding: 20px;
+}
+
+.sol-db-header h2 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0F172A;
+  margin-bottom: 16px;
+}
+
+.sol-db-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.sol-db-stat {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.sol-db-stat-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.sol-db-stat-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.sol-db-stat-value .val {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.sol-growth-badge {
+  font-size: 9px;
+  font-weight: 700;
+  color: #059669;
+
+}
+
+.sol-db-lower-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 12px;
+}
+
+.sol-db-funnel-card,
+.sol-db-tasks-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.sol-db-funnel-card h3,
+.sol-db-tasks-card h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E293B;
+  margin-bottom: 10px;
+}
+
+.sol-funnel-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sol-funnel-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #64748B;
+}
+
+.sol-funnel-item .lbl { width: 50px; }
+.sol-funnel-item .num { font-weight: 700; color: #1E293B; }
+
+.sol-funnel-item .bar {
+  height: 8px;
+  border-radius: 4px;
+  background: #2563EB;
+}
+
+.bar-1 { width: 100%; opacity: 0.95; }
+.bar-2 { width: 68%; opacity: 0.8; }
+.bar-3 { width: 38%; opacity: 0.65; }
+.bar-4 { width: 18%; opacity: 0.5; }
+
+.sol-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sol-task-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #334155;
+}
+
+.sol-task-check {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 3px;
+}
+
+.sol-user-avatar {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-left: auto;
+}
+
+.av-1 { background: #3B82F6; }
+.av-2 { background: #10B981; }
+.av-3 { background: #F59E0B; }
+.av-4 { background: #8B5CF6; }
+
+.sol-view-all-tasks {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  color: #2563EB;
+  margin-top: 8px;
+  text-decoration: none;
+}
+
+/* --- CORE FEATURES SECTION --- */
+.sol-core-features-section {
+  padding-block: 48px;
+}
+
+.sol-features-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+}
+
+.sol-feature-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 28px 24px;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.02);
+}
+
+.sol-feature-card:hover {
+  border-color: #BFDBFE;
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px rgba(37, 99, 235, 0.08);
+}
+
+.sol-feat-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.bg-blue-light { background: #EFF6FF; }
+.bg-purple-light { background: #F3E8FF; }
+.bg-green-light { background: #ECFDF5; }
+.bg-orange-light { background: #FFF7ED; }
+
+.sol-feature-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 10px;
+}
+
+.sol-feature-card p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #64748B;
+}
+
+/* --- INDUSTRY SOLUTIONS SECTION --- */
+
+
+.sol-industry-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+}
+
+.sol-ind-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 20px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+.sol-ind-card:hover {
+  border-color: #BFDBFE;
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.07);
+}
+
+.sol-ind-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.sol-ind-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.icon-blue { background: #EFF6FF; }
+.icon-green { background: #ECFDF5; }
+.icon-purple { background: #F3E8FF; }
+.icon-orange { background: #FFF7ED; }
+
+.sol-ind-title-wrap h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 4px;
+}
+
+.sol-ind-title-wrap p {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.sol-check-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sol-check-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #334155;
+  font-weight: 500;
+}
+
+.sol-check-list .check-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.blue-checks .check-icon { background: #EFF6FF; color: #2563EB; }
+.green-checks .check-icon { background: #ECFDF5; color: #10B981; }
+.purple-checks .check-icon { background: #F3E8FF; color: #8B5CF6; }
+.orange-checks .check-icon { background: #FFF7ED; color: #F97316; }
+
+.sol-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #2563EB;
+  text-decoration: none;
+  transition: gap 0.2s ease;
+}
+
+.sol-card-link:hover {
+  gap: 10px;
+}
+
+/* --- PAIN POINT INFOGRAPHIC --- */
+.sol-pain-section {
+  padding-block: 24px 8px;
+}
+
+.sol-friction-card {
+  background: #F3F8FF;
+  border: none;
+  border-radius: 28px;
+  padding: 36px 40px 40px;
+  display: block;
+  box-shadow: none;
+}
+
+.sol-friction-title {
+  margin-top: 0;
+  margin-bottom: 32px;
+  font-size: clamp(26px, 2.8vw, 36px);
+}
+
+.sol-friction-body {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px 8px;
+  align-items: center;
+}
+
+.sol-pain-box,
+.sol-solution-box {
+  border-radius: 20px;
+  padding: 28px 28px 30px;
+  min-height: 100%;
+}
+
+.sol-pain-box {
+  background: #FFF5F5;
+}
+
+.sol-solution-box {
+  background: #ECFDF5;
+}
+
+.sol-pain-title,
+.sol-solution-title {
+  font-size: 16px;
+  font-weight: 800;
+  display: block;
+  text-align: center;
+  margin: 0 0 22px;
+  letter-spacing: -0.01em;
+}
+
+.sol-pain-title { color: #EF4444; }
+.sol-solution-title { color: #10B981; }
+
+.sol-pain-list,
+.sol-solution-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sol-pain-list li,
+.sol-solution-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.sol-pain-list li { color: #475569; }
+.sol-solution-list li { color: #334155; }
+
+.cross-icon,
+.sol-solution-list .check-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cross-icon {
+  background: #FEE2E2;
+  color: #EF4444;
+}
+
+.sol-solution-list .check-icon {
+  background: #D1FAE5;
+  color: #059669;
+}
+
+.sol-pain-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.sol-arrows-in,
+.sol-arrows-out {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sol-zodo-brand-hub {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: none;
+  box-shadow:
+    0 0 0 10px rgba(186, 230, 253, 0.55),
+    0 0 0 22px rgba(219, 234, 254, 0.45),
+    0 12px 32px rgba(56, 189, 248, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.sol-zodo-brand-hub img {
+  width: 86px;
+  height: auto;
+  position: relative;
+  z-index: 1;
+}
+
+.sol-hub-pulse {
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(56, 189, 248, 0.28);
+  animation: pulse-ring 2.5s infinite ease-out;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 1; }
+  100% { transform: scale(1.15); opacity: 0; }
+}
+
+/* --- AI + AUTOMATION SECTION --- */
+.sol-ai-section {
+  padding-block: 56px 64px;
+}
+
+.sol-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.sol-ai-feature-card {
+  background: #FFFFFF;
+  border: 1px solid #E8EEF5;
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 16px 18px 14px;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+  min-height: 168px;
+}
+
+.sol-ai-feature-card:hover {
+  border-color: #BFDBFE;
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px rgba(37, 99, 235, 0.08);
+}
+
+.sol-ai-preview-box {
+  background: transparent;
+  border-bottom: none;
+  padding: 0;
+  height: auto;
+  min-width: 148px;
+  max-width: 178px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Diagram 1 Mockup */
+.sol-wf-diagram {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.sol-wf-node {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  line-height: 1.35;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  max-width: 128px;
+}
+
+.sol-wf-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding-left: 10px;
+}
+
+.sol-wf-track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 10px;
+}
+
+.sol-wf-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3B82F6;
+  border: 2px solid #BFDBFE;
+  flex-shrink: 0;
+}
+
+.sol-wf-rail {
+  width: 2px;
+  flex: 1;
+  min-height: 22px;
+  background: #BFDBFE;
+  margin: 3px 0;
+}
+
+.sol-wf-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 0 1px;
+}
+
+.sol-wf-action {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2563EB;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Diagram 2 AI Summary */
+.sol-ai-summary-mockup {
+  background: #FFFFFF;
+  border: 1px solid #E8EEF5;
+  border-radius: 14px;
+  padding: 12px 12px 10px;
+  width: 100%;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+.sol-ai-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2563EB;
+  margin-bottom: 8px;
+}
+
+.ai-sparkle {
+  display: inline-flex;
+}
+
+.sol-ai-summary-text {
+  font-size: 11px;
+  color: #64748B;
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+
+.sol-ai-next-step {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #059669;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  display: block;
+}
+
+/* Diagram 3 Integrations */
+.sol-int-grid-mockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sol-int-apps {
+  display: grid;
+  grid-template-columns: repeat(2, 44px);
+  gap: 8px;
+}
+
+.sol-int-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #EEF2F7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.05);
+}
+
+.sol-int-tile img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.m-plus {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  color: #94A3B8;
+  border: 1.5px dashed #CBD5E1;
+  font-size: 18px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.sol-ai-card-content {
+  padding: 4px 6px 4px 0;
+  min-width: 0;
+  flex: 1;
+}
+
+.sol-ai-card-content h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #111827;
+  margin: 0 0 8px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.sol-ai-card-content p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #64748B;
+  margin: 0;
+}
+
+/* --- WHY TEAMS CHOOSE ZODO --- */
+.sol-why-section {
+  padding-block: 0px;
+}
+
+.sol-why-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 20px;
+  text-align: center;
+}
+
+.sol-why-item {
+  padding: 16px;
+}
+
+.sol-why-icon-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #EFF6FF;
+  color: #2563EB;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.sol-why-item h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 8px;
+}
+
+.sol-why-item p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #64748B;
+}
+
+/* --- FINAL CTA BANNER --- */
+.sol-cta-section {
+  padding-block: 64px 80px;
+}
+
+.sol-cta-banner {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  border-radius: 24px;
+  padding: 48px 56px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  box-shadow: 0 20px 50px rgba(37, 99, 235, 0.28);
+}
+
+.sol-cta-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.sol-cta-icon-wrap {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sol-cta-text h2 {
+  font-size: 26px;
+  font-weight: 800;
+  color: #FFFFFF;
+  margin-bottom: 8px;
+}
+
+.sol-cta-text p {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.88);
+  max-width: 580px;
+  line-height: 1.5;
+}
+
+.sol-cta-btn {
+  background: #FFFFFF;
+  color: #2563EB !important;
+  padding: 16px 32px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  transition: all 0.25s ease;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+}
+
+.sol-cta-btn:hover {
+  background: #F8FAFC;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+}
+
+/* ==========================================================
+   RESPONSIVE & MOBILE POLISH FOR SOLUTIONS PAGE
+   ========================================================== */
+
+html, body {
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+}
+
+.sol-body,
+.sol-main-wrapper {
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.sol-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-inline: 32px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1200px) {
+  .sol-features-grid,
+  .sol-industry-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .sol-ai-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sol-ai-feature-card {
+    min-height: 0;
+    padding: 14px 12px;
+    gap: 10px;
+  }
+
+  .sol-ai-preview-box {
+    min-width: 128px;
+    max-width: 150px;
+  }
+
+  .sol-ai-card-content h3 {
+    font-size: 14px;
+  }
+
+  .sol-ai-card-content p {
+    font-size: 12px;
+  }
+
+  .sol-why-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 1024px) {
+  .sol-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+
+  .sol-hero-left {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .sol-hero-desc {
+    margin-inline: auto;
+  }
+
+  .sol-hero-actions {
+    justify-content: center;
+  }
+
+  .sol-friction-card {
+    padding: 28px 20px 24px;
+  }
+
+  .sol-friction-body {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .sol-pain-title,
+  .sol-solution-title {
+    justify-content: center;
+  }
+
+  .sol-pain-list li,
+  .sol-solution-list li {
+    justify-content: flex-start;
+  }
+
+  .sol-pain-center {
+    justify-content: center;
+    order: 0;
+  }
+
+  .sol-ai-grid {
+    grid-template-columns: 1fr;
+  }
+.sol-int-apps {
+    display: grid;
+    grid-template-columns: repeat(4, 44px);
+    gap: 24px;
+}
+  .sol-ai-feature-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+
+  .sol-ai-preview-box {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .sol-cta-banner {
+    flex-direction: column;
+    text-align: center;
+    padding: 36px 28px;
+  }
+
+  .sol-cta-left {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 768px) {
+  /* --- Mobile Navbar Styling --- */
+  .navbar {
+    padding: 10px 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .nav-actions {
+    margin-right: 0 !important;
+    gap: 8px !important;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  /* Hide Sign In link on mobile header to avoid header crowding */
+  .nav-signin {
+    display: none !important;
+  }
+
+  .btn-getdemo {
+    padding: 7px 14px !important;
+    font-size: 12px !important;
+    white-space: nowrap !important;
+    border-radius: 6px !important;
+  }
+
+  .nav-links {
+    display: none !important;
+  }
+  .sol-core-features-section{
+    padding-block: 0px;
+  }
+
+  .nav-links.nav-links--open {
+    display: flex !important;
+    flex-direction: column !important;
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    right: 0 !important;
+    background: #FFFFFF !important;
+    padding: 24px !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.12) !important;
+    z-index: 9999 !important;
+    gap: 16px !important;
+    border-bottom: 1px solid #E5E7EB !important;
+  }
+
+  /* --- Mobile Hero Section Layout --- */
+  .sol-hero-section {
+    padding-top: 24px !important;
+    padding-bottom: 48px !important;
+    overflow: hidden !important;
+  }
+
+  .sol-container {
+    padding-inline: 16px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-hero-grid {
+    grid-template-columns: 1fr !important;
+    gap: 28px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-hero-left {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+  }
+
+  .sol-eyebrow {
+    display: inline-flex !important;
+    margin: 0 auto 14px auto !important;
+  }
+
+  .sol-hero-title {
+    font-size: clamp(24px, 6.2vw, 40px) !important;
+    line-height: 1.25 !important;
+    text-align: center !important;
+    margin: 0 auto 14px auto !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+
+  .sol-hero-desc {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+    text-align: center !important;
+    margin: 0 auto 24px auto !important;
+    max-width: 440px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-hero-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 320px !important;
+    margin: 0 auto !important;
+    gap: 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-btn-primary,
+  .sol-btn-secondary {
+    width: 100% !important;
+    text-align: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    padding: 12px 20px !important;
+    font-size: 14px !important;
+  }
+
+  /* --- Mobile Hero Visual (Dashboard Mockup) --- */
+  .sol-hero-right {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-visual-container {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-float-card {
+    display: none !important;
+  }
+
+  .sol-dashboard-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    border-radius: 14px !important;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08) !important;
+  }
+
+  .sol-db-appbar {
+    padding: 8px 12px !important;
+    gap: 8px !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-db-nav {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    width: 100% !important;
+  }
+
+  .sol-db-content {
+    padding: 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-db-stats-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  .sol-db-lower-grid {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+
+  /* --- Other Section Adjustments on Mobile --- */
+  .sol-features-grid,
+  .sol-industry-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Compact 2-Column Grid for "Why teams choose ZODO" on mobile */
+  .sol-why-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px !important;
+  }
+
+  .sol-why-item {
+    background: #F8FAFC !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 14px !important;
+    padding: 16px 12px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.02) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+
+  .sol-why-item:nth-child(5) {
+    grid-column: span 2 !important;
+    max-width: 280px !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+  }
+
+  .sol-why-icon-box {
+    width: 44px !important;
+    height: 44px !important;
+    margin: 0 auto 10px auto !important;
+  }
+
+  .sol-why-icon-box svg {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  .sol-why-item h3 {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    margin-bottom: 4px !important;
+  }
+
+  .sol-why-item p {
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    color: #64748B !important;
+  }
+
+  .sol-pain-center {
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+
+  .sol-arrows-in svg,
+  .sol-arrows-out svg {
+    width: 88px !important;
+    height: 52px !important;
+    transform: rotate(90deg) !important;
+  }
+
+  .sol-zodo-brand-hub {
+    width: 110px !important;
+    height: 110px !important;
+  }
+
+  .sol-cta-banner {
+    padding: 28px 18px !important;
+  }
+
+  .sol-cta-text h2 {
+    font-size: 20px !important;
+  }
+
+  .sol-cta-btn {
+    width: 100% !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+  }
+
+  .sol-section-title {
+    font-size: 22px !important;
+    margin-bottom: 28px !important;
+  }
+
+  .footer-icons-section {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 10px !important;
+  }
+}
+
+/* ==========================================================
+SOLUTIONS PAGE ENDS CSS HERE
+========================================================== */

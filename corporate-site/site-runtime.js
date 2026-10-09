@@ -3,6 +3,8 @@
 
   const CRM_ORIGIN = "https://sales.zodo.ca";
   const API_ORIGIN = "https://salesapi.zodo.ca";
+  // Company contact delivery is shared across ZODO public sites and accepts the Sales origin.
+  const CONTACT_API_ORIGIN = "https://api.zodo.ca";
   const disabledIndustries = new Set(["real estate crm", "clinic crm", "automotive crm", "interior design crm", "education crm"]);
   const industryRoutes = new Map([
     ["sales crm", "https://sales.zodo.ca"],
@@ -101,19 +103,19 @@
     status.style.fontWeight = "600";
   };
 
-  const postContact = async (form, payload) => {
+  const postContact = async (form, payload, successMessage = "Thanks. Our team will contact you shortly.") => {
     const submit = form.querySelector('button[type="submit"]');
     if (submit) submit.disabled = true;
     setStatus(form, "Sending...");
     try {
-      const response = await fetch(`${API_ORIGIN}/api/v1/public/contact`, {
+      const response = await fetch(`${CONTACT_API_ORIGIN}/api/v1/public/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       if (!response.ok) throw new Error("Contact request failed");
       form.reset();
-      setStatus(form, "Thanks. Our team will contact you shortly.");
+      setStatus(form, successMessage);
     } catch {
       setStatus(form, "We could not send the form. Please email support@zodo.ca.", true);
     } finally {
@@ -539,6 +541,31 @@
           website: honeypotValue(form),
         });
       });
+    });
+  };
+
+  const wireUpdatesSubscription = () => {
+    const form = document.querySelector(".wn-subscription-form");
+    if (!form) return;
+    addHoneypot(form);
+    document.querySelectorAll("[data-updates-subscribe]").forEach((link) => {
+      link.addEventListener("click", () => form.querySelector('input[type="email"]')?.focus({ preventScroll: true }));
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!form.reportValidity() || form.querySelector('button[type="submit"]')?.disabled) return;
+      const data = new FormData(form);
+      void postContact(form, {
+        firstName: "Product updates",
+        lastName: "Subscriber",
+        email: String(data.get("email") || "").trim(),
+        phone: "",
+        company: "",
+        topic: "other",
+        message: "Please subscribe me to ZODO Sales product updates. I consent to receive product update emails from Yoursoft Digital Inc. and understand I can withdraw consent by contacting contact@zodo.ca.",
+        consent: data.get("consent") === "on",
+        website: honeypotValue(form),
+      }, "Your subscription request has been sent. Our team will confirm it before sending product updates.");
     });
   };
 
@@ -988,6 +1015,7 @@
   wireContactForm();
   wireDemoForm();
   wireNewsletter();
+  wireUpdatesSubscription();
   wireMobileNavigation();
   wireDesktopIndustries();
   wireLegalActiveSection();

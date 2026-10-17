@@ -69,7 +69,7 @@ describe('invoice lifecycle repository integrity', () => {
   it('enqueues invoice creation within the same transaction as the invoice', async () => {
     const onCreated = jest.fn().mockResolvedValue(undefined);
     await invoicesRepository.create('tenant-1', {
-      invoiceNumber: 'INV-1', dueDate: '2026-10-01', items: [{ description: 'Service', quantity: 1, unitPrice: 25 }],
+      invoiceNumber: 'INV-1', issueDate: '2026-09-01', dueDate: '2026-10-01', items: [{ description: 'Service', quantity: 1, unitPrice: 25 }],
     } as any, onCreated);
 
     expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
@@ -79,7 +79,7 @@ describe('invoice lifecycle repository integrity', () => {
 
   it('stores the internal tenant-scoped automation key in the invoice insert', async () => {
     await invoicesRepository.create('tenant-1', {
-      invoiceNumber: 'INV-1', dueDate: '2026-10-01', items: [{ description: 'Service', quantity: 1, unitPrice: 25 }],
+      invoiceNumber: 'INV-1', issueDate: '2026-09-01', dueDate: '2026-10-01', items: [{ description: 'Service', quantity: 1, unitPrice: 25 }],
     } as any, jest.fn(), 'contract-invoice:contract-1');
 
     expect(tx.invoice.create).toHaveBeenCalledWith(expect.objectContaining({

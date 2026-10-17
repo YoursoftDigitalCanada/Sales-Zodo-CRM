@@ -28,7 +28,7 @@ describe('invoice repository financial records', () => {
 
   it('stores line totals and invoice totals at cent precision with a capped discount', async () => {
     await invoicesRepository.create('tenant-1', {
-      invoiceNumber: 'INV-1', clientId: 'client-1', dueDate: '2026-10-01T00:00:00.000Z',
+      invoiceNumber: 'INV-1', clientId: 'client-1', issueDate: '2026-09-01T00:00:00.000Z', dueDate: '2026-10-01T00:00:00.000Z',
       taxRate: 13, discountAmount: 0.01,
       items: [
         { description: 'One', quantity: 1, unitPrice: 0.1 },

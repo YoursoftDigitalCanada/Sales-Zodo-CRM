@@ -435,7 +435,8 @@ describe("Contract creator", () => {
     await click("Document");
     expect(document.body.textContent).toContain("CRM's configured AI provider");
     expect(document.body.textContent).toContain("review-only");
-    expect(document.body.textContent).toContain("wording may differ from the source file");
+    expect(document.body.textContent).toContain("the readable wording is preserved");
+    expect(document.body.textContent).toContain("page layout may change");
     await fillTextarea("#section-contract-scope-body", "Unsaved original clause");
     await uploadFile(new File(["%PDF-1.4"], "signed-source.pdf", { type: "application/pdf" }));
 

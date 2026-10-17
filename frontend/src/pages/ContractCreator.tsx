@@ -801,7 +801,7 @@ export default function ContractCreator() {
           {step === "document" && <section aria-labelledby="contract-document-heading" className="space-y-5">
             <div><h2 id="contract-document-heading" className="text-base font-semibold">Document</h2><p className="mt-1 text-xs text-slate-500">Starter presets are starting points. Review and adapt the language before sending.</p></div>
             <div className="space-y-3 border-y border-slate-200 py-5">
-              <div><h3 className="text-sm font-semibold">Import contract</h3><p className="mt-1 text-xs text-slate-600">Uploaded contract text is sent to the CRM's configured AI provider for extraction. The proposed draft is review-only, and its wording may differ from the source file. Applying it changes this editor; saving and sending remain separate steps. PDF or TXT, up to 10 MB.</p></div>
+              <div><h3 className="text-sm font-semibold">Import contract</h3><p className="mt-1 text-xs text-slate-600">Uploaded contract text is sent to the CRM's configured AI provider. The proposed draft is review-only. For text-based PDFs, the readable wording is preserved and AI suggests headings and fields; tables, images, and page layout may change. TXT drafts may be reorganized by AI. PDF or TXT, up to 10 MB.</p></div>
               <Input ref={importFileRef} type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-label="Contract file" className="sr-only"
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadImport(file); }} />
               <Button type="button" variant="outline" disabled={isBusy || !canCreateContracts || Boolean(routeId && !canUpdateContracts)} onClick={() => importFileRef.current?.click()}>

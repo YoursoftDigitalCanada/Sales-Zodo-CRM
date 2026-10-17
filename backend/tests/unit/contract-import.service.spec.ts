@@ -33,6 +33,12 @@ function file(name = 'agreement.txt', buffer = Buffer.from(validText), mimetype 
   return { originalname: name, buffer, mimetype } as Express.Multer.File;
 }
 
+function longPdfPages() {
+  return Array.from({ length: 25 }, (_, index) => ({
+    text: `Page ${index + 1} terms\n` + 'The contractor performs the described work under this agreement. '.repeat(29),
+  }));
+}
+
 describe('contract import draft', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -78,25 +84,117 @@ describe('contract import draft', () => {
     expect(mockChatCreate).not.toHaveBeenCalled();
   });
 
-  it('preserves every readable page of a 25-page PDF and asks AI only for optional fields', async () => {
-    const pages = Array.from({ length: 25 }, (_, index) => ({
-      text: `Page ${index + 1} terms. ` + 'The contractor performs the described work under this agreement. '.repeat(29),
-    }));
+  it('uses AI formatting cues to arrange a 25-page PDF without changing extracted wording', async () => {
+    const pages = longPdfPages();
     expect(pages.map((page) => page.text).join('\n').length).toBeGreaterThan(40_000);
     mockGetInfo.mockResolvedValueOnce({ total: pages.length });
     mockGetText.mockResolvedValueOnce({ pages, text: pages.map((page) => page.text).join('\n') });
     mockChatCreate.mockResolvedValueOnce({
       choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }],
     });
+    for (let start = 0; start < pages.length; start += 5) {
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+          pages: pages.slice(start, start + 5).map((_, index) => ({
+            page: start + index + 1, headingLine: 1, paragraphBreakLine: null,
+          })),
+        }) } }],
+      });
+    }
 
     const result = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
-    expect(result.data.design.sections.filter((section) => section.type === 'CLAUSE').map((section) => section.body)).toEqual(pages.map((page) => page.text.trim()));
+    expect(result.data.design.sections.filter((section) => section.type === 'HEADING').map((section) => section.title))
+      .toEqual(pages.map((_, index) => `Page ${index + 1} terms`));
+    expect(result.data.design.sections.filter((section) => section.type === 'PARAGRAPH').map((section) => section.body))
+      .toEqual(pages.map((page) => page.text.split('\n')[1].trim()));
     expect(result.data.design.sections.filter((section) => section.type === 'PAGE_BREAK')).toHaveLength(24);
     expect(result.data.fields).toMatchObject({ title: 'Implementation Agreement', kind: 'CONTRACTOR' });
-    expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('Compare it with the original PDF')]));
+    expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('AI identified formatting cues')]));
     expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
       response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_fields' }) }),
     }));
+    expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_layout' }) }),
+    }));
+  });
+
+  it('preserves the exact extracted wording of a short PDF instead of accepting AI-authored sections', async () => {
+    const pages = [
+      { text: 'Services Agreement\nThe provider will deliver the listed services.' },
+      { text: 'Payment Terms\nPayment is due after the work is accepted.' },
+    ];
+    mockGetInfo.mockResolvedValueOnce({ total: pages.length });
+    mockGetText.mockResolvedValueOnce({ pages, text: pages.map((page) => page.text).join('\n') });
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }],
+    }).mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        pages: pages.map((_, index) => ({ page: index + 1, headingLine: 1, paragraphBreakLine: null })),
+      }) } }],
+    });
+
+    const result = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
+    expect(result.data.design.sections.filter((section) => section.type === 'HEADING').map((section) => section.title))
+      .toEqual(['Services Agreement', 'Payment Terms']);
+    expect(result.data.design.sections.filter((section) => section.type === 'PARAGRAPH').map((section) => section.body))
+      .toEqual(['The provider will deliver the listed services.', 'Payment is due after the work is accepted.']);
+    expect(result.data.design.sections.filter((section) => section.type === 'PAGE_BREAK')).toHaveLength(1);
+    expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_fields' }) }),
+    }));
+    expect(mockChatCreate).not.toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_draft' }) }),
+    }));
+  });
+
+  it('keeps every PDF line when AI layout is invalid or a batch fails', async () => {
+    const pages = longPdfPages();
+    mockGetInfo.mockResolvedValue({ total: pages.length });
+    mockGetText.mockResolvedValue({ pages, text: pages.map((page) => page.text).join('\n') });
+    const fieldsResponse = { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }] };
+    mockChatCreate.mockResolvedValueOnce(fieldsResponse);
+    for (let start = 0; start < pages.length; start += 5) {
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+          pages: pages.slice(start, start + 5).map((_, index) => ({
+            page: start + index + 1, headingLine: 999, paragraphBreakLine: null,
+          })),
+        }) } }],
+      });
+    }
+    const incomplete = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
+    expect(incomplete.data.design.sections.filter((section) => section.type === 'CLAUSE').map((section) => section.body))
+      .toEqual(pages.map((page) => page.text.trim()));
+    expect(incomplete.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('could not safely arrange')]));
+
+    mockChatCreate.mockResolvedValueOnce(fieldsResponse).mockRejectedValueOnce(new Error('layout unavailable'));
+    for (let index = 1; index < 5; index++) mockChatCreate.mockRejectedValueOnce(new Error('layout unavailable'));
+    const failed = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
+    expect(failed.data.design.sections.filter((section) => section.type === 'CLAUSE')).toHaveLength(25);
+    expect(failed.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('could not safely arrange')]));
+  });
+
+  it('uses available AI hints but still includes every line when other page batches fail', async () => {
+    const pages = longPdfPages();
+    mockGetInfo.mockResolvedValueOnce({ total: pages.length });
+    mockGetText.mockResolvedValueOnce({ pages, text: pages.map((page) => page.text).join('\n') });
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }],
+    }).mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        pages: pages.slice(0, 5).map((_, index) => ({ page: index + 1, headingLine: 1, paragraphBreakLine: null })),
+      }) } }],
+    });
+    for (let index = 1; index < 5; index++) mockChatCreate.mockRejectedValueOnce(new Error('layout unavailable'));
+
+    const result = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
+    for (let index = 0; index < pages.length; index++) {
+      const lines = result.data.design.sections
+        .filter((section) => section.id.startsWith(`import-page-${index + 1}-`))
+        .flatMap((section) => (section.title || section.body || '').split('\n'));
+      expect(lines).toEqual(pages[index].text.trim().split('\n').map((line) => line.trim()));
+    }
+    expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('AI identified formatting cues')]));
   });
 
   it('preserves longer TXT input and rejects text beyond the supported limit before AI', async () => {

@@ -31,14 +31,27 @@
     try { localStorage.setItem(KEY, JSON.stringify(consent)); } catch { /* In-memory consent only if storage is unavailable. */ }
     reconcile();
     window.dispatchEvent(new CustomEvent('zodo:consent-change', { detail: { ...consent } }));
-    banner.hidden = true;
-    launcher.hidden = false;
-    if (dialog.open) {
-      dialog.close();
-      // The first-visit banner is now hidden, so its settings button cannot receive restored focus.
-      if (!settingsOpener?.isConnected || !settingsOpener.getClientRects().length) launcher.focus();
+    hideControls();
+  }
+  function restoreFocus() {
+    if (settingsOpener?.isConnected && settingsOpener.getClientRects().length) {
+      settingsOpener.focus({ preventScroll: true });
+    } else {
+      const main = document.querySelector('main') || document.querySelector('[role="main"]') || document.querySelector('.section-hero') || document.querySelector('#root') || document.body;
+      if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+      main.focus({ preventScroll: true });
     }
-    else launcher.focus();
+    settingsOpener = null;
+  }
+  function hideControls() {
+    banner.hidden = true;
+    if (dialog.open) dialog.close();
+    else restoreFocus();
+  }
+  function dismiss() {
+    // Closing a first-visit notice keeps optional categories off; later closes preserve saved choices.
+    if (!valid(consent)) save(false, false);
+    else hideControls();
   }
   window.ZodoPrivacy = {
     hasConsent: category => ['analytics', 'marketing'].includes(category) && Boolean(allowed(category)),
@@ -55,18 +68,14 @@
   const banner = document.createElement('section');
   banner.className = 'zodo-consent zodo-consent-banner';
   banner.setAttribute('aria-labelledby', 'zodo-consent-title');
-  banner.innerHTML = '<h2 id="zodo-consent-title">Your privacy choices</h2><p>We use essential storage to operate this site. Optional analytics and advertising stay off unless you allow them. No optional trackers are currently enabled.</p><p><a href="/cookie-policy">Cookie Policy</a> · <a href="/privacy-policy">Privacy Policy</a></p><div class="zodo-consent-actions"><button type="button" data-choice="reject">Reject optional</button><button type="button" data-choice="accept">Accept optional</button><button type="button" data-zodo-cookie-settings>Choose settings</button></div>';
+  banner.innerHTML = '<h2 id="zodo-consent-title">Your privacy choices</h2><p>We use essential storage to operate this site. Optional analytics and advertising stay off unless you allow them. No optional trackers are currently enabled.</p><p><a href="/cookie-policy">Cookie Policy</a> · <a href="/privacy-policy">Privacy Policy</a></p><div class="zodo-consent-actions"><button type="button" data-choice="reject">Reject optional</button><button type="button" data-choice="accept">Accept optional</button><button type="button" data-zodo-cookie-settings>Choose settings</button><button type="button" data-choice="close">Close</button></div>';
   banner.hidden = Boolean(consent);
-  const launcher = document.createElement('button');
-  launcher.type = 'button';
-  launcher.className = 'zodo-cookie-launcher';
-  launcher.textContent = 'Privacy & cookies';
-  launcher.setAttribute('data-zodo-cookie-settings', '');
-  launcher.hidden = !consent;
   const dialog = document.createElement('dialog');
   dialog.className = 'zodo-consent zodo-consent-dialog';
   dialog.setAttribute('aria-labelledby', 'zodo-settings-title');
   dialog.innerHTML = '<h2 id="zodo-settings-title">Privacy & cookie settings</h2><p>Yoursoft Digital Inc. · Choices apply only to this website.</p><p>Essential storage is always available for sign-in, security and requested settings. No optional trackers are currently enabled.</p><label><input type="checkbox" name="analytics">Allow optional analytics</label><label><input type="checkbox" name="marketing">Allow optional advertising</label><div class="zodo-consent-actions"><button type="button" data-choice="reject">Reject optional</button><button type="button" data-choice="accept">Accept optional</button><button type="button" data-choice="save">Save choices</button><button type="button" data-choice="close">Close</button></div><p><a href="/privacy-policy">Privacy Policy</a> · <a href="/cookie-policy">Cookie Policy</a> · <a href="/accessibility">Accessibility</a></p>';
+  dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  dialog.addEventListener('close', restoreFocus);
   function openSettings() {
     dialog.querySelector('[name="analytics"]').checked = Boolean(allowed('analytics'));
     dialog.querySelector('[name="marketing"]').checked = Boolean(allowed('marketing'));
@@ -80,7 +89,7 @@
     if (target?.closest('[data-zodo-cookie-settings]')) { event.preventDefault(); openSettings(); }
     const button = target?.closest('.zodo-consent [data-choice]');
     if (!button) return;
-    if (button.dataset.choice === 'close') dialog.close();
+    if (button.dataset.choice === 'close') dismiss();
     else if (button.dataset.choice === 'accept') save(true, true);
     else if (button.dataset.choice === 'reject') save(false, false);
     else save(dialog.querySelector('[name="analytics"]').checked, dialog.querySelector('[name="marketing"]').checked);
@@ -98,12 +107,19 @@
     main.scrollIntoView({ block: 'start', behavior: 'instant' });
   });
   document.body.prepend(skip);
-  document.body.append(banner, launcher, dialog);
+  // CRM routes without the public footer still need a non-floating way to reopen settings.
+  if (!document.querySelector('[data-zodo-cookie-settings]')) {
+    const footer = document.createElement('nav');
+    footer.className = 'zodo-legal-links';
+    footer.setAttribute('aria-label', 'Privacy settings');
+    footer.innerHTML = '<button type="button" data-zodo-cookie-settings>Cookie settings</button>';
+    document.body.append(footer);
+  }
+  document.body.append(banner, dialog);
   const refresh = () => {
     consent = read();
     reconcile();
     banner.hidden = Boolean(consent);
-    launcher.hidden = !consent;
     if (dialog.open) {
       dialog.querySelector('[name="analytics"]').checked = Boolean(allowed('analytics'));
       dialog.querySelector('[name="marketing"]').checked = Boolean(allowed('marketing'));

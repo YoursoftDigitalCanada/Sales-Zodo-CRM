@@ -33,11 +33,12 @@ Before treating the policy as a complete operational statement, the business sho
 - Essential/requested service storage remains available.
 - Optional analytics and advertising default to off. The source scan found no active analytics/pixel loader on the audited public pages; integration catalog listings are not active trackers.
 - Accept and reject use equivalent controls; category-specific saving is available.
-- A persistent Privacy & cookies button and policy/footer links reopen the settings.
+- Policy/footer links reopen the settings without a persistent floating button. CRM routes without a public footer receive an inline Cookie settings link.
+- Accept, reject, save, Close and Escape dismiss the notice and settings dialog. Closing before a choice keeps optional categories off; closing existing settings preserves the saved choice.
 - Choices are origin-specific (including subdomains), expire after 180 days, synchronize across tabs and tolerate denied browser storage.
 - Dialogs use native modal keyboard/focus handling and Escape cancellation.
 - A skip link, visible focus treatment and reduced-motion overrides are included. The skip link prioritizes the main landmark over its React root ancestor.
-- First-visit cookie settings restore focus to the visible launcher when the original banner trigger disappears. A failing provider cleanup does not prevent other providers from receiving withdrawal cleanup or stop the consent UI from completing.
+- Cookie settings restore focus to their opener, or to page content when the original banner trigger disappears, without scrolling. A failing provider cleanup does not prevent other providers from receiving withdrawal cleanup or stop the consent UI from completing.
 - The optional CRM job-site Google Maps iframe is absent until Load Google map is selected after a disclosure. Unload map removes it, and an address change resets the choice. This per-feature permission is separate from analytics/advertising consent.
 
 Future optional integrations must use `window.ZodoPrivacy.register(id, category, start)` with category `analytics` or `marketing`. `start` must return a synchronous cleanup callback that stops collection and clears that provider's optional storage. Do not put a live tracker script, iframe, pixel, preconnect or request in page markup and expect this API to intercept it; this is explicit load gating, not a network firewall. Update the inventory, banner and consent version when adding a provider or changing purposes, and test real provider network requests and withdrawal cleanup. Essential provider calls are not classified as optional analytics merely because they are external.

@@ -61,6 +61,14 @@ describe('contract design validation and persistence', () => {
     expect(sendableContractDesignSchema.safeParse({ ...design, sections: [{ id: 'break', type: 'PAGE_BREAK' }] }).success).toBe(false);
   });
 
+  it('ignores only empty generated import paragraphs when sending an existing draft', () => {
+    const imported = { id: 'import-page-1-block-1', type: 'PARAGRAPH' as const };
+    const content = { id: 'import-page-1-block-2', type: 'CLAUSE' as const, body: 'The agreed services remain unchanged.' };
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [imported, content] }).success).toBe(true);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [imported] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [{ ...imported, id: 'user-written' }, content] }).success).toBe(false);
+  });
+
   it('rejects page breaks that would create blank signed pages', () => {
     const paragraph = { id: 'text', type: 'PARAGRAPH', body: 'Completed scope' };
     const pageBreak = { id: 'break', type: 'PAGE_BREAK' };

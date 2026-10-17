@@ -5,7 +5,7 @@ import OpenAI from 'openai';
 import { config } from '../../config';
 import { AppError } from '../../common/errors/AppError';
 import { BadRequestError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
-import { contractDesignSchema, contractPlainText, type ContractDesign } from './contract-design.schema';
+import { contractDesignSchema, contractPlainText, sendableContractDesignSchema, type ContractDesign } from './contract-design.schema';
 import { MAX_CONTRACT_IMPORT_BYTES } from './contract-import.middleware';
 
 const MAX_AI_DESIGN_SOURCE_CHARACTERS = 20_000;
@@ -413,10 +413,12 @@ export class ContractImportService {
             let part = 0;
             const addParagraph = (start: number, end: number) => {
                 if (start > end) return;
+                const body = lines.slice(start - 1, end).join('\n').trim();
+                if (!body) return;
                 part++;
                 sections.push({
                     id: `import-page-${pageIndex + 1}-block-${part}`,
-                    type: 'PARAGRAPH', body: lines.slice(start - 1, end).join('\n').trim(),
+                    type: 'PARAGRAPH', body,
                 });
             };
             if (headingLine) {
@@ -434,7 +436,7 @@ export class ContractImportService {
             }
         }
         if (!annotatedPages) return null;
-        const aligned = contractDesignSchema.safeParse({ ...fallback, sections });
+        const aligned = sendableContractDesignSchema.safeParse({ ...fallback, sections });
         return aligned.success ? aligned.data : null;
     }
 

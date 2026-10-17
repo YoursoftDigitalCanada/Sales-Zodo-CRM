@@ -14,6 +14,7 @@ jest.mock('pdf-parse', () => ({
 }));
 
 import { contractImportService } from '../../src/modules/contracts/contract-import.service';
+import { sendableContractDesignSchema } from '../../src/modules/contracts/contract-design.schema';
 import { MAX_CONTRACT_IMPORT_BYTES } from '../../src/modules/contracts/contract-import.middleware';
 
 const validText = 'This agreement covers software implementation planning and weekly progress reports.';
@@ -108,6 +109,8 @@ describe('contract import draft', () => {
     expect(result.data.design.sections.filter((section) => section.type === 'PARAGRAPH').map((section) => section.body))
       .toEqual(pages.map((page) => page.text.split('\n')[1].trim()));
     expect(result.data.design.sections.filter((section) => section.type === 'PAGE_BREAK')).toHaveLength(24);
+    expect(sendableContractDesignSchema.safeParse(result.data.design).success).toBe(true);
+    expect(result.data.design.sections.some((section) => section.type === 'PARAGRAPH' && !section.body?.trim())).toBe(false);
     expect(result.data.fields).toMatchObject({ title: 'Implementation Agreement', kind: 'CONTRACTOR' });
     expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('AI identified formatting cues')]));
     expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
@@ -139,6 +142,7 @@ describe('contract import draft', () => {
     expect(result.data.design.sections.filter((section) => section.type === 'PARAGRAPH').map((section) => section.body))
       .toEqual(['The provider will deliver the listed services.', 'Payment is due after the work is accepted.']);
     expect(result.data.design.sections.filter((section) => section.type === 'PAGE_BREAK')).toHaveLength(1);
+    expect(sendableContractDesignSchema.safeParse(result.data.design).success).toBe(true);
     expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
       response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_fields' }) }),
     }));

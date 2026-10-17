@@ -44,6 +44,22 @@ describe('contract send design validation', () => {
     expect(mockService.send).toHaveBeenCalledTimes(2);
   });
 
+  it('allows imported contracts with an empty generated block and completed terms', async () => {
+    mockService.getById.mockResolvedValue({ status: 'DRAFT', design: {
+      version: 1, theme, sections: [
+        { id: 'import-page-1-block-1', type: 'PARAGRAPH' },
+        { id: 'import-page-1-block-2', type: 'HEADING', title: 'Agreement' },
+        { id: 'import-page-1-block-3', type: 'PARAGRAPH', body: 'Agreed terms.' },
+      ],
+    } });
+    const next = jest.fn();
+
+    await contractsController.send(request(), response(), next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockService.send).toHaveBeenCalledWith('contract-1', 'tenant-1', 'user-1', undefined, undefined);
+  });
+
   it('leaves a frozen sent contract resend unaffected by later design data', async () => {
     mockService.getById.mockResolvedValue({ status: 'SENT', design: { version: 1, theme, sections: [] } });
     const next = jest.fn();

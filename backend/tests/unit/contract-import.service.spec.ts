@@ -78,13 +78,38 @@ describe('contract import draft', () => {
     expect(mockChatCreate).not.toHaveBeenCalled();
   });
 
-  it('rejects overlong TXT and PDF text instead of silently importing a partial contract', async () => {
+  it('preserves every readable page of a 25-page PDF and asks AI only for optional fields', async () => {
+    const pages = Array.from({ length: 25 }, (_, index) => ({
+      text: `Page ${index + 1} terms. ` + 'The contractor performs the described work under this agreement. '.repeat(29),
+    }));
+    expect(pages.map((page) => page.text).join('\n').length).toBeGreaterThan(40_000);
+    mockGetInfo.mockResolvedValueOnce({ total: pages.length });
+    mockGetText.mockResolvedValueOnce({ pages, text: pages.map((page) => page.text).join('\n') });
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }],
+    });
+
+    const result = await contractImportService.importDraft('tenant-a', file('agreement.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'));
+    expect(result.data.design.sections.filter((section) => section.type === 'CLAUSE').map((section) => section.body)).toEqual(pages.map((page) => page.text.trim()));
+    expect(result.data.design.sections.filter((section) => section.type === 'PAGE_BREAK')).toHaveLength(24);
+    expect(result.data.fields).toMatchObject({ title: 'Implementation Agreement', kind: 'CONTRACTOR' });
+    expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('Compare it with the original PDF')]));
+    expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_fields' }) }),
+    }));
+  });
+
+  it('preserves longer TXT input and rejects text beyond the supported limit before AI', async () => {
     const longText = 'Legal clause with terms and conditions. '.repeat(700);
-    await expect(contractImportService.importDraft('tenant-a', file('long.txt', Buffer.from(longText))))
-      .rejects.toThrow('Contract text exceeds 20,000 characters');
-    mockGetText.mockResolvedValueOnce({ text: longText });
-    await expect(contractImportService.importDraft('tenant-a', file('long.pdf', Buffer.from('%PDF-1.7'), 'application/pdf')))
-      .rejects.toThrow('Contract text exceeds 20,000 characters');
+    mockChatCreate.mockResolvedValueOnce({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }],
+    });
+    const result = await contractImportService.importDraft('tenant-a', file('long.txt', Buffer.from(longText)));
+    expect(result.data.design.sections.filter((section) => section.type === 'CLAUSE').map((section) => section.body).join(' '))
+      .toBe(longText.trim());
+    mockChatCreate.mockClear();
+    await expect(contractImportService.importDraft('tenant-a', file('too-long.txt', Buffer.from('Long contract text. '.repeat(4000)))))
+      .rejects.toThrow('Contract text exceeds 60,000 characters');
     expect(mockChatCreate).not.toHaveBeenCalled();
   });
 

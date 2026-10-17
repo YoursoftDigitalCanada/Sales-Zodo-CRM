@@ -1,6 +1,6 @@
 import { filesRepository } from './files.repository';
 import { UploadFileDto, UpdateFileDto, FileQueryDto, toFileResponseDto, StorageAnalyticsDto } from './files.dto';
-import { NotFoundError, ForbiddenError, BadRequestError } from '../../common/errors/HttpErrors';
+import { NotFoundError, ForbiddenError, BadRequestError, ConflictError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { prisma } from '../../config/database';
 import { activityLogger } from '../../common/services/activity-logger.service';
@@ -15,6 +15,21 @@ import { isBlockedUploadType, safeDownloadMime, safePreviewMime } from './file-c
 const DEFAULT_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
 
 export class FilesService {
+    private async ensureNotContractEvidence(tenantId: string, fileIds: string[]) {
+        if (fileIds.length === 0) return;
+        const contract = await prisma.contract.findFirst({
+            where: {
+                tenantId,
+                OR: [
+                    { sentFileId: { in: fileIds } },
+                    { signedFileId: { in: fileIds } },
+                ],
+            },
+            select: { id: true },
+        });
+        if (contract) throw new ConflictError('This file is part of a sent or signed contract and cannot be deleted.');
+    }
+
     private async validateUploadLinks(
         tenantId: string,
         opts?: {
@@ -303,14 +318,20 @@ export class FilesService {
     async delete(id: string, tenantId: string) {
         const existing = await filesRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        await this.ensureNotContractEvidence(tenantId, [id]);
+
+        try {
+            await filesRepository.softDelete(id, tenantId);
+        } catch (error) {
+            await this.ensureNotContractEvidence(tenantId, [id]);
+            throw error;
+        }
 
         activityLogger.log({
             tenantId, entityType: 'File', entityId: id,
             action: 'DELETE', module: 'files',
             description: `Moved file "${existing.name}" to trash`,
         });
-
-        await filesRepository.softDelete(id, tenantId);
     }
 
     async restore(id: string, tenantId: string) {
@@ -328,10 +349,21 @@ export class FilesService {
     async permanentDelete(id: string, tenantId: string) {
         const existing = await filesRepository.findByIdIncludingDeleted(id, tenantId);
         if (!existing) throw new NotFoundError('File not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        await this.ensureNotContractEvidence(tenantId, [id]);
 
-        if (existing.mimeType !== 'application/x-directory') {
-            const filePath = resolveTenantUploadPath(existing.path, tenantId);
+        const filePath = existing.mimeType !== 'application/x-directory'
+            ? resolveTenantUploadPath(existing.path, tenantId)
+            : null;
 
+        // Database evidence guards must succeed before removing the file bytes.
+        try {
+            await filesRepository.permanentDelete(id, tenantId);
+        } catch (error) {
+            await this.ensureNotContractEvidence(tenantId, [id]);
+            throw error;
+        }
+
+        if (filePath) {
             try {
                 if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
             } catch (e) {
@@ -344,13 +376,18 @@ export class FilesService {
             action: 'DELETE', module: 'files',
             description: `Permanently deleted file "${existing.name}"`,
         });
-
-        await filesRepository.permanentDelete(id, tenantId);
     }
 
     // ── BULK ──
     async bulkDelete(tenantId: string, fileIds: string[]) {
-        const result = await filesRepository.bulkSoftDelete(fileIds, tenantId);
+        await this.ensureNotContractEvidence(tenantId, fileIds);
+        let result: { count: number };
+        try {
+            result = await filesRepository.bulkSoftDelete(fileIds, tenantId);
+        } catch (error) {
+            await this.ensureNotContractEvidence(tenantId, fileIds);
+            throw error;
+        }
 
         activityLogger.log({
             tenantId, entityType: 'File', entityId: fileIds[0],

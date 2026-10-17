@@ -58,6 +58,29 @@ describe("public contract signing", () => {
     expect(container.querySelector("button")?.disabled).toBe(true);
   });
 
+  it("shows the frozen custom sections instead of legacy terms", async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({
+      ...contract,
+      contract: {
+        ...contract.contract,
+        design: {
+          version: 1,
+          theme: { accentColor: "#287FA0", fontFamily: "times", pageSize: "A4", showLogo: false },
+          sections: [
+            { id: "scope", type: "CLAUSE", title: "Services", body: "Deliver {{contract.title}} for {{counterparty.name}}." },
+            { id: "payment", type: "BULLETS", title: "Payment", items: ["Pay {{contract.value}}", "Due on completion"] },
+          ],
+        },
+      },
+    }) });
+    await renderPage();
+    expect(container.textContent).toContain("Deliver Service agreement for Example Client.");
+    expect(container.textContent).toContain("Pay $2,500.00");
+    expect(container.textContent).not.toContain("Net 30");
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('div[style*="background-color: rgb(40, 127, 160)"]')).not.toBeNull();
+  });
+
   it("requires an explicit agreement and submits the typed signer name", async () => {
     await renderPage();
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ signedAt: "2026-05-02T10:30:00.000Z" }) });

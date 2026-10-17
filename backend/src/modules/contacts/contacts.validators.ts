@@ -49,9 +49,6 @@ export const createContactSchema = z.object({
         lastContactedAt: z.string().datetime().optional().nullable(),
         totalInteractions: z.number().int().min(0).optional(),
         lastActivityType: z.string().max(100).optional().nullable(),
-    }).refine((data) => Boolean(data.companyId || data.dealId), {
-        message: 'Contact must be linked to an Account or Deal',
-        path: ['companyId'],
     }).refine((data) => Boolean(data.officePhone || data.mobilePhone), {
         message: 'Contact must include a phone number',
         path: ['officePhone'],

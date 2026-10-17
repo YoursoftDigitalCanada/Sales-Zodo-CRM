@@ -474,6 +474,7 @@ function ContractDialog({ contract, clients, contacts, onSaved, trigger, prefill
           <div className="space-y-2"><Label>Start Date</Label><Input type="date" value={form.startDate} onChange={(e) => setForm((p) => ({ ...p, startDate: e.target.value }))} /></div>
           <div className="space-y-2"><Label>End Date</Label><Input type="date" value={form.endDate} onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))} /></div>
           <div className="space-y-2 sm:col-span-2"><Label>Terms</Label><Textarea value={form.terms} onChange={(e) => setForm((p) => ({ ...p, terms: e.target.value }))} /></div>
+          <div className="space-y-2 sm:col-span-2"><Label>Scope and deliverables</Label><Textarea value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} /></div>
           <div className="space-y-2 sm:col-span-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} /></div>
         </div>
         <DialogFooter>
@@ -539,8 +540,7 @@ function ContractDetailDialog({
 
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-[#F8FAFC] px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <DetailRow label="Company" value={contract.client?.clientName} />
-            <DetailRow label="Contact" value={contactName(contract.contact)} />
+            {contract.kind === "CONTRACTOR" ? <DetailRow label="Contractor" value={contactName(contract.contact)} /> : <><DetailRow label="Company" value={contract.client?.clientName} /><DetailRow label="Contact" value={contactName(contract.contact)} /></>}
             <DetailRow label="Value" value={money(contract.value, contract.currency)} />
             <DetailRow label="Signed At" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : "Not signed"} />
             {contract.signerName && <DetailRow label="Signed By" value={contract.signerName} />}
@@ -550,8 +550,11 @@ function ContractDetailDialog({
             <section className="rounded-md border bg-white p-4">
               <h3 className="mb-3 flex items-center gap-2 font-semibold text-[#0F172A]"><Building2 className="h-4 w-4 text-[#0F766E]" />Relationships</h3>
               <div className="space-y-2 text-sm">
-                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl && canViewProposals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={proposalUrl}>{(contract as ContractEntity & { quote?: ProposalChoice | null }).quote?.quoteNumber || "Open Proposal"}</Link></Button> : <span>{proposalUrl ? "Linked" : "-"}</span>}</div>
-                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl && canViewDeals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={dealUrl}>{(contract as ContractEntity & { project?: DealChoice | null }).project?.name || "Open Deal"}</Link></Button> : <span>{dealUrl ? "Linked" : "-"}</span>}</div>
+                {contract.kind === "CONTRACTOR" && contract.contactId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Contractor contact</span><Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={`/contacts?contactId=${encodeURIComponent(contract.contactId)}`}>Open contact</Link></Button></div>}
+                {contract.kind !== "CONTRACTOR" && <>
+                  <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl && canViewProposals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={proposalUrl}>{(contract as ContractEntity & { quote?: ProposalChoice | null }).quote?.quoteNumber || "Open Proposal"}</Link></Button> : <span>{proposalUrl ? "Linked" : "-"}</span>}</div>
+                  <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl && canViewDeals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={dealUrl}>{(contract as ContractEntity & { project?: DealChoice | null }).project?.name || "Open Deal"}</Link></Button> : <span>{dealUrl ? "Linked" : "-"}</span>}</div>
+                </>}
                 <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Documents</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(docsUrl)}>Open</Button></div>
                 {contract.signedFileId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Signed copy</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" asChild><Link to={`/documents?documentId=${encodeURIComponent(contract.signedFileId)}`}>View document</Link></Button></div>}
               </div>
@@ -585,7 +588,7 @@ function ContractDetailDialog({
           {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : "Download PDF"}</Button>
           {canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
-          {canCreateInvoice && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
+          {canCreateInvoice && contract.kind !== "CONTRACTOR" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
           {canDelete && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
         </DialogFooter>
       </DialogContent>
@@ -646,7 +649,7 @@ function SendContractDialog({
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-[#0F172A] truncate">{contract?.contractNumber}</p>
-              <p className="text-sm text-[#64748B] truncate">{contract?.client?.clientName || contract?.title}</p>
+              <p className="text-sm text-[#64748B] truncate">{contract?.client?.clientName || contactName(contract?.contact) || contract?.title}</p>
             </div>
             <p className="text-base font-bold text-[#0F766E]">{money(contract?.value, contract?.currency)}</p>
           </div>
@@ -706,6 +709,16 @@ export default function ContractsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [detailError, setDetailError] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("create") !== "1" || !canCreate) return;
+    const prefill = new URLSearchParams();
+    for (const key of ["dealId", "quoteId", "proposalId"]) {
+      const value = searchParams.get(key);
+      if (value) prefill.set(key, value);
+    }
+    navigate(`/contracts/new${prefill.size ? `?${prefill.toString()}` : ""}`, { replace: true });
+  }, [canCreate, navigate, searchParams]);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -806,6 +819,7 @@ export default function ContractsPage() {
           contract.contractNumber,
           contract.title,
           contract.client?.clientName,
+          contactName(contract.contact),
         ].some((value) => String(value || "").toLowerCase().includes(needle));
       }
 
@@ -838,7 +852,7 @@ export default function ContractsPage() {
       } else if (sortBy === "value") {
         comparison = Number(a.value || 0) - Number(b.value || 0);
       } else if (sortBy === "name") {
-        comparison = String(a.client?.clientName || "").localeCompare(String(b.client?.clientName || ""));
+        comparison = String(a.client?.clientName || contactName(a.contact) || "").localeCompare(String(b.client?.clientName || contactName(b.contact) || ""));
       }
       return sortOrder === "asc" ? comparison : -comparison;
     });
@@ -952,35 +966,21 @@ export default function ContractsPage() {
                   <span className="hidden sm:inline">Refresh</span>
                 </Button>
                 {canCreate && (
-                  <ContractDialog
-                    clients={clients}
-                    contacts={contacts}
-                    onSaved={load}
-                    canViewDeals={canViewDeals}
-                    canViewProposals={canViewProposals}
-                    prefill={{
-                      dealId: searchParams.get("dealId"),
-                      quoteId: searchParams.get("quoteId"),
-                      proposalId: searchParams.get("proposalId"),
-                      autoOpen: searchParams.get("create") === "1",
+                  <Button
+                    className="crm-toolbar-button gap-2 h-9"
+                    size="sm"
+                    onClick={() => navigate("/contracts/new")}
+                    style={{
+                      background: "#0F766E",
+                      color: "#FFFFFF",
+                      border: "1px solid rgba(15,118,110,0.16)",
+                      boxShadow: "0 8px 20px rgba(15,118,110,0.16)",
                     }}
-                    trigger={
-                      <Button
-                        className="crm-toolbar-button gap-2 h-9"
-                        size="sm"
-                        style={{
-                          background: "#0F766E",
-                          color: "#FFFFFF",
-                          border: "1px solid rgba(15,118,110,0.16)",
-                          boxShadow: "0 8px 20px rgba(15,118,110,0.16)",
-                        }}
-                      >
-                        <Plus size={16} />
-                        <span className="hidden sm:inline">Create Contract</span>
-                        <span className="sm:hidden">Create</span>
-                      </Button>
-                    }
-                  />
+                  >
+                    <Plus size={16} />
+                    <span className="hidden sm:inline">Create Contract</span>
+                    <span className="sm:hidden">Create</span>
+                  </Button>
                 )}
               </div>
             </div>
@@ -1208,7 +1208,7 @@ export default function ContractsPage() {
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Contract</TableHead>
-                      <TableHead>Company / Contact</TableHead>
+                      <TableHead>Counterparty</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Dates</TableHead>
                       <TableHead>Value</TableHead>
@@ -1247,10 +1247,10 @@ export default function ContractsPage() {
                           <TableCell>
                             <div>
                               <p className="flex items-center gap-1.5 text-sm font-medium text-[#0F172A]">
-                                <Building2 size={14} className="text-[#94A3B8]" />
-                                {contract.client?.clientName || "-"}
+                                {contract.kind === "CONTRACTOR" ? <UserRound size={14} className="text-[#94A3B8]" /> : <Building2 size={14} className="text-[#94A3B8]" />}
+                                {contract.kind === "CONTRACTOR" ? contactName(contract.contact) || "-" : contract.client?.clientName || "-"}
                               </p>
-                              {contract.contact && (
+                              {contract.kind !== "CONTRACTOR" && contract.contact && (
                                 <p className="flex items-center gap-1.5 text-xs text-[#64748B] mt-0.5">
                                   <UserRound size={12} />
                                   {contactName(contract.contact)}
@@ -1305,19 +1305,7 @@ export default function ContractsPage() {
                                   <DropdownMenuItem onClick={() => openContract(contract)} className="rounded-md">
                                     <Eye size={14} className="mr-2" /> View Details
                                   </DropdownMenuItem>
-                                  {canUpdate && contract.status === "DRAFT" && <ContractDialog
-                                    contract={contract}
-                                    clients={clients}
-                                    contacts={contacts}
-                                    onSaved={load}
-                                    canViewDeals={canViewDeals}
-                                    canViewProposals={canViewProposals}
-                                    trigger={
-                                      <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="rounded-md w-full">
-                                        <FileSignature size={14} className="mr-2" /> Edit Contract
-                                      </DropdownMenuItem>
-                                    }
-                                  />}
+                                  {canUpdate && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => navigate(`/contracts/${encodeURIComponent(contract.id)}/edit`)} className="rounded-md w-full"><FileSignature size={14} className="mr-2" /> Edit Contract</DropdownMenuItem>}
                                   {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && (
                                     <DropdownMenuItem onClick={() => setContractToSend(contract)} className="rounded-md">
                                       <Send size={14} className="mr-2" /> {contract.status === "SENT" ? "Resend" : "Send"}
@@ -1335,7 +1323,7 @@ export default function ContractsPage() {
                                   {canUpdate && <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))} className="rounded-md">
                                     <Save size={14} className="mr-2" /> Save to Documents
                                   </DropdownMenuItem>}
-                                  {canCreateInvoice && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
+                                  {canCreateInvoice && contract.kind !== "CONTRACTOR" && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
                                     <FileText size={14} className="mr-2" /> Create Invoice
                                   </DropdownMenuItem>}
                                   {canDelete && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">

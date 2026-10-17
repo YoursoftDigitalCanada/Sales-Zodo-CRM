@@ -1,0 +1,111 @@
+const mockContract = {
+  count: jest.fn(),
+  create: jest.fn(),
+  findFirst: jest.fn(),
+  update: jest.fn(),
+  updateMany: jest.fn(),
+};
+
+jest.mock('../../src/config/database', () => ({ prisma: { contract: mockContract } }));
+
+import { Prisma } from '@prisma/client';
+import { contractDesignSchema, sendableContractDesignSchema } from '../../src/modules/contracts/contract-design.schema';
+import { toContractResponseDto } from '../../src/modules/contracts/contracts.dto';
+import { contractsRepository } from '../../src/modules/contracts/contracts.repository';
+import { createContractSchema, updateContractSchema } from '../../src/modules/contracts/contracts.validators';
+
+const design = contractDesignSchema.parse({
+  version: 1,
+  theme: { accentColor: '#12A4B6', fontFamily: 'helvetica', pageSize: 'A4', showLogo: true },
+  sections: [
+    { id: 'intro', type: 'HEADING', title: 'Services agreement' },
+    { id: 'scope', type: 'BULLETS', title: 'Scope', items: ['Planning', 'Delivery'] },
+  ],
+});
+
+describe('contract design validation and persistence', () => {
+  const create = {
+    title: 'Agreement', kind: 'CONTRACTOR', contactId: '7258d396-afdb-4abd-9ecb-84951d49304c',
+    value: 100, startDate: '2026-10-18', endDate: '2026-11-18',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockContract.count.mockResolvedValue(0);
+    mockContract.findFirst.mockResolvedValue({ id: 'contract-1', tenantId: 'tenant-1', updatedAt: new Date('2026-10-18T00:00:00.000Z') });
+    mockContract.create.mockResolvedValue({ id: 'contract-1', design });
+    mockContract.update.mockResolvedValue({ id: 'contract-1', design });
+    mockContract.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it('accepts the canonical design on create and update', () => {
+    expect(createContractSchema.parse({ ...create, design }).design).toEqual(design);
+    expect(updateContractSchema.parse({ design: null }).design).toBeNull();
+  });
+
+  it('rejects HTML, unknown properties, invalid theme values, and duplicate section IDs', () => {
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: '<b>unsafe</b>' }] }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: 'ok', html: '<b>unsafe</b>' }] }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, theme: { ...design.theme, accentColor: 'red' } }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, sections: [design.sections[0], design.sections[0]] }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, version: 2 }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: '{{unknown.token}}' }] }).success).toBe(false);
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: '{{company.name}}' }] }).success).toBe(true);
+  });
+
+  it('allows incomplete drafts but rejects empty content before sending', () => {
+    expect(contractDesignSchema.safeParse({ ...design, sections: [] }).success).toBe(true);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse(design).success).toBe(true);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [{ id: 'heading', type: 'HEADING', title: 'Only a title' }] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [{ id: 'break', type: 'PAGE_BREAK' }] }).success).toBe(false);
+  });
+
+  it('rejects page breaks that would create blank signed pages', () => {
+    const paragraph = { id: 'text', type: 'PARAGRAPH', body: 'Completed scope' };
+    const pageBreak = { id: 'break', type: 'PAGE_BREAK' };
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [pageBreak, paragraph] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [paragraph, pageBreak] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [paragraph, pageBreak, { ...pageBreak, id: 'break2' }, { ...paragraph, id: 'text2' }] }).success).toBe(false);
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [paragraph, pageBreak, { ...paragraph, id: 'text2' }] }).success).toBe(true);
+  });
+
+  it('bounds section count and total serialized size', () => {
+    const manySections = Array.from({ length: 101 }, (_, index) => ({ id: `s${index}`, type: 'HEADING', title: 'Title' }));
+    expect(contractDesignSchema.safeParse({ ...design, sections: manySections }).success).toBe(false);
+    const largeSections = Array.from({ length: 7 }, (_, index) => ({ id: `s${index}`, type: 'PARAGRAPH', body: 'x'.repeat(10_000) }));
+    expect(contractDesignSchema.safeParse({ ...design, sections: largeSections }).success).toBe(false);
+  });
+
+  it('persists design on create and exposes it in responses', async () => {
+    await contractsRepository.create('tenant-1', { ...createContractSchema.parse({ ...create, design }) });
+    expect(mockContract.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tenantId: 'tenant-1', design }),
+    }));
+    expect(toContractResponseDto({ design } as any).design).toEqual(design);
+    expect(toContractResponseDto({ design: null } as any).design).toBeNull();
+  });
+
+  it('updates design within the tenant and allows clearing it', async () => {
+    await contractsRepository.update('contract-1', 'tenant-1', { design });
+    expect(mockContract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        id: 'contract-1', tenantId: 'tenant-1', updatedAt: new Date('2026-10-18T00:00:00.000Z'), status: 'DRAFT',
+        signingStatus: null, signingTokenHash: null, signingTokenEncrypted: null,
+      },
+      data: expect.objectContaining({ design }),
+    }));
+
+    await contractsRepository.updateIfStatus('contract-1', 'tenant-1', 'DRAFT', { design: null });
+    expect(mockContract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'contract-1', tenantId: 'tenant-1', status: 'DRAFT' },
+      data: expect.objectContaining({ design: Prisma.DbNull }),
+    }));
+  });
+
+  it('rejects an edit if signing preparation or another status change wins', async () => {
+    mockContract.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(contractsRepository.update('contract-1', 'tenant-1', { design })).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockContract.findFirst).toHaveBeenCalledTimes(1);
+  });
+});

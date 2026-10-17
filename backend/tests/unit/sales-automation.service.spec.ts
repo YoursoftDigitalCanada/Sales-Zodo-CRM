@@ -1040,6 +1040,27 @@ describe('SalesAutomationService', () => {
     }));
   });
 
+  it('keeps signed contractor agreements out of customer sales automation', async () => {
+    const { contractsService } = require('../../src/modules/contracts/contracts.service');
+    const { clientLifecycleService } = require('../../src/common/services/client-lifecycle.service');
+    mockDb.contract.findFirst.mockResolvedValue({
+      id: 'contract-1', tenantId: 'tenant-1', kind: 'CONTRACTOR', contactId: 'contractor-1',
+      clientId: null, projectId: null, quoteId: null, contact: { email: 'contractor@example.com' },
+      createdBy: { userId: 'user-1' },
+    });
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'contractor-rule', conditions: {}, actions: ['save_contract_document', 'cancel_contract_reminders', 'update_deal_stage', 'create_invoice_draft', 'update_customer_lifecycle', 'start_customer_onboarding'], runOncePerEntity: false },
+    ]);
+
+    await salesAutomationService.executeTrigger('contract.signed', 'Contract', 'contract-1', { tenantId: 'tenant-1', contractId: 'contract-1' });
+
+    expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledWith('tenant-1', 'contract-1', undefined, 'signed');
+    expect(contractsService.createInvoiceFromContract).not.toHaveBeenCalled();
+    expect(mockDb.project.update).not.toHaveBeenCalled();
+    expect(clientLifecycleService.progressTo).not.toHaveBeenCalled();
+    expect(mockDb.task.create).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ referenceDocname: 'client-1:onboarding-started' }) }));
+  });
+
   it('contract.signed reports the default-disabled draft honestly', async () => {
     const { contractsService } = require('../../src/modules/contracts/contracts.service');
     mockDb.salesAutomationRule.findMany.mockResolvedValue([

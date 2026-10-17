@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractsPage from "./Contracts";
 
@@ -24,7 +24,12 @@ vi.mock("@/hooks/usePermissionAccess", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { error: toastError, success: toastSuccess } }));
 
-describe("contract proposal prefill", () => {
+function CreatorDestination() {
+  const location = useLocation();
+  return <div data-testid="creator-url">{location.pathname}{location.search}</div>;
+}
+
+describe("contract list actions", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -63,64 +68,27 @@ describe("contract proposal prefill", () => {
   const renderAt = async (query: string) => {
     await act(async () => root.render(
       <MemoryRouter initialEntries={[`/contracts?${query}`]}>
-        <ContractsPage />
+        <Routes>
+          <Route path="/contracts" element={<ContractsPage />} />
+          <Route path="/contracts/new" element={<CreatorDestination />} />
+        </Routes>
       </MemoryRouter>,
     ));
   };
 
-  it("prefills the canonical quote despite a null Deal.quoteId", async () => {
+  it("opens the full creator for a legacy Deal and Proposal create link", async () => {
     await renderAt("dealId=deal-1&quoteId=quote-1&proposalId=mirror-1&create=1");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
-
-    expect(getDealById).toHaveBeenCalledWith("deal-1");
-    expect(getQuoteById).toHaveBeenCalledWith("quote-1");
-    expect(apiGet).not.toHaveBeenCalledWith(expect.stringContaining("/proposals/"));
-    expect(toastError).not.toHaveBeenCalled();
-
-    const dialog = document.body.querySelector('[role="dialog"]')!;
-    const titleInput = dialog.querySelector("input")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(titleInput, "Service agreement");
-      titleInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const save = [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Save Contract")!;
-    await act(async () => save.click());
-
-    expect(createContract).toHaveBeenCalledWith(expect.objectContaining({
-      clientId: "client-1", projectId: "deal-1", quoteId: "quote-1", value: 1200,
-    }));
-  });
-
-  it("rejects a quote linked to a different deal even when Deal.quoteId is null", async () => {
-    getQuoteById.mockResolvedValueOnce({
-      id: "quote-1", quoteNumber: "PRO-001", linkedProjectId: "deal-other",
-      client: { id: "client-1", clientName: "Acme" }, total: 1200,
-    });
-    await renderAt("dealId=deal-1&quoteId=quote-1&create=1");
-
-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("The Proposal does not belong to the selected Deal."));
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).not.toContain("PRO-001");
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="creator-url"]')?.textContent)
+      .toBe("/contracts/new?dealId=deal-1&quoteId=quote-1&proposalId=mirror-1"));
     expect(createContract).not.toHaveBeenCalled();
   });
 
-  it("does not prefill a quote rejected by the tenant-scoped quote API", async () => {
-    getQuoteById.mockRejectedValueOnce({ response: { data: { message: "Proposal does not belong to this tenant" } } });
-    await renderAt("dealId=deal-1&quoteId=quote-foreign&create=1");
-
-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Proposal does not belong to this tenant"));
-    expect(getQuoteById).toHaveBeenCalledWith("quote-foreign");
-    expect(document.body.querySelector('[role="dialog"]')?.textContent).not.toContain("PRO-001");
-    expect(createContract).not.toHaveBeenCalled();
-  });
-
-  it("resolves a legacy proposal mirror ID to its tenant-scoped quote", async () => {
-    apiGet.mockResolvedValueOnce({ data: { data: { quoteId: "quote-1", projectId: "deal-1" } } });
-    await renderAt("proposalId=mirror-1&create=1");
-
-    await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
-    expect(apiGet).toHaveBeenCalledWith("/proposals/mirror-1");
-    expect(getQuoteById).toHaveBeenCalledWith("quote-1");
-    expect(toastError).not.toHaveBeenCalled();
+  it("opens the full creator from the contracts toolbar", async () => {
+    await renderAt("");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Create Contract"));
+    const create = [...document.body.querySelectorAll("button")].find((item) => item.textContent?.includes("Create Contract"));
+    await act(async () => create?.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="creator-url"]')?.textContent).toBe("/contracts/new"));
   });
 
   it("resends to the saved signing recipient with a stable request ID", async () => {

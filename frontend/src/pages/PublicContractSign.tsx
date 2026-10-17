@@ -17,6 +17,11 @@ type ContractView = {
     endDate: string;
     terms?: string | null;
     notes?: string | null;
+    design?: {
+      version: 1;
+      theme: { accentColor: string; fontFamily: "helvetica" | "times" | "courier"; pageSize: "A4" | "LETTER"; showLogo: boolean };
+      sections: Array<{ id: string; type: "HEADING" | "PARAGRAPH" | "CLAUSE" | "BULLETS" | "PAGE_BREAK"; title?: string; body?: string; items?: string[] }>;
+    } | null;
   };
   company: { name: string; logoUrl?: string | null };
   expiresAt: string;
@@ -78,20 +83,36 @@ export default function PublicContractSign() {
     : view?.company.logoUrl?.startsWith("/uploads/")
       ? `${API_ORIGIN}${view.company.logoUrl}`
       : "/assets/zodo-logo-dark.svg";
+  const design = view?.contract.design?.version === 1 && view.contract.design.theme && Array.isArray(view.contract.design.sections)
+    ? view.contract.design : null;
+  const accentColor = design && /^#[0-9a-fA-F]{6}$/.test(design.theme.accentColor)
+    ? design.theme.accentColor : "#377fa8";
+  const fontFamily = design?.theme.fontFamily === "times" ? "Georgia, serif"
+    : design?.theme.fontFamily === "courier" ? "'Courier New', monospace" : "Arial, sans-serif";
+  const fields: Record<string, string> = view ? {
+    "contract.title": view.contract.title,
+    "contract.number": view.contract.contractNumber,
+    "contract.value": money || "",
+    "contract.startDate": date(view.contract.startDate),
+    "contract.endDate": date(view.contract.endDate),
+    "counterparty.name": view.contract.clientName,
+    "company.name": view.company.name,
+  } : {};
+  const resolve = (value?: string) => String(value || "").replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, key: string) => fields[key] ?? token);
 
   return (
     <main className="min-h-screen bg-[#f1f6f9] px-4 py-8 text-[#192a33] sm:py-12">
       <div className="mx-auto max-w-3xl">
         <header className="mb-6 flex items-center gap-4 border-b border-[#dce5e7] pb-5">
-          <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-12 max-w-44 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />
+          {(!design || design.theme.showLogo) && <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-12 max-w-44 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />}
           {view?.company.logoUrl && <span className="text-base font-semibold">{view.company.name}</span>}
         </header>
 
         {loading ? <div className="flex items-center gap-2 py-16 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading contract...</div> : null}
         {error && !view ? <div role="alert" className="rounded-md border border-red-200 bg-white p-6 text-red-700">{error}</div> : null}
         {view ? <>
-          <div className="flex h-1.5 overflow-hidden"><span className="w-1/4 bg-[#50abd7]" /><span className="w-1/4 bg-[#7cb447]" /><span className="w-1/4 bg-[#ed862f]" /><span className="w-1/4 bg-[#f5c444]" /></div>
-          <div className="border border-[#dce5e7] bg-white p-5 sm:p-8">
+          {design ? <div className="h-1.5" style={{ backgroundColor: accentColor }} /> : <div className="flex h-1.5 overflow-hidden"><span className="w-1/4 bg-[#50abd7]" /><span className="w-1/4 bg-[#7cb447]" /><span className="w-1/4 bg-[#ed862f]" /><span className="w-1/4 bg-[#f5c444]" /></div>}
+          <div className="border border-[#dce5e7] bg-white p-5 sm:p-8" style={design ? { fontFamily } : undefined}>
             <p className="text-sm text-slate-500">{view.contract.contractNumber}</p>
             <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{view.contract.title}</h1>
             <p className="mt-2 text-sm text-slate-600">Prepared for {view.contract.clientName}</p>
@@ -102,9 +123,19 @@ export default function PublicContractSign() {
               <div><dt className="text-slate-500">End date</dt><dd className="mt-1 font-semibold">{date(view.contract.endDate)}</dd></div>
             </dl>
 
-            {view.contract.description && <section className="mt-6"><h2 className="font-semibold">Scope</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.description}</p></section>}
-            {view.contract.terms && <section className="mt-6"><h2 className="font-semibold">Terms</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.terms}</p></section>}
-            {view.contract.notes && <section className="mt-6"><h2 className="font-semibold">Notes</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.notes}</p></section>}
+            {design ? <div className="mt-7 space-y-6">
+              {design.sections.map((section) => section.type === "PAGE_BREAK"
+                ? <hr key={section.id} className="border-[#e6ecee]" />
+                : <section key={section.id}>
+                  {section.title && <h2 className={section.type === "HEADING" ? "text-lg font-semibold" : "font-semibold"} style={{ color: accentColor }}>{resolve(section.title)}</h2>}
+                  {section.body && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{resolve(section.body)}</p>}
+                  {section.type === "BULLETS" && !!section.items?.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-700">{section.items.map((item, index) => <li key={`${section.id}-${index}`}>{resolve(item)}</li>)}</ul>}
+                </section>)}
+            </div> : <>
+              {view.contract.description && <section className="mt-6"><h2 className="font-semibold">Scope</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.description}</p></section>}
+              {view.contract.terms && <section className="mt-6"><h2 className="font-semibold">Terms</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.terms}</p></section>}
+              {view.contract.notes && <section className="mt-6"><h2 className="font-semibold">Notes</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.notes}</p></section>}
+            </>}
 
             <Button variant="outline" className="mt-7" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Review PDF</a></Button>
           </div>

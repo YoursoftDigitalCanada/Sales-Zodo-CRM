@@ -45,7 +45,7 @@ jest.mock('../../src/modules/documents/documents.service', () => ({
 }));
 
 jest.mock('../../src/modules/files/files.service', () => ({
-  filesService: { create: jest.fn() },
+  filesService: { create: jest.fn(), download: jest.fn() },
 }));
 
 jest.mock('../../src/common/events/domain-event-outbox.service', () => ({
@@ -73,6 +73,7 @@ import { domainEventOutbox } from '../../src/common/events/domain-event-outbox.s
 import { invoicesService } from '../../src/modules/invoices/invoices.service';
 import { documentsService } from '../../src/modules/documents/documents.service';
 import { tenantMailerService } from '../../src/common/services/tenant-mailer.service';
+import { filesService } from '../../src/modules/files/files.service';
 import { automationIdempotencyService } from '../../src/modules/automation/automation-idempotency.service';
 import crypto from 'crypto';
 import fs from 'fs/promises';
@@ -192,6 +193,54 @@ describe('ContractsService Sales CRM readiness', () => {
     }), { entityType: 'Contract', entityId: 'contract-1', dedupeKey: 'contract.sent:contract-1' });
   });
 
+  it('rejects a designed contract with empty agreement content before email delivery', async () => {
+    mockRepository.findById.mockResolvedValue({
+      ...baseContract,
+      design: {
+        version: 1,
+        theme: { accentColor: '#287FA0', fontFamily: 'times', pageSize: 'A4', showLogo: false },
+        sections: [{ id: 'break', type: 'PAGE_BREAK' }],
+      },
+    });
+
+    await expect(contractsService.send('contract-1', 'tenant-1')).rejects.toThrow('Complete each document section');
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+  });
+
+  it('does not issue a signing link if the draft changed after it was read', async () => {
+    mockDb.contract.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(contractsService.send('contract-1', 'tenant-1'))
+      .rejects.toThrow('changed while preparing the signing link');
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 'contract-1', tenantId: 'tenant-1', updatedAt: baseContract.updatedAt,
+        signingStatus: null, signingTokenHash: null,
+      }),
+    }));
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends a contractor agreement to its contact without a customer company', async () => {
+    const contractor = {
+      ...baseContract, kind: 'CONTRACTOR', clientId: null, client: null, quoteId: null, projectId: null,
+      contact: { ...baseContract.contact, contactName: 'Taylor Lee', email: 'taylor@example.com', companyId: null },
+    };
+    mockRepository.findById.mockResolvedValue(contractor);
+    mockRepository.updateIfStatus.mockResolvedValue({ ...contractor, status: 'SENT' });
+    jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: 'sent-file' } as any);
+
+    const result = await contractsService.send('contract-1', 'tenant-1', 'employee-1');
+
+    expect(result.status).toBe('SENT');
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: 'tenant-1', to: 'taylor@example.com', relatedEntityType: 'Contract', relatedEntityId: 'contract-1',
+    }));
+    expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'contract.sent', expect.objectContaining({
+      tenantId: 'tenant-1', contactId: 'contact-1', recipientEmail: 'taylor@example.com', clientId: undefined,
+    }), expect.anything());
+  });
+
   it('resends an existing signing request without changing the contract status', async () => {
     mockRepository.findById.mockResolvedValue({ ...baseContract, status: 'SENT', signingEmailSentAt: new Date(), signingRecipientEmail: 'buyer@example.com' });
     jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: 'sent-file' } as any);
@@ -202,6 +251,31 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledTimes(1);
     expect(automationIdempotencyService.buildKey).toHaveBeenCalledWith('tenant-1', 'contract.resend', 'Contract', 'contract-1', 'email-request:7258d396-afdb-4abd-9ecb-84951d49304c');
     expect(mockRepository.updateIfStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not reassign a sent signing link to another recipient', async () => {
+    mockRepository.findById.mockResolvedValue(issuedContract({ signingEmailSentAt: new Date() }));
+
+    await expect(contractsService.send('contract-1', 'tenant-1', 'employee-1', 'other@example.com'))
+      .rejects.toThrow('cannot be reassigned');
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+  });
+
+  it('reuses the stored sent PDF for resend and CRM download', async () => {
+    const stored = Buffer.from('frozen contract bytes');
+    mockRepository.findById.mockResolvedValue(issuedContract({ signingEmailSentAt: new Date() }));
+    const read = jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: stored, fileName: 'contract-CT-00001.pdf' });
+    const save = jest.spyOn(contractsService, 'saveContractPdfToDocuments');
+
+    await contractsService.send('contract-1', 'tenant-1', 'employee-1', 'buyer@example.com', 'frozen-resend');
+    const download = await contractsService.generatePdf('contract-1', 'tenant-1');
+
+    expect(read).toHaveBeenCalledWith('tenant-1', 'sent-file');
+    expect(download.buffer).toBe(stored);
+    expect(save).not.toHaveBeenCalled();
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
+      attachments: [expect.objectContaining({ content: stored })],
+    }));
   });
 
   it('does not send twice when the same resend request is retried', async () => {
@@ -228,7 +302,7 @@ describe('ContractsService Sales CRM readiness', () => {
 
   it('does not mark a failed resend as delivered', async () => {
     mockRepository.findById.mockResolvedValue(issuedContract());
-    jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: 'sent-file' } as any);
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: Buffer.from('frozen contract'), fileName: 'contract-CT-00001.pdf' });
     (tenantMailerService.sendTenantEmail as jest.Mock).mockResolvedValue({ sent: false, error: 'SMTP unavailable' });
 
     await expect(contractsService.send('contract-1', 'tenant-1', 'employee-1', 'buyer@example.com', '7258d396-afdb-4abd-9ecb-84951d49304c'))
@@ -330,6 +404,21 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'contract.signed', expect.objectContaining({ tenantId: 'tenant-1', contractId: 'contract-1' }), expect.anything());
   });
 
+  it('blocks signing when the sent PDF bytes do not match the stored checksum', async () => {
+    mockDb.contract.findFirst.mockResolvedValue(issuedContract());
+    mockDb.file.findFirst.mockResolvedValue({ checksum: 'incorrect-checksum' });
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: Buffer.from('changed-pdf'), fileName: 'contract.pdf' });
+    const append = jest.spyOn(contractsService as any, 'appendSignaturePdf');
+
+    await expect(contractsService.signPublicContract(testToken, 'Buyer Person'))
+      .rejects.toThrow('failed its integrity check');
+    expect(append).not.toHaveBeenCalled();
+    expect(domainEventOutbox.enqueue).not.toHaveBeenCalled();
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { signingStatus: 'ISSUED', signingProcessingAt: null },
+    }));
+  });
+
   it('returns the same signed file for a repeated signing request', async () => {
     mockDb.contract.findFirst.mockResolvedValue(issuedContract({ status: 'ACTIVE', signingStatus: 'SIGNED', signedFileId: 'signed-file', signedAt: new Date() }));
     const result = await contractsService.signPublicContract(testToken, 'Buyer Person');
@@ -343,6 +432,31 @@ describe('ContractsService Sales CRM readiness', () => {
     await expect(contractsService.getPublicSigning(testToken)).rejects.toThrow('expired');
     await expect(contractsService.getSigningUrlForTenant('tenant-other', 'contract-1')).rejects.toThrow('unavailable');
     expect(mockDb.contract.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'contract-1', tenantId: 'tenant-other', status: 'SENT' } }));
+  });
+
+  it('serves a public signing PDF only when its tenant-scoped stored checksum matches', async () => {
+    const bytes = Buffer.from('%PDF-1.7\noriginal contract PDF');
+    mockDb.contract.findFirst.mockResolvedValue(issuedContract());
+    (filesService.download as jest.Mock).mockResolvedValue({ filePath: '/tenant/contract.pdf', fileName: 'contract.pdf' });
+    jest.spyOn(fs, 'readFile').mockResolvedValue(bytes as never);
+    mockDb.file.findFirst.mockResolvedValue({ checksum: crypto.createHash('sha256').update(bytes).digest('hex') });
+
+    await expect(contractsService.getPublicSigningPdf(testToken)).resolves.toEqual({ buffer: bytes, fileName: 'contract.pdf' });
+    expect(filesService.download).toHaveBeenCalledWith('sent-file', 'tenant-1');
+    expect(mockDb.file.findFirst).toHaveBeenCalledWith({
+      where: { id: 'sent-file', tenantId: 'tenant-1', deletedAt: null }, select: { checksum: true },
+    });
+  });
+
+  it('blocks a changed public signing PDF or missing checksum metadata', async () => {
+    mockDb.contract.findFirst.mockResolvedValue(issuedContract());
+    (filesService.download as jest.Mock).mockResolvedValue({ filePath: '/tenant/contract.pdf', fileName: 'contract.pdf' });
+    jest.spyOn(fs, 'readFile').mockResolvedValue(Buffer.from('changed bytes') as never);
+    mockDb.file.findFirst.mockResolvedValueOnce({ checksum: crypto.createHash('sha256').update('original bytes').digest('hex') })
+      .mockResolvedValueOnce(null);
+
+    await expect(contractsService.getPublicSigningPdf(testToken)).rejects.toThrow('failed its integrity check');
+    await expect(contractsService.getPublicSigningPdf(testToken)).rejects.toThrow('cannot be verified');
   });
 
   it('prevents two signers from claiming the same contract', async () => {
@@ -462,6 +576,60 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(parsed.getPageCount()).toBe(2);
     expect(signed.fileName).toBe('signed-contract-CT-00001.pdf');
     expect(signed.buffer.equals(original.buffer)).toBe(false);
+  });
+
+  it('paginates long scope and terms so the contract remains readable', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const original = await (contractsService as any).renderContractPdf({
+      ...baseContract,
+      clientName: 'Acme',
+      companyName: 'Acme Workspace',
+      description: 'Implementation scope and deliverables. '.repeat(250),
+      terms: 'Service terms and conditions. '.repeat(300),
+    });
+    const parsed = await PDFDocument.load(original.buffer);
+
+    expect(parsed.getPageCount()).toBeGreaterThan(1);
+  });
+
+  it('freezes a custom design in the signing snapshot and renders its page size and sections', async () => {
+    const design = {
+      version: 1,
+      theme: { accentColor: '#287FA0', fontFamily: 'times', pageSize: 'A4', showLogo: false },
+      sections: [
+        { id: 'scope', type: 'CLAUSE', title: 'Services', body: 'Deliver {{contract.title}} for {{counterparty.name}}.' },
+        { id: 'break', type: 'PAGE_BREAK' },
+        { id: 'terms', type: 'BULLETS', title: 'Conditions', items: ['First condition', 'Second condition'] },
+      ],
+    };
+    const contract = { ...baseContract, design, clientName: 'Acme', companyName: 'Acme Workspace' };
+    const snapshot = (contractsService as any).signingSnapshot(contract);
+    expect(snapshot.design).toEqual(design);
+
+    const rendered = await (contractsService as any).renderContractPdf(snapshot);
+    const { PDFDocument } = await import('pdf-lib');
+    const parsed = await PDFDocument.load(rendered.buffer);
+    expect(parsed.getPageCount()).toBe(2);
+    expect(parsed.getPage(0).getWidth()).toBeCloseTo(595.28, 0);
+    const pdfContent = rendered.buffer.toString('latin1');
+    expect(pdfContent).toContain('Deliver Sales Contract for Acme.');
+    expect(pdfContent).toContain('First condition');
+    expect(pdfContent).not.toContain('Standard terms');
+  });
+
+  it('serves the frozen design on the public signing link even if the draft design changes', async () => {
+    const frozenDesign = {
+      version: 1,
+      theme: { accentColor: '#287FA0', fontFamily: 'times', pageSize: 'A4', showLogo: false },
+      sections: [{ id: 'terms', type: 'CLAUSE', title: 'Agreed terms', body: 'Frozen agreement text' }],
+    };
+    mockDb.contract.findFirst.mockResolvedValue(issuedContract({
+      design: { ...frozenDesign, sections: [{ id: 'edited', type: 'CLAUSE', body: 'Later edit' }] },
+      signingSnapshot: { ...issuedContract().signingSnapshot, design: frozenDesign },
+    }));
+    const response = await contractsService.getPublicSigning(testToken);
+    expect(response.contract.design).toEqual(frozenDesign);
+    expect(JSON.stringify(response.contract)).not.toContain('Later edit');
   });
 
   it('createInvoiceFromContract creates a tenant-scoped invoice from contract line items once', async () => {
@@ -607,6 +775,39 @@ describe('ContractsService Sales CRM readiness', () => {
       startDate: '2026-05-01',
       endDate: '2026-06-01',
     } as any)).rejects.toThrow('Company does not exist for this tenant.');
+  });
+
+  it('creates an individual contractor agreement without a company or sales links', async () => {
+    const contractor = { ...baseContract, kind: 'CONTRACTOR', clientId: null, client: null, projectId: null, quoteId: null, contact: { ...baseContract.contact, companyId: null } };
+    mockRepository.create.mockResolvedValue(contractor);
+
+    const result = await contractsService.create('tenant-1', {
+      kind: 'CONTRACTOR', title: 'Independent contractor agreement', contactId: 'contact-1',
+      value: 1500, startDate: '2026-10-18', endDate: '2026-11-18',
+    });
+
+    expect(mockDb.contact.findFirst).toHaveBeenCalledWith({ where: { id: 'contact-1', tenantId: 'tenant-1' }, select: { id: true } });
+    expect(mockDb.client.findFirst).not.toHaveBeenCalled();
+    expect(mockRepository.create).toHaveBeenCalledWith('tenant-1', expect.objectContaining({ kind: 'CONTRACTOR', projectId: null }), undefined, mockDb);
+    expect(result).toEqual(expect.objectContaining({ kind: 'CONTRACTOR', clientId: null, contactId: 'contact-1' }));
+  });
+
+  it('rejects a contractor contact owned by another tenant', async () => {
+    mockDb.contact.findFirst.mockResolvedValue(null);
+
+    await expect(contractsService.create('tenant-1', {
+      kind: 'CONTRACTOR', title: 'Independent contractor agreement', contactId: 'foreign-contact',
+      value: 1500, startDate: '2026-10-18', endDate: '2026-11-18',
+    })).rejects.toThrow('Contractor contact does not exist for this tenant');
+    expect(mockRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('does not create a customer invoice from a contractor agreement', async () => {
+    mockRepository.findById.mockResolvedValue({ ...baseContract, kind: 'CONTRACTOR', clientId: null, client: null, quoteId: null, projectId: null });
+
+    await expect(contractsService.createInvoiceFromContract('contract-1', 'tenant-1'))
+      .rejects.toThrow('Contractor agreements do not create customer invoices');
+    expect(invoicesService.create).not.toHaveBeenCalled();
   });
 
   it('create rejects a contact from another selected company', async () => {

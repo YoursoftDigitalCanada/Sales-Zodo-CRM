@@ -12,6 +12,7 @@ const mockDb = {
   project: { findFirst: jest.fn() },
   employee: { findFirst: jest.fn() },
   contact: { findFirst: jest.fn() },
+  contract: { count: jest.fn() },
   $transaction: jest.fn(),
 };
 
@@ -106,6 +107,7 @@ describe('Sales CRM contact hardening', () => {
     mockDb.$transaction.mockImplementation(async (work) => work(mockDb));
     mockDb.employee.findFirst.mockResolvedValue({ id: 'employee-1' });
     mockDb.contact.findFirst.mockResolvedValue(null);
+    mockDb.contract.count.mockResolvedValue(0);
     mockContactsRepository.create.mockResolvedValue(contactRecord());
     mockContactsRepository.findById.mockResolvedValue(contactRecord());
     mockContactsRepository.update.mockResolvedValue(contactRecord());
@@ -203,6 +205,31 @@ describe('Sales CRM contact hardening', () => {
       dealId: 'deal-1',
       assignedToId: 'employee-1',
     }));
+  });
+
+  it('allows a standalone contractor contact to be created and edited without a company', async () => {
+    const standalone = contactRecord({ companyId: null, company: null, deals: [], tags: ['Contractor'] });
+    mockContactsRepository.create.mockResolvedValueOnce(standalone);
+    mockContactsRepository.findById.mockResolvedValue(standalone);
+
+    const created = await contactsService.create('tenant-1', {
+      firstName: 'Ava', lastName: 'Chen', email: 'ava@acme.test', mobilePhone: '+1 (416) 555-1234', tags: ['Contractor'],
+    } as any);
+    const edited = await contactsService.update('contact-1', 'tenant-1', { notes: 'Available in November' });
+
+    expect(created.company).toBeNull();
+    expect(edited.company).toBeNull();
+    expect(mockContactsRepository.create).toHaveBeenCalledWith('tenant-1', expect.objectContaining({ tags: ['Contractor'] }));
+    expect(mockContactsRepository.create.mock.calls[0][1]).not.toHaveProperty('companyId');
+    expect(mockContactsRepository.update).toHaveBeenCalledWith('contact-1', 'tenant-1', expect.objectContaining({ notes: 'Available in November' }), undefined, mockDb);
+  });
+
+  it('does not delete a contact who signs a contractor agreement', async () => {
+    mockDb.contract.count.mockResolvedValueOnce(1);
+
+    await expect(contactsService.delete('contact-1', 'tenant-1')).rejects.toThrow('This contact signs a contractor agreement');
+    expect(mockDb.contract.count).toHaveBeenCalledWith({ where: { tenantId: 'tenant-1', contactId: 'contact-1', kind: 'CONTRACTOR' } });
+    expect(mockContactsRepository.delete).not.toHaveBeenCalled();
   });
 
   it('rejects cross-tenant organization, deal, and owner links', async () => {

@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { AnyZodObject, ZodError } from 'zod';
+import { AnyZodObject, ZodError, ZodTypeAny } from 'zod';
 import { ValidationError } from '../errors/HttpErrors';
 
 /**
@@ -44,7 +44,7 @@ export function validate(schema: AnyZodObject) {
 /**
  * Validate only request body
  */
-export function validateBody(schema: AnyZodObject) {
+export function validateBody(schema: ZodTypeAny) {
   return async (
     req: Request,
     res: Response,

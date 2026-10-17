@@ -1167,7 +1167,7 @@ const ContactDialog = ({
       nextErrors.contactEmail = emailError;
     }
 
-    const officePhoneError = getCanadianPhoneError(formData.contactNo, "Phone number", { required: true });
+    const officePhoneError = getCanadianPhoneError(formData.contactNo, "Phone number", { required: !formData.mobile?.trim() });
     if (officePhoneError) {
       nextErrors.contactNo = officePhoneError;
     }
@@ -1185,10 +1185,6 @@ const ContactDialog = ({
     const secondaryEmailError = getEmailAddressError(formData.secondaryEmail, "Secondary email");
     if (secondaryEmailError) {
       nextErrors.secondaryEmail = secondaryEmailError;
-    }
-
-    if (!formData.clientId && !formData.dealId) {
-      nextErrors.clientId = "Link this contact to an account or deal.";
     }
 
     if (formData.linkedin.trim()) {
@@ -1317,7 +1313,7 @@ const ContactDialog = ({
 
             <div className="space-y-2">
               <Label className="text-sm font-medium text-[#475569]">
-                Phone Number <span className="text-red-500">*</span>
+                Phone Number {formData.mobile?.trim() ? null : <span className="text-red-500">*</span>}
               </Label>
               <div className="relative">
                 <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
@@ -1344,7 +1340,7 @@ const ContactDialog = ({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label className="text-sm font-medium text-[#475569]">
-                Account / Company <span className="text-red-500">*</span>
+                Account / Company
               </Label>
               <Select
                 value={formData.clientId}
@@ -1653,7 +1649,7 @@ const ContactDialog = ({
             </Button>
             <Button
               type="submit"
-              disabled={isLoading || !formData.firstName.trim() || !formData.lastName.trim() || !formData.contactEmail.trim() || !formData.contactNo.trim()}
+              disabled={isLoading || !formData.firstName.trim() || !formData.lastName.trim() || !formData.contactEmail.trim() || !(formData.contactNo.trim() || formData.mobile?.trim())}
               className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md "
             >
               {isLoading ? (

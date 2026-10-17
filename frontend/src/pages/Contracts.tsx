@@ -30,7 +30,6 @@ import {
   getContracts,
   saveContractDocument,
   sendContract,
-  signContract,
   updateContract,
 } from "@/features/contracts";
 import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
@@ -544,6 +543,7 @@ function ContractDetailDialog({
             <DetailRow label="Contact" value={contactName(contract.contact)} />
             <DetailRow label="Value" value={money(contract.value, contract.currency)} />
             <DetailRow label="Signed At" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : "Not signed"} />
+            {contract.signerName && <DetailRow label="Signed By" value={contract.signerName} />}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
@@ -553,6 +553,7 @@ function ContractDetailDialog({
                 <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl && canViewProposals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={proposalUrl}>{(contract as ContractEntity & { quote?: ProposalChoice | null }).quote?.quoteNumber || "Open Proposal"}</Link></Button> : <span>{proposalUrl ? "Linked" : "-"}</span>}</div>
                 <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl && canViewDeals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={dealUrl}>{(contract as ContractEntity & { project?: DealChoice | null }).project?.name || "Open Deal"}</Link></Button> : <span>{dealUrl ? "Linked" : "-"}</span>}</div>
                 <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Documents</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(docsUrl)}>Open</Button></div>
+                {contract.signedFileId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Signed copy</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" asChild><Link to={`/documents?documentId=${encodeURIComponent(contract.signedFileId)}`}>View document</Link></Button></div>}
               </div>
             </section>
 
@@ -581,9 +582,8 @@ function ContractDetailDialog({
 
         <DialogFooter className="max-h-[42svh] shrink-0 overflow-y-auto border-t border-[rgba(15,23,42,0.08)] bg-white px-4 py-3 sm:max-h-none sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2 sm:space-x-0 sm:px-6 sm:py-4">
           {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
-          {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" onClick={() => onAction("Contract signed", () => signContract(contract.id))} style={{ background: "#10B981" }}><CheckCircle2 className="mr-2 h-4 w-4" />Mark Signed</Button>}
           {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
-          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />Download PDF</Button>
+          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : "Download PDF"}</Button>
           {canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
           {canCreateInvoice && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
           {canDelete && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
@@ -604,18 +604,21 @@ function SendContractDialog({
 }) {
   const [email, setEmail] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const requestIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!contract) return;
-    setEmail(contract.contact?.email || "");
-  }, [contract]);
+    requestIdRef.current = null;
+    setEmail(contract.signingRecipientEmail || contract.contact?.email || contract.client?.primaryEmail || "");
+  }, [contract?.id]);
 
   const handleSend = async () => {
     if (!contract || !email.trim()) return;
     setIsSending(true);
     try {
-      await sendContract(contract.id, email.trim());
-      toast.success(`Contract emailed to ${email.trim()}`);
+      requestIdRef.current ||= crypto.randomUUID();
+      await sendContract(contract.id, email.trim(), requestIdRef.current);
+      toast.success(`Contract email accepted for delivery to ${email.trim()}`);
       onSent();
       onClose();
     } catch (error: any) {
@@ -626,13 +629,13 @@ function SendContractDialog({
   };
 
   return (
-    <Dialog open={Boolean(contract)} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open={Boolean(contract)} onOpenChange={(open) => { if (!open && !isSending) onClose(); }}>
       <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
         <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">Send Contract</DialogTitle>
+            <DialogTitle className="text-xl font-bold text-[#0F172A]">{contract?.status === "SENT" ? "Resend Contract" : "Send Contract"}</DialogTitle>
             <DialogDescription className="text-[#64748B]">
-              Send {contract?.contractNumber || "this contract"} with a PDF attachment.
+              {contract?.status === "SENT" ? "Resend" : "Email"} {contract?.contractNumber || "this contract"} with a PDF and a secure signing link.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -656,24 +659,27 @@ function SendContractDialog({
               <Input
                 type="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => { requestIdRef.current = null; setEmail(event.target.value); }}
                 placeholder="client@example.com"
                 className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20"
               />
             </div>
           </div>
+          {contract?.status === "SENT" && contract.signingEmailSentAt && (
+            <p className="text-xs text-[#64748B]">Last sent {new Date(contract.signingEmailSentAt).toLocaleString()}</p>
+          )}
           <div className="flex items-start gap-3 p-3 bg-blue-50 rounded-md">
             <AlertCircle size={18} className="text-blue-500 mt-0.5" />
             <p className="text-xs text-blue-700">
-              The contract PDF will be attached. Change the email here if the saved contact email is not the mailbox you want to test.
+              The recipient will receive a PDF and a signing link valid for 14 days. Use the recipient's own email address.
             </p>
           </div>
         </div>
         <DialogFooter className="p-6 pt-0 gap-3">
-          <Button variant="outline" onClick={onClose} className="rounded-md">Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={isSending} className="rounded-md">Cancel</Button>
           <Button onClick={handleSend} disabled={isSending || !email.trim()} className="bg-[#0F766E] hover:bg-[#0F766E]/90 text-white rounded-md">
             {isSending ? <Loader2 size={16} className="animate-spin mr-2" /> : <Send size={16} className="mr-2" />}
-            Send Contract
+            {contract?.status === "SENT" ? "Resend Contract" : "Send Contract"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1299,7 +1305,7 @@ export default function ContractsPage() {
                                   <DropdownMenuItem onClick={() => openContract(contract)} className="rounded-md">
                                     <Eye size={14} className="mr-2" /> View Details
                                   </DropdownMenuItem>
-                                  {canUpdate && <ContractDialog
+                                  {canUpdate && contract.status === "DRAFT" && <ContractDialog
                                     contract={contract}
                                     clients={clients}
                                     contacts={contacts}
@@ -1317,11 +1323,7 @@ export default function ContractsPage() {
                                       <Send size={14} className="mr-2" /> {contract.status === "SENT" ? "Resend" : "Send"}
                                     </DropdownMenuItem>
                                   )}
-                                  {canUpdate && contract.status === "SENT" && (
-                                    <DropdownMenuItem onClick={() => runAction("Contract signed", () => signContract(contract.id))} className="rounded-md">
-                                      <CheckCircle2 size={14} className="mr-2 text-emerald-600" /> Mark Signed
-                                    </DropdownMenuItem>
-                                  )}
+                                  {contract.signedFileId && <DropdownMenuItem onClick={() => navigate(`/documents?documentId=${encodeURIComponent(contract.signedFileId!)}`)} className="rounded-md"><FileSignature size={14} className="mr-2" />View signed document</DropdownMenuItem>}
                                   {canUpdate && contract.status === "SENT" && (
                                     <DropdownMenuItem onClick={() => runAction("Contract declined", () => declineContract(contract.id))} className="rounded-md text-red-600 focus:text-red-600">
                                       <XCircle size={14} className="mr-2" /> Decline

@@ -67,7 +67,7 @@ jest.mock('../../src/modules/proposals/proposals.service', () => ({
   proposalsService: { saveProposalPdfToDocuments: jest.fn() },
 }));
 jest.mock('../../src/modules/contracts/contracts.service', () => ({
-  contractsService: { saveContractPdfToDocuments: jest.fn(), createInvoiceFromContract: jest.fn(), generatePdf: jest.fn() },
+  contractsService: { send: jest.fn(), saveContractPdfToDocuments: jest.fn(), createInvoiceFromContract: jest.fn(), generatePdf: jest.fn() },
 }));
 jest.mock('../../src/common/services/tenant-mailer.service', () => ({
   tenantMailerService: { sendTenantEmail: jest.fn() },
@@ -176,6 +176,7 @@ describe('SalesAutomationService', () => {
     const { contractsService } = require('../../src/modules/contracts/contracts.service');
     contractsService.createInvoiceFromContract.mockResolvedValue({ id: 'invoice-created', contractId: 'contract-1' });
     contractsService.generatePdf.mockResolvedValue({ buffer: Buffer.from('pdf'), fileName: 'contract.pdf' });
+    contractsService.send.mockResolvedValue({ id: 'contract-1', status: 'SENT' });
     mockDb.invoice.create.mockImplementation(({ data }) => Promise.resolve({ id: 'invoice-created', ...data }));
     mockDb.project.findFirst.mockResolvedValue({
       id: 'deal-1',
@@ -962,7 +963,7 @@ describe('SalesAutomationService', () => {
     expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledWith('tenant-2', 'contract-1', 'user-2', 'signed');
   });
 
-  it('contract.sent sends email and saves PDF once', async () => {
+  it('contract.sent delegates legacy email delivery to the signing-link service once', async () => {
     const { contractsService } = require('../../src/modules/contracts/contracts.service');
     const { tenantMailerService } = require('../../src/common/services/tenant-mailer.service');
     tenantMailerService.sendTenantEmail.mockResolvedValue({ sent: true });
@@ -976,15 +977,25 @@ describe('SalesAutomationService', () => {
 
     expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledTimes(1);
     expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledWith('tenant-1', 'contract-1', 'user-1', 'sent');
-    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledTimes(1);
-    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
-      tenantId: 'tenant-1',
-      to: 'buyer@example.com',
-      subject: 'Contract CT-1 ready for review',
-      attachments: [expect.objectContaining({ filename: 'contract.pdf' })],
-    }));
-    expect(String(tenantMailerService.sendTenantEmail.mock.calls[0][0].html)).not.toContain('/contracts/');
+    expect(contractsService.send).toHaveBeenCalledTimes(1);
+    expect(contractsService.send).toHaveBeenCalledWith('contract-1', 'tenant-1', 'user-1', 'buyer@example.com');
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
     expect(mockDb.salesReminderSchedule.upsert).toHaveBeenCalledTimes(4);
+  });
+
+  it('contract.sent does not send a second email when the source action already delivered it', async () => {
+    const { contractsService } = require('../../src/modules/contracts/contracts.service');
+    const { tenantMailerService } = require('../../src/common/services/tenant-mailer.service');
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'rule-contract-sent', conditions: {}, actions: ['send_contract_email'], runOncePerEntity: false },
+    ]);
+
+    await salesAutomationService.executeTrigger('contract.sent', 'Contract', 'contract-1', {
+      tenantId: 'tenant-1', contractId: 'contract-1', recipientEmail: 'buyer@example.com', emailAlreadySent: true,
+    });
+
+    expect(contractsService.send).not.toHaveBeenCalled();
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
   });
 
   it('contract.signed saves signed PDF, creates invoice when enabled, and updates customer lifecycle', async () => {

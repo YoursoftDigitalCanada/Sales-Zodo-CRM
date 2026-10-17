@@ -82,6 +82,7 @@ const CompareRoofrPage = lazy(() => import("./pages/CompareRoofrPage"));
 const CompareJobProgressPage = lazy(() => import("./pages/CompareJobProgressPage"));
 const CompareLeapPage = lazy(() => import("./pages/CompareLeapPage"));
 const PublicQuoteView = lazy(() => import("./pages/PublicQuoteView"));
+const PublicContractSign = lazy(() => import("./pages/PublicContractSign"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const TasksPage = lazy(() => import("./pages/Tasks"));
 const AllLeads = lazy(() => import("./pages/Leads/AllLeads"));
@@ -342,6 +343,9 @@ const isPublicPath = (pathname: string): boolean => {
     return true;
   }
   if (pathname.startsWith("/proposal/sign/")) {
+    return true;
+  }
+  if (pathname.startsWith("/contract/sign/")) {
     return true;
   }
   if (pathname.startsWith("/proposal-view/")) {
@@ -737,6 +741,7 @@ const AppRoutes = () => {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/quote/:token" element={<PublicQuoteView />} />
         <Route path="/proposal/sign/:token" element={<PublicQuoteView />} />
+        <Route path="/contract/sign/:token" element={<PublicContractSign />} />
         <Route path="/proposal-view/:proposalId" element={<LegacyProposalRedirect />} />
         <Route path="/estimate/sign/:token" element={publicRoofingRoute(<PublicQuoteView />)} />
         <Route path="/forms/:publicId" element={<PublicFormPage />} />

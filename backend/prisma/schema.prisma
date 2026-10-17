@@ -5945,6 +5945,21 @@ model Contract {
   startDate DateTime
   endDate   DateTime
   signedAt  DateTime?
+  signingTokenHash String? @unique
+  signingTokenEncrypted String? @db.Text
+  signingRecipientEmail String?
+  signingExpiresAt DateTime?
+  signingEmailSentAt DateTime?
+  signingStatus String?
+  signingProcessingAt DateTime?
+  signingSnapshot Json?
+  sentFileId String?
+  signerName String?
+  signingConsentAt DateTime?
+  signerIpHash String?
+  signerUserAgent String?
+  signedFileId String?
+  signedPdfChecksum String?
 
   // Terms & Content
   terms String? @db.Text

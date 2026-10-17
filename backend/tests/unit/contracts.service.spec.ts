@@ -207,6 +207,32 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
   });
 
+  it('sends an imported draft with empty generated blocks without altering its agreement text', async () => {
+    const imported = {
+      ...baseContract,
+      design: {
+        version: 1,
+        theme: { accentColor: '#0f766e', fontFamily: 'helvetica', pageSize: 'LETTER', showLogo: false },
+        sections: [
+          { id: 'import-page-1-block-1', type: 'PARAGRAPH' },
+          { id: 'import-page-1-block-2', type: 'HEADING', title: 'Services Agreement' },
+          { id: 'import-page-1-block-3', type: 'PARAGRAPH', body: 'The parties agree to the stated terms.' },
+        ],
+      },
+    };
+    mockRepository.findById.mockResolvedValue(imported);
+    mockRepository.updateIfStatus.mockResolvedValue({ ...imported, status: 'SENT' });
+    jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: 'sent-file' } as any);
+
+    const result = await contractsService.send('contract-1', 'tenant-1', 'employee-1');
+
+    expect(result.status).toBe('SENT');
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledTimes(1);
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-1' }),
+    }));
+  });
+
   it('does not issue a signing link if the draft changed after it was read', async () => {
     mockDb.contract.updateMany.mockResolvedValueOnce({ count: 0 });
 

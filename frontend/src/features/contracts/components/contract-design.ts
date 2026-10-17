@@ -92,6 +92,11 @@ export const starterPresets: { id: string; name: string; design: ContractDesign 
 
 const sectionTypes: ContractSectionType[] = ["HEADING", "PARAGRAPH", "CLAUSE", "BULLETS", "PAGE_BREAK"];
 
+function isEmptyImportedParagraph(section: ContractDesignSection): boolean {
+  return section.type === "PARAGRAPH" && /^import-page-\d+-block-\d+$/.test(section.id)
+    && !section.title?.trim() && !section.body?.trim() && !section.items?.some((item) => item.trim());
+}
+
 export function normalizeContractDesign(value: unknown, fallback: ContractDesign = legacyContractDesign()): ContractDesign {
   if (!value || typeof value !== "object") return fallback;
   const input = value as Partial<ContractDesign>;
@@ -100,6 +105,7 @@ export function normalizeContractDesign(value: unknown, fallback: ContractDesign
   const seen = new Set<string>();
   const sections = input.sections.flatMap((section) => {
     if (!section || typeof section !== "object" || !sectionTypes.includes(section.type)) return [];
+    if (isEmptyImportedParagraph(section)) return [];
     const id = typeof section.id === "string" && section.id && !seen.has(section.id) ? section.id : crypto.randomUUID();
     seen.add(id);
     return [{
@@ -131,7 +137,7 @@ export function cloneContractDesign(design: ContractDesign): ContractDesign {
 export function prepareDesignForSave(design: ContractDesign): ContractDesign {
   return {
     version: 1, theme: { ...design.theme },
-    sections: design.sections.map((section) => ({
+    sections: design.sections.filter((section) => !isEmptyImportedParagraph(section)).map((section) => ({
       id: section.id, type: section.type,
       ...(section.title?.trim() ? { title: section.title.trim() } : {}),
       ...(section.body?.trim() ? { body: section.body.trim() } : {}),

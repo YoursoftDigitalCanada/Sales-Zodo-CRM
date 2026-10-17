@@ -1,6 +1,6 @@
 import { ContractStatus, Prisma } from '@prisma/client';
 import { contractsRepository } from './contracts.repository';
-import { sendableContractDesignSchema } from './contract-design.schema';
+import { sendableContractDesignSchema, withoutEmptyImportedContractSections } from './contract-design.schema';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto, toContractResponseDto } from './contracts.dto';
 import { prisma } from '../../config/database';
 import { config } from '../../config';
@@ -792,7 +792,7 @@ export class ContractsService {
                     y += 5;
                 }
             };
-            for (const section of design.sections) {
+            for (const section of withoutEmptyImportedContractSections(design).sections) {
                 if (section.type === 'PAGE_BREAK') {
                     doc.addPage();
                     y = 24;

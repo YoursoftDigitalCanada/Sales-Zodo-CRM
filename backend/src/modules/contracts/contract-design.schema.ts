@@ -46,15 +46,27 @@ export const contractDesignSchema = z.object({
     }
 });
 
+export function withoutEmptyImportedContractSections<T extends { sections: Array<{ id: string; type: string; title?: string; body?: string; items?: string[] }> }>(design: T): T {
+    const sections = design.sections.filter((section) => !(
+        section.type === 'PARAGRAPH'
+        && /^import-page-\d+-block-\d+$/.test(section.id)
+        && !section.title?.trim()
+        && !section.body?.trim()
+        && !section.items?.some((item) => item.trim())
+    ));
+    return sections.length === design.sections.length ? design : { ...design, sections };
+}
+
 export const sendableContractDesignSchema = contractDesignSchema.superRefine((design, ctx) => {
-    const contentSections = design.sections.filter((section) => section.type !== 'HEADING' && section.type !== 'PAGE_BREAK');
-    if (contentSections.length === 0 || design.sections.some((section) => section.type === 'HEADING' && !section.title)
+    const sections = withoutEmptyImportedContractSections(design).sections;
+    const contentSections = sections.filter((section) => section.type !== 'HEADING' && section.type !== 'PAGE_BREAK');
+    if (contentSections.length === 0 || sections.some((section) => section.type === 'HEADING' && !section.title)
         || contentSections.some((section) => section.type === 'BULLETS' ? !section.items?.length : !section.body)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sections'], message: 'Complete each document section before sending' });
     }
-    design.sections.forEach((section, index) => {
+    sections.forEach((section, index) => {
         if (section.type !== 'PAGE_BREAK') return;
-        if (index === 0 || index === design.sections.length - 1 || design.sections[index - 1].type === 'PAGE_BREAK') {
+        if (index === 0 || index === sections.length - 1 || sections[index - 1].type === 'PAGE_BREAK') {
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sections', index], message: 'Page breaks cannot create blank pages' });
         }
         if (section.title || section.body || section.items?.length) {

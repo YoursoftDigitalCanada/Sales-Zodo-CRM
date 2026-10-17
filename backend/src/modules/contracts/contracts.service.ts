@@ -1,5 +1,6 @@
 import { ContractStatus, Prisma } from '@prisma/client';
 import { contractsRepository } from './contracts.repository';
+import { sendableContractDesignSchema } from './contract-design.schema';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto, toContractResponseDto } from './contracts.dto';
 import { prisma } from '../../config/database';
 import { config } from '../../config';
@@ -19,6 +20,25 @@ import fs from 'fs/promises';
 import path from 'path';
 
 const db = prisma as any;
+
+type ContractDesignSection = {
+    id: string;
+    type: 'HEADING' | 'PARAGRAPH' | 'CLAUSE' | 'BULLETS' | 'PAGE_BREAK';
+    title?: string;
+    body?: string;
+    items?: string[];
+};
+
+type ContractDesign = {
+    version: 1;
+    theme: {
+        accentColor: string;
+        fontFamily: 'helvetica' | 'times' | 'courier';
+        pageSize: 'A4' | 'LETTER';
+        showLogo: boolean;
+    };
+    sections: ContractDesignSection[];
+};
 
 export class ContractsService {
     private escapeHtml(value: string | null | undefined) {
@@ -170,6 +190,14 @@ export class ContractsService {
         }
     }
 
+    private assertDesignReadyToSend(contract: any) {
+        if (!contract.design) return;
+        const validation = sendableContractDesignSchema.safeParse(contract.design);
+        if (!validation.success) {
+            throw new BadRequestError(validation.error.issues[0]?.message || 'Complete the contract design before sending.', ErrorCodes.INVALID_INPUT);
+        }
+    }
+
     private async enqueueStatusEvent(tx: Prisma.TransactionClient, contract: any, tenantId: string, status: ContractStatus, overrides: Record<string, unknown> = {}) {
         const base = {
             tenantId,
@@ -209,7 +237,18 @@ export class ContractsService {
         }
     }
 
-    private async validateContractLinks(tenantId: string, data: Pick<CreateContractDto, 'clientId' | 'contactId' | 'quoteId' | 'projectId'>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
+    private async validateContractLinks(tenantId: string, data: Pick<CreateContractDto, 'kind' | 'clientId' | 'contactId' | 'quoteId' | 'projectId'>, clientDb: Prisma.TransactionClient | typeof prisma = prisma) {
+        const kind = data.kind || 'SALES';
+        if (kind === 'CONTRACTOR') {
+            if (data.clientId || data.quoteId || data.projectId) {
+                throw new BadRequestError('Contractor agreements cannot be linked to a company, deal, or proposal.');
+            }
+            if (!data.contactId) throw new BadRequestError('Select a contractor contact.');
+            const contractor = await clientDb.contact.findFirst({ where: { id: data.contactId, tenantId }, select: { id: true } });
+            if (!contractor) throw new BadRequestError('Contractor contact does not exist for this tenant.');
+            return { projectId: null };
+        }
+        if (!data.clientId) throw new BadRequestError('Select a company for a sales contract.');
         const client = await clientDb.client.findFirst({ where: { id: data.clientId, tenantId }, select: { id: true } });
         if (!client) throw new BadRequestError('Company does not exist for this tenant.');
 
@@ -328,7 +367,8 @@ export class ContractsService {
                 throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
             }
             const links = await this.validateContractLinks(tenantId, {
-                clientId: data.clientId ?? existing.clientId,
+                kind: data.kind ?? existing.kind ?? 'SALES',
+                clientId: data.clientId === undefined ? existing.clientId : data.clientId,
                 contactId: data.contactId === undefined ? existing.contactId : data.contactId,
                 quoteId: data.quoteId === undefined ? existing.quoteId : data.quoteId,
                 projectId: data.projectId === undefined ? existing.projectId || undefined : data.projectId,
@@ -387,13 +427,15 @@ export class ContractsService {
             contractNumber: contract.contractNumber,
             title: contract.title,
             description: contract.description,
-            clientName: contract.client?.clientName || '',
+            kind: contract.kind || 'SALES',
+            clientName: contract.client?.clientName || contract.contact?.contactName || '',
             value: Number(contract.value || 0),
             currency: contract.currency || 'CAD',
             startDate: contract.startDate,
             endDate: contract.endDate,
             terms: contract.terms,
             notes: contract.notes,
+            design: contract.design || null,
         };
     }
 
@@ -419,10 +461,17 @@ export class ContractsService {
         }
         const token = crypto.randomBytes(32).toString('base64url');
         const company = await this.getCompanyProfile(tenantId);
-        const snapshot = { ...this.signingSnapshot(contract), companyName: company.companyName, logoUrl: company.logoUrl };
+        const snapshot = contract.signingSnapshot || { ...this.signingSnapshot(contract), companyName: company.companyName, logoUrl: company.logoUrl };
         const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
         const changed = await db.contract.updateMany({
-            where: { id: contract.id, tenantId, status: contract.status },
+            where: {
+                id: contract.id,
+                tenantId,
+                status: contract.status,
+                updatedAt: contract.updatedAt,
+                signingStatus: contract.signingStatus || null,
+                signingTokenHash: contract.signingTokenHash || null,
+            },
             data: {
                 signingTokenHash: crypto.createHash('sha256').update(token).digest('hex'),
                 signingTokenEncrypted: encryptSecret(token),
@@ -445,12 +494,17 @@ export class ContractsService {
         const { token, snapshot } = await this.prepareSigningLink(contract, tenantId, recipientEmail);
         const company = await this.getCompanyProfile(tenantId);
         const recipientName = contract.contact?.contactName || contract.client?.clientName || 'Customer';
-        const { buffer, fileName } = await this.renderContractPdf(snapshot, undefined, tenantId);
-        const document = await this.saveContractPdfToDocuments(tenantId, contract.id, actorUserId, 'sent', { buffer, fileName });
-        await db.contract.updateMany({
-            where: { id: contract.id, tenantId, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') },
-            data: { sentFileId: document.id },
+        const { buffer, fileName } = contract.sentFileId && contract.signingSnapshot
+            ? await this.readStoredPdf(tenantId, contract.sentFileId)
+            : await this.renderContractPdf(snapshot, undefined, tenantId);
+        const sentFileId = contract.sentFileId && contract.signingSnapshot
+            ? contract.sentFileId
+            : (await this.saveContractPdfToDocuments(tenantId, contract.id, actorUserId, 'sent', { buffer, fileName })).id;
+        const stored = await db.contract.updateMany({
+            where: { id: contract.id, tenantId, status: contract.status, signingStatus: 'ISSUED', signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') },
+            data: { sentFileId },
         });
+        if (stored.count !== 1) throw new ConflictError('Contract changed before delivery. Refresh and try again.');
         const logoAttachment = await this.loadLogoEmailAttachment(company.logoUrl, tenantId);
         const emailContent = this.buildContractEmailContent({ contract, company, recipientName, logoCid: logoAttachment?.cid || null, signingUrl: this.signingUrl(token) });
         const delivery = await tenantMailerService.sendTenantEmail({
@@ -488,8 +542,12 @@ export class ContractsService {
         }
 
         if (existing.status === 'SENT') {
+            this.assertDesignReadyToSend(existing);
             const recipientEmail = String(recipientEmailOverride || existing.signingRecipientEmail || existing.contact?.email || existing.client?.primaryEmail || '').trim();
             if (!recipientEmail) throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+            if (existing.signingRecipientEmail && recipientEmail.toLowerCase() !== existing.signingRecipientEmail.toLowerCase()) {
+                throw new BadRequestError('A sent contract cannot be reassigned to another recipient. Create a new draft for that person.', ErrorCodes.INVALID_INPUT);
+            }
             const uncertainDelivery = await db.automationIdempotencyKey.findFirst({
                 where: {
                     tenantId, entityType: 'Contract', entityId: id,
@@ -538,6 +596,7 @@ export class ContractsService {
                 if (['CANCELLED', 'EXPIRED'].includes(current.status)) {
                     throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
                 }
+                this.assertDesignReadyToSend(current);
 
                 if (current.signingEmailSentAt && recipientEmailOverride &&
                     recipientEmailOverride.trim().toLowerCase() !== String(current.signingRecipientEmail || '').toLowerCase()) {
@@ -606,16 +665,33 @@ export class ContractsService {
 
     private async renderContractPdf(contract: any, signature?: { signerName: string; signedAt: Date; documentHash: string }, tenantId?: string): Promise<{ buffer: Buffer; fileName: string }> {
         const { jsPDF } = await import('jspdf');
-        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+        const candidate = contract.design as Partial<ContractDesign> | null | undefined;
+        const design = candidate?.version === 1 && candidate.theme && Array.isArray(candidate.sections)
+            ? candidate as ContractDesign : null;
+        const fontFamily = ['helvetica', 'times', 'courier'].includes(design?.theme.fontFamily || '')
+            ? design!.theme.fontFamily : 'helvetica';
+        const pageSize = design?.theme.pageSize === 'A4' ? 'a4' : 'letter';
+        const accent = /^#[0-9a-fA-F]{6}$/.test(design?.theme.accentColor || '')
+            ? design!.theme.accentColor : '#377FA8';
+        const accentRgb = [1, 3, 5].map((offset) => Number.parseInt(accent.slice(offset, offset + 2), 16));
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: pageSize });
         const margin = 18;
         const pageWidth = doc.internal.pageSize.getWidth();
-        const accents: Array<[number, number, number]> = [[80, 171, 215], [124, 180, 71], [237, 134, 47], [245, 196, 68]];
+        const pageBottom = doc.internal.pageSize.getHeight() - margin;
+        const accents: Array<[number, number, number]> = design
+            ? [accentRgb as [number, number, number]]
+            : [[80, 171, 215], [124, 180, 71], [237, 134, 47], [245, 196, 68]];
         accents.forEach(([red, green, blue], index) => {
             doc.setFillColor(red, green, blue);
-            doc.rect((pageWidth / 4) * index, 0, pageWidth / 4 + 0.1, 3, 'F');
+            doc.rect((pageWidth / accents.length) * index, 0, pageWidth / accents.length + 0.1, 3, 'F');
         });
         let y = 28;
-        if (tenantId && contract.logoUrl) {
+        const ensureSpace = (height: number) => {
+            if (y + height <= pageBottom) return;
+            doc.addPage();
+            y = 24;
+        };
+        if (tenantId && contract.logoUrl && design?.theme.showLogo !== false) {
             const logo = await this.loadLogoEmailAttachment(contract.logoUrl, tenantId);
             if (logo && ['image/png', 'image/jpeg'].includes(logo.contentType)) {
                 try {
@@ -630,28 +706,33 @@ export class ContractsService {
                 }
             }
         }
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(fontFamily, 'normal');
         doc.setFontSize(10);
         doc.setTextColor(75, 90, 100);
         doc.text(String(contract.companyName || 'Zodo'), margin, y);
         doc.setTextColor(25, 42, 51);
         y += 11;
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(fontFamily, 'bold');
         doc.setFontSize(20);
         doc.text('Contract', margin, y);
         doc.setFontSize(11);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(fontFamily, 'normal');
         doc.text(contract.contractNumber || 'Contract', pageWidth - margin, y, { align: 'right' });
         y += 14;
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(fontFamily, 'bold');
         doc.setFontSize(14);
-        doc.text(contract.title || 'Sales Contract', margin, y);
-        y += 8;
+        const titleLines = doc.splitTextToSize(String(contract.title || 'Sales Contract'), pageWidth - margin * 2);
+        for (const line of titleLines) {
+            ensureSpace(7);
+            doc.text(line, margin, y);
+            y += 7;
+        }
+        y += 1;
 
         const rows = [
-            ['Client', contract.clientName || contract.client?.clientName || ''],
+            [contract.kind === 'CONTRACTOR' ? 'Contractor' : 'Client', contract.clientName || contract.client?.clientName || contract.contact?.contactName || ''],
             ['Status', signature ? 'Signed' : 'For signature'],
             ['Value', `${contract.currency || 'CAD'} ${Number(contract.value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`],
             ['Start Date', new Date(contract.startDate).toLocaleDateString()],
@@ -660,43 +741,99 @@ export class ContractsService {
 
         doc.setFontSize(10);
         rows.forEach(([label, value]) => {
-            doc.setFont('helvetica', 'bold');
+            const lines = doc.splitTextToSize(String(value || '-'), pageWidth - margin * 2 - 34);
+            ensureSpace(lines.length * 5 + 2);
+            doc.setFont(fontFamily, 'bold');
             doc.text(`${label}:`, margin, y);
-            doc.setFont('helvetica', 'normal');
-            doc.text(String(value || '-'), margin + 34, y);
-            y += 7;
+            doc.setFont(fontFamily, 'normal');
+            for (const [index, line] of lines.entries()) {
+                doc.text(line, margin + 34, y + index * 5);
+            }
+            y += Math.max(7, lines.length * 5 + 2);
         });
 
         const addSection = (title: string, content?: string | null) => {
             if (!content) return;
             y += 4;
-            if (y > 250) {
-                doc.addPage();
-                y = 24;
-            }
-            doc.setFont('helvetica', 'bold');
+            ensureSpace(13);
+            doc.setFont(fontFamily, 'bold');
             doc.setFontSize(12);
             doc.text(title, margin, y);
             y += 7;
-            doc.setFont('helvetica', 'normal');
+            doc.setFont(fontFamily, 'normal');
             doc.setFontSize(10);
             const lines = doc.splitTextToSize(String(content), pageWidth - margin * 2);
-            doc.text(lines, margin, y);
-            y += lines.length * 5;
+            for (const line of lines) {
+                ensureSpace(6);
+                doc.text(line || ' ', margin, y);
+                y += 5;
+            }
         };
 
-        addSection('Description', contract.description);
-        addSection('Terms', contract.terms);
-        addSection('Notes', contract.notes);
+        if (design) {
+            const replacements: Record<string, string> = {
+                'contract.title': String(contract.title || ''),
+                'contract.number': String(contract.contractNumber || ''),
+                'contract.value': this.formatCurrency(Number(contract.value || 0), contract.currency || 'CAD'),
+                'contract.startDate': new Date(contract.startDate).toLocaleDateString('en-CA'),
+                'contract.endDate': new Date(contract.endDate).toLocaleDateString('en-CA'),
+                'counterparty.name': String(contract.clientName || contract.client?.clientName || contract.contact?.contactName || ''),
+                'company.name': String(contract.companyName || 'Zodo'),
+            };
+            const resolve = (value?: string) => String(value || '').replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, key: string) => replacements[key] ?? token);
+            const writeBody = (value?: string, indent = 0) => {
+                if (!value) return;
+                doc.setFont(fontFamily, 'normal');
+                doc.setFontSize(10);
+                const lines = doc.splitTextToSize(resolve(value), pageWidth - margin * 2 - indent);
+                for (const line of lines) {
+                    ensureSpace(6);
+                    doc.text(line || ' ', margin + indent, y);
+                    y += 5;
+                }
+            };
+            for (const section of design.sections) {
+                if (section.type === 'PAGE_BREAK') {
+                    doc.addPage();
+                    y = 24;
+                    continue;
+                }
+                y += section.type === 'HEADING' ? 7 : 5;
+                if (section.title) {
+                    doc.setFont(fontFamily, 'bold');
+                    doc.setFontSize(section.type === 'HEADING' ? 15 : 12);
+                    const lines = doc.splitTextToSize(resolve(section.title), pageWidth - margin * 2);
+                    for (const line of lines) {
+                        ensureSpace(8);
+                        doc.text(line, margin, y);
+                        y += section.type === 'HEADING' ? 8 : 7;
+                    }
+                }
+                writeBody(section.body);
+                if (section.type === 'BULLETS') {
+                    for (const item of section.items || []) {
+                        if (!item.trim()) continue;
+                        ensureSpace(6);
+                        doc.setFillColor(...(accentRgb as [number, number, number]));
+                        doc.circle(margin + 1.5, y - 1, 0.8, 'F');
+                        writeBody(item, 6);
+                    }
+                }
+            }
+        } else {
+            addSection('Description', contract.description);
+            addSection('Terms', contract.terms);
+            addSection('Notes', contract.notes);
+        }
 
         if (signature) {
-            if (y > 225) { doc.addPage(); y = 24; }
+            ensureSpace(56);
             y += 10;
-            doc.setFont('helvetica', 'bold');
+            doc.setFont(fontFamily, 'bold');
             doc.setFontSize(12);
             doc.text('Electronic signature', margin, y);
             y += 8;
-            doc.setFont('helvetica', 'normal');
+            doc.setFont(fontFamily, 'normal');
             doc.setFontSize(10);
             doc.text(`Signed by: ${signature.signerName}`, margin, y);
             y += 6;
@@ -719,12 +856,32 @@ export class ContractsService {
         if (contract.signedFileId) {
             return this.readStoredPdf(tenantId, contract.signedFileId);
         }
-        return this.renderContractPdf(contract.signingSnapshot || this.signingSnapshot(contract), undefined, tenantId);
+        if (contract.status !== 'DRAFT') {
+            if (contract.sentFileId) return this.readStoredPdf(tenantId, contract.sentFileId);
+            throw new ServiceUnavailableError('The sent contract PDF is missing. Review its Documents before proceeding.');
+        }
+        const company = await this.getCompanyProfile(tenantId);
+        return this.renderContractPdf(contract.signingSnapshot || {
+            ...this.signingSnapshot(contract),
+            companyName: company.companyName,
+            logoUrl: company.logoUrl,
+        }, undefined, tenantId);
     }
 
     private async readStoredPdf(tenantId: string, fileId: string) {
         const stored = await filesService.download(fileId, tenantId);
-        return { buffer: await fs.readFile(stored.filePath), fileName: stored.fileName };
+        const file = await db.file.findFirst({
+            where: { id: fileId, tenantId, deletedAt: null },
+            select: { checksum: true },
+        });
+        if (!file?.checksum) {
+            throw new ServiceUnavailableError('The contract PDF cannot be verified. Ask the sender to review the stored document.');
+        }
+        const buffer = await fs.readFile(stored.filePath);
+        if (crypto.createHash('sha256').update(buffer).digest('hex') !== file.checksum) {
+            throw new ServiceUnavailableError('The stored contract PDF failed its integrity check. Ask the sender to review the document.');
+        }
+        return { buffer, fileName: stored.fileName };
     }
 
     private async findBySigningToken(token: string) {
@@ -884,6 +1041,13 @@ export class ContractsService {
             const original = await this.readStoredPdf(contract.tenantId, contract.sentFileId);
             const originalBuffer = original.buffer;
             const documentHash = crypto.createHash('sha256').update(originalBuffer).digest('hex');
+            const sourceFile = await db.file.findFirst({
+                where: { id: contract.sentFileId, tenantId: contract.tenantId, deletedAt: null },
+                select: { checksum: true },
+            });
+            if (sourceFile?.checksum && sourceFile.checksum !== documentHash) {
+                throw new ConflictError('The sent contract PDF failed its integrity check. Contact an administrator before signing.');
+            }
             const signedAt = consentAt;
             const signed = await this.appendSignaturePdf(originalBuffer, contract.signingSnapshot, name, signedAt, documentHash);
             const ipHash = ipAddress ? crypto.createHmac('sha256', config.settings.encryptionKey).update(ipAddress).digest('hex') : null;
@@ -1015,6 +1179,9 @@ export class ContractsService {
     async createInvoiceFromContract(contractId: string, tenantId: string, options?: { dueInDays?: number }) {
         const contract = await contractsRepository.findById(contractId, tenantId);
         if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.kind === 'CONTRACTOR' || !contract.clientId) {
+            throw new BadRequestError('Contractor agreements do not create customer invoices.', ErrorCodes.INVALID_INPUT);
+        }
 
         const automationKey = `contract-invoice:${contractId}`;
         const include = { client: true, items: true, payments: true };

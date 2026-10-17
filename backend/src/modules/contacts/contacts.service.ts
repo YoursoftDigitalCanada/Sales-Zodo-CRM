@@ -9,6 +9,7 @@ import {
 import {
     NotFoundError,
     BadRequestError,
+    ConflictError,
 } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
@@ -111,9 +112,6 @@ export class ContactsService {
     async create(tenantId: string, data: CreateContactDto, dataAccess?: DataAccessContext): Promise<ContactResponseDto> {
         await settingsManager.assertUsageWithinPlan(tenantId, 'contacts');
         const normalizedData = this.normalizeContactData(data);
-        if (!normalizedData.companyId && !normalizedData.dealId) {
-            throw new BadRequestError('Contact must be linked to an Account or Deal', ErrorCodes.VALIDATION_FAILED);
-        }
         if (!normalizedData.contactName) {
             throw new BadRequestError('Contact must include a first and last name', ErrorCodes.VALIDATION_FAILED);
         }
@@ -186,11 +184,6 @@ export class ContactsService {
 
         const normalizedData = this.normalizeContactData(data);
         const nextCompanyId = normalizedData.companyId !== undefined ? normalizedData.companyId : (existing as any).companyId;
-        const hasDealLink = Boolean(normalizedData.dealId || (existing as any).deals?.length);
-        if (!nextCompanyId && !hasDealLink) {
-            throw new BadRequestError('Contact must be linked to an Account or Deal', ErrorCodes.VALIDATION_FAILED);
-        }
-
         const dealClientId = await this.validateRelationshipLinks(tenantId, normalizedData, dataAccess, nextCompanyId);
         if (normalizedData.companyId === null && dealClientId) {
             throw new BadRequestError('A deal contact must retain its organization', ErrorCodes.VALIDATION_FAILED);
@@ -241,6 +234,12 @@ export class ContactsService {
         }
 
         const contactName = (existing as any).contactName || '';
+        const contractorContracts = await prisma.contract.count({ where: { tenantId, contactId: id, kind: 'CONTRACTOR' } });
+        if (contractorContracts > 0) {
+            throw new ConflictError('This contact signs a contractor agreement. Remove or reassign the agreement before deleting the contact.');
+        }
+
+        await contactsRepository.delete(id, tenantId, dataAccess);
 
         activityLogger.log({
             tenantId, entityType: 'Contact', entityId: id,
@@ -254,7 +253,6 @@ export class ContactsService {
             contactName,
         });
 
-        await contactsRepository.delete(id, tenantId, dataAccess);
     }
 }
 

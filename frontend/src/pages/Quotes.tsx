@@ -1609,8 +1609,8 @@ const QuotesPage = () => {
       return;
     }
     if (!quote.linkedProjectId) return;
-    const params = new URLSearchParams({ dealId: quote.linkedProjectId, quoteId: quote.id, create: "1" });
-    navigate(`/contracts?${params}`);
+    const params = new URLSearchParams({ dealId: quote.linkedProjectId, quoteId: quote.id });
+    navigate(`/contracts/new?${params}`);
   };
 
   const handleCreateInvoice = (quote: Quote) => {

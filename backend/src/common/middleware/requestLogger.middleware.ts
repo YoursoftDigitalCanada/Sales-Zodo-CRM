@@ -10,11 +10,17 @@ import { config } from '../../config';
 morgan.token('request-id', (req: Request) => req.requestId);
 morgan.token('user-id', (req: Request) => req.user?.userId || 'anonymous');
 morgan.token('tenant-id', (req: Request) => req.user?.tenantId || '-');
+export function redactRequestPath(path: string): string {
+  return path
+    .replace(/(\/public\/contracts\/)[^/]+/gi, '$1:token')
+    .replace(/(\/contract\/sign\/)[^/]+/gi, '$1:token');
+}
+morgan.token('safe-path', (req: Request) => redactRequestPath(req.path));
 
 /**
  * Morgan format for development
  */
-const devFormat = ':method :url :status :response-time ms - :res[content-length]';
+const devFormat = ':method :safe-path :status :response-time ms - :res[content-length]';
 
 /**
  * Morgan format for production (JSON-like)
@@ -22,7 +28,7 @@ const devFormat = ':method :url :status :response-time ms - :res[content-length]
 const prodFormat = JSON.stringify({
   requestId: ':request-id',
   method: ':method',
-  url: ':url',
+  url: ':safe-path',
   status: ':status',
   responseTime: ':response-time',
   contentLength: ':res[content-length]',
@@ -68,7 +74,7 @@ export function requestTiming(req: Request, res: Response, next: Function): void
       logger.warn('Slow request detected', {
         requestId: req.requestId,
         method: req.method,
-        path: req.path,
+        path: redactRequestPath(req.path),
         duration: `${duration}ms`,
         userId: req.user?.userId,
       });

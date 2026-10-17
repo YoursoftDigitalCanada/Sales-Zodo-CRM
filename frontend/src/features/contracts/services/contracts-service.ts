@@ -1,15 +1,63 @@
 import api from "@/lib/axios";
 
+export type ContractSectionType = "HEADING" | "PARAGRAPH" | "CLAUSE" | "BULLETS" | "PAGE_BREAK";
+
+export interface ContractDesignSection {
+  id: string;
+  type: ContractSectionType;
+  title?: string;
+  body?: string;
+  items?: string[];
+}
+
+export interface ContractDesign {
+  version: 1;
+  theme: {
+    accentColor: string;
+    fontFamily: "helvetica" | "times" | "courier";
+    pageSize: "A4" | "LETTER";
+    showLogo: boolean;
+  };
+  sections: ContractDesignSection[];
+}
+
+export interface ContractTemplateEntity {
+  id: string;
+  name: string;
+  kind?: "SALES" | "CONTRACTOR";
+  design: ContractDesign;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ContractImportDraft {
+  design: ContractDesign;
+  fields: {
+    title?: string;
+    kind?: "SALES" | "CONTRACTOR";
+    value?: number | string;
+    currency?: string;
+    startDate?: string;
+    endDate?: string;
+  };
+  warnings: string[];
+  reviewRequired: true;
+  sourceFileName: string;
+}
+
 export interface ContractEntity {
   id: string;
   contractNumber: string;
   title: string;
   description?: string | null;
   status: "DRAFT" | "SENT" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+  kind?: "SALES" | "CONTRACTOR";
   client: { id: string; clientName: string; primaryEmail?: string | null } | null;
-  clientId?: string;
+  clientId?: string | null;
   contact: { id: string; contactName: string; email?: string | null } | null;
   contactId?: string | null;
+  project?: { id: string; name: string; clientId?: string | null; quoteId?: string | null } | null;
+  quote?: { id: string; quoteNumber: string; clientId?: string | null } | null;
   quoteId?: string | null;
   projectId?: string | null;
   value: number;
@@ -24,6 +72,7 @@ export interface ContractEntity {
   signingEmailSentAt?: string | null;
   terms?: string | null;
   notes?: string | null;
+  design?: ContractDesign | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +108,17 @@ export async function getContractById(id: string): Promise<ContractEntity> {
   return response.data?.data || response.data;
 }
 
+export async function importContractDraft(file: File, onProgress?: (percent: number) => void): Promise<ContractImportDraft> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await api.post("/contracts/import-draft", formData, {
+    onUploadProgress: (event) => {
+      if (event.total) onProgress?.(Math.min(99, Math.round(event.loaded / event.total * 100)));
+    },
+  });
+  return response.data?.data ?? response.data;
+}
+
 export async function getContractContacts(): Promise<ContractContactEntity[]> {
   const response = await api.get("/contacts", { params: { limit: 100 } });
   const payload = response.data;
@@ -73,6 +133,34 @@ export async function createContract(data: Record<string, unknown>): Promise<Con
 export async function updateContract(id: string, data: Record<string, unknown>): Promise<ContractEntity> {
   const response = await api.put(`/contracts/${id}`, data);
   return response.data?.data || response.data;
+}
+
+export async function getContractTemplates(): Promise<ContractTemplateEntity[]> {
+  const templates: ContractTemplateEntity[] = [];
+  let page = 1;
+  while (true) {
+    const response = await api.get("/contracts/templates", { params: { page, limit: 100 } });
+    const payload = response.data?.data ?? response.data;
+    const items: ContractTemplateEntity[] = Array.isArray(payload) ? payload : payload?.data ?? payload?.templates ?? [];
+    templates.push(...items);
+    const totalPages = response.data?.meta?.totalPages ?? payload?.meta?.totalPages;
+    if (!totalPages || page >= totalPages) return templates;
+    page += 1;
+  }
+}
+
+export async function createContractTemplate(data: { name: string; kind?: "SALES" | "CONTRACTOR"; design: ContractDesign }): Promise<ContractTemplateEntity> {
+  const response = await api.post("/contracts/templates", data);
+  return response.data?.data ?? response.data;
+}
+
+export async function updateContractTemplate(id: string, data: { name: string; kind?: "SALES" | "CONTRACTOR"; design: ContractDesign }): Promise<ContractTemplateEntity> {
+  const response = await api.patch(`/contracts/templates/${encodeURIComponent(id)}`, data);
+  return response.data?.data ?? response.data;
+}
+
+export async function deleteContractTemplate(id: string): Promise<void> {
+  await api.delete(`/contracts/templates/${encodeURIComponent(id)}`);
 }
 
 export async function deleteContract(id: string): Promise<void> {

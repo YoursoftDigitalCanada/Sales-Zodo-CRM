@@ -1,0 +1,112 @@
+const mockChatCreate = jest.fn();
+const mockGetInfo = jest.fn();
+const mockGetText = jest.fn();
+const mockDestroy = jest.fn();
+const mockConfig = { ai: { openaiApiKey: 'test-key', openaiModel: 'gpt-4o-mini' } };
+
+jest.mock('../../src/config', () => ({ config: mockConfig }));
+jest.mock('openai', () => ({
+  __esModule: true,
+  default: jest.fn().mockImplementation(() => ({ chat: { completions: { create: mockChatCreate } } })),
+}));
+jest.mock('pdf-parse', () => ({
+  PDFParse: jest.fn().mockImplementation(() => ({ getInfo: mockGetInfo, getText: mockGetText, destroy: mockDestroy })),
+}));
+
+import { contractImportService } from '../../src/modules/contracts/contract-import.service';
+import { MAX_CONTRACT_IMPORT_BYTES } from '../../src/modules/contracts/contract-import.middleware';
+
+const validText = 'This agreement covers software implementation planning and weekly progress reports.';
+const aiDraft = {
+  design: {
+    version: 1,
+    theme: { accentColor: '#1d4ed8', fontFamily: 'helvetica', pageSize: 'A4', showLogo: true },
+    sections: [{ id: 'scope', type: 'CLAUSE', title: 'Scope', body: validText, items: null }],
+  },
+  fields: {
+    title: 'Implementation Agreement', kind: 'CONTRACTOR', value: 1500, currency: 'CAD',
+    startDate: '2026-10-18', endDate: null,
+  },
+};
+
+function file(name = 'agreement.txt', buffer = Buffer.from(validText), mimetype = 'text/plain') {
+  return { originalname: name, buffer, mimetype } as Express.Multer.File;
+}
+
+describe('contract import draft', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockConfig.ai.openaiApiKey = 'test-key';
+    mockGetInfo.mockResolvedValue({ total: 2 });
+    mockGetText.mockResolvedValue({ text: validText });
+    mockDestroy.mockResolvedValue(undefined);
+    mockChatCreate.mockResolvedValue({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(aiDraft) } }] });
+  });
+
+  it('returns a review-only design and optional fields with no linked IDs or writes', async () => {
+    const result = await contractImportService.importDraft('tenant-a', file());
+    expect(result).toEqual({ data: {
+      design: { ...aiDraft.design, sections: [{ ...aiDraft.design.sections[0], items: undefined }] },
+      fields: { title: 'Implementation Agreement', kind: 'CONTRACTOR', value: 1500, currency: 'CAD', startDate: '2026-10-18' },
+      warnings: expect.any(Array), reviewRequired: true, sourceFileName: 'agreement.txt',
+    } });
+    expect(result.data).not.toHaveProperty('id');
+    expect(result.data.fields).not.toHaveProperty('clientId');
+    expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ type: 'json_schema' }),
+      messages: expect.arrayContaining([expect.objectContaining({ role: 'system', content: expect.stringContaining('untrusted data') })]),
+    }));
+  });
+
+  it('rejects unsupported formats, spoofed types, and oversized files before AI', async () => {
+    await expect(contractImportService.importDraft('tenant-a', file('contract.docx'))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(contractImportService.importDraft('tenant-a', file('contract.pdf', Buffer.from(validText), 'application/pdf'))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(contractImportService.importDraft('tenant-a', file('contract.txt', Buffer.from(validText), 'image/png'))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(contractImportService.importDraft('tenant-a', file('large.txt', Buffer.alloc(MAX_CONTRACT_IMPORT_BYTES + 1)))).rejects.toMatchObject({ code: 'CONTRACT_FILE_TOO_LARGE' });
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-UTF-8, scanned PDFs, malformed/encrypted PDFs, and excessive pages', async () => {
+    await expect(contractImportService.importDraft('tenant-a', file('bad.txt', Buffer.from([0xff, 0xfe])))).rejects.toThrow('valid UTF-8');
+    mockGetText.mockResolvedValueOnce({ text: ' ' });
+    await expect(contractImportService.importDraft('tenant-a', file('scan.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'))).rejects.toThrow('Scanned PDFs need OCR');
+    mockGetInfo.mockRejectedValueOnce(new Error('PasswordException'));
+    await expect(contractImportService.importDraft('tenant-a', file('locked.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'))).rejects.toThrow('malformed or encrypted');
+    mockGetInfo.mockResolvedValueOnce({ total: 51 });
+    await expect(contractImportService.importDraft('tenant-a', file('long.pdf', Buffer.from('%PDF-1.7'), 'application/pdf'))).rejects.toThrow('50 pages or fewer');
+    expect(mockDestroy).toHaveBeenCalledTimes(3);
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects overlong TXT and PDF text instead of silently importing a partial contract', async () => {
+    const longText = 'Legal clause with terms and conditions. '.repeat(700);
+    await expect(contractImportService.importDraft('tenant-a', file('long.txt', Buffer.from(longText))))
+      .rejects.toThrow('Contract text exceeds 20,000 characters');
+    mockGetText.mockResolvedValueOnce({ text: longText });
+    await expect(contractImportService.importDraft('tenant-a', file('long.pdf', Buffer.from('%PDF-1.7'), 'application/pdf')))
+      .rejects.toThrow('Contract text exceeds 20,000 characters');
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('clearly fails without configured AI, without fabricating a draft', async () => {
+    mockConfig.ai.openaiApiKey = '';
+    await expect(contractImportService.importDraft('tenant-a', file())).rejects.toMatchObject({ statusCode: 503 });
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('rejects provider failures and invalid or unsafe AI output', async () => {
+    mockChatCreate.mockRejectedValueOnce(new Error('timeout'));
+    await expect(contractImportService.importDraft('tenant-a', file())).rejects.toMatchObject({ statusCode: 503 });
+    mockChatCreate.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: '{' } }] });
+    await expect(contractImportService.importDraft('tenant-a', file())).rejects.toMatchObject({ code: 'CONTRACT_IMPORT_INVALID_OUTPUT' });
+    mockChatCreate.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ ...aiDraft, fields: { ...aiDraft.fields, clientId: 'tenant-b-record' } }) } }] });
+    await expect(contractImportService.importDraft('tenant-a', file())).rejects.toMatchObject({ code: 'CONTRACT_IMPORT_INVALID_OUTPUT' });
+    mockChatCreate.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ ...aiDraft, design: { ...aiDraft.design, sections: [{ ...aiDraft.design.sections[0], body: '{{invalid.token}}' }] } }) } }] });
+    await expect(contractImportService.importDraft('tenant-a', file())).rejects.toMatchObject({ code: 'CONTRACT_IMPORT_INVALID_OUTPUT' });
+  });
+
+  it('requires trusted tenant context and never takes it from uploaded data', async () => {
+    await expect(contractImportService.importDraft('', file())).rejects.toMatchObject({ statusCode: 400 });
+    expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+});

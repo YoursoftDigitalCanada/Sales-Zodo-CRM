@@ -122,6 +122,7 @@ const PaymentsPage = lazy(() => import("./pages/Payments"));
 const BookkeepingPage = lazy(() => import("./pages/Bookkeeping"));
 const AutomationPage = lazy(() => import("./pages/Automation"));
 const ContractsPage = lazy(() => import("./pages/Contracts"));
+const ContractCreatorPage = lazy(() => import("./pages/ContractCreator"));
 const ChatPage = lazy(() => import("./pages/Chat"));
 const TimeTrackingPage = lazy(() => import("./pages/TimeTracking"));
 const InspectionListPage = lazy(() => import("./pages/Inspections/InspectionList"));
@@ -992,6 +993,22 @@ const AppRoutes = () => {
           element={
             <AccessGuard featureId="finance" permissionModule="contracts" action="view">
               <ContractsPage />
+            </AccessGuard>
+          }
+        />
+        <Route
+          path="/contracts/new"
+          element={
+            <AccessGuard featureId="finance" permissionModule="contracts" action="create">
+              <ContractCreatorPage />
+            </AccessGuard>
+          }
+        />
+        <Route
+          path="/contracts/:id/edit"
+          element={
+            <AccessGuard featureId="finance" permissionModule="contracts" action="update">
+              <ContractCreatorPage />
             </AccessGuard>
           }
         />

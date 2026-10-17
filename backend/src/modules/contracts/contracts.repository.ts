@@ -1,7 +1,13 @@
 import { Prisma, ContractStatus } from '@prisma/client';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto } from './contracts.dto';
 import { prisma } from '../../config/database';
+import { ConflictError } from '../../common/errors/HttpErrors';
+import { ContractDesign } from './contract-design.schema';
 type ContractDb = Pick<Prisma.TransactionClient, 'contract'>;
+
+function designData(design: ContractDesign | null | undefined) {
+    return design === undefined ? {} : { design: design === null ? Prisma.DbNull : design as Prisma.InputJsonValue };
+}
 const contractInclude = {
     client: { select: { id: true, clientName: true, companyName: true, primaryEmail: true, primaryPhone: true } },
     contact: { select: { id: true, contactName: true, email: true, companyId: true } },
@@ -26,7 +32,8 @@ export class ContractsRepository {
                 contractNumber,
                 title: data.title,
                 description: data.description || null,
-                clientId: data.clientId,
+                kind: data.kind || 'SALES',
+                clientId: data.clientId || null,
                 contactId: data.contactId || null,
                 quoteId: data.quoteId || null,
                 projectId: data.projectId || null,
@@ -36,6 +43,7 @@ export class ContractsRepository {
                 endDate: new Date(data.endDate),
                 terms: data.terms || null,
                 notes: data.notes || null,
+                ...designData(data.design),
                 createdById: createdById || null,
                 status: 'DRAFT',
             },
@@ -48,10 +56,11 @@ export class ContractsRepository {
     }
 
     async findMany(tenantId: string, query: ContractQueryDto) {
-        const { page = 1, limit = 20, search, status, clientId, sortBy = 'createdAt', sortOrder = 'desc' } = query;
+        const { page = 1, limit = 20, search, status, kind, clientId, sortBy = 'createdAt', sortOrder = 'desc' } = query;
         const where: Prisma.ContractWhereInput = {
             tenantId,
             ...(status && { status }),
+            ...(kind && { kind }),
             ...(clientId && { clientId }),
             ...(search && {
                 OR: [
@@ -78,12 +87,13 @@ export class ContractsRepository {
         const existing = await client.contract.findFirst({ where: { id, tenantId } });
         if (!existing) throw new Error('Contract not found or access denied');
 
-        return client.contract.update({
-            where: { id_tenantId: { id, tenantId } },
+        const changed = await client.contract.updateMany({
+            where: { id, tenantId, updatedAt: existing.updatedAt, status: 'DRAFT', signingStatus: null, signingTokenHash: null, signingTokenEncrypted: null },
             data: {
                 ...(data.contractNumber !== undefined && { contractNumber: data.contractNumber }),
                 ...(data.title !== undefined && { title: data.title }),
                 ...(data.description !== undefined && { description: data.description }),
+                ...(data.kind !== undefined && { kind: data.kind }),
                 ...(data.clientId !== undefined && { clientId: data.clientId }),
                 ...(data.contactId !== undefined && { contactId: data.contactId }),
                 ...(data.quoteId !== undefined && { quoteId: data.quoteId }),
@@ -96,9 +106,13 @@ export class ContractsRepository {
                 ...(data.status === 'ACTIVE' && !existing.signedAt && { signedAt: new Date() }),
                 ...(data.terms !== undefined && { terms: data.terms }),
                 ...(data.notes !== undefined && { notes: data.notes }),
+                ...designData(data.design),
             },
-            include: contractInclude,
         });
+        if (changed.count !== 1) throw new ConflictError('Contract changed or signing has started. Refresh and try again.');
+        const updated = await client.contract.findFirst({ where: { id, tenantId }, include: contractInclude });
+        if (!updated) throw new ConflictError('Contract changed while being updated. Refresh and try again.');
+        return updated;
     }
 
     async updateIfStatus(
@@ -114,6 +128,7 @@ export class ContractsRepository {
                 ...(data.contractNumber !== undefined && { contractNumber: data.contractNumber }),
                 ...(data.title !== undefined && { title: data.title }),
                 ...(data.description !== undefined && { description: data.description }),
+                ...(data.kind !== undefined && { kind: data.kind }),
                 ...(data.clientId !== undefined && { clientId: data.clientId }),
                 ...(data.contactId !== undefined && { contactId: data.contactId }),
                 ...(data.quoteId !== undefined && { quoteId: data.quoteId }),
@@ -126,6 +141,7 @@ export class ContractsRepository {
                 ...(data.status === 'ACTIVE' && expectedStatus !== 'ACTIVE' && { signedAt: new Date() }),
                 ...(data.terms !== undefined && { terms: data.terms }),
                 ...(data.notes !== undefined && { notes: data.notes }),
+                ...designData(data.design),
             },
         });
         if (changed.count !== 1) return null;

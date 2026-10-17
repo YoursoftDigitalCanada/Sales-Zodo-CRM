@@ -5,6 +5,8 @@ const mockFilesRepository = {
   findById: jest.fn(),
   findByIdIncludingDeleted: jest.fn(),
   permanentDelete: jest.fn(),
+  softDelete: jest.fn(),
+  bulkSoftDelete: jest.fn(),
   create: jest.fn(),
 };
 
@@ -18,6 +20,7 @@ const mockDb = {
   client: { findFirst: jest.fn() },
   lead: { findFirst: jest.fn() },
   quote: { findFirst: jest.fn() },
+  contract: { findFirst: jest.fn() },
 };
 
 jest.mock('../../src/config/database', () => ({
@@ -58,6 +61,7 @@ describe('FilesService shared downloads', () => {
     mockDb.client.findFirst.mockResolvedValue({ id: 'company-1' });
     mockDb.lead.findFirst.mockResolvedValue({ id: 'lead-1' });
     mockDb.quote.findFirst.mockResolvedValue({ id: 'quote-1' });
+    mockDb.contract.findFirst.mockResolvedValue(null);
   });
 
   it('only looks up actively shared, non-deleted files by share link', async () => {
@@ -306,5 +310,37 @@ describe('FilesService shared downloads', () => {
 
     expect(mockUnlinkSync).not.toHaveBeenCalled();
     expect(mockFilesRepository.permanentDelete).toHaveBeenCalledWith('virtual-folder', 'tenant-a');
+  });
+
+  it('prevents deleting a file referenced by a sent or signed contract', async () => {
+    mockFilesRepository.findById.mockResolvedValue({ id: 'sent-pdf', name: 'Contract.pdf' });
+    mockFilesRepository.findByIdIncludingDeleted.mockResolvedValue({ id: 'sent-pdf', name: 'Contract.pdf', path: tenantFilePath });
+    mockDb.contract.findFirst.mockResolvedValue({ id: 'contract-1' });
+
+    await expect(filesService.delete('sent-pdf', 'tenant-a')).rejects.toThrow('cannot be deleted');
+    await expect(filesService.permanentDelete('sent-pdf', 'tenant-a')).rejects.toThrow('cannot be deleted');
+    await expect(filesService.bulkDelete('tenant-a', ['other-file', 'sent-pdf'])).rejects.toThrow('cannot be deleted');
+
+    expect(mockDb.contract.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-a' }),
+    }));
+    expect(mockFilesRepository.softDelete).not.toHaveBeenCalled();
+    expect(mockFilesRepository.permanentDelete).not.toHaveBeenCalled();
+    expect(mockFilesRepository.bulkSoftDelete).not.toHaveBeenCalled();
+    expect(mockUnlinkSync).not.toHaveBeenCalled();
+  });
+
+  it('keeps file bytes when a concurrent evidence attachment blocks database deletion', async () => {
+    mockFilesRepository.findByIdIncludingDeleted.mockResolvedValue({
+      id: 'sent-pdf', tenantId: 'tenant-a', name: 'Contract.pdf',
+      mimeType: 'application/pdf', path: tenantFilePath,
+    });
+    mockDb.contract.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'contract-1' });
+    mockFilesRepository.permanentDelete.mockRejectedValue(new Error('Sent or signed contract evidence cannot be deleted'));
+
+    await expect(filesService.permanentDelete('sent-pdf', 'tenant-a'))
+      .rejects.toThrow('cannot be deleted');
+
+    expect(mockUnlinkSync).not.toHaveBeenCalled();
   });
 });

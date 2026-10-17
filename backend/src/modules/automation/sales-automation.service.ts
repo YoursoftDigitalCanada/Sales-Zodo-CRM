@@ -1316,7 +1316,7 @@ class SalesAutomationService {
         );
       }
       if (hasAction('schedule_contract_reminders')) {
-        await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.1d', addDays(new Date(), 1), 'EMAIL', { ...input, recipientEmail: input.recipientEmail || contractContext?.client?.primaryEmail || contractContext?.client?.email });
+        await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.1d', addDays(new Date(), 1), 'EMAIL', { ...input, recipientEmail: input.recipientEmail || contractContext?.contact?.email || contractContext?.client?.primaryEmail });
         await this.scheduleReminder(input.tenantId, 'Contract', input.contractId || entityId, 'contract.signing.3d', addDays(new Date(), 3), 'NOTIFICATION', input);
         output.actions.push('contract_signing_reminders_scheduled');
       }
@@ -1334,6 +1334,7 @@ class SalesAutomationService {
     }
     if (triggerType === 'contract.signed') {
       const contractContext = await this.loadContractContext(input.tenantId, input.contractId || entityId);
+      const isContractorAgreement = contractContext?.kind === 'CONTRACTOR';
       if (hasAction('save_contract_document')) {
         await this.runSideEffect(
           input.tenantId,
@@ -1351,11 +1352,11 @@ class SalesAutomationService {
         await this.cancelEntityReminders(input.tenantId, 'Contract', input.contractId || entityId);
         output.actions.push('contract_reminders_cancelled');
       }
-      if (hasAction('update_deal_stage')) {
+      if (hasAction('update_deal_stage') && !isContractorAgreement) {
         await this.updateContractDealStage(input.tenantId, input.contractId || entityId, contractContext, 'Won', triggerType);
         output.actions.push('contract_deal_won');
       }
-      if (hasAction('create_invoice_draft')) {
+      if (hasAction('create_invoice_draft') && !isContractorAgreement) {
         const invoiceOutcome = await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
         output.actions.push(invoiceOutcome.executed && invoiceOutcome.result?.id
           ? 'contract_invoice_draft_created'
@@ -1363,11 +1364,11 @@ class SalesAutomationService {
             ? 'contract_invoice_draft_disabled_by_setting'
             : 'contract_invoice_draft_not_created');
       }
-      if (hasAction('update_customer_lifecycle')) {
+      if (hasAction('update_customer_lifecycle') && !isContractorAgreement) {
         await this.updateContractCustomerLifecycle(input.tenantId, input.contractId || entityId, contractContext);
         output.actions.push('contract_customer_lifecycle_updated');
       }
-      if (hasAction('start_customer_onboarding')) {
+      if (hasAction('start_customer_onboarding') && !isContractorAgreement) {
         await this.startCustomerSuccessOnboarding(input.tenantId, 'contract.signed', 'Contract', input.contractId || entityId, { ...input, contract: contractContext });
         output.actions.push('customer_onboarding_started');
       }
@@ -2577,6 +2578,7 @@ class SalesAutomationService {
       where: { id: contractId, tenantId },
       include: {
         client: true,
+        contact: true,
         quote: { include: { items: { orderBy: { sortOrder: 'asc' } } } },
         project: true,
         createdBy: { include: { user: true } },
@@ -2586,7 +2588,7 @@ class SalesAutomationService {
 
   private async sendContractEmail(tenantId: string, contractId: string, input: Record<string, any>) {
     const contract = input.contract || await this.loadContractContext(tenantId, contractId);
-    const recipient = input.recipientEmail || contract?.client?.primaryEmail || contract?.client?.email;
+    const recipient = input.recipientEmail || contract?.contact?.email || contract?.client?.primaryEmail;
     if (!recipient) {
       throw new BadRequestError('Contract email recipient is required', ErrorCodes.VALIDATION_FAILED);
     }

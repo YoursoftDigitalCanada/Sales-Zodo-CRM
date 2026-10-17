@@ -1,4 +1,5 @@
-import { Contract, ContractStatus } from '@prisma/client';
+import { Contract, ContractKind, ContractStatus } from '@prisma/client';
+import { ContractDesign } from './contract-design.schema';
 
 // ============================================================================
 // CONTRACTS DTOs — Matching Prisma Schema (Contract)
@@ -8,7 +9,8 @@ export interface CreateContractDto {
     contractNumber?: string;           // auto-generated if not provided
     title: string;
     description?: string | null;
-    clientId: string;
+    kind?: ContractKind;
+    clientId?: string | null;
     contactId?: string | null;
     quoteId?: string | null;
     projectId?: string | null;
@@ -18,6 +20,7 @@ export interface CreateContractDto {
     endDate: Date | string;
     terms?: string | null;
     notes?: string | null;
+    design?: ContractDesign | null;
 }
 
 export interface UpdateContractDto extends Partial<CreateContractDto> {
@@ -29,6 +32,7 @@ export interface ContractQueryDto {
     limit?: number;
     search?: string;
     status?: ContractStatus;
+    kind?: ContractKind;
     clientId?: string;
     sortBy?: 'contractNumber' | 'title' | 'startDate' | 'endDate' | 'value' | 'createdAt';
     sortOrder?: 'asc' | 'desc';
@@ -40,8 +44,9 @@ export interface ContractResponseDto {
     title: string;
     description: string | null;
     status: ContractStatus;
+    kind: ContractKind;
     client: { id: string; clientName: string; primaryEmail: string | null } | null;
-    clientId: string;
+    clientId: string | null;
     contact: { id: string; contactName: string; email: string | null } | null;
     contactId: string | null;
     quote: { id: string; quoteNumber: string; clientId: string | null } | null;
@@ -60,6 +65,7 @@ export interface ContractResponseDto {
     signingEmailSentAt: Date | null;
     terms: string | null;
     notes: string | null;
+    design: ContractDesign | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -78,6 +84,7 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         title: c.title,
         description: c.description,
         status: c.status,
+        kind: c.kind,
         client: c.client ? { id: c.client.id, clientName: c.client.clientName, primaryEmail: c.client.primaryEmail } : null,
         clientId: c.clientId,
         contact: c.contact ? { id: c.contact.id, contactName: c.contact.contactName, email: c.contact.email } : null,
@@ -98,6 +105,7 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         signingEmailSentAt: c.signingEmailSentAt,
         terms: c.terms,
         notes: c.notes,
+        design: c.design == null ? null : c.design as unknown as ContractDesign,
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
     };

@@ -1,8 +1,51 @@
 import { Request, Response, NextFunction } from 'express';
 import { contractsService } from './contracts.service';
+import { contractTemplatesService } from './contract-templates.service';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { sendableContractDesignSchema } from './contract-design.schema';
+import { BadRequestError } from '../../common/errors/HttpErrors';
+import { contractImportService } from './contract-import.service';
 
 export class ContractsController {
+    private async assertSendableDesign(id: string, tenantId: string) {
+        const contract = await contractsService.getById(id, tenantId);
+        if (contract.status === 'DRAFT' && contract.design != null && !sendableContractDesignSchema.safeParse(contract.design).success) {
+            throw new BadRequestError('Complete the contract document and resolve unsupported tokens before sending.');
+        }
+    }
+
+    async listTemplates(req: Request, res: Response, next: NextFunction) {
+        try {
+            res.json(await contractTemplatesService.list(req.context.tenantId, req.query as any));
+        } catch (err) { next(err); }
+    }
+
+    async getTemplate(req: Request, res: Response, next: NextFunction) {
+        try {
+            res.json(await contractTemplatesService.getById(req.params.id, req.context.tenantId));
+        } catch (err) { next(err); }
+    }
+
+    async createTemplate(req: Request, res: Response, next: NextFunction) {
+        try {
+            const template = await contractTemplatesService.create(req.context.tenantId, req.body);
+            res.status(201).json(template);
+        } catch (err) { next(err); }
+    }
+
+    async updateTemplate(req: Request, res: Response, next: NextFunction) {
+        try {
+            res.json(await contractTemplatesService.update(req.params.id, req.context.tenantId, req.body));
+        } catch (err) { next(err); }
+    }
+
+    async deleteTemplate(req: Request, res: Response, next: NextFunction) {
+        try {
+            await contractTemplatesService.delete(req.params.id, req.context.tenantId);
+            res.status(204).send();
+        } catch (err) { next(err); }
+    }
+
     async create(req: Request, res: Response, next: NextFunction) {
         try {
             const tenantId = req.context.tenantId;
@@ -10,6 +53,12 @@ export class ContractsController {
             const dto = await contractsService.create(tenantId, req.body, createdById);
             res.status(201).json(dto);
         } catch (err) { next(err); }
+    }
+
+    async importDraft(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            res.json(await contractImportService.importDraft(req.context.tenantId, req.file));
+        } catch (error) { next(error); }
     }
 
     async getById(req: Request, res: Response, next: NextFunction) {
@@ -47,6 +96,7 @@ export class ContractsController {
     async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
+            if (req.body.status === 'SENT') await this.assertSendableDesign(req.params.id, tenantId);
             const contract = await contractsService.updateStatus(req.params.id, tenantId, req.body.status, req.user?.userId);
             res.json(contract);
         } catch (e) { next(e); }
@@ -55,6 +105,7 @@ export class ContractsController {
     async send(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
+            await this.assertSendableDesign(req.params.id, tenantId);
             const body = sanitizeBody(req.body);
             const contract = await contractsService.send(req.params.id, tenantId, req.user?.userId, body?.recipientEmail, body?.requestId);
             res.json(contract);

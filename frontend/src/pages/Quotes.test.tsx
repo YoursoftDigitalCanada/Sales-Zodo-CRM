@@ -58,10 +58,10 @@ describe("proposal detail quick actions", () => {
     expect(navigate).toHaveBeenCalledTimes(2);
     const contractUrl = new URL(navigate.mock.calls[0][0], "https://crm.test");
     const invoiceUrl = new URL(navigate.mock.calls[1][0], "https://crm.test");
-    expect(contractUrl.pathname).toBe("/contracts");
+    expect(contractUrl.pathname).toBe("/contracts/new");
     expect(contractUrl.searchParams.get("dealId")).toBe("deal-3");
     expect(contractUrl.searchParams.get("quoteId")).toBe("quote-1");
-    expect(contractUrl.searchParams.get("create")).toBe("1");
+    expect(contractUrl.searchParams.has("create")).toBe(false);
     expect(contractUrl.searchParams.has("proposalId")).toBe(false);
     expect(invoiceUrl.pathname).toBe("/invoice/create");
     expect(invoiceUrl.searchParams.get("dealId")).toBe("deal-3");

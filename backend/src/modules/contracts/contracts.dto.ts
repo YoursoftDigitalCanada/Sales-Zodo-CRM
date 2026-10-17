@@ -40,7 +40,7 @@ export interface ContractResponseDto {
     title: string;
     description: string | null;
     status: ContractStatus;
-    client: { id: string; clientName: string } | null;
+    client: { id: string; clientName: string; primaryEmail: string | null } | null;
     clientId: string;
     contact: { id: string; contactName: string; email: string | null } | null;
     contactId: string | null;
@@ -53,6 +53,11 @@ export interface ContractResponseDto {
     startDate: Date;
     endDate: Date;
     signedAt: Date | null;
+    signedFileId: string | null;
+    signerName: string | null;
+    signingExpiresAt: Date | null;
+    signingRecipientEmail: string | null;
+    signingEmailSentAt: Date | null;
     terms: string | null;
     notes: string | null;
     createdAt: Date;
@@ -60,7 +65,7 @@ export interface ContractResponseDto {
 }
 
 type ContractWithRelations = Contract & {
-    client?: { id: string; clientName: string } | null;
+    client?: { id: string; clientName: string; primaryEmail: string | null } | null;
     contact?: { id: string; contactName: string; email: string | null } | null;
     quote?: { id: string; quoteNumber: string; clientId: string | null } | null;
     project?: { id: string; name: string; clientId: string | null; quoteId: string | null } | null;
@@ -73,7 +78,7 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         title: c.title,
         description: c.description,
         status: c.status,
-        client: c.client ? { id: c.client.id, clientName: c.client.clientName } : null,
+        client: c.client ? { id: c.client.id, clientName: c.client.clientName, primaryEmail: c.client.primaryEmail } : null,
         clientId: c.clientId,
         contact: c.contact ? { id: c.contact.id, contactName: c.contact.contactName, email: c.contact.email } : null,
         contactId: c.contactId,
@@ -86,6 +91,11 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         startDate: c.startDate,
         endDate: c.endDate,
         signedAt: c.signedAt,
+        signedFileId: c.signedFileId,
+        signerName: c.signerName,
+        signingExpiresAt: c.signingExpiresAt,
+        signingRecipientEmail: c.signingRecipientEmail,
+        signingEmailSentAt: c.signingEmailSentAt,
         terms: c.terms,
         notes: c.notes,
         createdAt: c.createdAt,

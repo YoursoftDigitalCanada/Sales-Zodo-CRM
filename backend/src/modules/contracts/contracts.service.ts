@@ -12,6 +12,8 @@ import { domainEventOutbox } from '../../common/events/domain-event-outbox.servi
 import { BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { invoicesService } from '../invoices/invoices.service';
+import { decryptSecret, encryptSecret } from '../../common/utils/secret-crypto';
+import { resolveTenantUploadPath } from '../files/file-storage-path';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -49,30 +51,32 @@ export class ContractsService {
         };
     }
 
-    private async loadLogoEmailAttachment(logoUrl: string | null | undefined) {
+    private async loadLogoEmailAttachment(logoUrl: string | null | undefined, tenantId: string) {
         const value = String(logoUrl || '').trim();
-        if (!value || /^https?:\/\//i.test(value) || value.startsWith('data:image/')) {
+        if (!value || value.startsWith('data:image/')) {
             return null;
         }
 
-        const relativePath = value.startsWith('/uploads/')
-            ? value.replace(/^\/uploads\/?/, '')
-            : value.replace(/^\/+/, '');
-        const absolutePath = path.resolve(config.upload.uploadPath, relativePath);
-        const extension = path.extname(absolutePath).toLowerCase();
-        const contentType = extension === '.png'
-            ? 'image/png'
-            : extension === '.jpg' || extension === '.jpeg'
-                ? 'image/jpeg'
-                : extension === '.webp'
-                    ? 'image/webp'
-                    : null;
-        if (!contentType) return null;
-
         try {
+            const pathname = /^https?:\/\//i.test(value) ? new URL(value).pathname : value;
+            if (!pathname.startsWith('/uploads/')) return null;
+            const relativePath = pathname.replace(/^\/uploads\/?/, '');
+            const absolutePath = resolveTenantUploadPath(path.resolve(config.upload.uploadPath, relativePath), tenantId);
+            const extension = path.extname(absolutePath).toLowerCase();
+            const contentType = extension === '.png' ? 'image/png'
+                : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg'
+                    : extension === '.webp' || extension === '.svg' ? 'image/png' : null;
+            if (!contentType) return null;
+            const source = await fs.readFile(absolutePath);
+            const normalized = extension === '.webp' || extension === '.svg'
+                ? await (await import('sharp')).default(source, { limitInputPixels: 16_000_000 })
+                    .resize({ width: 720, height: 240, fit: 'inside', withoutEnlargement: true })
+                    .png()
+                    .toBuffer()
+                : source;
             return {
-                filename: `company-logo${extension}`,
-                content: await fs.readFile(absolutePath),
+                filename: `company-logo${contentType === 'image/png' ? '.png' : '.jpg'}`,
+                content: normalized,
                 contentType,
                 cid: 'tenant-company-logo',
                 contentDisposition: 'inline' as const,
@@ -96,49 +100,51 @@ export class ContractsService {
         company: { companyName: string; email?: string; phone?: string };
         recipientName: string;
         logoCid?: string | null;
+        signingUrl: string;
     }) {
-        const { contract, company, recipientName, logoCid } = params;
+        const { contract, company, recipientName, logoCid, signingUrl } = params;
         const contractNumber = String(contract.contractNumber || contract.id);
         const value = this.formatCurrency(Number(contract.value || 0), contract.currency || 'CAD');
         const startDate = contract.startDate ? new Date(contract.startDate).toLocaleDateString() : '-';
         const endDate = contract.endDate ? new Date(contract.endDate).toLocaleDateString() : '-';
         const logoHtml = logoCid
-            ? `<img src="cid:${logoCid}" alt="${this.escapeHtml(company.companyName || 'Company')} logo" style="display:block;margin:0 auto 14px;max-width:150px;max-height:64px;width:auto;height:auto;border:0;outline:none;text-decoration:none;" />`
+            ? `<img src="cid:${logoCid}" alt="${this.escapeHtml(company.companyName || 'Company')} logo" style="display:block;max-width:180px;max-height:56px;width:auto;height:auto;border:0;outline:none;text-decoration:none;" />`
             : '';
         const html = `
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="margin:0;padding:0;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-<div style="max-width:640px;margin:0 auto;padding:40px 20px;">
-  <div style="background:linear-gradient(135deg,#0F766E,#115E59);border-radius:16px 16px 0 0;padding:32px;text-align:center;">
-    ${logoHtml}
-    <h1 style="margin:0;color:#fff;font-size:24px;font-weight:700;">${this.escapeHtml(company.companyName || 'ZODO CRM')}</h1>
-    <p style="margin:8px 0 0;color:rgba(255,255,255,0.88);font-size:14px;">Contract Ready</p>
-  </div>
-  <div style="background:#fff;padding:32px;border-radius:0 0 16px 16px;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
-    <p style="margin:0 0 8px;font-size:16px;color:#0F172A;">Hi ${this.escapeHtml(recipientName)},</p>
-    <p style="margin:0 0 24px;font-size:14px;color:#475569;line-height:1.6;">
-      Your contract is attached as a PDF. Please review it and contact us if you need any changes before signing.
-    </p>
-    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:20px;margin-bottom:24px;">
-      <table style="width:100%;border-collapse:collapse;">
-        <tr><td style="padding:4px 0;font-size:13px;color:#64748B;">Contract Number</td><td style="padding:4px 0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${this.escapeHtml(contractNumber)}</td></tr>
-        <tr><td style="padding:4px 0;font-size:13px;color:#64748B;">Title</td><td style="padding:4px 0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${this.escapeHtml(contract.title || 'Sales Contract')}</td></tr>
-        <tr><td style="padding:4px 0;font-size:13px;color:#64748B;">Start Date</td><td style="padding:4px 0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${this.escapeHtml(startDate)}</td></tr>
-        <tr><td style="padding:4px 0;font-size:13px;color:#64748B;">End Date</td><td style="padding:4px 0;font-size:13px;color:#0F172A;font-weight:600;text-align:right;">${this.escapeHtml(endDate)}</td></tr>
-        <tr><td style="padding:4px 0;font-size:13px;color:#64748B;">Value</td><td style="padding:4px 0;font-size:18px;color:#0F766E;font-weight:700;text-align:right;">${this.escapeHtml(value)}</td></tr>
+<body style="margin:0;padding:0;background:#F1F6F9;font-family:Arial,Helvetica,sans-serif;color:#192A33;">
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;background:#F1F6F9;"><tr><td style="padding:32px 16px;">
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:620px;margin:0 auto;background:#FFFFFF;border:1px solid #DAE3E8;">
+    <tr><td style="padding:26px 30px 20px;border-bottom:1px solid #E7EDF0;">${logoHtml}<p style="margin:${logoCid ? '10px' : '0'} 0 0;font-size:15px;font-weight:700;color:#192A33;">${this.escapeHtml(company.companyName || 'Zodo')}</p></td></tr>
+    <tr><td style="padding:0;"><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;height:5px;"><tr><td width="25%" style="background:#50ABD7;line-height:5px;">&nbsp;</td><td width="25%" style="background:#7CB447;line-height:5px;">&nbsp;</td><td width="25%" style="background:#ED862F;line-height:5px;">&nbsp;</td><td width="25%" style="background:#F5C444;line-height:5px;">&nbsp;</td></tr></table></td></tr>
+    <tr><td style="padding:32px 30px 28px;">
+      <p style="margin:0 0 8px;color:#64737A;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Contract ${this.escapeHtml(contractNumber)}</p>
+      <h1 style="margin:0 0 22px;color:#192A33;font-size:26px;line-height:1.25;">Ready for your signature</h1>
+      <p style="margin:0 0 12px;font-size:15px;line-height:1.6;">Hi ${this.escapeHtml(recipientName)},</p>
+      <p style="margin:0 0 24px;color:#43545D;font-size:15px;line-height:1.65;">Please review the attached contract and use the secure link below to sign it. If anything needs to change, contact us before signing.</p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:100%;background:#F7FAFB;border:1px solid #E3EAEF;margin-bottom:26px;">
+        <tr><td style="padding:18px 20px;">
+          <p style="margin:0 0 8px;font-size:16px;font-weight:700;color:#192A33;">${this.escapeHtml(contract.title || 'Sales Contract')}</p>
+          <p style="margin:0 0 6px;font-size:13px;color:#53646D;">Term: ${this.escapeHtml(startDate)} to ${this.escapeHtml(endDate)}</p>
+          <p style="margin:0;font-size:16px;font-weight:700;color:#377FA8;">${this.escapeHtml(value)}</p>
+        </td></tr>
       </table>
-    </div>
-    <p style="margin:0;font-size:13px;color:#64748B;">Thank you,<br>${this.escapeHtml(company.companyName || 'ZODO CRM')}</p>
-  </div>
-</div>
+      <p style="margin:0 0 22px;"><a href="${this.escapeHtml(signingUrl)}" style="display:inline-block;background:#377FA8;color:#FFFFFF;text-decoration:none;padding:14px 22px;border-radius:4px;font-size:15px;font-weight:700;">Review and sign contract</a></p>
+      <p style="margin:0;color:#62727A;font-size:12px;line-height:1.6;overflow-wrap:anywhere;">This private link expires in 14 days. If the button does not work, open:<br><a href="${this.escapeHtml(signingUrl)}" style="color:#377FA8;">${this.escapeHtml(signingUrl)}</a></p>
+    </td></tr>
+    <tr><td style="padding:20px 30px;border-top:1px solid #E7EDF0;color:#62727A;font-size:13px;line-height:1.5;">Sent by ${this.escapeHtml(company.companyName || 'Zodo')}${company.email ? `<br>Questions? Reply to ${this.escapeHtml(company.email)}` : ''}</td></tr>
+  </table>
+</td></tr></table>
 </body>
 </html>`;
         const text = [
             `Hi ${recipientName},`,
             '',
             `Your contract ${contractNumber} is attached as a PDF.`,
+            `Review and sign: ${signingUrl}`,
+            'This signing link expires in 14 days.',
             `Title: ${contract.title || 'Sales Contract'}`,
             `Start date: ${startDate}`,
             `End date: ${endDate}`,
@@ -152,7 +158,7 @@ export class ContractsService {
 
     private assertStatusTransition(from: ContractStatus, to: ContractStatus) {
         const allowed: Record<ContractStatus, ContractStatus[]> = {
-            DRAFT: ['SENT', 'ACTIVE', 'CANCELLED', 'EXPIRED'],
+            DRAFT: ['SENT', 'CANCELLED', 'EXPIRED'],
             SENT: ['ACTIVE', 'CANCELLED', 'EXPIRED'],
             ACTIVE: ['COMPLETED'],
             COMPLETED: [],
@@ -315,6 +321,12 @@ export class ContractsService {
         const contract = await prisma.$transaction(async (tx) => {
             const existing = await contractsRepository.findById(id, tenantId, tx);
             if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            if (existing.status !== 'DRAFT') {
+                throw new ConflictError('Sent contracts cannot be edited. Create a new draft for revised terms.', ErrorCodes.INVALID_INPUT);
+            }
+            if (data.status === 'ACTIVE') {
+                throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
+            }
             const links = await this.validateContractLinks(tenantId, {
                 clientId: data.clientId ?? existing.clientId,
                 contactId: data.contactId === undefined ? existing.contactId : data.contactId,
@@ -324,7 +336,7 @@ export class ContractsService {
             const fields = data.projectId === undefined && !existing.projectId && links.projectId
                 ? { ...data, projectId: links.projectId }
                 : data;
-            if (data.status === 'SENT' && existing.status !== 'SENT') {
+            if (data.status === 'SENT') {
                 throw new BadRequestError('Use the contract send action to email this contract before marking it sent.', ErrorCodes.INVALID_INPUT);
             }
             if (!data.status || data.status === existing.status) {
@@ -362,16 +374,156 @@ export class ContractsService {
 
     async updateStatus(id: string, tenantId: string, status: ContractStatus, actorUserId?: string, eventOverrides: Record<string, unknown> = {}) {
         if (status === 'SENT') return this.send(id, tenantId, actorUserId);
+        if (status === 'ACTIVE') throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
         const transition = await this.transitionStatus(id, tenantId, status, eventOverrides);
+        if (['CANCELLED', 'EXPIRED'].includes(status)) {
+            await db.contract.updateMany({ where: { id, tenantId }, data: { signingStatus: 'REVOKED', signingTokenHash: null, signingTokenEncrypted: null } });
+        }
         return transition.contract;
     }
 
-    async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string) {
+    private signingSnapshot(contract: any) {
+        return {
+            contractNumber: contract.contractNumber,
+            title: contract.title,
+            description: contract.description,
+            clientName: contract.client?.clientName || '',
+            value: Number(contract.value || 0),
+            currency: contract.currency || 'CAD',
+            startDate: contract.startDate,
+            endDate: contract.endDate,
+            terms: contract.terms,
+            notes: contract.notes,
+        };
+    }
+
+    private signingUrl(token: string) {
+        return `${config.frontend.url.replace(/\/$/, '')}/contract/sign/${encodeURIComponent(token)}`;
+    }
+
+    async getSigningUrlForTenant(tenantId: string, contractId: string) {
+        const contract = await db.contract.findFirst({ where: { id: contractId, tenantId, status: 'SENT' }, select: { signingTokenEncrypted: true, signingExpiresAt: true, signingStatus: true } });
+        const token = decryptSecret(contract?.signingTokenEncrypted);
+        if (!token || contract?.signingStatus !== 'ISSUED' || !contract.signingExpiresAt || new Date(contract.signingExpiresAt).getTime() <= Date.now()) {
+            throw new ConflictError('Contract signing link is unavailable or expired. Resend the contract before sending a reminder.');
+        }
+        return this.signingUrl(token);
+    }
+
+    private async prepareSigningLink(contract: any, tenantId: string, recipientEmail: string) {
+        const existingToken = decryptSecret(contract.signingTokenEncrypted);
+        if (existingToken && contract.signingTokenHash && contract.signingExpiresAt &&
+            new Date(contract.signingExpiresAt).getTime() > Date.now() && contract.signingRecipientEmail === recipientEmail &&
+            contract.signingStatus === 'ISSUED') {
+            return { token: existingToken, snapshot: contract.signingSnapshot || this.signingSnapshot(contract) };
+        }
+        const token = crypto.randomBytes(32).toString('base64url');
+        const company = await this.getCompanyProfile(tenantId);
+        const snapshot = { ...this.signingSnapshot(contract), companyName: company.companyName, logoUrl: company.logoUrl };
+        const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+        const changed = await db.contract.updateMany({
+            where: { id: contract.id, tenantId, status: contract.status },
+            data: {
+                signingTokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+                signingTokenEncrypted: encryptSecret(token),
+                signingRecipientEmail: recipientEmail,
+                signingExpiresAt: expiresAt,
+                signingStatus: 'ISSUED',
+                signingProcessingAt: null,
+                signingSnapshot: snapshot,
+                signerName: null,
+                signingConsentAt: null,
+                signerIpHash: null,
+                signerUserAgent: null,
+            },
+        });
+        if (changed.count !== 1) throw new ConflictError('Contract changed while preparing the signing link. Refresh and retry.');
+        return { token, snapshot };
+    }
+
+    private async deliverContractEmail(contract: any, tenantId: string, recipientEmail: string, actorUserId?: string) {
+        const { token, snapshot } = await this.prepareSigningLink(contract, tenantId, recipientEmail);
+        const company = await this.getCompanyProfile(tenantId);
+        const recipientName = contract.contact?.contactName || contract.client?.clientName || 'Customer';
+        const { buffer, fileName } = await this.renderContractPdf(snapshot, undefined, tenantId);
+        const document = await this.saveContractPdfToDocuments(tenantId, contract.id, actorUserId, 'sent', { buffer, fileName });
+        await db.contract.updateMany({
+            where: { id: contract.id, tenantId, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') },
+            data: { sentFileId: document.id },
+        });
+        const logoAttachment = await this.loadLogoEmailAttachment(company.logoUrl, tenantId);
+        const emailContent = this.buildContractEmailContent({ contract, company, recipientName, logoCid: logoAttachment?.cid || null, signingUrl: this.signingUrl(token) });
+        const delivery = await tenantMailerService.sendTenantEmail({
+            tenantId,
+            useSystemSender: true,
+            preferredUserId: actorUserId,
+            to: recipientEmail,
+            subject: `Contract ${contract.contractNumber} from ${company.companyName}`,
+            html: emailContent.html,
+            text: emailContent.text,
+            relatedEntityType: 'Contract',
+            relatedEntityId: contract.id,
+            attachments: [
+                { filename: fileName, content: buffer, contentType: 'application/pdf' },
+                ...(logoAttachment ? [logoAttachment] : []),
+            ],
+        });
+        if (!delivery.sent) {
+            const errorMessage = delivery.error || 'Check the configured SMTP credentials and try again.';
+            if (this.isAuthenticationError(errorMessage)) {
+                throw new BadRequestError(`Contract email delivery failed because the configured SMTP credentials were rejected. ${errorMessage}`, ErrorCodes.INVALID_INPUT);
+            }
+            throw new ServiceUnavailableError(`Contract email delivery failed. ${errorMessage}`);
+        }
+        await db.contract.updateMany({ where: { id: contract.id, tenantId, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') }, data: { signingEmailSentAt: new Date() } });
+        return { delivery, recipientEmail };
+    }
+
+    async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string, requestId?: string) {
         const existing = await contractsRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        if (['SENT', 'ACTIVE', 'COMPLETED'].includes(existing.status)) return toContractResponseDto(existing);
+        if (['ACTIVE', 'COMPLETED'].includes(existing.status)) return toContractResponseDto(existing);
         if (['CANCELLED', 'EXPIRED'].includes(existing.status)) {
             throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
+        }
+
+        if (existing.status === 'SENT') {
+            const recipientEmail = String(recipientEmailOverride || existing.signingRecipientEmail || existing.contact?.email || existing.client?.primaryEmail || '').trim();
+            if (!recipientEmail) throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+            const uncertainDelivery = await db.automationIdempotencyKey.findFirst({
+                where: {
+                    tenantId, entityType: 'Contract', entityId: id,
+                    eventName: { in: ['contract.send', 'contract.resend'] }, status: 'NEEDS_REVIEW',
+                },
+                select: { id: true },
+            });
+            if (uncertainDelivery) throw new ConflictError('A previous contract email delivery needs review before resending.');
+            const bucket = Math.floor(Date.now() / 60_000);
+            const key = automationIdempotencyService.buildKey(tenantId, 'contract.resend', 'Contract', id,
+                requestId ? `email-request:${requestId}` : `legacy-email:${bucket}`);
+            const attempt = await automationIdempotencyService.runOnce(tenantId, key,
+                { eventName: 'contract.resend', entityType: 'Contract', entityId: id, actionType: 'email' },
+                async () => {
+                    await this.deliverContractEmail(existing, tenantId, recipientEmail, actorUserId);
+                    return toContractResponseDto(existing);
+                });
+            if (!attempt.executed) {
+                if (attempt.skippedReason === 'duplicate') {
+                    const latest = await contractsRepository.findById(id, tenantId);
+                    if (latest?.signingEmailSentAt) return toContractResponseDto(latest);
+                }
+                throw new ConflictError(attempt.skippedReason === 'max_retries'
+                    ? 'Contract email retry limit reached. Review the failed delivery before resending.'
+                    : 'Contract resend is already in progress or needs review.');
+            }
+            activityLogger.log({
+                tenantId, entityType: 'Contract', entityId: id, action: 'UPDATE', module: 'contracts',
+                description: `Contract "${existing.contractNumber}" resent to ${recipientEmail}`,
+                userId: actorUserId,
+                metadata: { recipientEmail },
+            });
+            const latest = await contractsRepository.findById(id, tenantId);
+            return latest ? toContractResponseDto(latest) : attempt.result || toContractResponseDto(existing);
         }
 
         const key = automationIdempotencyService.buildKey(tenantId, 'contract.send', 'Contract', id, 'email');
@@ -387,39 +539,23 @@ export class ContractsService {
                     throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
                 }
 
-                const recipientEmail = String(recipientEmailOverride || (current as any).contact?.email || (current as any).client?.primaryEmail || '').trim();
+                if (current.signingEmailSentAt && recipientEmailOverride &&
+                    recipientEmailOverride.trim().toLowerCase() !== String(current.signingRecipientEmail || '').toLowerCase()) {
+                    throw new ConflictError('The contract email was already accepted for another recipient. Finish that send before changing the recipient.');
+                }
+                const recipientEmail = String(current.signingEmailSentAt
+                    ? current.signingRecipientEmail
+                    : recipientEmailOverride || (current as any).contact?.email || (current as any).client?.primaryEmail || '').trim();
                 if (!recipientEmail) {
                     throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
                 }
 
-                const company = await this.getCompanyProfile(tenantId);
-                const recipientName = (current as any).contact?.contactName || (current as any).client?.clientName || 'Customer';
-                const { buffer, fileName } = await this.generatePdf(id, tenantId);
-                const logoAttachment = await this.loadLogoEmailAttachment(company.logoUrl);
-                const emailContent = this.buildContractEmailContent({ contract: current, company, recipientName, logoCid: logoAttachment?.cid || null });
-                const attachments = [
-                    { filename: fileName, content: buffer, contentType: 'application/pdf' },
-                    ...(logoAttachment ? [logoAttachment] : []),
-                ];
-                const delivery = await tenantMailerService.sendTenantEmail({
-                    tenantId,
-                    useSystemSender: true,
-                    preferredUserId: actorUserId,
-                    to: recipientEmail,
-                    subject: `Contract ${current.contractNumber} from ${company.companyName}`,
-                    html: emailContent.html,
-                    text: emailContent.text,
-                    relatedEntityType: 'Contract',
-                    relatedEntityId: id,
-                    attachments,
-                });
-                if (!delivery.sent) {
-                    const errorMessage = delivery.error || 'Check the configured SMTP credentials and try again.';
-                    if (this.isAuthenticationError(errorMessage)) {
-                        throw new BadRequestError(`Contract email delivery failed because the configured SMTP credentials were rejected. ${errorMessage}`, ErrorCodes.INVALID_INPUT);
-                    }
-                    throw new ServiceUnavailableError(`Contract email delivery failed. ${errorMessage}`);
+                if (current.signingEmailSentAt && (!current.signingTokenHash || !current.sentFileId)) {
+                    throw new ConflictError('Contract delivery needs review: the signing link or PDF is missing.');
                 }
+                const delivery = current.signingEmailSentAt
+                    ? { senderEmail: undefined }
+                    : (await this.deliverContractEmail(current, tenantId, recipientEmail, actorUserId)).delivery;
 
                 const transition = await this.transitionStatus(id, tenantId, 'SENT', {
                     emailAlreadySent: true,
@@ -446,23 +582,13 @@ export class ContractsService {
     }
 
     async sign(id: string, tenantId: string, actorUserId?: string) {
-        const transition = await this.transitionStatus(id, tenantId, 'ACTIVE');
-        if (transition.changed) {
-            activityLogger.log({
-                tenantId,
-                entityType: 'Contract',
-                entityId: id,
-                action: 'STATUS_CHANGE',
-                module: 'contracts',
-                description: `Contract "${transition.contract.contractNumber}" signed`,
-                userId: actorUserId,
-            });
-        }
-        return transition.contract;
+        void id; void tenantId; void actorUserId;
+        throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
     }
 
     async decline(id: string, tenantId: string, actorUserId?: string, reason?: string) {
         const transition = await this.transitionStatus(id, tenantId, 'CANCELLED', { reason });
+        await db.contract.updateMany({ where: { id, tenantId }, data: { signingStatus: 'REVOKED', signingTokenHash: null, signingTokenEncrypted: null } });
         if (transition.changed) {
             activityLogger.log({
                 tenantId,
@@ -478,36 +604,58 @@ export class ContractsService {
         return transition.contract;
     }
 
-    async generatePdf(id: string, tenantId: string): Promise<{ buffer: Buffer; fileName: string }> {
-        const contract = await contractsRepository.findById(id, tenantId);
-        if (!contract) throw new Error('Contract not found');
-
+    private async renderContractPdf(contract: any, signature?: { signerName: string; signedAt: Date; documentHash: string }, tenantId?: string): Promise<{ buffer: Buffer; fileName: string }> {
         const { jsPDF } = await import('jspdf');
         const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
         const margin = 18;
         const pageWidth = doc.internal.pageSize.getWidth();
-        let y = 24;
+        const accents: Array<[number, number, number]> = [[80, 171, 215], [124, 180, 71], [237, 134, 47], [245, 196, 68]];
+        accents.forEach(([red, green, blue], index) => {
+            doc.setFillColor(red, green, blue);
+            doc.rect((pageWidth / 4) * index, 0, pageWidth / 4 + 0.1, 3, 'F');
+        });
+        let y = 28;
+        if (tenantId && contract.logoUrl) {
+            const logo = await this.loadLogoEmailAttachment(contract.logoUrl, tenantId);
+            if (logo && ['image/png', 'image/jpeg'].includes(logo.contentType)) {
+                try {
+                    const format = logo.contentType === 'image/png' ? 'PNG' : 'JPEG';
+                    const properties = doc.getImageProperties(logo.content.toString('base64'));
+                    const ratio = Math.min(50 / properties.width, 16 / properties.height);
+                    const height = properties.height * ratio;
+                    doc.addImage(logo.content.toString('base64'), format, margin, y - 11, properties.width * ratio, height);
+                    y += Math.max(height - 5, 8);
+                } catch {
+                    // The company name remains visible when a stored logo cannot be embedded.
+                }
+            }
+        }
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(75, 90, 100);
+        doc.text(String(contract.companyName || 'Zodo'), margin, y);
+        doc.setTextColor(25, 42, 51);
+        y += 11;
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(20);
         doc.text('Contract', margin, y);
         doc.setFontSize(11);
         doc.setFont('helvetica', 'normal');
-        doc.text((contract as any).contractNumber || id, pageWidth - margin, y, { align: 'right' });
+        doc.text(contract.contractNumber || 'Contract', pageWidth - margin, y, { align: 'right' });
         y += 14;
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(14);
-        doc.text((contract as any).title || 'Sales Contract', margin, y);
+        doc.text(contract.title || 'Sales Contract', margin, y);
         y += 8;
 
         const rows = [
-            ['Client', (contract as any).client?.clientName || ''],
-            ['Status', String((contract as any).status || '')],
-            ['Value', `${(contract as any).currency || 'CAD'} ${Number((contract as any).value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`],
-            ['Start Date', new Date((contract as any).startDate).toLocaleDateString()],
-            ['End Date', new Date((contract as any).endDate).toLocaleDateString()],
-            ['Signed At', (contract as any).signedAt ? new Date((contract as any).signedAt).toLocaleString() : 'Not signed'],
+            ['Client', contract.clientName || contract.client?.clientName || ''],
+            ['Status', signature ? 'Signed' : 'For signature'],
+            ['Value', `${contract.currency || 'CAD'} ${Number(contract.value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`],
+            ['Start Date', new Date(contract.startDate).toLocaleDateString()],
+            ['End Date', new Date(contract.endDate).toLocaleDateString()],
         ];
 
         doc.setFontSize(10);
@@ -537,13 +685,240 @@ export class ContractsService {
             y += lines.length * 5;
         };
 
-        addSection('Description', (contract as any).description);
-        addSection('Terms', (contract as any).terms);
-        addSection('Notes', (contract as any).notes);
+        addSection('Description', contract.description);
+        addSection('Terms', contract.terms);
+        addSection('Notes', contract.notes);
+
+        if (signature) {
+            if (y > 225) { doc.addPage(); y = 24; }
+            y += 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(12);
+            doc.text('Electronic signature', margin, y);
+            y += 8;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text(`Signed by: ${signature.signerName}`, margin, y);
+            y += 6;
+            doc.text(`Signed at: ${signature.signedAt.toISOString()}`, margin, y);
+            y += 6;
+            doc.text('The signer confirmed agreement to this contract electronically.', margin, y);
+            y += 6;
+            doc.setFontSize(8);
+            doc.text(`Original document SHA-256: ${signature.documentHash}`, margin, y);
+        }
 
         const buffer = Buffer.from(doc.output('arraybuffer'));
-        const contractNumber = String((contract as any).contractNumber || id).replace(/[^a-zA-Z0-9._-]/g, '_');
-        return { buffer, fileName: `contract-${contractNumber}.pdf` };
+        const contractNumber = String(contract.contractNumber || 'contract').replace(/[^a-zA-Z0-9._-]/g, '_');
+        return { buffer, fileName: `${signature ? 'signed-' : ''}contract-${contractNumber}.pdf` };
+    }
+
+    async generatePdf(id: string, tenantId: string): Promise<{ buffer: Buffer; fileName: string }> {
+        const contract = await contractsRepository.findById(id, tenantId);
+        if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.signedFileId) {
+            return this.readStoredPdf(tenantId, contract.signedFileId);
+        }
+        return this.renderContractPdf(contract.signingSnapshot || this.signingSnapshot(contract), undefined, tenantId);
+    }
+
+    private async readStoredPdf(tenantId: string, fileId: string) {
+        const stored = await filesService.download(fileId, tenantId);
+        return { buffer: await fs.readFile(stored.filePath), fileName: stored.fileName };
+    }
+
+    private async findBySigningToken(token: string) {
+        if (!/^[A-Za-z0-9_-]{40,100}$/.test(token)) throw new NotFoundError('Signing link not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        const hash = crypto.createHash('sha256').update(token).digest('hex');
+        const contract = await db.contract.findFirst({ where: { signingTokenHash: hash } });
+        if (contract?.signingStatus === 'PROCESSING' && contract.signingProcessingAt &&
+            new Date(contract.signingProcessingAt).getTime() < Date.now() - 10 * 60_000) {
+            const recovered = await db.contract.updateMany({
+                where: { id: contract.id, tenantId: contract.tenantId, status: 'SENT', signingStatus: 'PROCESSING', signingProcessingAt: contract.signingProcessingAt },
+                data: { signingStatus: 'ISSUED', signingProcessingAt: null },
+            });
+            if (recovered.count === 1) contract.signingStatus = 'ISSUED';
+        }
+        if (!contract || !contract.signingSnapshot || !['SENT', 'ACTIVE'].includes(contract.status) ||
+            !contract.signingExpiresAt || new Date(contract.signingExpiresAt).getTime() <= Date.now() ||
+            !['ISSUED', 'PROCESSING', 'SIGNED'].includes(contract.signingStatus)) {
+            throw new NotFoundError('This signing link is invalid or has expired. Request a new link.', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        return { contract, hash };
+    }
+
+    async getPublicSigning(token: string) {
+        const { contract } = await this.findBySigningToken(token);
+        const snapshot = contract.signingSnapshot as Record<string, unknown>;
+        return {
+            contract: snapshot,
+            company: { name: snapshot.companyName || 'Zodo', logoUrl: snapshot.logoUrl || null },
+            recipientEmail: contract.signingRecipientEmail,
+            expiresAt: contract.signingExpiresAt,
+            signedAt: contract.signedAt,
+            signerName: contract.signerName,
+            canSign: contract.status === 'SENT' && contract.signingStatus === 'ISSUED',
+        };
+    }
+
+    async getPublicSigningPdf(token: string) {
+        const { contract } = await this.findBySigningToken(token);
+        const fileId = contract.signedFileId || contract.sentFileId;
+        if (!fileId) throw new ServiceUnavailableError('The contract PDF is not available. Please ask the sender to resend it.');
+        return this.readStoredPdf(contract.tenantId, fileId);
+    }
+
+    private async appendSignaturePdf(original: Buffer, contract: any, signerName: string, signedAt: Date, documentHash: string) {
+        const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+        const sharp = (await import('sharp')).default;
+        const pdf = await PDFDocument.load(original);
+        const page = pdf.addPage([612, 792]);
+        const regular = await pdf.embedFont(StandardFonts.Helvetica);
+        const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+        const ink = rgb(25 / 255, 42 / 255, 51 / 255);
+        const muted = rgb(98 / 255, 114 / 255, 122 / 255);
+        const accents: Array<[number, number, number]> = [[80, 171, 215], [124, 180, 71], [237, 134, 47], [245, 196, 68]];
+        accents.forEach(([red, green, blue], index) => page.drawRectangle({ x: index * 153, y: 786, width: 153, height: 6, color: rgb(red / 255, green / 255, blue / 255) }));
+        page.drawText(String(contract.companyName || 'Zodo'), { x: 54, y: 730, size: 14, font: bold, color: ink });
+        page.drawText('Electronic signature certificate', { x: 54, y: 668, size: 22, font: bold, color: ink });
+        page.drawText(`Contract ${String(contract.contractNumber || '')}`, { x: 54, y: 632, size: 12, font: regular, color: muted });
+        page.drawText('The signer reviewed the contract and confirmed agreement electronically.', { x: 54, y: 592, size: 11, font: regular, color: ink });
+        page.drawText('SIGNED BY', { x: 54, y: 538, size: 10, font: bold, color: muted });
+        const fontSize = Math.max(18, Math.min(36, Math.floor(1500 / Math.max(signerName.length, 1))));
+        const signatureSvg = `<svg width="1000" height="96" xmlns="http://www.w3.org/2000/svg"><text x="2" y="66" font-family="sans-serif" font-size="${fontSize}" fill="#192a33">${this.escapeHtml(signerName)}</text></svg>`;
+        const signatureImage = await pdf.embedPng(await sharp(Buffer.from(signatureSvg)).png().toBuffer());
+        page.drawImage(signatureImage, { x: 54, y: 466, width: 500, height: 48 });
+        page.drawLine({ start: { x: 54, y: 462 }, end: { x: 558, y: 462 }, thickness: 1, color: rgb(218 / 255, 227 / 255, 232 / 255) });
+        page.drawText(`Signed at ${signedAt.toISOString()}`, { x: 54, y: 431, size: 11, font: regular, color: ink });
+        page.drawText('Original PDF SHA-256', { x: 54, y: 384, size: 10, font: bold, color: muted });
+        page.drawText(documentHash, { x: 54, y: 365, size: 9, font: regular, color: ink });
+        page.drawText('A copy of the signed document is stored in the sender\'s CRM Documents.', { x: 54, y: 91, size: 10, font: regular, color: muted });
+        pdf.setCreationDate(signedAt);
+        pdf.setModificationDate(signedAt);
+        const safeNumber = String(contract.contractNumber || 'contract').replace(/[^a-zA-Z0-9._-]/g, '_');
+        return { buffer: Buffer.from(await pdf.save()), fileName: `signed-contract-${safeNumber}.pdf` };
+    }
+
+    private async saveSignedPdf(contract: any, buffer: Buffer, fileName: string, evidence: Record<string, unknown>) {
+        const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+        const existing = await db.file.findFirst({
+            where: {
+                tenantId: contract.tenantId,
+                deletedAt: null,
+                documentMetadata: { is: { linkedEntityType: 'Contract', linkedEntityId: contract.id, description: 'Electronically signed contract PDF', metadata: { path: ['signingTokenHash'], equals: contract.signingTokenHash } } },
+            },
+        });
+        if (existing) return existing.id as string;
+
+        const attachMetadata = async (fileId: string) => {
+            const categories = await documentsService.categories(contract.tenantId);
+            const category = categories.find((entry: any) => String(entry.name).toLowerCase() === 'contracts');
+            await documentsService.update(fileId, contract.tenantId, {
+                categoryId: category?.id,
+                documentType: 'pdf',
+                linkedEntityType: 'Contract',
+                linkedEntityId: contract.id,
+                description: 'Electronically signed contract PDF',
+            });
+            await db.documentMetadata.updateMany({
+                where: { tenantId: contract.tenantId, fileId },
+                data: { metadata: { variant: 'signed', ...evidence } },
+            });
+        };
+        const partialFile = await db.file.findFirst({
+            where: { tenantId: contract.tenantId, deletedAt: null, checksum, originalName: fileName, clientId: contract.clientId },
+        });
+        if (partialFile) {
+            await attachMetadata(partialFile.id);
+            return partialFile.id as string;
+        }
+
+        const uploadDir = path.join(config.upload.uploadPath, contract.tenantId);
+        await fs.mkdir(uploadDir, { recursive: true });
+        const storagePath = path.join(uploadDir, `${crypto.randomUUID()}-${fileName}`);
+        await fs.writeFile(storagePath, buffer);
+        let registered = false;
+        try {
+            const saved = await filesService.create(contract.tenantId, {
+                name: fileName,
+                originalName: fileName,
+                mimeType: 'application/pdf',
+                size: buffer.length,
+                path: storagePath,
+                extension: '.pdf',
+                checksum,
+                clientId: contract.clientId,
+                projectId: contract.projectId || null,
+                quoteId: contract.quoteId || null,
+            });
+            registered = true;
+            await attachMetadata(saved.id);
+            return saved.id;
+        } catch (error) {
+            if (!registered) await fs.unlink(storagePath).catch(() => undefined);
+            throw error;
+        }
+    }
+
+    async signPublicContract(token: string, signerName: string, ipAddress?: string, userAgent?: string) {
+        const { contract, hash } = await this.findBySigningToken(token);
+        if (contract.status === 'ACTIVE' && contract.signingStatus === 'SIGNED' && contract.signedFileId) {
+            return { signedAt: contract.signedAt, fileId: contract.signedFileId };
+        }
+        if (contract.status !== 'SENT' || contract.signingStatus !== 'ISSUED') {
+            throw new ConflictError('This contract is already being signed or is no longer available.');
+        }
+        const name = signerName.trim();
+        if (contract.signerName && contract.signerName !== name) {
+            throw new ConflictError('A different signer already started this request. Ask the sender for a new signing link.');
+        }
+        const startedAt = new Date();
+        const consentAt = contract.signingConsentAt ? new Date(contract.signingConsentAt) : startedAt;
+        const claim = await db.contract.updateMany({
+            where: { id: contract.id, tenantId: contract.tenantId, status: 'SENT', signingStatus: 'ISSUED', signingTokenHash: hash, signingExpiresAt: { gt: startedAt } },
+            data: { signingStatus: 'PROCESSING', signingProcessingAt: startedAt, signingConsentAt: consentAt, signerName: name },
+        });
+        if (claim.count !== 1) throw new ConflictError('This signing link is already in use or has expired.');
+        try {
+            if (!contract.sentFileId) throw new ServiceUnavailableError('The original contract PDF is missing. Ask the sender to resend the contract.');
+            const original = await this.readStoredPdf(contract.tenantId, contract.sentFileId);
+            const originalBuffer = original.buffer;
+            const documentHash = crypto.createHash('sha256').update(originalBuffer).digest('hex');
+            const signedAt = consentAt;
+            const signed = await this.appendSignaturePdf(originalBuffer, contract.signingSnapshot, name, signedAt, documentHash);
+            const ipHash = ipAddress ? crypto.createHmac('sha256', config.settings.encryptionKey).update(ipAddress).digest('hex') : null;
+            const fileId = await this.saveSignedPdf(contract, signed.buffer, signed.fileName, {
+                signerName: name,
+                signedAt: signedAt.toISOString(),
+                originalDocumentSha256: documentHash,
+                signingTokenHash: hash,
+                signerIpHash: ipHash,
+                signerUserAgent: userAgent?.slice(0, 500) || null,
+            });
+            const signedChecksum = crypto.createHash('sha256').update(signed.buffer).digest('hex');
+            await prisma.$transaction(async (tx) => {
+                const changed = await tx.contract.updateMany({
+                    where: { id: contract.id, tenantId: contract.tenantId, status: 'SENT', signingStatus: 'PROCESSING', signingTokenHash: hash },
+                    data: {
+                        status: 'ACTIVE', signedAt, signerName: name, signedFileId: fileId,
+                        signedPdfChecksum: signedChecksum, signerIpHash: ipHash, signerUserAgent: userAgent?.slice(0, 500) || null,
+                        signingStatus: 'SIGNED', signingProcessingAt: null,
+                    },
+                });
+                if (changed.count !== 1) throw new ConflictError('Contract changed during signing. Please contact the sender.');
+                const updated = await contractsRepository.findById(contract.id, contract.tenantId, tx);
+                if (!updated) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+                await this.enqueueStatusEvent(tx, updated, contract.tenantId, 'ACTIVE');
+            });
+            activityLogger.log({ tenantId: contract.tenantId, entityType: 'Contract', entityId: contract.id, action: 'STATUS_CHANGE', module: 'contracts', description: `Contract signed electronically by ${name}`, metadata: { fileId, originalDocumentSha256: documentHash } });
+            return { signedAt, fileId };
+        } catch (error) {
+            await db.contract.updateMany({
+                where: { id: contract.id, tenantId: contract.tenantId, status: 'SENT', signingStatus: 'PROCESSING', signingTokenHash: hash },
+                data: { signingStatus: 'ISSUED', signingProcessingAt: null },
+            }).catch(() => undefined);
+            throw error;
+        }
     }
 
     async saveContractPdfToDocuments(
@@ -551,15 +926,24 @@ export class ContractsService {
         contractId: string,
         actorUserId?: string,
         variant: 'sent' | 'signed' = 'sent',
+        rendered?: { buffer: Buffer; fileName: string },
     ) {
         const contract = await contractsRepository.findById(contractId, tenantId);
         if (!contract) throw new Error('Contract not found');
 
-        const description = variant === 'signed' ? 'Signed contract PDF' : 'Contract PDF';
+        if (variant === 'signed') {
+            if (!contract.signedFileId) throw new ConflictError('This contract has no signed document yet. Ask the recipient to use the signing link.');
+            return documentsService.get(contract.signedFileId, tenantId);
+        }
+
+        const description = 'Contract PDF';
+        const { buffer, fileName } = rendered || await this.generatePdf(contractId, tenantId);
+        const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
         const existing = await db.file.findFirst({
             where: {
                 tenantId,
                 deletedAt: null,
+                checksum,
                 documentMetadata: {
                     is: {
                         linkedEntityType: 'Contract',
@@ -572,9 +956,8 @@ export class ContractsService {
         });
         if (existing) return documentsService.get(existing.id, tenantId);
 
-        const { buffer, fileName } = await this.generatePdf(contractId, tenantId);
         const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const uploadDir = path.join(process.cwd(), 'uploads', tenantId);
+        const uploadDir = path.join(config.upload.uploadPath, tenantId);
         await fs.mkdir(uploadDir, { recursive: true });
         const storagePath = path.join(uploadDir, `${crypto.randomUUID()}-${safeFileName}`);
         await fs.writeFile(storagePath, buffer);
@@ -586,7 +969,7 @@ export class ContractsService {
             size: buffer.length,
             path: storagePath,
             extension: '.pdf',
-            checksum: crypto.createHash('sha256').update(buffer).digest('hex'),
+            checksum,
             clientId: (contract as any).client?.id || (contract as any).clientId || null,
             projectId: (contract as any).projectId || null,
             quoteId: (contract as any).quoteId || null,
@@ -622,7 +1005,7 @@ export class ContractsService {
             entityId: contractId,
             action: 'UPDATE',
             module: 'documents',
-            description: `Saved ${variant === 'signed' ? 'signed ' : ''}contract PDF to Documents`,
+            description: 'Saved contract PDF to Documents',
             userId: actorUserId,
             metadata: { fileId: saved.id, variant },
         });

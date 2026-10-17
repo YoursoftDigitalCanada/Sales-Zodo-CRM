@@ -48,6 +48,7 @@ import bookkeepingRoutes from '../modules/accounting-engine/api/bookkeeping.rout
 // import bookingsRoutes from '../modules/bookings/bookings.routes';
 import servicesRoutes from '../modules/services/services.routes';
 import contractsRoutes from '../modules/contracts/contracts.routes';
+import contractsPublicRoutes from '../modules/contracts/contracts.public-routes';
 
 // Proposals module
 import proposalsRoutes from '../modules/proposals/proposals.routes';
@@ -129,6 +130,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.use('/public', (req, _res, next) => requestContextStore.run(req, next));
   apiRouter.use('/public', quotesPublicRoutes);
   apiRouter.use('/public', proposalsPublicRoutes);
+  apiRouter.use('/public', contractsPublicRoutes);
   apiRouter.use('/public/forms', formsPublicRoutes);
   apiRouter.use('/public/website-analytics', websiteAnalyticsPublicRoutes);
   apiRouter.get('/public/files/:shareLink/download', filesController.downloadByShareLink.bind(filesController));

@@ -2522,7 +2522,9 @@ class SalesAutomationService {
     const subject = this.emailReminderSubject(reminder);
     const link = reminder.entityType === 'Proposal' && payload.publicToken
       ? `/proposal/sign/${encodeURIComponent(String(payload.publicToken))}`
-      : undefined;
+      : reminder.entityType === 'Contract'
+        ? await contractsService.getSigningUrlForTenant(reminder.tenantId, reminder.entityId)
+        : undefined;
     const html = this.emailReminderHtml(reminder, payload, link);
     const text = this.emailReminderText(reminder, payload, link);
     const deliveryRun = await this.runSideEffect(
@@ -2588,10 +2590,6 @@ class SalesAutomationService {
     if (!recipient) {
       throw new BadRequestError('Contract email recipient is required', ErrorCodes.VALIDATION_FAILED);
     }
-    const contractNumber = contract?.contractNumber || input.contractNumber || contractId;
-    const subject = `Contract ${contractNumber} ready for review`;
-    const text = `Your contract ${contractNumber} is ready for review. A PDF copy is attached.`;
-    const html = `<p>Your contract <strong>${this.escapeHtml(contractNumber)}</strong> is ready for review. A PDF copy is attached.</p>`;
     return this.runSideEffect(
       tenantId,
       'contract.sent',
@@ -2599,23 +2597,7 @@ class SalesAutomationService {
       contractId,
       `email:${recipient}`,
       'emails',
-      async () => {
-        const { buffer, fileName } = await contractsService.generatePdf(contractId, tenantId);
-        const delivery = await tenantMailerService.sendTenantEmail({
-          tenantId,
-          useSystemSender: true,
-          preferredUserId: input.ownerUserId || contract?.createdBy?.userId || undefined,
-          to: recipient,
-          subject,
-          html,
-          text,
-          attachments: [{ filename: fileName, content: buffer, contentType: 'application/pdf' }],
-          relatedEntityType: 'Contract',
-          relatedEntityId: contractId,
-        });
-        if (!delivery.sent) throw new Error(delivery.error || 'Contract email delivery failed');
-        return delivery;
-      },
+      () => contractsService.send(contractId, tenantId, input.ownerUserId || contract?.createdBy?.userId || undefined, recipient),
       { contractId, recipient },
     );
   }

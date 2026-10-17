@@ -54,3 +54,8 @@ export const contractQuerySchema = z.object({
 export const updateContractStatusSchema = z.object({
     status: z.enum(['DRAFT', 'SENT', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'EXPIRED']),
 });
+
+export const sendContractSchema = z.object({
+    recipientEmail: z.string().email('Enter a valid recipient email').optional(),
+    requestId: z.string().uuid('Request ID must be a valid UUID').optional(),
+});

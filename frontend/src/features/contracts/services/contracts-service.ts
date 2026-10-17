@@ -6,7 +6,7 @@ export interface ContractEntity {
   title: string;
   description?: string | null;
   status: "DRAFT" | "SENT" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "EXPIRED";
-  client: { id: string; clientName: string } | null;
+  client: { id: string; clientName: string; primaryEmail?: string | null } | null;
   clientId?: string;
   contact: { id: string; contactName: string; email?: string | null } | null;
   contactId?: string | null;
@@ -17,6 +17,11 @@ export interface ContractEntity {
   startDate: string;
   endDate: string;
   signedAt?: string | null;
+  signedFileId?: string | null;
+  signerName?: string | null;
+  signingExpiresAt?: string | null;
+  signingRecipientEmail?: string | null;
+  signingEmailSentAt?: string | null;
   terms?: string | null;
   notes?: string | null;
   createdAt: string;
@@ -74,8 +79,8 @@ export async function deleteContract(id: string): Promise<void> {
   await api.delete(`/contracts/${id}`);
 }
 
-export async function sendContract(id: string, recipientEmail?: string): Promise<ContractEntity> {
-  const response = await api.post(`/contracts/${id}/send`, recipientEmail ? { recipientEmail } : {});
+export async function sendContract(id: string, recipientEmail?: string, requestId?: string): Promise<ContractEntity> {
+  const response = await api.post(`/contracts/${id}/send`, { recipientEmail, requestId });
   return response.data?.data || response.data;
 }
 

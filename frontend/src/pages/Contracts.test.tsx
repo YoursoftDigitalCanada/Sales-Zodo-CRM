@@ -5,14 +5,14 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractsPage from "./Contracts";
 
-const { apiGet, createContract, getClients, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, toastError } = vi.hoisted(() => ({
+const { apiGet, createContract, getClients, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
   apiGet: vi.fn(), createContract: vi.fn(), getClients: vi.fn(), getContractContacts: vi.fn(),
   getContracts: vi.fn(), getDealById: vi.fn(), getDeals: vi.fn(), getQuoteById: vi.fn(),
-  getQuotes: vi.fn(), toastError: vi.fn(),
+  getQuotes: vi.fn(), sendContract: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
 }));
 
 vi.mock("@/features/contracts", () => ({
-  createContract, getContractContacts, getContracts,
+  createContract, getContractContacts, getContracts, sendContract,
 }));
 vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDealById, getDeals }));
@@ -22,7 +22,7 @@ vi.mock("@/hooks/usePermissionAccess", () => ({
   useCanPerformAction: () => true,
   useHasPermission: () => true,
 }));
-vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: toastError, success: toastSuccess } }));
 
 describe("contract proposal prefill", () => {
   let container: HTMLDivElement;
@@ -38,6 +38,7 @@ describe("contract proposal prefill", () => {
     getClients.mockReset().mockResolvedValue([]);
     getContractContacts.mockReset().mockResolvedValue([]);
     getContracts.mockReset().mockResolvedValue({ data: [] });
+    sendContract.mockReset().mockResolvedValue({ id: "contract-1", status: "SENT" });
     getDealById.mockReset().mockResolvedValue({
       id: "deal-1", name: "Acme opportunity", quoteId: null,
       client: { id: "client-1", clientName: "Acme" },
@@ -50,6 +51,7 @@ describe("contract proposal prefill", () => {
     });
     getQuotes.mockReset().mockResolvedValue({ data: [] });
     toastError.mockReset();
+    toastSuccess.mockReset();
   });
 
   afterEach(async () => {
@@ -119,5 +121,29 @@ describe("contract proposal prefill", () => {
     expect(apiGet).toHaveBeenCalledWith("/proposals/mirror-1");
     expect(getQuoteById).toHaveBeenCalledWith("quote-1");
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("resends to the saved signing recipient with a stable request ID", async () => {
+    vi.stubGlobal("crypto", { randomUUID: () => "7258d396-afdb-4abd-9ecb-84951d49304c" });
+    getContracts.mockResolvedValueOnce({ data: [{
+      id: "contract-1", contractNumber: "CT-00001", title: "Sales Contract", status: "SENT",
+      client: { id: "client-1", clientName: "Acme", primaryEmail: "company@example.com" },
+      contact: { id: "contact-1", contactName: "Buyer", email: "old@example.com" },
+      signingRecipientEmail: "actual@example.com", signingEmailSentAt: "2026-05-01T10:00:00.000Z",
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
+      value: 2500, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z",
+    }] });
+    await renderAt("");
+    await vi.waitFor(() => expect(document.body.querySelector('button[aria-label="Send CT-00001"]')).not.toBeNull());
+
+    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Send CT-00001"]')!.click());
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("actual@example.com");
+
+    await act(async () => {
+      [...dialog.querySelectorAll("button")].find((button) => button.textContent?.includes("Resend Contract"))!.click();
+    });
+    expect(sendContract).toHaveBeenCalledWith("contract-1", "actual@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
+    expect(toastSuccess).toHaveBeenCalledWith("Contract email accepted for delivery to actual@example.com");
   });
 });

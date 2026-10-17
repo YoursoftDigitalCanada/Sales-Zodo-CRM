@@ -55,7 +55,8 @@ export class ContractsController {
     async send(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
-            const contract = await contractsService.send(req.params.id, tenantId, req.user?.userId, sanitizeBody(req.body)?.recipientEmail);
+            const body = sanitizeBody(req.body);
+            const contract = await contractsService.send(req.params.id, tenantId, req.user?.userId, body?.recipientEmail, body?.requestId);
             res.json(contract);
         } catch (e) { next(e); }
     }

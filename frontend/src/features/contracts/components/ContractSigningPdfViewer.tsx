@@ -21,6 +21,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pageWidth, setPageWidth] = useState(720);
+  const [pageHeight, setPageHeight] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const pageContainerRef = useRef<HTMLDivElement>(null);
@@ -53,7 +54,10 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
       setLoading(false);
     })().catch((cause) => {
       if (!cancelled) {
-        setError(cause instanceof Error ? cause.message : "The contract PDF could not be loaded.");
+        const message = cause instanceof Error ? cause.message : "";
+        setError(message.includes("contract PDF could not be loaded")
+          ? message
+          : "The contract preview could not start. Refresh this page or open the PDF in your browser.");
         setLoading(false);
       }
     });
@@ -67,7 +71,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
   useEffect(() => {
     const container = pageContainerRef.current;
     if (!container) return;
-    const measure = () => setPageWidth(Math.min(900, Math.max(1, container.clientWidth - 32)));
+    const measure = () => setPageWidth(Math.min(780, Math.max(1, container.clientWidth - 40)));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
@@ -91,11 +95,14 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
       if (!context) throw new Error("This browser cannot display the contract PDF.");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
-      canvas.style.width = `${pageWidth}px`;
+      canvas.style.width = `${Math.ceil(viewport.width / pixelRatio)}px`;
       canvas.style.height = `${Math.ceil(viewport.height / pixelRatio)}px`;
       renderTask = page.render({ canvas, canvasContext: context, viewport });
       await renderTask.promise;
-      if (!cancelled) onReady(true);
+      if (!cancelled) {
+        setPageHeight(Math.ceil(viewport.height / pixelRatio));
+        onReady(true);
+      }
     })().catch((cause) => {
       if (!cancelled && cause?.name !== "RenderingCancelledException") {
         setError("The contract page could not be displayed. Please refresh or ask the sender for help.");
@@ -121,7 +128,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
     if (dragRef.current) placeAt(event.clientX, event.clientY);
   };
 
-  return <div className="flex min-w-0 flex-col bg-[#e9eef1]" ref={pageContainerRef}>
+  return <div className="flex w-full min-w-0 flex-col bg-[#e9eef1]" ref={pageContainerRef}>
     <div className="flex min-h-14 items-center justify-between gap-2 border-b border-[#d5e0e4] bg-white px-3 sm:px-5">
       <div className="text-xs font-semibold uppercase text-[#52646f]">Document preview</div>
       {pdf && <div className="flex items-center gap-1 text-sm text-[#243842]">
@@ -130,14 +137,18 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
         <Button type="button" variant="ghost" size="icon" aria-label="Next page" title="Next page" disabled={pageNumber >= pdf.numPages} onClick={() => setPageNumber((value) => value + 1)}><ChevronRight className="h-4 w-4" /></Button>
       </div>}
     </div>
-    <div className="flex min-h-[440px] flex-1 flex-col items-center overflow-auto px-3 py-5 sm:px-5 sm:py-7">
+    <div className="flex min-h-[440px] min-w-0 flex-1 flex-col items-center overflow-auto px-3 py-5 sm:px-5 sm:py-7">
       {loading && <div className="flex items-center gap-2 py-20 text-sm text-[#52646f]"><Loader2 className="h-4 w-4 animate-spin" />Loading the contract PDF...</div>}
-      {error && <div role="alert" className="max-w-md border border-red-200 bg-white p-5 text-sm text-red-700">{error}</div>}
+      {error && <div role="alert" className="max-w-md border border-red-200 bg-white p-5 text-sm text-red-700">
+        <p>{error}</p>
+        <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-3 inline-block font-medium underline">Open the PDF in your browser</a>
+      </div>}
       <div ref={pageRef} role="button" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place signature on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
         onClick={(event) => { if (!dragRef.current && pdf) placeAt(event.clientX, event.clientY); }}
         onPointerMove={moveSignature} onPointerUp={() => { dragRef.current = false; }}
-        className={`relative inline-block max-w-full bg-white shadow-[0_5px_28px_rgba(25,42,51,.14)] ${pdf ? "cursor-crosshair" : "hidden"}`}>
-        <canvas ref={canvasRef} className="block max-w-full" />
+        className={`relative mx-auto block shrink-0 bg-white shadow-[0_5px_28px_rgba(25,42,51,.14)] ${pdf ? "cursor-crosshair" : "hidden"}`}
+        style={{ width: pageWidth, height: pageHeight || undefined }}>
+        <canvas ref={canvasRef} className="block" />
         {placement?.page === pageNumber && signaturePreview && <div role="img" aria-label="Placed signature. Drag to move it." onPointerDown={(event) => { event.stopPropagation(); dragRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); }}
           onPointerUp={(event) => { event.stopPropagation(); dragRef.current = false; }} onClick={(event) => event.stopPropagation()}
           className="absolute flex cursor-move items-center justify-center border-2 border-[#377fa8] bg-white/80 shadow-sm touch-none"

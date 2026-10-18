@@ -123,19 +123,17 @@ export default function PublicContractSign() {
     {loading && <div className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-20 text-sm text-[#52646f]"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
     {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-red-200 bg-white p-6 text-red-700">{error}</div>}
     {view && <div className="mx-auto max-w-[1500px] px-0 pb-12 sm:px-5 sm:pt-5">
-      <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-[#d7e1e5] bg-white sm:border lg:grid-cols-[minmax(0,1fr)_370px]">
-        <div className="min-w-0">
-          <div className="border-b border-[#e2e9ec] bg-white px-4 py-4 sm:px-6">
+      <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-[#d7e1e5] bg-white sm:border xl:grid-cols-[340px_minmax(0,1fr)_340px]">
+        <section className="min-w-0 border-b border-[#e2e9ec] bg-white px-4 py-4 sm:px-6 xl:border-b-0 xl:border-r xl:py-6">
             <p className="text-xs font-semibold uppercase text-[#377fa8]">{view.contract.contractNumber}</p>
             <h1 className="mt-1 break-words text-xl font-semibold sm:text-2xl">{view.contract.title}</h1>
             <p className="mt-1 text-sm text-[#52646f]">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
-          </div>
-          <div id="contract-pdf"><ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
+        </section>
+        <div id="contract-pdf" className="min-w-0"><ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
             onPlace={view.canSign ? setPlacement : () => {}} onReady={onPdfReady} version={pdfVersion} /></div>
-        </div>
 
-        <aside className="min-w-0 border-t border-[#d7e1e5] bg-white lg:border-l lg:border-t-0">
-          <div className="p-5 sm:p-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
+        <aside className="min-w-0 border-t border-[#d7e1e5] bg-white xl:border-l xl:border-t-0">
+          <div className="p-5 sm:p-6 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto">
             <div aria-label="Signing progress" className="mb-6 grid grid-cols-2 gap-2 border-b border-[#e2e9ec] pb-5 text-xs font-medium">
               <div className={view.customerSignedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
               <div className={view.signedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>

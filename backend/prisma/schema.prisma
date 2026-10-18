@@ -5946,6 +5946,7 @@ model Contract {
 
   // Financial
   value    Decimal @db.Decimal(15, 2)
+  showValue Boolean @default(true)
   currency String  @default("CAD")
 
   // Dates
@@ -5958,6 +5959,23 @@ model Contract {
   signingExpiresAt DateTime?
   signingEmailSentAt DateTime?
   signingStatus String?
+  customerOpenedAt DateTime?
+  customerViewedAt DateTime?
+  customerSignedAt DateTime?
+  customerSignedFileId String?
+  ownerSignerUserId String?
+  ownerSignerEmail String?
+  ownerSigningTokenHash String? @unique
+  ownerSigningTokenEncrypted String? @db.Text
+  ownerSigningExpiresAt DateTime?
+  ownerSigningEmailSentAt DateTime?
+  ownerOpenedAt DateTime?
+  ownerViewedAt DateTime?
+  ownerSignedAt DateTime?
+  ownerSigningConsentAt DateTime?
+  ownerSignerName String?
+  finalCustomerEmailSentAt DateTime?
+  finalOwnerEmailSentAt DateTime?
   signingProcessingAt DateTime?
   signingSnapshot Json?
   sentFileId String?

@@ -824,6 +824,7 @@ export interface CRMEventMap {
     'contract.created': ContractCreatedEvent;
     'contract.sent': ContractSentEvent;
     'contract.viewed': ContractViewedEvent;
+    'contract.customerSigned': ContractSignedEvent;
     'contract.reminderDue': ContractReminderDueEvent;
     'contract.signed': ContractSignedEvent;
     'contract.declined': ContractDeclinedEvent;

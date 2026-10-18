@@ -33,6 +33,7 @@ router.put('/:id', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody
 router.delete('/:id', requirePermission(PERMISSIONS.CONTRACTS_DELETE), contractsController.delete.bind(contractsController));
 router.patch('/:id/status', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractStatusSchema), contractsController.updateStatus.bind(contractsController));
 router.post('/:id/send', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(sendContractSchema), contractsController.send.bind(contractsController));
+router.post('/:id/resend-owner', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(sendContractSchema), contractsController.resendOwner.bind(contractsController));
 router.post('/:id/sign', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.sign.bind(contractsController));
 router.post('/:id/decline', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.decline.bind(contractsController));
 router.post('/:id/save-document', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.saveDocument.bind(contractsController));

@@ -24,6 +24,15 @@ type IdempotencyMeta = {
 
 type ReviewResolution = 'CONFIRMED_COMPLETED' | 'CONFIRMED_NOT_EXECUTED';
 
+// An external provider accepted the action, but its local receipt was not recorded.
+// Retrying this key automatically could repeat an irreversible side effect.
+export class AutomationSideEffectUncertainError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AutomationSideEffectUncertainError';
+  }
+}
+
 function isUniqueConstraintError(error: any) {
   return error?.code === 'P2002' || /unique constraint/i.test(String(error?.message || error));
 }
@@ -295,11 +304,12 @@ class AutomationIdempotencyService {
       });
       return { executed: true, result };
     } catch (error) {
-      if (effectCompleted) {
+      if (effectCompleted || error instanceof AutomationSideEffectUncertainError) {
         logger.error('[AutomationIdempotency] Side effect completed but acknowledgement failed', { tenantId, key, error });
         await db.automationIdempotencyKey.updateMany({
           where: { tenantId, key, status: { in: ['STARTED', 'PROCESSING'] }, result: { path: ['claimToken'], equals: claimToken } },
-          data: { status: 'NEEDS_REVIEW', error: 'Side effect completed but acknowledgement failed; verify outcome before retrying' },
+          data: { status: 'NEEDS_REVIEW', error: error instanceof AutomationSideEffectUncertainError
+            ? error.message : 'Side effect completed but acknowledgement failed; verify outcome before retrying' },
         }).catch((updateError: any) => logger.error('[AutomationIdempotency] Failed to mark uncertain effect for review', { tenantId, key, updateError }));
         throw new ConflictError('Automation side effect needs review before retrying', ErrorCodes.VALIDATION_FAILED);
       }

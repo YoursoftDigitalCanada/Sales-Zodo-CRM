@@ -15,6 +15,6 @@ export function uploadContractDraft(req: Request, res: Response, next: NextFunct
         if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
             return next(new BadRequestError('Contract files must be 10 MB or smaller.', 'CONTRACT_FILE_TOO_LARGE'));
         }
-        return next(new BadRequestError('Upload one PDF or UTF-8 TXT file using the file field.', 'INVALID_CONTRACT_UPLOAD'));
+        return next(new BadRequestError('Upload one PDF, DOCX, or UTF-8 TXT file using the file field.', 'INVALID_CONTRACT_UPLOAD'));
     });
 }

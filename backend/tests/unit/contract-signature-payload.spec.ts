@@ -1,0 +1,26 @@
+import { publicContractSignatureSchema } from '../../src/modules/contracts/contract-signature.schema';
+
+const valid = {
+  signerName: 'Buyer Person', agreed: true,
+  placement: { page: 2, x: 0.4, y: 0.5 },
+  signature: { kind: 'TYPED' },
+};
+
+describe('public contract signing payload', () => {
+  it('accepts an explicit typed signature and document position', () => {
+    expect(publicContractSignatureSchema.parse(valid)).toEqual(valid);
+  });
+
+  it('requires consent and a valid, bounded page position', () => {
+    expect(publicContractSignatureSchema.safeParse({ ...valid, agreed: false }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, placement: { page: 0, x: 0.4, y: 0.5 } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, placement: { page: 2, x: 0.9, y: 0.5 } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, placement: { page: 2, x: 0.4, y: Number.NaN } }).success).toBe(false);
+  });
+
+  it('rejects markup, oversized images, and extra private fields', () => {
+    expect(publicContractSignatureSchema.safeParse({ ...valid, signature: { kind: 'DRAWN', dataUrl: '<svg onload=alert(1)>' } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, signature: { kind: 'DRAWN', dataUrl: `data:image/png;base64,${'A'.repeat(350_000)}` } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, tenantId: 'other-tenant' }).success).toBe(false);
+  });
+});

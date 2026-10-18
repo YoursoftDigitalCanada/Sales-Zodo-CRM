@@ -14,11 +14,12 @@ jest.mock('../../src/common/utils/logger', () => ({
 
 describe('AutomationIdempotencyService leases', () => {
   let automationIdempotencyService: typeof import('../../src/modules/automation/automation-idempotency.service').automationIdempotencyService;
+  let AutomationSideEffectUncertainError: typeof import('../../src/modules/automation/automation-idempotency.service').AutomationSideEffectUncertainError;
 
   beforeAll(() => {
     process.env.AUTOMATION_IDEMPOTENCY_LEASE_MS = '60000';
     jest.resetModules();
-    ({ automationIdempotencyService } = require('../../src/modules/automation/automation-idempotency.service'));
+    ({ automationIdempotencyService, AutomationSideEffectUncertainError } = require('../../src/modules/automation/automation-idempotency.service'));
   });
 
   afterAll(() => {
@@ -175,6 +176,22 @@ describe('AutomationIdempotencyService leases', () => {
     await expect(automationIdempotencyService.runOnce('tenant-1', 'key-uncertain', { actionType: 'email' }, effect))
       .rejects.toThrow('needs review before retrying');
     expect(effect).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires review when SMTP accepted an email but persisting its receipt failed', async () => {
+    mockDb.automationIdempotencyKey.create.mockResolvedValueOnce({ id: 'key-mail-uncertain' });
+    const effect = jest.fn().mockRejectedValue(new AutomationSideEffectUncertainError('SMTP accepted; delivery receipt was not recorded'));
+
+    await expect(automationIdempotencyService.runOnce('tenant-1', 'key-mail-uncertain', { actionType: 'email' }, effect))
+      .rejects.toThrow('needs review before retrying');
+    expect(effect).toHaveBeenCalledTimes(1);
+    expect(mockDb.automationIdempotencyKey.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-1', key: 'key-mail-uncertain' }),
+      data: { status: 'NEEDS_REVIEW', error: 'SMTP accepted; delivery receipt was not recorded' },
+    }));
+    expect(mockDb.automationIdempotencyKey.update).not.toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'FAILED' }),
+    }));
   });
 
   it('requires review rather than stealing a stale claim after an effect began', async () => {

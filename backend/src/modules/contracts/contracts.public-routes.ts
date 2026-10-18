@@ -1,15 +1,10 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { contractsService } from './contracts.service';
+import { publicContractSignatureSchema } from './contract-signature.schema';
 import { strictRateLimiter } from '../../common/middleware/rateLimiter.middleware';
 import { getRequestIp } from '../../common/utils/request-ip';
 
 const router = Router();
-const signatureSchema = z.object({
-    signerName: z.string().trim().min(2).max(120).regex(/^[^\x00-\x1f\x7f]+$/, 'Name contains invalid characters'),
-    agreed: z.literal(true),
-}).strict();
-
 router.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
@@ -35,12 +30,15 @@ router.get('/contracts/:token/pdf', async (req, res, next) => {
 
 router.post('/contracts/:token/sign', strictRateLimiter, async (req, res, next) => {
     try {
-        const input = signatureSchema.safeParse(req.body);
+        const input = publicContractSignatureSchema.safeParse(req.body);
         if (!input.success) {
-            res.status(422).json({ message: 'Enter your name and confirm that you agree to this contract.' });
+            res.status(422).json({ message: 'Enter your legal name, add a signature, place it on the document, and confirm your agreement.' });
             return;
         }
-        res.json(await contractsService.signPublicContract(req.params.token, input.data.signerName, getRequestIp(req), req.get('user-agent')));
+        res.json(await contractsService.signPublicContract(req.params.token, input.data.signerName, getRequestIp(req), req.get('user-agent'), {
+            ...input.data.signature,
+            placement: input.data.placement,
+        }));
     } catch (error) { next(error); }
 });
 

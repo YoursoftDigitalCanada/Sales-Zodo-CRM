@@ -112,6 +112,12 @@ export class ContractsController {
         } catch (e) { next(e); }
     }
 
+    async resendOwner(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            res.json(await contractsService.resendOwnerSigningLink(req.params.id, req.context.tenantId, sanitizeBody(req.body)?.requestId));
+        } catch (error) { next(error); }
+    }
+
     async sign(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;

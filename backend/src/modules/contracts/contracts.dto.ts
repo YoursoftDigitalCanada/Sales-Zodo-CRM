@@ -14,7 +14,8 @@ export interface CreateContractDto {
     contactId?: string | null;
     quoteId?: string | null;
     projectId?: string | null;
-    value: number;
+    value?: number;
+    showValue?: boolean;
     currency?: string;
     startDate: Date | string;
     endDate: Date | string;
@@ -54,10 +55,20 @@ export interface ContractResponseDto {
     project: { id: string; name: string; clientId: string | null; quoteId: string | null } | null;
     projectId: string | null;
     value: number;
+    showValue: boolean;
     currency: string;
     startDate: Date;
     endDate: Date;
     signedAt: Date | null;
+    signingStatus: string | null;
+    customerOpenedAt: Date | null;
+    customerViewedAt: Date | null;
+    customerSignedAt: Date | null;
+    ownerViewedAt: Date | null;
+    ownerOpenedAt: Date | null;
+    ownerSignedAt: Date | null;
+    ownerSignerName: string | null;
+    ownerSigningEmailSentAt: Date | null;
     signedFileId: string | null;
     signerName: string | null;
     signingExpiresAt: Date | null;
@@ -94,10 +105,20 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         project: c.project ? { id: c.project.id, name: c.project.name, clientId: c.project.clientId, quoteId: c.project.quoteId } : null,
         projectId: c.projectId,
         value: Number(c.value),
+        showValue: c.showValue,
         currency: c.currency,
         startDate: c.startDate,
         endDate: c.endDate,
         signedAt: c.signedAt,
+        signingStatus: c.signingStatus,
+        customerOpenedAt: c.customerOpenedAt,
+        customerViewedAt: c.customerViewedAt,
+        customerSignedAt: c.customerSignedAt,
+        ownerViewedAt: c.ownerViewedAt,
+        ownerOpenedAt: c.ownerOpenedAt,
+        ownerSignedAt: c.ownerSignedAt,
+        ownerSignerName: c.ownerSignerName,
+        ownerSigningEmailSentAt: c.ownerSigningEmailSentAt,
         signedFileId: c.signedFileId,
         signerName: c.signerName,
         signingExpiresAt: c.signingExpiresAt,

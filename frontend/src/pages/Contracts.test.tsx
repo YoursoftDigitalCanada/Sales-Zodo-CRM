@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractsPage from "./Contracts";
 
-const { apiGet, createContract, deleteContract, downloadContractPdf, getClients, getContractById, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
-  apiGet: vi.fn(), createContract: vi.fn(), getClients: vi.fn(), getContractContacts: vi.fn(),
+const { apiGet, apiPost, createContract, deleteContract, downloadContractPdf, getClients, getContractById, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
+  apiGet: vi.fn(), apiPost: vi.fn(), createContract: vi.fn(), getClients: vi.fn(), getContractContacts: vi.fn(),
   deleteContract: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(),
   getContracts: vi.fn(), getDealById: vi.fn(), getDeals: vi.fn(), getQuoteById: vi.fn(),
   getQuotes: vi.fn(), sendContract: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock("@/lib/access-control", () => ({ canAccessFeature: (feature: string) => 
 vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDealById, getDeals }));
 vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuoteById, getQuotes }));
-vi.mock("@/lib/axios", () => ({ default: { get: apiGet } }));
+vi.mock("@/lib/axios", () => ({ default: { get: apiGet, post: apiPost } }));
 vi.mock("@/hooks/usePermissionAccess", () => ({
   useCanPerformAction: () => true,
   useHasPermission: () => true,
@@ -41,6 +41,7 @@ describe("contract list actions", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     apiGet.mockReset();
+    apiPost.mockReset().mockResolvedValue({ data: {} });
     createContract.mockReset().mockResolvedValue({ id: "contract-1" });
     getClients.mockReset().mockResolvedValue([]);
     getContractContacts.mockReset().mockResolvedValue([]);
@@ -123,17 +124,121 @@ describe("contract list actions", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Contract email accepted for delivery to actual@example.com");
   });
 
+  it("distinguishes sent, link opened, PDF viewed, awaiting company, and fully signed progress", async () => {
+    const base = {
+      title: "Sales Contract", client: { id: "client-1", clientName: "Acme" }, contact: null,
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
+      value: 2500, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-01T00:00:00.000Z",
+    };
+    getContracts.mockResolvedValueOnce({ data: [
+      { ...base, id: "sent", contractNumber: "CT-SENT", status: "SENT", signingStatus: "ISSUED" },
+      { ...base, id: "opened", contractNumber: "CT-OPENED", status: "SENT", signingStatus: "OPENED", customerOpenedAt: "2026-05-02T00:00:00.000Z" },
+      { ...base, id: "viewed", contractNumber: "CT-VIEWED", status: "SENT", signingStatus: "VIEWED", customerViewedAt: "2026-05-02T00:00:00.000Z" },
+      { ...base, id: "pending-invite", contractNumber: "CT-PENDING", status: "SENT", signingStatus: "OWNER_ISSUED", customerSignedAt: "2026-05-03T00:00:00.000Z" },
+      { ...base, id: "waiting", contractNumber: "CT-WAIT", status: "SENT", signingStatus: "OWNER_ISSUED", customerSignedAt: "2026-05-03T00:00:00.000Z", ownerSigningEmailSentAt: "2026-05-03T01:00:00.000Z" },
+      { ...base, id: "signed", contractNumber: "CT-SIGNED", status: "ACTIVE", signingStatus: "SIGNED", customerSignedAt: "2026-05-03T00:00:00.000Z", signedAt: "2026-05-04T00:00:00.000Z" },
+    ] });
+    await renderAt("");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("CT-SIGNED"));
+    const row = (number: string) => [...document.body.querySelectorAll("tr")].find((item) => item.textContent?.includes(number))!;
+    expect(row("CT-SENT").textContent).toContain("Sent");
+    expect(row("CT-OPENED").textContent).toContain("Opened");
+    expect(row("CT-OPENED").textContent).not.toContain("Viewed PDF");
+    expect(row("CT-VIEWED").textContent).toContain("Viewed");
+    expect(row("CT-VIEWED").textContent).toContain("Viewed PDF");
+    expect(row("CT-PENDING").textContent).toContain("Company invite pending");
+    expect(row("CT-WAIT").textContent).toContain("Awaiting company");
+    expect(row("CT-WAIT").textContent).toContain("Customer signed");
+    expect(row("CT-SIGNED").textContent).toContain("Fully signed");
+    expect(document.body.querySelector('button[aria-label="Send CT-WAIT"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Remind company signer for CT-PENDING"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Remind company signer for CT-WAIT"]')).not.toBeNull();
+    expect(document.body.querySelector('button[aria-label="Remind company signer for CT-OPENED"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Remind company signer for CT-SIGNED"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Send CT-OPENED"]')).not.toBeNull();
+    expect(document.body.querySelector('button[aria-label="Send CT-VIEWED"]')).not.toBeNull();
+  });
+
+  it("shows customer and company milestones without resend or hidden value in detail", async () => {
+    getContracts.mockResolvedValueOnce({ data: [{
+      id: "contract-1", contractNumber: "CT-00004", title: "Private agreement", status: "SENT", signingStatus: "OWNER_VIEWED",
+      client: { id: "client-1", clientName: "Acme" }, contact: null,
+      signingEmailSentAt: "2026-05-01T00:00:00.000Z", customerOpenedAt: "2026-05-01T10:00:00.000Z", customerViewedAt: "2026-05-02T00:00:00.000Z",
+      customerSignedAt: "2026-05-03T00:00:00.000Z", ownerSigningEmailSentAt: "2026-05-03T01:00:00.000Z", ownerViewedAt: "2026-05-04T00:00:00.000Z", signerName: "Buyer Person",
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
+      value: 2500, showValue: false, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-04T00:00:00.000Z",
+    }] });
+    await renderAt("contractId=contract-1");
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Signing progress"));
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Awaiting company");
+    expect(dialog.textContent).toContain("Fully signed at");
+    expect(dialog.textContent).toContain("Customer signer");
+    expect(dialog.textContent).toContain("Customer opened");
+    expect(dialog.textContent).toContain("Customer viewed PDF");
+    expect(dialog.textContent).toContain("Customer signed");
+    expect(dialog.textContent).toContain("Company opened");
+    expect(dialog.textContent).toContain("Company viewed PDF");
+    expect(dialog.textContent).toContain("Company signed");
+    expect(dialog.querySelectorAll("ol li svg")).toHaveLength(6);
+    expect(dialog.textContent).not.toContain("Resend");
+    expect([...dialog.querySelectorAll("button")].some((button) => button.textContent?.includes("Remind company signer"))).toBe(true);
+    expect(dialog.textContent).not.toContain("$2,500.00");
+    expect(document.body.querySelector('button[aria-label="Send CT-00004"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("$2,500.00");
+    expect(sendContract).not.toHaveBeenCalled();
+  });
+
+  it("reminds only the company signer with a stable request ID across retries", async () => {
+    vi.stubGlobal("crypto", { randomUUID: () => "7258d396-afdb-4abd-9ecb-84951d49304c" });
+    getContracts.mockResolvedValue({ data: [{
+      id: "contract-1", contractNumber: "CT-OWNER", title: "Sales Contract", status: "SENT", signingStatus: "OWNER_OPENED",
+      client: { id: "client-1", clientName: "Acme" }, contact: null,
+      customerSignedAt: "2026-05-03T00:00:00.000Z", ownerSigningEmailSentAt: "2026-05-03T01:00:00.000Z", ownerOpenedAt: "2026-05-04T00:00:00.000Z",
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
+      value: 2500, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-04T00:00:00.000Z",
+    }] });
+    apiPost.mockRejectedValueOnce({ response: { data: { message: "Mail unavailable" } } });
+    await renderAt("");
+    await vi.waitFor(() => expect(document.body.querySelector('button[aria-label="Remind company signer for CT-OWNER"]')).not.toBeNull());
+    const reminder = () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Remind company signer for CT-OWNER"]')!;
+    await act(async () => reminder().click());
+    expect(toastError).toHaveBeenCalledWith("Mail unavailable");
+    await act(async () => reminder().click());
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(apiPost).toHaveBeenNthCalledWith(1, "/contracts/contract-1/resend-owner", { requestId: "7258d396-afdb-4abd-9ecb-84951d49304c" });
+    expect(apiPost).toHaveBeenNthCalledWith(2, "/contracts/contract-1/resend-owner", { requestId: "7258d396-afdb-4abd-9ecb-84951d49304c" });
+    expect(sendContract).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledWith("Company signer reminded");
+  });
+
+  it("keeps PDF viewed pending when the customer only opened the signing link", async () => {
+    getContracts.mockResolvedValueOnce({ data: [{
+      id: "contract-opened", contractNumber: "CT-OPENED", title: "Sales Contract", status: "SENT", signingStatus: "OPENED",
+      client: { id: "client-1", clientName: "Acme" }, contact: null,
+      signingEmailSentAt: "2026-05-01T00:00:00.000Z", customerOpenedAt: "2026-05-02T00:00:00.000Z",
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
+      value: 2500, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-02T00:00:00.000Z",
+    }] });
+    await renderAt("contractId=contract-opened");
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Signing progress"));
+    const milestones = [...document.body.querySelectorAll("[role=dialog] ol li")];
+    expect(milestones.find((item) => item.textContent?.includes("Customer opened"))?.querySelector("svg")).not.toBeNull();
+    expect(milestones.find((item) => item.textContent?.includes("Customer viewed PDF"))?.querySelector("svg")).toBeNull();
+  });
+
   it("opens a signed PDF from the contract when Documents is disabled and retains the signed contract", async () => {
     getContracts.mockResolvedValue({ data: [{
       id: "contract-1", contractNumber: "CT-00003", title: "Internship Agreement", kind: "CONTRACTOR", status: "ACTIVE",
       contactId: "contact-1", contact: { id: "contact-1", contactName: "Test Test" },
-      signedFileId: "signed-file-1", signerName: "Signer", signedAt: "2026-10-18T00:00:00.000Z",
+      signedFileId: "signed-file-1", signerName: "Signer", ownerSignerName: "Company Owner", signedAt: "2026-10-18T00:00:00.000Z",
       startDate: "2025-09-01T00:00:00.000Z", endDate: "2026-01-01T00:00:00.000Z",
       value: 150, currency: "CAD", createdAt: "2026-10-18T00:00:00.000Z", updatedAt: "2026-10-18T00:00:00.000Z",
     }] });
     await renderAt("contractId=contract-1");
     await vi.waitFor(() => expect(document.body.textContent).toContain("Signed copy saved to Documents"));
     expect(document.body.querySelector('a[href="/contacts?contactId=contact-1"]')).not.toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Company signerCompany Owner");
     expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "View PDF")).toBe(true);
     expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "Delete")).toBe(false);
     expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "Save to Documents")).toBe(false);

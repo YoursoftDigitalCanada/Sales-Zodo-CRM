@@ -15,6 +15,7 @@ import { salesAIService } from './modules/sales-ai/sales-ai.service';
 import { lifecycleCronService } from './common/services/lifecycle-cron.service';
 import { adminAuthService } from './modules/super-admin/admin-auth.service';
 import { domainEventOutbox } from './common/events/domain-event-outbox.service';
+import { contractsService } from './modules/contracts/contracts.service';
 
 // ============================================================================
 // SERVER STARTUP
@@ -31,6 +32,7 @@ async function startServer(): Promise<void> {
     // Register event handlers and start database-backed workers only after the
     // database is available. Importing the Express app must remain side-effect free.
     automationService.initialize();
+    contractsService.initializeSigningHandlers();
     billingService.initializeProposalAcceptedHandler();
     engagementService.initializeAutomation();
     salesAIService.initializeAutomation();

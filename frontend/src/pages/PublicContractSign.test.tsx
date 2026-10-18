@@ -10,13 +10,22 @@ vi.mock("@/services/api", () => ({
   buildApiUrl: (endpoint: string) => `https://api.example.test/api/v1${endpoint}`,
 }));
 
+vi.mock("@/features/contracts/components/ContractSigningPdfViewer", async () => {
+  const { useEffect } = await import("react");
+  return { ContractSigningPdfViewer: ({ url, onPlace, onReady, version }: { url: string; onPlace: (value: unknown) => void; onReady: (ready: boolean) => void; version: number }) => {
+    useEffect(() => { onReady(true); }, [onReady]);
+    return <div data-testid="pdf-viewer" data-url={url} data-version={version}><button type="button" onClick={() => onPlace({ page: 2, x: 0.4, y: 0.5 })}>Place signature on page 2</button></div>;
+  } };
+});
+
+vi.mock("@/features/contracts/components/ContractSignaturePad", () => ({
+  ContractSignaturePad: ({ onChange }: { onChange: (value: string) => void }) => <button type="button" onClick={() => onChange("data:image/png;base64,aGVsbG8=")}>Draw signature</button>,
+}));
+
 const contract = {
-  contract: {
-    contractNumber: "CT-001", title: "Service agreement", clientName: "Example Client",
-    value: 2500, currency: "CAD", startDate: "2026-05-01", endDate: "2026-06-01", terms: "Net 30",
-  },
+  contract: { contractNumber: "CT-001", title: "Service agreement", clientName: "Example Client", value: 2500, showValue: true, currency: "CAD" },
   company: { name: "Example Company", logoUrl: "/uploads/tenant-1/logo.png" },
-  expiresAt: "2026-06-15", signedAt: null, canSign: true,
+  role: "customer" as const, expiresAt: "2026-06-15", customerSignedAt: null, signedAt: null, canSign: true,
 };
 
 describe("public contract signing", () => {
@@ -48,56 +57,124 @@ describe("public contract signing", () => {
     await vi.waitFor(() => expect(container.textContent).toContain("Service agreement"));
   };
 
-  it("shows tenant branding, contract terms, and a PDF review link", async () => {
+  const click = async (label: string) => {
+    const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
+    expect(button).toBeDefined();
+    await act(async () => button!.click());
+  };
+
+  it("shows tenant branding and the frozen PDF without editable contract text", async () => {
     await renderPage();
     expect(container.querySelector("img")?.getAttribute("src")).toBe("https://api.example.test/uploads/tenant-1/logo.png");
     expect(container.textContent).toContain("Example Company");
-    expect(container.textContent).toContain("Net 30");
+    expect(container.querySelector('[data-testid="pdf-viewer"]')?.getAttribute("data-url"))
+      .toBe("https://api.example.test/api/v1/public/contracts/secure-token/pdf");
     expect(container.querySelector('a[href$="/public/contracts/secure-token/pdf"]')).not.toBeNull();
-    expect(container.querySelector(".bg-\\[\\#50abd7\\]")).not.toBeNull();
-    expect(container.querySelector("button")?.disabled).toBe(true);
+    expect(container.querySelector("textarea, [contenteditable=true]")).toBeNull();
+    expect([...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Agree and sign"))?.disabled).toBe(true);
   });
 
-  it("shows the frozen custom sections instead of legacy terms", async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({
-      ...contract,
-      contract: {
-        ...contract.contract,
-        design: {
-          version: 1,
-          theme: { accentColor: "#287FA0", fontFamily: "times", pageSize: "A4", showLogo: false },
-          sections: [
-            { id: "scope", type: "CLAUSE", title: "Services", body: "Deliver {{contract.title}} for {{counterparty.name}}." },
-            { id: "payment", type: "BULLETS", title: "Payment", items: ["Pay {{contract.value}}", "Due on completion"] },
-          ],
-        },
-      },
-    }) });
+  it("requires a signature location and consent before signing", async () => {
     await renderPage();
-    expect(container.textContent).toContain("Deliver Service agreement for Example Client.");
-    expect(container.textContent).toContain("Pay $2,500.00");
-    expect(container.textContent).not.toContain("Net 30");
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector('div[style*="background-color: rgb(40, 127, 160)"]')).not.toBeNull();
-  });
-
-  it("requires an explicit agreement and submits the typed signer name", async () => {
-    await renderPage();
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ signedAt: "2026-05-02T10:30:00.000Z" }) });
-    const input = container.querySelector<HTMLInputElement>('input[id="signer-name"]')!;
-    const agreement = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      agreement.click();
     });
-    const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Sign contract"))!;
-    expect(button.disabled).toBe(false);
-    await act(async () => button.click());
+    const signButton = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Agree and sign"))!;
+    expect(signButton.disabled).toBe(true);
+    await click("Place signature on page 2");
+    expect(signButton.disabled).toBe(true);
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(signButton.disabled).toBe(false);
+  });
+
+  it("records the customer signature and waits for the company before offering the final copy", async () => {
+    await renderPage();
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ customerSignedAt: "2026-05-02T10:30:00.000Z", awaitingOwner: true }) });
+    await click("Agree and sign");
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.example.test/api/v1/public/contracts/secure-token/sign",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ signerName: "Buyer Person", agreed: true }) }),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({
+        signerName: "Buyer Person", agreed: true, placement: { page: 2, x: 0.4, y: 0.5 }, signature: { kind: "TYPED" },
+      }) }),
     );
-    expect(container.textContent).toContain("Contract signed");
+    expect(container.textContent).toContain("You have signed");
+    expect(container.textContent).toContain("Waiting for Example Company to sign");
+    expect(container.querySelector('[data-testid="pdf-viewer"]')?.getAttribute("data-version")).toBe("1");
+    expect(container.textContent).not.toContain("Contract fully signed");
+    expect([...container.querySelectorAll("a")].some((item) => item.textContent?.includes("Download signed PDF"))).toBe(false);
+    expect([...container.querySelectorAll("button")].some((item) => item.textContent?.includes("Agree and sign"))).toBe(false);
+  });
+
+  it("shows the waiting state on a return visit without a final download", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, customerSignedAt: "2026-05-02T10:30:00.000Z", canSign: false }) });
+    await renderPage();
+    expect(container.textContent).toContain("You have signed");
+    expect(container.querySelector('a[href$="/pdf"]')).toBeNull();
+  });
+
+  it("lets the company sign the customer-signed PDF and then download the final copy", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, role: "owner", customerSignedAt: "2026-05-02T10:30:00.000Z" }) });
+    await renderPage();
+    expect(container.textContent).toContain("The customer has signed. Review their signed PDF");
+    expect(container.textContent).toContain("Open customer-signed PDF");
+    expect(container.textContent).not.toContain("Download signed PDF");
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Company Owner");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ signedAt: "2026-05-03T10:30:00.000Z", fileId: "final-file" }) });
+    await click("Agree and sign");
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/sign"), expect.objectContaining({
+      method: "POST", body: JSON.stringify({ signerName: "Company Owner", agreed: true, placement: { page: 2, x: 0.4, y: 0.5 }, signature: { kind: "TYPED" } }),
+    }));
+    expect(container.textContent).toContain("Contract fully signed");
+    expect(container.querySelector('a[href$="/pdf"]')?.textContent).toContain("Download signed PDF");
+    expect(container.querySelector('[data-testid="pdf-viewer"]')?.getAttribute("data-version")).toBe("1");
+  });
+
+  it("shows a completed contract without another signing action", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, customerSignedAt: "2026-05-02T10:30:00.000Z", signedAt: "2026-05-03T10:30:00.000Z", canSign: false }) });
+    await renderPage();
+    expect(container.textContent).toContain("Both parties have signed");
+    expect(container.textContent).toContain("Download signed PDF");
+    expect(container.textContent).not.toContain("Agree and sign");
+  });
+
+  it("hides contract value when it is excluded from the signing snapshot", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, contract: { ...contract.contract, showValue: false } }) });
+    await renderPage();
+    expect(container.textContent).not.toContain("$2,500.00");
+    expect(container.textContent).toContain("Prepared for Example Client");
+  });
+
+  it("keeps the document unsigned when the server rejects the request", async () => {
+    await renderPage();
+    await click("Draw signature");
+    await click("Place signature on page 2");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    });
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ message: "Document changed" }) });
+    await click("Agree and sign");
+    expect(container.textContent).toContain("Document changed");
+    expect(container.textContent).not.toContain("You have signed");
   });
 });

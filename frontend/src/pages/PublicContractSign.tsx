@@ -1,44 +1,47 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle2, Download, FileSignature, Loader2 } from "lucide-react";
+import { Check, CheckCircle2, Download, FileSignature, Loader2, LockKeyhole, Move, PenLine, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API_ORIGIN, buildApiUrl } from "@/services/api";
+import { ContractSignaturePad } from "@/features/contracts/components/ContractSignaturePad";
+import { ContractSigningPdfViewer, type SignaturePlacement, type SignaturePreview } from "@/features/contracts/components/ContractSigningPdfViewer";
 
 type ContractView = {
   contract: {
     contractNumber: string;
     title: string;
-    description?: string | null;
     clientName: string;
     value: number;
+    showValue?: boolean;
     currency: string;
-    startDate: string;
-    endDate: string;
-    terms?: string | null;
-    notes?: string | null;
-    design?: {
-      version: 1;
-      theme: { accentColor: string; fontFamily: "helvetica" | "times" | "courier"; pageSize: "A4" | "LETTER"; showLogo: boolean };
-      sections: Array<{ id: string; type: "HEADING" | "PARAGRAPH" | "CLAUSE" | "BULLETS" | "PAGE_BREAK"; title?: string; body?: string; items?: string[] }>;
-    } | null;
   };
   company: { name: string; logoUrl?: string | null };
+  role: "customer" | "owner";
   expiresAt: string;
+  customerSignedAt?: string | null;
   signedAt?: string | null;
   signerName?: string | null;
   canSign: boolean;
 };
 
+const formatDate = (value: string) => new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
+
 export default function PublicContractSign() {
   const { token = "" } = useParams();
   const [view, setView] = useState<ContractView | null>(null);
   const [name, setName] = useState("");
+  const [signatureMode, setSignatureMode] = useState<"DRAWN" | "TYPED">("DRAWN");
+  const [drawnSignature, setDrawnSignature] = useState<string | null>(null);
+  const [placement, setPlacement] = useState<SignaturePlacement | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [pdfReady, setPdfReady] = useState(false);
+  const [pdfVersion, setPdfVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const baseUrl = buildApiUrl(`/public/contracts/${encodeURIComponent(token)}`);
+  const onPdfReady = useCallback((ready: boolean) => setPdfReady(ready), []);
 
   useEffect(() => {
     let active = true;
@@ -54,8 +57,13 @@ export default function PublicContractSign() {
     return () => { active = false; };
   }, [baseUrl]);
 
+  const signaturePreview: SignaturePreview | null = signatureMode === "TYPED"
+    ? name.trim().length >= 2 ? { kind: "TYPED", text: name.trim() } : null
+    : drawnSignature ? { kind: "DRAWN", dataUrl: drawnSignature } : null;
+  const canSubmit = Boolean(view?.canSign && pdfReady && name.trim().length >= 2 && signaturePreview && placement && agreed && !submitting);
+
   const sign = async () => {
-    if (!name.trim() || !agreed || submitting) return;
+    if (!view?.canSign || !placement || !signaturePreview || !canSubmit) return;
     setSubmitting(true);
     setError("");
     try {
@@ -64,11 +72,28 @@ export default function PublicContractSign() {
         cache: "no-store",
         referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ signerName: name.trim(), agreed: true }),
+        body: JSON.stringify({
+          signerName: name.trim(), agreed: true, placement,
+          signature: signatureMode === "DRAWN" ? { kind: "DRAWN", dataUrl: drawnSignature } : { kind: "TYPED" },
+        }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.message || "Could not sign the contract. Please try again.");
-      setView((current) => current && ({ ...current, canSign: false, signerName: name.trim(), signedAt: result.signedAt }));
+      if (view.role === "customer" && !result?.customerSignedAt && !result?.signedAt) {
+        throw new Error("Signing is still processing. Refresh this page to check its status.");
+      }
+      if (view.role === "owner" && !result?.signedAt) {
+        throw new Error("Signing is still processing. Refresh this page to check its status.");
+      }
+      setView((current) => current && ({
+        ...current,
+        canSign: false,
+        signerName: name.trim(),
+        customerSignedAt: result.customerSignedAt || current.customerSignedAt,
+        signedAt: result.signedAt || current.signedAt,
+      }));
+      setPlacement(null);
+      setPdfVersion((current) => current + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sign the contract.");
     } finally {
@@ -76,83 +101,79 @@ export default function PublicContractSign() {
     }
   };
 
-  const money = view && new Intl.NumberFormat("en-CA", { style: "currency", currency: view.contract.currency || "CAD" }).format(view.contract.value);
-  const date = (value: string) => new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
   const logoUrl = view?.company.logoUrl && /^https?:\/\//i.test(view.company.logoUrl)
     ? view.company.logoUrl
     : view?.company.logoUrl?.startsWith("/uploads/")
       ? `${API_ORIGIN}${view.company.logoUrl}`
       : "/assets/zodo-logo-dark.svg";
-  const design = view?.contract.design?.version === 1 && view.contract.design.theme && Array.isArray(view.contract.design.sections)
-    ? view.contract.design : null;
-  const accentColor = design && /^#[0-9a-fA-F]{6}$/.test(design.theme.accentColor)
-    ? design.theme.accentColor : "#377fa8";
-  const fontFamily = design?.theme.fontFamily === "times" ? "Georgia, serif"
-    : design?.theme.fontFamily === "courier" ? "'Courier New', monospace" : "Arial, sans-serif";
-  const fields: Record<string, string> = view ? {
-    "contract.title": view.contract.title,
-    "contract.number": view.contract.contractNumber,
-    "contract.value": money || "",
-    "contract.startDate": date(view.contract.startDate),
-    "contract.endDate": date(view.contract.endDate),
-    "counterparty.name": view.contract.clientName,
-    "company.name": view.company.name,
-  } : {};
-  const resolve = (value?: string) => String(value || "").replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, key: string) => fields[key] ?? token);
+  const money = view?.contract.showValue !== false && view && new Intl.NumberFormat("en-CA", { style: "currency", currency: view.contract.currency || "CAD" }).format(view.contract.value);
 
-  return (
-    <main className="min-h-screen bg-[#f1f6f9] px-4 py-8 text-[#192a33] sm:py-12">
-      <div className="mx-auto max-w-3xl">
-        <header className="mb-6 flex items-center gap-4 border-b border-[#dce5e7] pb-5">
-          {(!design || design.theme.showLogo) && <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-12 max-w-44 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />}
-          {view?.company.logoUrl && <span className="text-base font-semibold">{view.company.name}</span>}
-        </header>
-
-        {loading ? <div className="flex items-center gap-2 py-16 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading contract...</div> : null}
-        {error && !view ? <div role="alert" className="rounded-md border border-red-200 bg-white p-6 text-red-700">{error}</div> : null}
-        {view ? <>
-          {design ? <div className="h-1.5" style={{ backgroundColor: accentColor }} /> : <div className="flex h-1.5 overflow-hidden"><span className="w-1/4 bg-[#50abd7]" /><span className="w-1/4 bg-[#7cb447]" /><span className="w-1/4 bg-[#ed862f]" /><span className="w-1/4 bg-[#f5c444]" /></div>}
-          <div className="border border-[#dce5e7] bg-white p-5 sm:p-8" style={design ? { fontFamily } : undefined}>
-            <p className="text-sm text-slate-500">{view.contract.contractNumber}</p>
-            <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{view.contract.title}</h1>
-            <p className="mt-2 text-sm text-slate-600">Prepared for {view.contract.clientName}</p>
-
-            <dl className="mt-7 grid gap-4 border-y border-[#e6ecee] py-5 text-sm sm:grid-cols-3">
-              <div><dt className="text-slate-500">Contract value</dt><dd className="mt-1 font-semibold">{money}</dd></div>
-              <div><dt className="text-slate-500">Start date</dt><dd className="mt-1 font-semibold">{date(view.contract.startDate)}</dd></div>
-              <div><dt className="text-slate-500">End date</dt><dd className="mt-1 font-semibold">{date(view.contract.endDate)}</dd></div>
-            </dl>
-
-            {design ? <div className="mt-7 space-y-6">
-              {design.sections.map((section) => section.type === "PAGE_BREAK"
-                ? <hr key={section.id} className="border-[#e6ecee]" />
-                : <section key={section.id}>
-                  {section.title && <h2 className={section.type === "HEADING" ? "text-lg font-semibold" : "font-semibold"} style={{ color: accentColor }}>{resolve(section.title)}</h2>}
-                  {section.body && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{resolve(section.body)}</p>}
-                  {section.type === "BULLETS" && !!section.items?.length && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-700">{section.items.map((item, index) => <li key={`${section.id}-${index}`}>{resolve(item)}</li>)}</ul>}
-                </section>)}
-            </div> : <>
-              {view.contract.description && <section className="mt-6"><h2 className="font-semibold">Scope</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.description}</p></section>}
-              {view.contract.terms && <section className="mt-6"><h2 className="font-semibold">Terms</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.terms}</p></section>}
-              {view.contract.notes && <section className="mt-6"><h2 className="font-semibold">Notes</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.contract.notes}</p></section>}
-            </>}
-
-            <Button variant="outline" className="mt-7" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Review PDF</a></Button>
-          </div>
-
-          <section className="mt-5 border border-[#dce5e7] bg-white p-5 sm:p-8">
-            {view.signedAt ? <div className="flex items-start gap-3 text-[#4f7f23]"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><div><h2 className="font-semibold">Contract signed</h2><p className="mt-1 text-sm">Signed by {view.signerName} on {new Date(view.signedAt).toLocaleString("en-CA")}. The signed PDF is available above.</p></div></div> : view.canSign ? <>
-              <h2 className="text-lg font-semibold">Sign this contract</h2>
-              <p className="mt-1 text-sm text-slate-600">Review the terms and PDF before signing. This link expires {date(view.expiresAt)}.</p>
-              <label htmlFor="signer-name" className="mt-5 block text-sm font-medium">Your full legal name</label>
-              <Input id="signer-name" autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} className="mt-2" />
-              <label className="mt-5 flex items-start gap-3 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 accent-[#377fa8]" />I have reviewed this contract and agree to sign it electronically.</label>
-              {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-              <Button onClick={sign} disabled={submitting || !agreed || name.trim().length < 2} className="mt-5 bg-[#377fa8] hover:bg-[#2a688c]">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Sign contract</Button>
-            </> : <p className="text-sm text-slate-600">This contract is being processed. Please refresh in a moment.</p>}
-          </section>
-        </> : null}
+  return <main className="min-h-screen bg-[#eef3f5] text-[#192a33]">
+    <div className="h-1.5 w-full bg-[linear-gradient(to_right,#50abd7_0_25%,#7cb447_25%_50%,#ed862f_50%_75%,#f5c444_75%_100%)]" />
+    <header className="border-b border-[#d7e1e5] bg-white">
+      <div className="mx-auto flex min-h-20 max-w-[1500px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-7">
+        <div className="flex min-w-0 items-center gap-4">
+          <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-11 max-w-36 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />
+          <div className="min-w-0 border-l border-[#dce5e7] pl-4"><p className="truncate text-sm font-semibold">{view?.company.name || "Contract signing"}</p><p className="text-xs text-[#657781]">Secure document review</p></div>
+        </div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[#52646f]"><LockKeyhole className="h-4 w-4 text-[#4f8b38]" />Private signing link</div>
       </div>
-    </main>
-  );
+    </header>
+
+    {loading && <div className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-20 text-sm text-[#52646f]"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
+    {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-red-200 bg-white p-6 text-red-700">{error}</div>}
+    {view && <div className="mx-auto max-w-[1500px] px-0 pb-12 sm:px-5 sm:pt-5">
+      <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-[#d7e1e5] bg-white sm:border lg:grid-cols-[minmax(0,1fr)_370px]">
+        <div className="min-w-0">
+          <div className="border-b border-[#e2e9ec] bg-white px-4 py-4 sm:px-6">
+            <p className="text-xs font-semibold uppercase text-[#377fa8]">{view.contract.contractNumber}</p>
+            <h1 className="mt-1 break-words text-xl font-semibold sm:text-2xl">{view.contract.title}</h1>
+            <p className="mt-1 text-sm text-[#52646f]">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
+          </div>
+          <div id="contract-pdf"><ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
+            onPlace={view.canSign ? setPlacement : () => {}} onReady={onPdfReady} version={pdfVersion} /></div>
+        </div>
+
+        <aside className="min-w-0 border-t border-[#d7e1e5] bg-white lg:border-l lg:border-t-0">
+          <div className="p-5 sm:p-6 lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto">
+            <div aria-label="Signing progress" className="mb-6 grid grid-cols-2 gap-2 border-b border-[#e2e9ec] pb-5 text-xs font-medium">
+              <div className={view.customerSignedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
+              <div className={view.signedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
+            </div>
+            {view.signedAt ? <div className="py-6 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf6e9] text-[#4f8b38]"><CheckCircle2 className="h-7 w-7" /></div>
+              <h2 className="mt-5 text-xl font-semibold">Contract fully signed</h2>
+              <p className="mt-2 text-sm leading-6 text-[#52646f]">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
+              <Button variant="outline" className="mt-6 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Download signed PDF</a></Button>
+            </div> : view.role === "customer" && view.customerSignedAt ? <div className="py-6 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf6e9] text-[#4f8b38]"><CheckCircle2 className="h-7 w-7" /></div>
+              <h2 className="mt-5 text-xl font-semibold">You have signed</h2>
+              <p className="mt-2 text-sm leading-6 text-[#52646f]">Your signature was recorded on {new Date(view.customerSignedAt).toLocaleString("en-CA")}. Waiting for {view.company.name} to sign. The final PDF will be available after both parties sign.</p>
+            </div> : view.canSign ? <>
+              <div className="flex items-start gap-3"><FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-[#377fa8]" /><div><h2 className="text-lg font-semibold">{view.role === "owner" ? "Company signature" : "Review and sign"}</h2><p className="mt-1 text-sm leading-6 text-[#52646f]">{view.role === "owner" ? "The customer has signed. Review their signed PDF, then add your signature." : "Review the PDF, create your signature, then choose where it belongs."}</p></div></div>
+              <p className="mt-3 text-xs text-[#657781]">This link expires {formatDate(view.expiresAt)}.</p>
+              <div className="mt-6 space-y-2"><label htmlFor="signer-name" className="text-sm font-medium">Full legal name</label><Input id="signer-name" autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name as it appears on the agreement" /></div>
+              <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Your signature</p>
+                <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Signature method">
+                  <Button type="button" variant={signatureMode === "DRAWN" ? "default" : "outline"} className={signatureMode === "DRAWN" ? "bg-[#377fa8] hover:bg-[#2a688c]" : ""} onClick={() => { setSignatureMode("DRAWN"); setPlacement(null); }}><PenLine className="mr-2 h-4 w-4" />Draw</Button>
+                  <Button type="button" variant={signatureMode === "TYPED" ? "default" : "outline"} className={signatureMode === "TYPED" ? "bg-[#377fa8] hover:bg-[#2a688c]" : ""} onClick={() => { setSignatureMode("TYPED"); setPlacement(null); }}><Type className="mr-2 h-4 w-4" />Type</Button>
+                </div>
+                {signatureMode === "DRAWN" ? <div className="mt-4"><ContractSignaturePad onChange={(dataUrl) => { setDrawnSignature(dataUrl); setPlacement(null); }} /></div>
+                  : <div className="mt-4 flex min-h-28 items-center justify-center border border-[#cbd7db] bg-[#fbfcfd] px-3 font-serif text-2xl italic text-[#192a33]">{name.trim() || "Your name appears here"}</div>}
+              </div>
+              <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Place on document</p>
+                <p className="mt-1 text-sm leading-6 text-[#52646f]">{placement ? `Placed on page ${placement.page}. Click or drag the signature to move it.` : "Click a location on any PDF page to place your signature."}</p>
+                {!placement && signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Move className="mr-2 h-4 w-4" />Choose position</Button>}
+                {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#4f8b38]"><Check className="h-4 w-4" />Signature position selected</div>}
+              </div>
+              <label className="mt-6 flex items-start gap-3 border-t border-[#e2e9ec] pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-[#377fa8]" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
+              {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+              <Button type="button" onClick={sign} disabled={!canSubmit} className="mt-5 h-11 w-full bg-[#377fa8] text-white hover:bg-[#2a688c]">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
+              <Button variant="ghost" className="mt-2 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />{view.role === "owner" ? "Open customer-signed PDF" : "Open original PDF"}</a></Button>
+            </> : <div className="py-8 text-sm text-[#52646f]">This contract is being processed. Please refresh in a moment.</div>}
+          </div>
+        </aside>
+      </div>
+    </div>}
+  </main>;
 }

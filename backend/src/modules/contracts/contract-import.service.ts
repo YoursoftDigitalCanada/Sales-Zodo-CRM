@@ -2,6 +2,7 @@ import path from 'path';
 import { z } from 'zod';
 import { PDFParse } from 'pdf-parse';
 import OpenAI from 'openai';
+import mammoth from 'mammoth';
 import { config } from '../../config';
 import { AppError } from '../../common/errors/AppError';
 import { BadRequestError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
@@ -165,7 +166,7 @@ const layoutSystemPrompt = [
 export class ContractImportService {
     async importDraft(tenantId: string, file?: Express.Multer.File) {
         if (!tenantId) throw new BadRequestError('Tenant context is required.');
-        if (!file?.buffer?.length) throw new BadRequestError('Upload a PDF or UTF-8 TXT contract file.');
+        if (!file?.buffer?.length) throw new BadRequestError('Upload a PDF, DOCX, or UTF-8 TXT contract file.');
         if (file.buffer.length > MAX_CONTRACT_IMPORT_BYTES) {
             throw new BadRequestError('Contract files must be 10 MB or smaller.', 'CONTRACT_FILE_TOO_LARGE');
         }
@@ -173,8 +174,8 @@ export class ContractImportService {
             .filter((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127)
             .join('').slice(0, 255);
         const extension = path.extname(sourceFileName).toLowerCase();
-        if (extension !== '.pdf' && extension !== '.txt') {
-            throw new BadRequestError('Only PDF and UTF-8 TXT contract files are supported.');
+        if (!['.pdf', '.docx', '.txt'].includes(extension)) {
+            throw new BadRequestError('Only PDF, DOCX, and UTF-8 TXT contract files are supported.');
         }
         const mime = file.mimetype.toLowerCase();
         if (extension === '.pdf' && !['application/pdf', 'application/octet-stream'].includes(mime)) {
@@ -183,11 +184,17 @@ export class ContractImportService {
         if (extension === '.txt' && !['text/plain', 'application/octet-stream'].includes(mime)) {
             throw new BadRequestError('The uploaded file type does not match a text file.');
         }
+        if (extension === '.docx' && ![
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/octet-stream',
+        ].includes(mime)) {
+            throw new BadRequestError('The uploaded file type does not match a Word document.');
+        }
 
         const source = extension === '.pdf'
             ? await this.extractPdfText(file.buffer)
-            : { text: this.extractTextFile(file.buffer) };
-        const preservedDesign = extension === '.pdf' || source.text.length > MAX_AI_DESIGN_SOURCE_CHARACTERS
+            : { text: extension === '.docx' ? await this.extractDocxText(file.buffer) : this.extractTextFile(file.buffer) };
+        const preservedDesign = extension === '.pdf' || extension === '.docx' || source.text.length > MAX_AI_DESIGN_SOURCE_CHARACTERS
             ? this.buildPreservedDesign(source, extension === '.pdf' ? 'LETTER' : 'A4')
             : null;
         if (!config.ai.openaiApiKey) {
@@ -279,7 +286,7 @@ export class ContractImportService {
                         ? alignedDesign
                             ? 'AI identified formatting cues; every readable line still comes from the original PDF. Compare the draft with the PDF because tables, images, and layout may not transfer.'
                             : 'AI could not safely arrange every extracted line, so the text is preserved page by page. Compare the draft with the original PDF.'
-                        : 'Compare the draft with the original text file before sending.'] : []),
+                        : `Compare the draft with the original ${extension === '.docx' ? 'Word document' : 'text file'} before sending. Formatting, tables, images, and layout may not transfer.`] : []),
                 ],
                 reviewRequired: true as const,
                 sourceFileName,
@@ -296,6 +303,19 @@ export class ContractImportService {
             throw new BadRequestError('The TXT file must contain valid UTF-8 text.');
         }
         return this.normalizeText(decoded);
+    }
+
+    private async extractDocxText(buffer: Buffer): Promise<string> {
+        if (buffer.subarray(0, 4).toString('hex') !== '504b0304') {
+            throw new BadRequestError('This is not a valid DOCX file.');
+        }
+        try {
+            const result = await mammoth.extractRawText({ buffer });
+            return this.normalizeText(result.value);
+        } catch (error) {
+            if (error instanceof AppError) throw error;
+            throw new BadRequestError('This Word document could not be read. Upload an unlocked DOCX file.');
+        }
     }
 
     private async extractPdfText(buffer: Buffer): Promise<ContractSource> {

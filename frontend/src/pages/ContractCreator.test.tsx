@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { JSONContent } from "@tiptap/core";
+import { continuousDocumentSendError, designToEditorDocument, editorDocumentToDesign } from "@/features/contracts/components/contract-continuous-design";
 import { designSaveError, designSendError, resolvePreviewText, starterPresets } from "@/features/contracts/components/contract-design";
 import ContractCreator from "./ContractCreator";
 
@@ -19,9 +21,11 @@ vi.mock("@/features/contracts", () => ({
   createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, sendContract, updateContract, updateContractTemplate,
 }));
 vi.mock("@/features/contracts/components/ContractRichTextEditor", () => ({
-  ContractRichTextEditor: ({ id, plainText, onChange, onFocus }: {
-    id: string; plainText: string; onChange: (text: string, document: object) => void; onFocus: () => void;
-  }) => <textarea id={id} value={plainText} onFocus={onFocus} onChange={(event) => {
+  ContractRichTextEditor: ({ id, value, onChange, onFocus }: {
+    id: string; value: JSONContent; onChange: (text: string, document: JSONContent) => void; onFocus: () => void;
+  }) => <textarea id={id} aria-label="Contract document" value={(function walk(node: JSONContent): string {
+    return node.type === "text" ? node.text || "" : (node.content || []).map(walk).join(node.type === "doc" ? "\n" : "");
+  })(value)} onFocus={onFocus} onChange={(event) => {
     const text = event.target.value;
     onChange(text, { type: "doc", content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] });
   }} />,
@@ -60,12 +64,6 @@ async function fill(selector: string, value: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
-
-async function selectTemplate(value: string) {
-  const picker = document.body.querySelector<HTMLSelectElement>('select[aria-label="Document template"]');
-  if (!picker) throw new Error("Template picker not found");
-  await act(async () => { picker.value = value; picker.dispatchEvent(new Event("change", { bubbles: true })); });
 }
 
 async function fillTextarea(selector: string, value: string) {
@@ -166,7 +164,7 @@ describe("Contract creator", () => {
     expect(getQuoteById).toHaveBeenCalledWith("quote-1");
     await click("Save draft");
     expect(createContract).toHaveBeenCalledWith(expect.objectContaining({
-      clientId: "client-1", projectId: "deal-1", quoteId: "quote-1", value: 1200,
+      clientId: "client-1", projectId: "deal-1", quoteId: "quote-1", showValue: true, value: 1200,
       description: "Implementation and support", terms: "Net 30",
     }));
     await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
@@ -181,11 +179,12 @@ describe("Contract creator", () => {
     const company = [...document.body.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Acme")) as HTMLElement;
     await act(async () => company.click());
     await click("Continue");
+    await act(async () => document.body.querySelector<HTMLButtonElement>("#contract-show-value")!.click());
     await fill("#contract-value", "2500");
     await click("Save draft");
 
     expect(createContract).toHaveBeenCalledWith(expect.objectContaining({
-      title: "Software services agreement", clientId: "client-1", value: 2500,
+      title: "Software services agreement", clientId: "client-1", showValue: true, value: 2500,
       projectId: null, quoteId: null,
     }));
   });
@@ -208,6 +207,7 @@ describe("Contract creator", () => {
     });
     await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith("/contacts", expect.objectContaining({ firstName: "Taylor", email: "taylor@example.com" })));
     await click("Continue");
+    await act(async () => document.body.querySelector<HTMLButtonElement>("#contract-show-value")!.click());
     await fill("#contract-value", "1500");
     await click("Save draft");
 
@@ -274,50 +274,61 @@ describe("Contract creator", () => {
     expect(sendContract).not.toHaveBeenCalled();
   });
 
-  it("applies a starter preset, resolves fields in the live preview, and saves canonical design", async () => {
+  it("edits the whole document as rich text without exposing templates or section controls", async () => {
     await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
     await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
     await click("Document");
-    await selectTemplate("preset:service-agreement");
-    expect(document.body.querySelector('[aria-label="Live document preview"]')?.textContent).toContain("Yoursoft and Acme");
-    expect(document.body.querySelector('[aria-label="Live document preview"]')?.textContent).toContain("$1,200.00");
+    expect(document.body.querySelector('select[aria-label="Document template"]')).toBeNull();
+    expect(document.body.querySelector('select[aria-label="Add section"]')).toBeNull();
+    expect(document.body.querySelector("#contract-document-editor")).not.toBeNull();
+    await fillTextarea("#contract-document-editor", "Revised services and payment terms.");
     await click("Save draft");
     expect(createContract).toHaveBeenCalledWith(expect.objectContaining({
-      design: expect.objectContaining({ version: 1, theme: expect.objectContaining({ pageSize: "A4", fontFamily: "helvetica" }),
-        sections: expect.arrayContaining([expect.objectContaining({ type: "CLAUSE", title: "Services" })]) }),
+      design: expect.objectContaining({ sections: [expect.objectContaining({
+        id: "contract-document-1", type: "PARAGRAPH", body: "Revised services and payment terms.",
+        richText: expect.objectContaining({ type: "doc" }),
+      })] }),
     }));
   });
 
-  it("adds, reorders, edits, and removes sections without accepting HTML", async () => {
+  it("rejects unsupported HTML in the continuous editor", async () => {
     await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
     await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
     await click("Document");
-    const add = document.body.querySelector<HTMLSelectElement>('select[aria-label="Add section"]')!;
-    await act(async () => { add.value = "PARAGRAPH"; add.dispatchEvent(new Event("change", { bubbles: true })); });
-    const sections = () => [...document.body.querySelectorAll<HTMLElement>("[data-section-id]")];
-    expect(sections()).toHaveLength(4);
-    const addedId = sections()[3].dataset.sectionId!;
-    await fillTextarea(`#section-${addedId}-body`, "Additional agreed work");
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Move section 4 up"]')!.click());
-    expect(sections()[2].dataset.sectionId).toBe(addedId);
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Remove section 4"]')!.click());
-    expect(sections()).toHaveLength(3);
-    await fillTextarea(`#section-${addedId}-body`, "<script>alert(1)</script>");
+    await fillTextarea("#contract-document-editor", "<script>alert(1)</script>");
     await click("Save draft");
     expect(createContract).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining("plain text"));
   });
 
-  it("offers field insertion at the active cursor", async () => {
-    await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
-    await click("Document");
-    const heading = document.body.querySelector<HTMLInputElement>("#section-contract-heading-title")!;
-    await act(async () => { heading.focus(); heading.setSelectionRange(0, 0); });
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Insert field in section 1"]')!.click());
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.includes("Counterparty name"))!.click());
-    expect(heading.value).toBe("{{counterparty.name}}{{contract.title}}");
-    expect(document.body.querySelector('[aria-label="Live document preview"]')?.textContent).toContain("AcmeAgreement for PRO-001");
+  it("converts legacy sections and rich formatting into one editable document", () => {
+    const original = starterPresets[0].design;
+    const document = designToEditorDocument(original);
+    expect(document.content?.map((block) => block.type)).toContain("heading");
+    const converted = editorDocumentToDesign(original, document);
+    expect(converted.sections).toHaveLength(1);
+    expect(converted.sections[0].body).toContain("Service Agreement");
+    expect(converted.sections[0].body).toContain("Services");
+    expect(converted.sections[0].richText?.content).toEqual(document.content);
+  });
+
+  it("chunks a long imported document at block boundaries before saving", () => {
+    const design = { ...starterPresets[0].design, sections: [
+      { id: "first", type: "PARAGRAPH" as const, body: "A".repeat(6_000) },
+      { id: "second", type: "PARAGRAPH" as const, body: "B".repeat(6_000) },
+    ] };
+    const converted = editorDocumentToDesign(design, designToEditorDocument(design));
+    expect(converted.sections).toHaveLength(2);
+    expect(converted.sections.every((section) => (section.body || "").length <= 10_000)).toBe(true);
+    expect(converted.sections.map((section) => section.body).join("")).toContain("A".repeat(6_000));
+    expect(converted.sections.map((section) => section.body).join("")).toContain("B".repeat(6_000));
+  });
+
+  it("does not treat headings alone as sendable agreement text", () => {
+    const source = starterPresets[0].design;
+    const headingsOnly: JSONContent = { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Agreement" }] }] };
+    expect(continuousDocumentSendError(editorDocumentToDesign(source, headingsOnly))).toContain("agreement text");
+    expect(continuousDocumentSendError(editorDocumentToDesign(source, designToEditorDocument(source)))).toBeNull();
   });
 
   it("lets a custom design send after PDF review even when legacy text fields are empty", async () => {
@@ -330,67 +341,61 @@ describe("Contract creator", () => {
     await vi.waitFor(() => expect(button("Send for signature").disabled).toBe(false));
     expect(updateContract).toHaveBeenCalledWith("contract-1", expect.objectContaining({ design: expect.objectContaining({ version: 1 }) }));
     await click("Edit document");
-    await fillTextarea("#section-service-scope-body", "A revised service scope.");
+    await fillTextarea("#contract-document-editor", "A revised service scope.");
     await click("Review");
     expect(button("Send for signature").disabled).toBe(true);
   });
 
-  it("creates, updates, and deletes a tenant template with contract permissions", async () => {
-    getContractTemplates.mockResolvedValueOnce([{ id: "template-1", name: "Existing template", kind: "SALES", design: starterPresets[0].design }]);
+  it("allows a new agreement without a value and sends showValue false with zero", async () => {
     await renderAt("/contracts/new");
-    await click("Document");
-    await vi.waitFor(() => expect(document.body.querySelector('option[value="tenant:template-1"]')).not.toBeNull());
-    await selectTemplate("tenant:template-1");
-    await click("Update template");
-    await fill("#contract-template-name", "Revised template");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((item) => item.textContent?.trim() === "Update template")!.click());
-    expect(updateContractTemplate).toHaveBeenCalledWith("template-1", expect.objectContaining({ name: "Revised template", kind: "SALES" }));
-    await click("Delete template");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((item) => item.textContent?.trim() === "Delete template")!.click());
-    expect(deleteContractTemplate).toHaveBeenCalledWith("template-1");
-    await click("Save as template");
-    await fill("#contract-template-name", "Reusable agreement");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((item) => item.textContent?.trim() === "Save template")!.click());
-    expect(createContractTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: "Reusable agreement", kind: "SALES", design: expect.objectContaining({ version: 1 }) }));
+    await vi.waitFor(() => expect(getClients).toHaveBeenCalled());
+    await fill("#contract-title", "Services without stated fee");
+    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Company *"]')!.click());
+    await vi.waitFor(() => expect([...document.body.querySelectorAll('[role="option"]')].some((item) => item.textContent?.includes("Acme"))).toBe(true));
+    await act(async () => ([...document.body.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Acme")) as HTMLElement).click());
+    await click("Continue");
+    expect(document.body.querySelector("#contract-value")).toBeNull();
+    expect(document.body.querySelector("#contract-show-value")?.getAttribute("aria-checked")).toBe("false");
+    await click("Save draft");
+    expect(createContract).toHaveBeenCalledWith(expect.objectContaining({ showValue: false, value: 0 }));
   });
 
-  it("hides template mutations without the matching permissions", async () => {
-    canPerformAction.mockImplementation((module: string, action: string) => module !== "contracts" || action === "view");
-    getContractTemplates.mockResolvedValueOnce([{ id: "template-1", name: "Existing template", kind: "SALES", design: starterPresets[0].design }]);
-    await renderAt("/contracts/new");
-    await click("Document");
-    await vi.waitFor(() => expect(document.body.querySelector('option[value="tenant:template-1"]')).not.toBeNull());
-    await selectTemplate("tenant:template-1");
-    expect([...document.body.querySelectorAll("button")].some((item) => item.textContent?.includes("Save as template"))).toBe(false);
-    expect([...document.body.querySelectorAll("button")].some((item) => item.textContent?.includes("Update template"))).toBe(false);
-    expect([...document.body.querySelectorAll("button")].some((item) => item.textContent?.includes("Delete template"))).toBe(false);
+  it("keeps legacy values visible but can opt out, invalidating the PDF", async () => {
+    await renderAt("/contracts/contract-1/edit?preview=1");
+    await vi.waitFor(() => expect(document.body.querySelector('a[target="_blank"][href="blob:contract-preview"]')).not.toBeNull());
+    await click("Agreement");
+    expect(document.body.querySelector("#contract-show-value")?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => document.body.querySelector<HTMLButtonElement>("#contract-show-value")!.click());
+    expect(document.body.querySelector("#contract-value")).toBeNull();
+    await click("Review");
+    expect(button("Send for signature").disabled).toBe(true);
+    expect(document.body.querySelector('a[target="_blank"][href="blob:contract-preview"]')).toBeNull();
+    await click("Save draft");
+    expect(updateContract).toHaveBeenCalledWith("contract-1", expect.objectContaining({ showValue: false, value: 0 }));
   });
 
-  it("saves contractor templates in the contractor category", async () => {
-    getContractTemplates.mockResolvedValueOnce([{ id: "sales-template", name: "Sales only", kind: "SALES", design: starterPresets[0].design }]);
-    await renderAt("/contracts/new");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((item) => item.textContent?.includes("Contractor agreement"))!.click());
-    await click("Document");
-    expect(document.body.querySelector('option[value="tenant:sales-template"]')).toBeNull();
-    await selectTemplate("preset:independent-contractor");
-    await click("Save as template");
-    await fill("#contract-template-name", "Contractor standard");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((item) => item.textContent?.trim() === "Save template")!.click());
-    expect(createContractTemplate).toHaveBeenCalledWith(expect.objectContaining({ kind: "CONTRACTOR", name: "Contractor standard" }));
+  it("restores an existing agreement with its value hidden", async () => {
+    getContractById.mockResolvedValueOnce({ ...savedContract, showValue: false, value: 0 });
+    await renderAt("/contracts/contract-1/edit");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await click("Agreement");
+    expect(document.body.querySelector("#contract-show-value")?.getAttribute("aria-checked")).toBe("false");
+    expect(document.body.querySelector("#contract-value")).toBeNull();
+    await click("Save draft");
+    expect(updateContract).toHaveBeenCalledWith("contract-1", expect.objectContaining({ showValue: false, value: 0 }));
   });
 
-  it("keeps theme choices in the saved design and confirms replacement after edits", async () => {
+  it("requires a valid number only while the value toggle is enabled", async () => {
     await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
     await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
-    await click("Document");
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Accent #1d4ed8"]')!.click());
-    await act(async () => document.body.querySelector<HTMLButtonElement>("#contract-show-logo")!.click());
-    await selectTemplate("preset:nda");
-    expect(document.body.textContent).toContain("Replace document?");
-    await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((item) => item.textContent?.trim() === "Cancel")!.click());
-    expect(document.body.querySelector<HTMLSelectElement>('select[aria-label="Document template"]')?.value).toBe("");
+    await click("Agreement");
+    await fill("#contract-value", "");
     await click("Save draft");
-    expect(createContract).toHaveBeenCalledWith(expect.objectContaining({ design: expect.objectContaining({ theme: expect.objectContaining({ accentColor: "#1d4ed8", showLogo: false }) }) }));
+    expect(createContract).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Enter a valid non-negative value.");
+    await act(async () => document.body.querySelector<HTMLButtonElement>("#contract-show-value")!.click());
+    await click("Save draft");
+    expect(createContract).toHaveBeenCalledWith(expect.objectContaining({ showValue: false, value: 0 }));
   });
 
   it("requests every template page and uses the supported PATCH update route", async () => {
@@ -427,6 +432,19 @@ describe("Contract creator", () => {
     expect(onProgress).toHaveBeenCalledWith(50);
   });
 
+  it("accepts DOCX for extracted-text review without changing the current draft", async () => {
+    importContractDraft.mockResolvedValue({ design: starterPresets[0].design, fields: { title: "Imported DOCX" }, warnings: [], reviewRequired: true, sourceFileName: "agreement.docx" });
+    await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
+    await click("Document");
+    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Contract file"]')?.accept).toContain(".docx");
+    await uploadFile(new File(["docx content"], "agreement.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    expect(importContractDraft).toHaveBeenCalledWith(expect.objectContaining({ name: "agreement.docx" }), expect.any(Function));
+    expect(document.body.querySelector('[aria-label="Imported contract review"]')).not.toBeNull();
+    expect(document.body.querySelector<HTMLTextAreaElement>("#contract-document-editor")?.value).toContain("Implementation and support");
+    expect(createContract).not.toHaveBeenCalled();
+  });
+
   it("reviews an imported contract before applying, warns about replacement, and keeps CRM links", async () => {
     getQuoteById.mockResolvedValueOnce({
       id: "quote-1", quoteNumber: "PRO-001", linkedProjectId: "deal-1", total: 1200,
@@ -443,16 +461,16 @@ describe("Contract creator", () => {
     await click("Document");
     expect(document.body.textContent).toContain("CRM's configured AI provider");
     expect(document.body.textContent).toContain("review-only");
-    expect(document.body.textContent).toContain("the readable wording is preserved");
-    expect(document.body.textContent).toContain("page layout may change");
-    await fillTextarea("#section-contract-scope-body", "Unsaved original clause");
+    expect(document.body.textContent).toContain("reflowed editable document");
+    expect(document.body.textContent).toContain("source layout is not preserved");
+    await fillTextarea("#contract-document-editor", "Unsaved original clause");
     await uploadFile(new File(["%PDF-1.4"], "signed-source.pdf", { type: "application/pdf" }));
 
     expect(importContractDraft).toHaveBeenCalledWith(expect.objectContaining({ name: "signed-source.pdf" }), expect.any(Function));
     expect(document.body.querySelector('[aria-label="Imported contract review"]')?.textContent).toContain("Check the liability clause.");
     expect(document.body.querySelector('[aria-label="Imported contract review"]')?.textContent).toContain("Imported NDA");
     expect(document.body.textContent).toContain("Its current type and CRM links will be kept.");
-    expect(document.body.querySelector<HTMLTextAreaElement>("#section-contract-scope-body")?.value).toBe("Unsaved original clause");
+    expect(document.body.querySelector<HTMLTextAreaElement>("#contract-document-editor")?.value).toBe("Unsaved original clause");
     expect(createContract).not.toHaveBeenCalled();
     expect(updateContract).not.toHaveBeenCalled();
     expect(downloadContractPdf).not.toHaveBeenCalled();
@@ -461,7 +479,7 @@ describe("Contract creator", () => {
     await click("Apply imported draft");
     expect(document.body.textContent).toContain("Replace current draft?");
     await click("Keep current draft");
-    expect(document.body.querySelector<HTMLTextAreaElement>("#section-contract-scope-body")?.value).toBe("Unsaved original clause");
+    expect(document.body.querySelector<HTMLTextAreaElement>("#contract-document-editor")?.value).toBe("Unsaved original clause");
     await click("Apply imported draft");
     await click("Replace with import");
     expect(document.body.querySelector('[aria-label="Imported contract review"]')).toBeNull();
@@ -499,13 +517,13 @@ describe("Contract creator", () => {
     await renderAt("/contracts/new?dealId=deal-1&quoteId=quote-1");
     await vi.waitFor(() => expect(document.body.textContent).toContain("PRO-001"));
     await click("Document");
-    await uploadFile(new File(["bad"], "contract.docx"));
-    expect(document.body.textContent).toContain("Choose a PDF or plain text (.txt) contract.");
+    await uploadFile(new File(["bad"], "contract.odt"));
+    expect(document.body.textContent).toContain("Choose a PDF, DOCX, or plain text (.txt) contract.");
     expect(importContractDraft).not.toHaveBeenCalled();
     await uploadFile(new File(["%PDF-1.4"], "contract.pdf", { type: "application/pdf" }));
     expect(document.body.textContent).toContain("Could not read this PDF.");
     expect(document.body.querySelector('[aria-label="Imported contract review"]')).toBeNull();
-    expect(document.body.querySelector<HTMLTextAreaElement>("#section-contract-scope-body")?.value).toBe("Implementation and support");
+    expect(document.body.querySelector<HTMLTextAreaElement>("#contract-document-editor")?.value).toContain("Implementation and support");
     expect(createContract).not.toHaveBeenCalled();
     expect(sendContract).not.toHaveBeenCalled();
   });

@@ -2,6 +2,7 @@ const mockChatCreate = jest.fn();
 const mockGetInfo = jest.fn();
 const mockGetText = jest.fn();
 const mockDestroy = jest.fn();
+const mockExtractRawText = jest.fn();
 const mockConfig = { ai: { openaiApiKey: 'test-key', openaiModel: 'gpt-4o-mini' } };
 
 jest.mock('../../src/config', () => ({ config: mockConfig }));
@@ -12,6 +13,7 @@ jest.mock('openai', () => ({
 jest.mock('pdf-parse', () => ({
   PDFParse: jest.fn().mockImplementation(() => ({ getInfo: mockGetInfo, getText: mockGetText, destroy: mockDestroy })),
 }));
+jest.mock('mammoth', () => ({ __esModule: true, default: { extractRawText: mockExtractRawText } }));
 
 import { contractImportService } from '../../src/modules/contracts/contract-import.service';
 import { sendableContractDesignSchema } from '../../src/modules/contracts/contract-design.schema';
@@ -47,6 +49,7 @@ describe('contract import draft', () => {
     mockGetInfo.mockResolvedValue({ total: 2 });
     mockGetText.mockResolvedValue({ text: validText });
     mockDestroy.mockResolvedValue(undefined);
+    mockExtractRawText.mockResolvedValue({ value: validText, messages: [] });
     mockChatCreate.mockResolvedValue({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(aiDraft) } }] });
   });
 
@@ -66,11 +69,26 @@ describe('contract import draft', () => {
   });
 
   it('rejects unsupported formats, spoofed types, and oversized files before AI', async () => {
-    await expect(contractImportService.importDraft('tenant-a', file('contract.docx'))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(contractImportService.importDraft('tenant-a', file('contract.doc'))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(contractImportService.importDraft('tenant-a', file('contract.docx', Buffer.from(validText), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))).rejects.toThrow('valid DOCX');
     await expect(contractImportService.importDraft('tenant-a', file('contract.pdf', Buffer.from(validText), 'application/pdf'))).rejects.toMatchObject({ statusCode: 400 });
     await expect(contractImportService.importDraft('tenant-a', file('contract.txt', Buffer.from(validText), 'image/png'))).rejects.toMatchObject({ statusCode: 400 });
     await expect(contractImportService.importDraft('tenant-a', file('large.txt', Buffer.alloc(MAX_CONTRACT_IMPORT_BYTES + 1)))).rejects.toMatchObject({ code: 'CONTRACT_FILE_TOO_LARGE' });
     expect(mockChatCreate).not.toHaveBeenCalled();
+  });
+
+  it('imports DOCX wording as an editable draft without accepting AI-authored clauses', async () => {
+    mockChatCreate.mockResolvedValueOnce({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ fields: aiDraft.fields }) } }] });
+    const buffer = Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from('word-document')]);
+    const result = await contractImportService.importDraft('tenant-a', file('agreement.docx', buffer,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
+    expect(mockExtractRawText).toHaveBeenCalledWith({ buffer });
+    expect(result.data.design.sections.map((section) => section.body || '').join('\n')).toContain(validText);
+    expect(result.data.sourceFileName).toBe('agreement.docx');
+    expect(result.data.warnings).toEqual(expect.arrayContaining([expect.stringContaining('Word document')]));
+    expect(mockChatCreate).toHaveBeenCalledWith(expect.objectContaining({
+      response_format: expect.objectContaining({ json_schema: expect.objectContaining({ name: 'contract_import_fields' }) }),
+    }));
   });
 
   it('rejects non-UTF-8, scanned PDFs, malformed/encrypted PDFs, and excessive pages', async () => {

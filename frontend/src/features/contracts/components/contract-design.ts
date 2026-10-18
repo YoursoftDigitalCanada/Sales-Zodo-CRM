@@ -112,6 +112,7 @@ export function normalizeContractDesign(value: unknown, fallback: ContractDesign
       id, type: section.type,
       ...(typeof section.title === "string" ? { title: section.title } : {}),
       ...(typeof section.body === "string" ? { body: section.body } : {}),
+      ...(section.richText && typeof section.richText === "object" && section.richText.type === "doc" ? { richText: section.richText } : {}),
       ...(Array.isArray(section.items) ? { items: section.items.filter((item): item is string => typeof item === "string") } : {}),
     } satisfies ContractDesignSection];
   });
@@ -130,7 +131,8 @@ export function normalizeContractDesign(value: unknown, fallback: ContractDesign
 export function cloneContractDesign(design: ContractDesign): ContractDesign {
   return {
     version: 1, theme: { ...design.theme },
-    sections: design.sections.map((section) => ({ ...section, ...(section.items ? { items: [...section.items] } : {}) })),
+    sections: design.sections.map((section) => ({ ...section, ...(section.items ? { items: [...section.items] } : {}),
+      ...(section.richText ? { richText: JSON.parse(JSON.stringify(section.richText)) } : {}) })),
   };
 }
 
@@ -141,6 +143,7 @@ export function prepareDesignForSave(design: ContractDesign): ContractDesign {
       id: section.id, type: section.type,
       ...(section.title?.trim() ? { title: section.title.trim() } : {}),
       ...(section.body?.trim() ? { body: section.body.trim() } : {}),
+      ...(section.body?.trim() && section.richText ? { richText: section.richText } : {}),
       ...(section.items?.some((item) => item.trim()) ? { items: section.items.map((item) => item.trim()).filter(Boolean) } : {}),
     })),
   };

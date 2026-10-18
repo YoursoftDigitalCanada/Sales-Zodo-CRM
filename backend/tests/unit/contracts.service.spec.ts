@@ -157,6 +157,17 @@ describe('ContractsService Sales CRM readiness', () => {
     }));
   });
 
+  it('only deletes tenant-owned drafts and retains signed contracts', async () => {
+    mockRepository.findById.mockResolvedValueOnce(null);
+    await expect(contractsService.delete('contract-1', 'other-tenant')).rejects.toThrow('Contract not found');
+    mockRepository.findById.mockResolvedValueOnce({ ...baseContract, status: 'ACTIVE', signedFileId: 'signed-file' });
+    await expect(contractsService.delete('contract-1', 'tenant-1')).rejects.toThrow('Only draft contracts can be deleted');
+    mockRepository.findById.mockResolvedValueOnce(baseContract);
+    await contractsService.delete('contract-1', 'tenant-1');
+    expect(mockRepository.delete).toHaveBeenCalledTimes(1);
+    expect(mockRepository.delete).toHaveBeenCalledWith('contract-1', 'tenant-1');
+  });
+
   it('send emails through the tenant mailer and enqueues contract.sent with tenant-scoped context', async () => {
     mockRepository.findById.mockResolvedValue(baseContract);
     mockRepository.updateIfStatus.mockResolvedValue({ ...baseContract, status: 'SENT' });
@@ -641,6 +652,34 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(pdfContent).toContain('Deliver Sales Contract for Acme.');
     expect(pdfContent).toContain('First condition');
     expect(pdfContent).not.toContain('Standard terms');
+  });
+
+  it('renders formatted clauses, lists, and tables into the contract PDF', async () => {
+    const formatted = {
+      version: 1,
+      theme: { accentColor: '#287FA0', fontFamily: 'helvetica', pageSize: 'A4', showLogo: false },
+      sections: [{ id: 'formatted', type: 'CLAUSE', title: 'Terms', body: 'Important scope First milestone Item Price Service 150', richText: {
+        type: 'doc', content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Important scope', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontSize: '18px', color: '#1d4ed8', backgroundColor: '#fef08a' } }] }] },
+          { type: 'orderedList', attrs: { start: 1 }, content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First milestone' }] }] }] },
+          { type: 'table', content: [
+            { type: 'tableRow', content: [{ type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Item' }] }] }, { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Price' }] }] }] },
+            { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Service' }] }] }, { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '150' }] }] }] },
+          ] },
+        ],
+      } }],
+    };
+    const rendered = await (contractsService as any).renderContractPdf({ ...baseContract, design: formatted, clientName: 'Acme' });
+    const { PDFDocument } = await import('pdf-lib');
+    expect((await PDFDocument.load(rendered.buffer)).getPageCount()).toBe(1);
+    const pdfContent = rendered.buffer.toString('latin1');
+    expect(pdfContent).toContain('(Important) Tj');
+    expect(pdfContent).toContain('(scope) Tj');
+    expect(pdfContent).toContain('(milestone) Tj');
+    expect(pdfContent).toContain('Service');
+    expect(pdfContent).toContain('Price');
+    expect(pdfContent).toContain('/F2 13.5 Tf');
+    expect(pdfContent).toContain('1. 0.94 0.54 rg');
   });
 
   it('serves the frozen design on the public signing link even if the draft design changes', async () => {

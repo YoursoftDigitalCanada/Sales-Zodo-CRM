@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from "react";
+import type { Editor } from "@tiptap/core";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { ContractDesign, ContractDesignSection, ContractSectionType, ContractTemplateEntity } from "../services/contracts-service";
 import { fieldTokens, starterPresets } from "./contract-design";
+import { ContractRichTextEditor } from "./ContractRichTextEditor";
 
 const sectionOptions: { type: ContractSectionType; label: string }[] = [
   { type: "HEADING", label: "Heading" }, { type: "PARAGRAPH", label: "Paragraph" },
@@ -25,13 +27,28 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const activeFieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const activeFieldKind = useRef<"title" | "items" | "body">("body");
+  const richEditorRef = useRef<Editor | null>(null);
   const [fieldOpen, setFieldOpen] = useState(false);
   const option = sectionOptions.find((item) => item.type === section.type);
   const isHeading = section.type === "HEADING";
   const isBullets = section.type === "BULLETS";
   const isBreak = section.type === "PAGE_BREAK";
 
+  const changeSectionType = (type: ContractSectionType) => {
+    if (type === "PAGE_BREAK") return onChange({ id: section.id, type });
+    if (type === "BULLETS") return onChange({ id: section.id, type, title: section.title || "", items: section.items || [""] });
+    if (type === "HEADING") return onChange({ id: section.id, type, title: section.title || "" });
+    onChange({ id: section.id, type, title: section.title || "", body: section.body || "",
+      ...(section.richText ? { richText: section.richText } : {}) });
+  };
+
   const insertField = (token: string) => {
+    if (activeFieldKind.current === "body" && richEditorRef.current && !isHeading && !isBullets) {
+      richEditorRef.current.chain().focus().insertContent(token).run();
+      setFieldOpen(false);
+      return;
+    }
     const target = activeFieldRef.current && rootRef.current?.contains(activeFieldRef.current)
       ? activeFieldRef.current
       : rootRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(isHeading ? '[data-section-field="title"]' : isBullets ? '[data-section-field="items"]' : '[data-section-field="body"]');
@@ -55,7 +72,7 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
     <div className="flex flex-wrap items-center gap-2">
       <span draggable aria-label={`Drag section ${index + 1}`} className="hidden cursor-grab sm:block" onDragStart={(event) => { event.dataTransfer.setData("text/plain", section.id); event.dataTransfer.effectAllowed = "move"; }}><GripVertical aria-hidden="true" className="h-4 w-4 text-slate-400" /></span>
       <span className="w-6 text-xs font-semibold tabular-nums text-slate-500">{String(index + 1).padStart(2, "0")}</span>
-      <Select value={section.type} onValueChange={(type: ContractSectionType) => onChange({ id: section.id, type, ...(type === "BULLETS" ? { title: section.title || "", items: section.items || [""] } : type === "PAGE_BREAK" ? {} : { title: section.title || "", ...(type !== "HEADING" ? { body: section.body || "" } : {}) })} )}>
+      <Select value={section.type} onValueChange={changeSectionType}>
         <SelectTrigger aria-label={`Section ${index + 1} type`} className="h-9 w-40 bg-white"><SelectValue /></SelectTrigger>
         <SelectContent>{sectionOptions.map((item) => <SelectItem key={item.type} value={item.type}>{item.label}</SelectItem>)}</SelectContent>
       </Select>
@@ -68,7 +85,7 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-[180px] flex-1 space-y-1.5"><Label htmlFor={`section-${section.id}-title`}>{isHeading ? "Heading" : "Title"}</Label>
           <Input id={`section-${section.id}-title`} data-section-field="title" value={section.title || ""} maxLength={200} placeholder={isHeading ? "Document heading" : "Optional section title"}
-            onFocus={(event) => { activeFieldRef.current = event.currentTarget; }} onChange={(event) => onChange({ ...section, title: event.target.value })} />
+            onFocus={(event) => { activeFieldKind.current = "title"; activeFieldRef.current = event.currentTarget; }} onChange={(event) => onChange({ ...section, title: event.target.value })} />
         </div>
         <Popover open={fieldOpen} onOpenChange={setFieldOpen}>
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="mb-0.5" aria-label={`Insert field in section ${index + 1}`}><Plus />Insert field</Button></PopoverTrigger>
@@ -81,10 +98,11 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
       </div>
       {!isHeading && (isBullets ? <div className="space-y-1.5"><Label htmlFor={`section-${section.id}-items`}>Bullet items</Label>
         <Textarea id={`section-${section.id}-items`} data-section-field="items" value={(section.items || []).join("\n")} rows={4} placeholder="One item per line" className="resize-y"
-          onFocus={(event) => { activeFieldRef.current = event.currentTarget; }} onChange={(event) => onChange({ ...section, items: event.target.value.split("\n") })} /></div>
+          onFocus={(event) => { activeFieldKind.current = "items"; activeFieldRef.current = event.currentTarget; }} onChange={(event) => onChange({ ...section, items: event.target.value.split("\n") })} /></div>
         : <div className="space-y-1.5"><Label htmlFor={`section-${section.id}-body`}>Text</Label>
-          <Textarea id={`section-${section.id}-body`} data-section-field="body" value={section.body || ""} rows={section.type === "CLAUSE" ? 4 : 3} className="resize-y" placeholder="Write plain text..."
-            onFocus={(event) => { activeFieldRef.current = event.currentTarget; }} onChange={(event) => onChange({ ...section, body: event.target.value })} /></div>)}
+          <ContractRichTextEditor id={`section-${section.id}-body`} value={section.richText} plainText={section.body || ""} onEditorReady={(editor) => { richEditorRef.current = editor; }}
+            onFocus={() => { activeFieldKind.current = "body"; activeFieldRef.current = null; }}
+            onChange={(body, richText) => onChange({ ...section, body, richText })} /></div>)}
     </div>}
   </div>;
 }

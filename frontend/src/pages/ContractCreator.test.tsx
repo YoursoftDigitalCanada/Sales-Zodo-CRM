@@ -18,6 +18,14 @@ const {
 vi.mock("@/features/contracts", () => ({
   createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, sendContract, updateContract, updateContractTemplate,
 }));
+vi.mock("@/features/contracts/components/ContractRichTextEditor", () => ({
+  ContractRichTextEditor: ({ id, plainText, onChange, onFocus }: {
+    id: string; plainText: string; onChange: (text: string, document: object) => void; onFocus: () => void;
+  }) => <textarea id={id} value={plainText} onFocus={onFocus} onChange={(event) => {
+    const text = event.target.value;
+    onChange(text, { type: "doc", content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] });
+  }} />,
+}));
 vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDealById, getDeals }));
 vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuoteById, getQuotes }));

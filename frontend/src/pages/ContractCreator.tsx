@@ -145,7 +145,7 @@ function syncLegacySections(design: ContractDesign, current: Draft, patch: Parti
   let sections = design.sections.map((section) => {
     const mapping = mappings.find((item) => item.id === section.id);
     if (!mapping || !(mapping.key in patch) || (section.body || "") !== current[mapping.key]) return section;
-    return { ...section, body: patch[mapping.key] || "" };
+    return { ...section, body: patch[mapping.key] || "", richText: undefined };
   });
   if ("notes" in patch && patch.notes?.trim() && !sections.some((section) => section.id === "contract-notes")) {
     sections = [...sections, { id: "contract-notes", type: "PARAGRAPH", title: "Additional notes", body: patch.notes }];

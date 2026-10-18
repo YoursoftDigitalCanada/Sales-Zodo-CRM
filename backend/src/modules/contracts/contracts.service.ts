@@ -1,6 +1,7 @@
 import { ContractStatus, Prisma } from '@prisma/client';
 import { contractsRepository } from './contracts.repository';
-import { sendableContractDesignSchema, withoutEmptyImportedContractSections } from './contract-design.schema';
+import { sendableContractDesignSchema, withoutEmptyImportedContractSections, type ContractRichTextNode } from './contract-design.schema';
+import { renderContractRichTextPdf } from './contract-rich-text-pdf';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto, toContractResponseDto } from './contracts.dto';
 import { prisma } from '../../config/database';
 import { config } from '../../config';
@@ -26,6 +27,7 @@ type ContractDesignSection = {
     type: 'HEADING' | 'PARAGRAPH' | 'CLAUSE' | 'BULLETS' | 'PAGE_BREAK';
     title?: string;
     body?: string;
+    richText?: ContractRichTextNode;
     items?: string[];
 };
 
@@ -809,7 +811,13 @@ export class ContractsService {
                         y += section.type === 'HEADING' ? 8 : 7;
                     }
                 }
-                writeBody(section.body);
+                if (section.richText && ['PARAGRAPH', 'CLAUSE'].includes(section.type)) {
+                    y = renderContractRichTextPdf(doc, section.richText, {
+                        y, margin, pageBottom, fontFamily, accent: accentRgb as [number, number, number], resolve,
+                    });
+                } else {
+                    writeBody(section.body);
+                }
                 if (section.type === 'BULLETS') {
                     for (const item of section.items || []) {
                         if (!item.trim()) continue;
@@ -1309,6 +1317,11 @@ export class ContractsService {
     }
 
     async delete(id: string, tenantId: string) {
+        const contract = await contractsRepository.findById(id, tenantId);
+        if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.status !== 'DRAFT') {
+            throw new ConflictError('Only draft contracts can be deleted. Sent and signed contracts must be retained.');
+        }
         await contractsRepository.delete(id, tenantId);
     }
 }

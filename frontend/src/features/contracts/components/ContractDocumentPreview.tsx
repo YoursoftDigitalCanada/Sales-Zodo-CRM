@@ -1,5 +1,6 @@
 import type { ContractDesign, ContractDesignSection } from "../services/contracts-service";
 import { resolvePreviewText, type PreviewFields } from "./contract-design";
+import { ContractRichTextPreview } from "./ContractRichTextPreview";
 
 const fontFamilies: Record<ContractDesign["theme"]["fontFamily"], string> = {
   helvetica: "Arial, Helvetica, sans-serif",
@@ -17,7 +18,8 @@ function PreviewSection({ section, fields, accentColor }: { section: ContractDes
   </section>;
   return <section className="mb-5 break-words">
     {title && <h4 className="mb-2 text-sm font-semibold" style={{ color: accentColor }}>{title}</h4>}
-    {body && <p className="whitespace-pre-wrap text-sm leading-6">{body}</p>}
+    {section.richText ? <ContractRichTextPreview document={section.richText} fields={fields} />
+      : body && <p className="whitespace-pre-wrap text-sm leading-6">{body}</p>}
   </section>;
 }
 

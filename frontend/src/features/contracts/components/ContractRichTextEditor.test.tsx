@@ -12,9 +12,23 @@ describe("contract rich text", () => {
   let container: HTMLDivElement;
   let editor: Editor | null;
   const onChange = vi.fn();
+  const rangeClientRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+  const rangeBoundingClientRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
 
   beforeEach(async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    // JSDOM does not measure text ranges; Tiptap queries them when focusing a selection.
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => {
+        const rect = document.createElement("span").getBoundingClientRect();
+        return { 0: rect, length: 1, item: () => rect };
+      },
+    });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value: () => document.createElement("span").getBoundingClientRect(),
+    });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -27,6 +41,10 @@ describe("contract rich text", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    if (rangeClientRects) Object.defineProperty(Range.prototype, "getClientRects", rangeClientRects);
+    else delete (Range.prototype as Range & { getClientRects?: () => DOMRectList }).getClientRects;
+    if (rangeBoundingClientRect) Object.defineProperty(Range.prototype, "getBoundingClientRect", rangeBoundingClientRect);
+    else delete (Range.prototype as Range & { getBoundingClientRect?: () => DOMRect }).getBoundingClientRect;
     vi.unstubAllGlobals();
   });
 

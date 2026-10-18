@@ -9,10 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, sendContract, updateContract, updateContractTemplate, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft, type ContractTemplateEntity } from "@/features/contracts";
-import { ContractDocumentBuilder } from "@/features/contracts/components/ContractDocumentBuilder";
+import { Switch } from "@/components/ui/switch";
+import { createContract, downloadContractPdf, getContractById, importContractDraft, sendContract, updateContract, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft } from "@/features/contracts";
+import { ContractContinuousEditor } from "@/features/contracts/components/ContractContinuousEditor";
 import { ContractDocumentPreview } from "@/features/contracts/components/ContractDocumentPreview";
-import { cloneContractDesign, designSaveError, designSendError, legacyContractDesign, normalizeContractDesign, prepareDesignForSave, starterPresets, type PreviewFields } from "@/features/contracts/components/contract-design";
+import { continuousDocumentSendError } from "@/features/contracts/components/contract-continuous-design";
+import { cloneContractDesign, designSaveError, designSendError, legacyContractDesign, normalizeContractDesign, prepareDesignForSave, type PreviewFields } from "@/features/contracts/components/contract-design";
 import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
 import { getStoredTenant } from "@/features/auth/lib/auth-storage";
 import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
@@ -34,6 +36,7 @@ type Draft = {
   contactId: string;
   projectId: string;
   quoteId: string;
+  showValue: boolean;
   value: string;
   currency: string;
   startDate: string;
@@ -50,7 +53,7 @@ function localDate(offsetDays = 0) {
 }
 
 const emptyDraft = (): Draft => ({
-  kind: "SALES", title: "", clientId: "", contactId: "", projectId: "", quoteId: "", value: "",
+  kind: "SALES", title: "", clientId: "", contactId: "", projectId: "", quoteId: "", showValue: false, value: "",
   currency: "CAD", startDate: localDate(), endDate: localDate(30),
   description: "", terms: "", notes: "",
 });
@@ -80,6 +83,7 @@ function proposalContent(draft: Draft, previous: ProposalChoice | null, next: Pr
   const keepTerms = draft.terms && draft.terms !== (previous?.terms || "");
   return {
     value: keepValue ? draft.value : next?.total == null ? "" : String(next.total),
+    showValue: next?.total != null ? true : draft.showValue,
     currency: previous && draft.currency !== previous.currency ? draft.currency : next?.currency || draft.currency,
     description: keepDescription ? draft.description : next?.description || "",
     terms: keepTerms ? draft.terms : next?.terms || "",
@@ -129,7 +133,8 @@ function contractDraft(contract: ContractEntity): Draft {
   return {
     kind: contract.kind || "SALES", title: contract.title || "", clientId: contract.clientId || contract.client?.id || "",
     contactId: contract.contactId || contract.contact?.id || "", projectId: contract.projectId || "",
-    quoteId: contract.quoteId || "", value: String(contract.value ?? ""), currency: contract.currency || "CAD",
+    quoteId: contract.quoteId || "", showValue: contract.showValue ?? true,
+    value: String(contract.value ?? ""), currency: contract.currency || "CAD",
     startDate: contract.startDate?.slice(0, 10) || localDate(), endDate: contract.endDate?.slice(0, 10) || localDate(30),
     description: contract.description || "", terms: contract.terms || "", notes: contract.notes || "",
   };
@@ -168,16 +173,9 @@ export default function ContractCreator() {
   const canCreateContacts = useCanPerformAction("contacts", "create");
   const canCreateContracts = useCanPerformAction("contracts", "create");
   const canUpdateContracts = useCanPerformAction("contracts", "update");
-  const canDeleteContracts = useCanPerformAction("contracts", "delete");
   const [step, setStep] = useState<Step>("details");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [design, setDesign] = useState<ContractDesign>(() => legacyContractDesign());
-  const [templates, setTemplates] = useState<ContractTemplateEntity[]>([]);
-  const [templatesError, setTemplatesError] = useState<string | null>(null);
-  const [templateChoice, setTemplateChoice] = useState("");
-  const [templateBusy, setTemplateBusy] = useState(false);
-  const [designTouched, setDesignTouched] = useState(false);
-  const [pendingTemplateChoice, setPendingTemplateChoice] = useState<string | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const [importBusy, setImportBusy] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
@@ -234,7 +232,6 @@ export default function ContractCreator() {
 
   const changeDesign = (next: ContractDesign) => {
     setDesign(next);
-    setDesignTouched(true);
     setDirty(true);
     clearPdf();
   };
@@ -242,8 +239,8 @@ export default function ContractCreator() {
   const uploadImport = async (file?: File) => {
     if (!file || importBusy) return;
     setImportError(null);
-    if (!/\.(pdf|txt)$/i.test(file.name)) {
-      setImportError("Choose a PDF or plain text (.txt) contract.");
+    if (!/\.(pdf|txt|docx)$/i.test(file.name)) {
+      setImportError("Choose a PDF, DOCX, or plain text (.txt) contract.");
       return;
     }
     if (!file.size) {
@@ -286,6 +283,7 @@ export default function ContractCreator() {
         ...current,
         kind: fields.kind && (!hasLinks || fields.kind === current.kind) ? fields.kind : current.kind,
         title: typeof fields.title === "string" ? fields.title : current.title,
+        showValue: fields.value == null ? current.showValue : true,
         value: typeof fields.value === "number" || typeof fields.value === "string" ? String(fields.value) : current.value,
         currency: fields.currency && ["CAD", "USD", "EUR", "GBP"].includes(fields.currency) ? fields.currency : current.currency,
         startDate: typeof fields.startDate === "string" ? fields.startDate.slice(0, 10) : current.startDate,
@@ -294,21 +292,12 @@ export default function ContractCreator() {
       };
     });
     setDesign(cloneContractDesign(importResult.design));
-    setDesignTouched(true);
-    setTemplateChoice("");
     setDirty(true);
     clearPdf();
     setImportResult(null);
     setImportConfirmOpen(false);
     toast.success("Imported draft applied. Review and save it before sending.");
   };
-
-  useEffect(() => {
-    let cancelled = false;
-    void getContractTemplates().then((items) => { if (!cancelled) setTemplates(items); })
-      .catch(() => { if (!cancelled) setTemplatesError("Workspace templates could not be loaded. Starter presets are still available."); });
-    return () => { cancelled = true; };
-  }, []);
 
   useEffect(() => {
     if (!routeId || loadedIdRef.current === routeId) return;
@@ -328,8 +317,6 @@ export default function ContractCreator() {
       setRecord(contract);
       setDraft(contractDraft(contract));
       setDesign(normalizeContractDesign(contract.design, legacyContractDesign(contract.description || "", contract.terms || "", contract.notes || "")));
-      setTemplateChoice("");
-      setDesignTouched(false);
       setDirty(false);
       setSelectedCompany(contract.client ? { id: contract.client.id, label: contract.client.clientName, email: contract.client.primaryEmail } : null);
       setSelectedContact(contract.contact ? { id: contract.contact.id, label: contract.contact.contactName || contract.contact.email || "Contact", email: contract.contact.email } : null);
@@ -401,6 +388,7 @@ export default function ContractCreator() {
         setDraft((current) => ({
           ...current, clientId, projectId: deal?.id || proposal?.dealId || "", quoteId: proposal?.id || "",
           contactId: proposal?.contact?.id || "", title: current.title || (proposal?.label ? `Agreement for ${proposal.label}` : deal?.label ? `Agreement for ${deal.label}` : ""),
+          showValue: proposal?.total == null ? current.showValue : true,
           value: proposal?.total == null ? current.value : String(proposal.total),
           currency: proposal?.currency || current.currency,
           description: proposal?.description || current.description,
@@ -467,73 +455,15 @@ export default function ContractCreator() {
     title: draft.title.trim() ? "" : "Enter a contract title.",
     clientId: draft.kind === "SALES" && !draft.clientId ? "Select a company." : "",
     contactId: draft.kind === "CONTRACTOR" && !draft.contactId ? "Select a contractor contact." : "",
-    value: draft.value.trim() !== "" && Number.isFinite(Number(draft.value)) && Number(draft.value) >= 0 ? "" : "Enter a valid non-negative value.",
+    value: !draft.showValue || (draft.value.trim() !== "" && Number.isFinite(Number(draft.value)) && Number(draft.value) >= 0) ? "" : "Enter a valid non-negative value.",
     startDate: draft.startDate ? "" : "Select a start date.",
     endDate: draft.endDate && draft.endDate >= draft.startDate ? "" : "End date must be on or after the start date.",
   }), [draft]);
   const hasErrors = Object.values(errors).some(Boolean);
-  const sendDesignError = designSendError(design);
+  const sendDesignError = designSendError(design) || continuousDocumentSendError(design)
+    || (!draft.showValue && JSON.stringify(design).includes("{{contract.value}}")
+      ? "Remove the contract value field from the document or enable a structured contract value." : null);
   const canSend = Boolean(canUpdateContracts && pdfUrl && record && !dirty && !importResult && !sendDesignError && !designSaveError(design));
-
-  const applyTemplateNow = (choice: string) => {
-    if (!choice) { setTemplateChoice(""); return; }
-    const selectedDesign = choice.startsWith("preset:")
-      ? starterPresets.find((preset) => `preset:${preset.id}` === choice)?.design
-      : templates.find((template) => `tenant:${template.id}` === choice)?.design;
-    if (!selectedDesign) return;
-    setDesign(cloneContractDesign(normalizeContractDesign(selectedDesign)));
-    setDirty(true);
-    clearPdf();
-    setDesignTouched(false);
-    setTemplateChoice(choice);
-  };
-
-  const applyTemplate = (choice: string) => {
-    if (designTouched) setPendingTemplateChoice(choice);
-    else applyTemplateNow(choice);
-  };
-
-  const saveTemplate = async (name: string) => {
-    if (!canCreateContracts || !name || templateBusy) return false;
-    const validationError = designSaveError(design);
-    if (validationError) { toast.error(validationError); return false; }
-    setTemplateBusy(true);
-    try {
-      const saved = await createContractTemplate({ name, kind: draft.kind, design: prepareDesignForSave(design) });
-      setTemplates((current) => [...current, saved].sort((a, b) => a.name.localeCompare(b.name)));
-      setTemplateChoice(`tenant:${saved.id}`);
-      toast.success("Template saved");
-      return true;
-    } catch (error: any) { toast.error(error?.response?.data?.message || "Could not save the template."); return false; }
-    finally { setTemplateBusy(false); }
-  };
-
-  const editTemplate = async (id: string, name: string) => {
-    if (!canUpdateContracts || !name || templateBusy) return false;
-    const validationError = designSaveError(design);
-    if (validationError) { toast.error(validationError); return false; }
-    setTemplateBusy(true);
-    try {
-      const saved = await updateContractTemplate(id, { name, kind: draft.kind, design: prepareDesignForSave(design) });
-      setTemplates((current) => current.map((item) => item.id === id ? saved : item).sort((a, b) => a.name.localeCompare(b.name)));
-      toast.success("Template updated");
-      return true;
-    } catch (error: any) { toast.error(error?.response?.data?.message || "Could not update the template."); return false; }
-    finally { setTemplateBusy(false); }
-  };
-
-  const removeTemplate = async (id: string) => {
-    if (!canDeleteContracts || templateBusy) return false;
-    setTemplateBusy(true);
-    try {
-      await deleteContractTemplate(id);
-      setTemplates((current) => current.filter((item) => item.id !== id));
-      setTemplateChoice("");
-      toast.success("Template deleted");
-      return true;
-    } catch (error: any) { toast.error(error?.response?.data?.message || "Could not delete the template."); return false; }
-    finally { setTemplateBusy(false); }
-  };
 
   const selectKind = (kind: Draft["kind"]) => {
     if (kind === draft.kind) return;
@@ -544,7 +474,6 @@ export default function ContractCreator() {
     setRecipientEmail("");
     activeDealIdRef.current = null;
     activeProposalIdRef.current = null;
-    setTemplateChoice("");
     change({ kind, clientId: "", contactId: "", projectId: "", quoteId: "" });
   };
 
@@ -615,7 +544,8 @@ export default function ContractCreator() {
       if (next.clientId && deal.clientId && next.clientId !== deal.clientId) throw new Error("Proposal belongs to another company.");
       setSelectedProposal(next);
       setDraft((current) => current.projectId === deal.id && current.quoteId === next.id ? {
-        ...current, value: next.total == null ? current.value : String(next.total),
+        ...current, showValue: next.total == null ? current.showValue : true,
+        value: next.total == null ? current.value : String(next.total),
         currency: next.currency || current.currency, terms: current.terms || next.terms || "",
         description: current.description || next.description || "",
       } : current);
@@ -671,7 +601,8 @@ export default function ContractCreator() {
       const payload = {
         kind: draft.kind, title: draft.title.trim(), clientId: draft.kind === "SALES" ? draft.clientId : null, contactId: draft.contactId || null,
         projectId: draft.kind === "SALES" ? draft.projectId || null : null, quoteId: draft.kind === "SALES" ? draft.quoteId || null : null,
-        value: Number(draft.value), currency: draft.currency, startDate: draft.startDate, endDate: draft.endDate,
+        showValue: draft.showValue, value: draft.showValue ? Number(draft.value) : 0,
+        currency: draft.currency, startDate: draft.startDate, endDate: draft.endDate,
         description: draft.description.trim() || null, terms: draft.terms.trim() || null, notes: draft.notes.trim() || null,
         design: prepareDesignForSave(design),
       };
@@ -726,7 +657,7 @@ export default function ContractCreator() {
   const previewFields: PreviewFields = {
     "{{contract.title}}": draft.title,
     "{{contract.number}}": record?.contractNumber,
-    "{{contract.value}}": draft.value.trim() && Number.isFinite(Number(draft.value)) ? money(draft.value, draft.currency) : undefined,
+    "{{contract.value}}": draft.showValue && draft.value.trim() && Number.isFinite(Number(draft.value)) ? money(draft.value, draft.currency) : "Not specified",
     "{{contract.startDate}}": draft.startDate,
     "{{contract.endDate}}": draft.endDate,
     "{{counterparty.name}}": draft.kind === "CONTRACTOR" ? selectedContact?.label : selectedCompany?.label,
@@ -750,7 +681,7 @@ export default function ContractCreator() {
         <a href={pdfUrl} download={`${record?.contractNumber || "contract"}.pdf`} className="inline-flex items-center gap-1 text-teal-700 hover:underline"><Download className="h-4 w-4" />Download</a>
       </div>}
     </div>
-    <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} />
+    <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} />
   </div>;
 
   const isBusy = Boolean(busy || importBusy);
@@ -791,21 +722,21 @@ export default function ContractCreator() {
           {step === "agreement" && <section aria-labelledby="contract-agreement-heading" className="space-y-6">
             <div><h2 id="contract-agreement-heading" className="text-base font-semibold">Agreement</h2></div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="contract-value">Contract value *</Label><div className="flex gap-2"><Input id="contract-value" type="number" min="0" step="0.01" value={draft.value} onChange={(event) => change({ value: event.target.value })} className="min-w-0 flex-1" /><Select value={draft.currency} onValueChange={(value) => change({ currency: value })}><SelectTrigger aria-label="Currency" className="w-24 shrink-0"><SelectValue /></SelectTrigger><SelectContent>{["CAD", "USD", "EUR", "GBP"].map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>{showErrors && errors.value && <p role="alert" className="text-xs text-red-700">{errors.value}</p>}</div>
-              <div />
+              <div className="flex items-center gap-3 sm:col-span-2"><Switch id="contract-show-value" checked={draft.showValue} onCheckedChange={(showValue) => change({ showValue })} className="data-[state=checked]:bg-teal-700" /><Label htmlFor="contract-show-value">Include contract value</Label></div>
+              {draft.showValue && <div className="space-y-2 sm:col-span-2 sm:max-w-md"><Label htmlFor="contract-value">Contract value *</Label><div className="flex gap-2"><Input id="contract-value" type="number" min="0" step="0.01" value={draft.value} onChange={(event) => change({ value: event.target.value })} className="min-w-0 flex-1" /><Select value={draft.currency} onValueChange={(value) => change({ currency: value })}><SelectTrigger aria-label="Currency" className="w-24 shrink-0"><SelectValue /></SelectTrigger><SelectContent>{["CAD", "USD", "EUR", "GBP"].map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>{showErrors && errors.value && <p role="alert" className="text-xs text-red-700">{errors.value}</p>}</div>}
               <div className="space-y-2"><Label htmlFor="contract-start">Start date *</Label><Input id="contract-start" type="date" value={draft.startDate} onChange={(event) => change({ startDate: event.target.value })} />{showErrors && errors.startDate && <p role="alert" className="text-xs text-red-700">{errors.startDate}</p>}</div>
               <div className="space-y-2"><Label htmlFor="contract-end">End date *</Label><Input id="contract-end" type="date" min={draft.startDate} value={draft.endDate} onChange={(event) => change({ endDate: event.target.value })} />{showErrors && errors.endDate && <p role="alert" className="text-xs text-red-700">{errors.endDate}</p>}</div>
             </div>
             <div className="flex gap-2 border-t border-slate-200 pt-5"><Button type="button" variant="outline" onClick={() => setStep("details")}>Back</Button><Button type="button" onClick={() => setStep("document")} className="bg-teal-700 hover:bg-teal-800">Document <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
           {step === "document" && <section aria-labelledby="contract-document-heading" className="space-y-5">
-            <div><h2 id="contract-document-heading" className="text-base font-semibold">Document</h2><p className="mt-1 text-xs text-slate-500">Starter presets are starting points. Review and adapt the language before sending.</p></div>
+            <div><h2 id="contract-document-heading" className="text-base font-semibold">Document</h2></div>
             <div className="space-y-3 border-y border-slate-200 py-5">
-              <div><h3 className="text-sm font-semibold">Import contract</h3><p className="mt-1 text-xs text-slate-600">Uploaded contract text is sent to the CRM's configured AI provider. The proposed draft is review-only. For text-based PDFs, the readable wording is preserved and AI suggests headings and fields; tables, images, and page layout may change. TXT drafts may be reorganized by AI. PDF or TXT, up to 10 MB.</p></div>
-              <Input ref={importFileRef} type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-label="Contract file" className="sr-only"
+              <div><h3 className="text-sm font-semibold">Upload a contract to edit</h3><p className="mt-1 text-xs text-slate-600">PDF, DOCX, or TXT, up to 10 MB. Text is extracted and sent to the CRM's configured AI provider for a review-only draft. Applying it creates a reflowed editable document; original pages, positioning, tables, and images are not edited in place and source layout is not preserved. Check every clause before sending.</p></div>
+              <Input ref={importFileRef} type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" aria-label="Contract file" className="sr-only"
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadImport(file); }} />
               <Button type="button" variant="outline" disabled={isBusy || !canCreateContracts || Boolean(routeId && !canUpdateContracts)} onClick={() => importFileRef.current?.click()}>
-                {importBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}{importBusy ? "Importing contract..." : "Choose PDF or TXT"}
+                {importBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}{importBusy ? "Importing contract..." : "Choose PDF, DOCX, or TXT"}
               </Button>
               {importBusy && <div role="status" className="text-xs text-slate-600">{importProgress < 99 ? `Uploading ${importProgress}%` : "Analyzing contract..."}</div>}
               {importError && <p role="alert" className="text-sm text-red-700">{importError}</p>}
@@ -819,19 +750,18 @@ export default function ContractCreator() {
                   ["Title", importedFields?.title], ["Agreement type", importedFields?.kind], ["Value", importedFields?.value],
                   ["Currency", importedFields?.currency], ["Start date", importedFields?.startDate], ["End date", importedFields?.endDate],
                 ] as [string, string | number | undefined][]).filter(([, value]) => value !== undefined && value !== "").map(([label, value]) => <div key={label} className="min-w-0 border-b border-slate-100 py-2"><dt className="text-xs text-slate-500">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}</dl>
-                <div className="max-h-[32rem] overflow-auto border border-slate-200"><ContractDocumentPreview design={importResult.design} fields={importPreviewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} /></div>
+                <div className="max-h-[32rem] overflow-auto border border-slate-200"><ContractDocumentPreview design={importResult.design} fields={importPreviewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} /></div>
               </div>}
             </div>
-            <ContractDocumentBuilder design={design} onChange={changeDesign} templates={templates.filter((item) => !item.kind || item.kind === draft.kind)} templatesError={templatesError} templateChoice={templateChoice} onApplyTemplate={applyTemplate}
-              canCreateTemplate={canCreateContracts} canUpdateTemplate={canUpdateContracts} canDeleteTemplate={canDeleteContracts} templateBusy={templateBusy}
-              onSaveTemplate={saveTemplate} onUpdateTemplate={editTemplate} onDeleteTemplate={removeTemplate} />
+            <div className="space-y-2"><h3 className="text-sm font-semibold">Edit document</h3><ContractContinuousEditor design={design} onChange={changeDesign} /></div>
+            {!draft.showValue && <p className="text-xs text-slate-600">Amounts already written in the document remain part of its text until you remove them.</p>}
             <div className="xl:hidden">{preview}</div>
             <div className="flex gap-2 border-t border-slate-200 pt-5"><Button type="button" variant="outline" onClick={() => setStep("agreement")}>Back</Button><Button type="button" onClick={() => setStep("review")} className="bg-teal-700 hover:bg-teal-800">Review <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
           {step === "review" && <section aria-labelledby="contract-review-heading" className="space-y-5">
             <div><h2 id="contract-review-heading" className="text-base font-semibold">Review and send</h2></div>
             <dl className="divide-y divide-slate-200 border-y border-slate-200 text-sm">
-              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ["Value", money(draft.value, draft.currency)], ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-slate-500">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
+              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", money(draft.value, draft.currency)]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-slate-500">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
             </dl>
             {sendDesignError && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{sendDesignError}</div>}
             <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>Edit document</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)} className="bg-teal-700 hover:bg-teal-800">{busy === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
@@ -846,11 +776,6 @@ export default function ContractCreator() {
       <DialogContent className="max-w-md rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>Contract {record?.contractNumber || ""} will be emailed with a secure signing link.</DialogDescription></DialogHeader>
         <div className="space-y-2"><Label htmlFor="contract-recipient">Signer email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; }} /></div>
         <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !recipientEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={pendingTemplateChoice !== null} onOpenChange={(open) => { if (!open) setPendingTemplateChoice(null); }}>
-      <DialogContent className="max-w-md rounded-md"><DialogHeader><DialogTitle>Replace document?</DialogTitle><DialogDescription>Applying this template will replace the current document sections and appearance.</DialogDescription></DialogHeader>
-        <DialogFooter><Button type="button" variant="outline" onClick={() => setPendingTemplateChoice(null)}>Cancel</Button><Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={() => { if (pendingTemplateChoice) applyTemplateNow(pendingTemplateChoice); setPendingTemplateChoice(null); }}>Replace document</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={importConfirmOpen} onOpenChange={setImportConfirmOpen}>

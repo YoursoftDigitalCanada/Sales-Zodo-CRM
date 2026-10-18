@@ -1356,7 +1356,7 @@ class SalesAutomationService {
         await this.updateContractDealStage(input.tenantId, input.contractId || entityId, contractContext, 'Won', triggerType);
         output.actions.push('contract_deal_won');
       }
-      if (hasAction('create_invoice_draft') && !isContractorAgreement) {
+      if (hasAction('create_invoice_draft') && !isContractorAgreement && contractContext?.showValue !== false) {
         const invoiceOutcome = await this.createDraftInvoiceFromContract(input.tenantId, input.contractId || entityId, contractContext, input);
         output.actions.push(invoiceOutcome.executed && invoiceOutcome.result?.id
           ? 'contract_invoice_draft_created'
@@ -2263,8 +2263,8 @@ class SalesAutomationService {
       return !!proposal && ['SENT', 'VIEWED'].includes(cleanStatus(proposal.status));
     }
     if (entityType === 'Contract') {
-      const contract = await db.contract.findFirst({ where: { id: entityId, tenantId }, select: { status: true, signedAt: true } });
-      return !!contract && !contract.signedAt && cleanStatus(contract.status) === 'SENT';
+      const contract = await db.contract.findFirst({ where: { id: entityId, tenantId }, select: { status: true, signedAt: true, customerSignedAt: true } });
+      return !!contract && !contract.signedAt && !contract.customerSignedAt && cleanStatus(contract.status) === 'SENT';
     }
     return true;
   }

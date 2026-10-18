@@ -12,7 +12,8 @@ export const createContractSchema = z.object({
     contactId: z.string().uuid().nullable().optional(),
     quoteId: z.string().uuid().nullable().optional(),
     projectId: z.string().uuid().nullable().optional(),
-    value: z.number().min(0, 'Value must be non-negative'),
+    value: z.number().min(0, 'Value must be non-negative').optional(),
+    showValue: z.boolean().optional(),
     currency: z.string().optional(),
     startDate: z.string().min(1, 'Start date is required'),
     endDate: z.string().min(1, 'End date is required'),
@@ -20,6 +21,9 @@ export const createContractSchema = z.object({
     notes: z.string().nullable().optional(),
     design: contractDesignSchema.nullable().optional(),
 }).superRefine((data, ctx) => {
+    if (data.showValue !== false && data.value === undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'Enter a contract value or turn off Include contract value.' });
+    }
     if (data.kind === 'SALES' && !data.clientId) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['clientId'], message: 'Select a company for a sales contract.' });
     }
@@ -41,6 +45,7 @@ export const updateContractSchema = z.object({
     quoteId: z.string().uuid().nullable().optional(),
     projectId: z.string().uuid().nullable().optional(),
     value: z.number().min(0).optional(),
+    showValue: z.boolean().optional(),
     currency: z.string().optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),

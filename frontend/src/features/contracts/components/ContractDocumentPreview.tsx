@@ -23,8 +23,8 @@ function PreviewSection({ section, fields, accentColor }: { section: ContractDes
   </section>;
 }
 
-export function ContractDocumentPreview({ design, fields, companyName, logoUrl, counterpartyLabel }: {
-  design: ContractDesign; fields: PreviewFields; companyName: string; logoUrl?: string | null; counterpartyLabel: string;
+export function ContractDocumentPreview({ design, fields, companyName, logoUrl, counterpartyLabel, showValue = true }: {
+  design: ContractDesign; fields: PreviewFields; companyName: string; logoUrl?: string | null; counterpartyLabel: string; showValue?: boolean;
 }) {
   const pages: ContractDesignSection[][] = [[]];
   for (const section of design.sections) {
@@ -44,7 +44,7 @@ export function ContractDocumentPreview({ design, fields, companyName, logoUrl, 
       <p className="mb-5 break-words text-base font-semibold">{fields["{{contract.title}}"] || "Untitled contract"}</p>
       <dl className="mb-7 grid grid-cols-2 gap-x-3 gap-y-2 border-b border-slate-200 pb-5 text-xs">
         <div><dt className="text-slate-500">{counterpartyLabel}</dt><dd className="break-words font-medium">{fields["{{counterparty.name}}"] || "Not selected"}</dd></div>
-        <div><dt className="text-slate-500">Value</dt><dd className="break-words font-medium">{fields["{{contract.value}}"] || "Not entered"}</dd></div>
+        {showValue && <div><dt className="text-slate-500">Value</dt><dd className="break-words font-medium">{fields["{{contract.value}}"] || "Not entered"}</dd></div>}
         <div><dt className="text-slate-500">Start date</dt><dd>{fields["{{contract.startDate}}"] || "Not entered"}</dd></div>
         <div><dt className="text-slate-500">End date</dt><dd>{fields["{{contract.endDate}}"] || "Not entered"}</dd></div>
       </dl>

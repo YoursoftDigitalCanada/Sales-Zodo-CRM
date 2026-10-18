@@ -46,9 +46,24 @@ function money(value: unknown, currency = "CAD") {
   return new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(Number(value || 0));
 }
 
-function statusBadge(status: string) {
-  const normalized = status.toUpperCase();
-  if (normalized === "ACTIVE" || normalized === "COMPLETED") return <Badge className="bg-emerald-600 hover:bg-emerald-700">{normalized === "ACTIVE" ? "Signed" : "Completed"}</Badge>;
+function awaitingCompany(contract: ContractEntity) {
+  return Boolean(contract.customerSignedAt || ["CUSTOMER_SIGNED", "OWNER_ISSUED", "OWNER_OPENED", "OWNER_VIEWED", "OWNER_PROCESSING"].includes(contract.signingStatus || ""));
+}
+
+function canSendContract(contract: ContractEntity) {
+  return contract.status === "DRAFT" || (contract.status === "SENT" && !awaitingCompany(contract) && contract.signingStatus !== "PROCESSING");
+}
+
+function canRemindCompanySigner(contract: ContractEntity) {
+  return contract.status === "SENT" && Boolean(contract.customerSignedAt && contract.ownerSigningEmailSentAt) && !contract.ownerSignedAt;
+}
+
+function statusBadge(contract: ContractEntity) {
+  const normalized = contract.status.toUpperCase();
+  if (normalized === "ACTIVE" || normalized === "COMPLETED") return <Badge className="bg-emerald-600 hover:bg-emerald-700">{normalized === "ACTIVE" ? "Fully signed" : "Completed"}</Badge>;
+  if (normalized === "SENT" && awaitingCompany(contract)) return <Badge className="bg-amber-500 hover:bg-amber-600">{contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending"}</Badge>;
+  if (normalized === "SENT" && (contract.customerViewedAt || contract.signingStatus === "VIEWED")) return <Badge className="bg-cyan-700 hover:bg-cyan-800">Viewed</Badge>;
+  if (normalized === "SENT" && (contract.customerOpenedAt || contract.signingStatus === "OPENED")) return <Badge className="bg-sky-700 hover:bg-sky-800">Opened</Badge>;
   if (normalized === "SENT") return <Badge className="bg-blue-600 hover:bg-blue-700">Sent</Badge>;
   if (normalized === "CANCELLED") return <Badge variant="destructive">Declined</Badge>;
   if (normalized === "EXPIRED") return <Badge className="bg-amber-500 hover:bg-amber-600">Expired</Badge>;
@@ -504,6 +519,8 @@ function ContractDetailDialog({
   onAction,
   onCreateInvoice,
   onSend,
+  onRemindOwner,
+  remindingOwner,
   onDelete,
   canUpdate,
   canDelete,
@@ -520,6 +537,8 @@ function ContractDetailDialog({
   onAction: (label: string, action: () => Promise<unknown>) => void;
   onCreateInvoice: (contract: ContractEntity) => void;
   onSend: (contract: ContractEntity) => void;
+  onRemindOwner: (contract: ContractEntity) => void;
+  remindingOwner: boolean;
   onDelete: (contract: ContractEntity) => void;
   canUpdate: boolean;
   canDelete: boolean;
@@ -540,7 +559,7 @@ function ContractDetailDialog({
         <DialogHeader className="shrink-0 border-b border-[rgba(15,23,42,0.08)] bg-white px-4 py-4 pr-12 text-left sm:px-6 sm:py-5 sm:pr-14">
           <DialogTitle className="flex min-w-0 flex-wrap items-center gap-2 text-base sm:gap-3 sm:text-lg">
             <span className="min-w-0 break-all sm:break-normal">{contract.contractNumber}</span>
-            {statusBadge(contract.status)}
+            {statusBadge(contract)}
           </DialogTitle>
           <DialogDescription className="break-words pr-2">{contract.title}</DialogDescription>
         </DialogHeader>
@@ -548,10 +567,28 @@ function ContractDetailDialog({
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-[#F8FAFC] px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {contract.kind === "CONTRACTOR" ? <DetailRow label="Contractor" value={contactName(contract.contact)} /> : <><DetailRow label="Company" value={contract.client?.clientName} /><DetailRow label="Contact" value={contactName(contract.contact)} /></>}
-            <DetailRow label="Value" value={money(contract.value, contract.currency)} />
-            <DetailRow label="Signed At" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : "Not signed"} />
-            {contract.signerName && <DetailRow label="Signed By" value={contract.signerName} />}
+            {contract.showValue !== false && <DetailRow label="Value" value={money(contract.value, contract.currency)} />}
+            <DetailRow label="Fully signed at" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : awaitingCompany(contract) ? contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending" : "Pending signatures"} />
+            {contract.signerName && <DetailRow label="Customer signer" value={contract.signerName} />}
+            {contract.ownerSignerName && <DetailRow label="Company signer" value={contract.ownerSignerName} />}
           </div>
+
+          {["SENT", "ACTIVE", "COMPLETED"].includes(contract.status) && <section aria-label="Signing progress" className="border-b border-[#e2e8f0] pb-4">
+            <h3 className="mb-3 text-sm font-semibold text-[#0F172A]">Signing progress</h3>
+            <ol className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              {([
+                ["Sent", contract.signingEmailSentAt, true],
+                ["Customer opened", contract.customerOpenedAt, Boolean(contract.customerOpenedAt || contract.customerViewedAt || awaitingCompany(contract) || contract.signedAt || ["OPENED", "VIEWED", "PROCESSING"].includes(contract.signingStatus || ""))],
+                ["Customer viewed PDF", contract.customerViewedAt, Boolean(contract.customerViewedAt || awaitingCompany(contract) || contract.signedAt || contract.signingStatus === "VIEWED")],
+                ["Customer signed", contract.customerSignedAt, Boolean(awaitingCompany(contract) || contract.signedAt)],
+                ["Company opened", contract.ownerOpenedAt, Boolean(contract.ownerOpenedAt || contract.ownerViewedAt || contract.signedAt || ["OWNER_OPENED", "OWNER_VIEWED", "OWNER_PROCESSING"].includes(contract.signingStatus || ""))],
+                ["Company viewed PDF", contract.ownerViewedAt, Boolean(contract.ownerViewedAt || contract.signedAt || ["OWNER_VIEWED", "OWNER_PROCESSING"].includes(contract.signingStatus || ""))],
+                ["Company signed", contract.ownerSignedAt || contract.signedAt, Boolean(contract.ownerSignedAt || contract.signedAt)],
+              ] as const).map(([label, at, complete], index) => {
+                return <li key={label} className="flex items-start gap-2"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${complete ? "bg-emerald-600 text-white" : "border border-slate-300 text-slate-500"}`}>{complete ? <Check className="h-3 w-3" /> : index + 1}</span><span className={complete ? "font-medium text-[#0F172A]" : "text-[#64748B]"}>{label}{at && <span className="block text-xs font-normal text-[#64748B]">{new Date(at).toLocaleString()}</span>}</span></li>;
+              })}
+            </ol>
+          </section>}
 
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-md border bg-white p-4">
@@ -591,11 +628,12 @@ function ContractDetailDialog({
         </div>
 
         <DialogFooter className="max-h-[42svh] shrink-0 overflow-y-auto border-t border-[rgba(15,23,42,0.08)] bg-white px-4 py-3 sm:max-h-none sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2 sm:space-x-0 sm:px-6 sm:py-4">
-          {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
+          {canUpdate && canSendContract(contract) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
+          {canUpdate && canRemindCompanySigner(contract) && <Button className="w-full sm:w-auto" variant="outline" disabled={remindingOwner} onClick={() => onRemindOwner(contract)}>{remindingOwner ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}Remind company signer</Button>}
           {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : "Download PDF"}</Button>
           {contract.signedFileId ? <span className="flex min-h-9 items-center text-sm text-[#64748B]">Signed copy saved to Documents</span> : canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
-          {canCreateInvoice && contract.kind !== "CONTRACTOR" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
+          {canCreateInvoice && contract.kind !== "CONTRACTOR" && contract.showValue !== false && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
           {canDelete && contract.status === "DRAFT" && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
           {canDelete && contract.status !== "DRAFT" && <span className="flex min-h-9 items-center text-sm text-[#64748B]">Sent and signed contracts are retained</span>}
         </DialogFooter>
@@ -702,7 +740,7 @@ function SendContractDialog({
               <p className="font-semibold text-[#0F172A] truncate">{contract?.contractNumber}</p>
               <p className="text-sm text-[#64748B] truncate">{contract?.client?.clientName || contactName(contract?.contact) || contract?.title}</p>
             </div>
-            <p className="text-base font-bold text-[#0F766E]">{money(contract?.value, contract?.currency)}</p>
+            {contract?.showValue !== false && <p className="text-base font-bold text-[#0F766E]">{money(contract?.value, contract?.currency)}</p>}
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium text-[#475569]">
@@ -759,6 +797,8 @@ export default function ContractsPage() {
   const [selectedContract, setSelectedContract] = useState<ContractEntity | null>(null);
   const [previewContract, setPreviewContract] = useState<ContractEntity | null>(null);
   const [contractToSend, setContractToSend] = useState<ContractEntity | null>(null);
+  const [remindingOwnerId, setRemindingOwnerId] = useState<string | null>(null);
+  const ownerReminderRequestIds = useRef(new Map<string, string>());
   const [contractToDelete, setContractToDelete] = useState<ContractEntity | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -886,7 +926,7 @@ export default function ContractsPage() {
   const signedCount = baseFilteredContracts.filter((c) => c.status === "ACTIVE").length;
   const draftCount = baseFilteredContracts.filter((c) => c.status === "DRAFT").length;
   const otherCount = baseFilteredContracts.filter((c) => ["CANCELLED", "EXPIRED", "COMPLETED"].includes(c.status)).length;
-  const pipelineValue = baseFilteredContracts.reduce((sum, c) => sum + Number(c.value || 0), 0);
+  const pipelineValue = baseFilteredContracts.reduce((sum, c) => sum + (c.showValue === false ? 0 : Number(c.value || 0)), 0);
 
   // 2. Tab Filter & Sorting (for the table)
   const filteredContracts = useMemo(() => {
@@ -948,6 +988,23 @@ export default function ContractsPage() {
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Action failed");
       return undefined;
+    }
+  };
+
+  const remindCompanySigner = async (contract: ContractEntity) => {
+    if (!canUpdate || !canRemindCompanySigner(contract) || remindingOwnerId) return;
+    const requestId = ownerReminderRequestIds.current.get(contract.id) || crypto.randomUUID();
+    ownerReminderRequestIds.current.set(contract.id, requestId);
+    setRemindingOwnerId(contract.id);
+    try {
+      await api.post(`/contracts/${encodeURIComponent(contract.id)}/resend-owner`, { requestId });
+      ownerReminderRequestIds.current.delete(contract.id);
+      toast.success("Company signer reminded");
+      await load();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Could not remind company signer");
+    } finally {
+      setRemindingOwnerId(null);
     }
   };
 
@@ -1312,18 +1369,21 @@ export default function ContractsPage() {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell>{statusBadge(contract.status)}</TableCell>
+                          <TableCell>{statusBadge(contract)}</TableCell>
                           <TableCell>
                             <div className="text-sm text-[#475569]">
                               {new Date(contract.startDate).toLocaleDateString()}
                               <span className="mx-1 text-[#94A3B8]">→</span>
                               {new Date(contract.endDate).toLocaleDateString()}
                             </div>
-                            {contract.signedAt && <div className="text-xs text-emerald-600 mt-0.5 font-medium">Signed {new Date(contract.signedAt).toLocaleDateString()}</div>}
+                            {contract.signedAt ? <div className="text-xs text-emerald-600 mt-0.5 font-medium">Fully signed {new Date(contract.signedAt).toLocaleDateString()}</div> : contract.customerSignedAt ? <>
+                              <div className="mt-0.5 text-xs font-medium text-amber-700">Customer signed {new Date(contract.customerSignedAt).toLocaleDateString()}</div>
+                              {contract.ownerViewedAt ? <div className="mt-0.5 text-xs text-[#64748B]">Company viewed PDF {new Date(contract.ownerViewedAt).toLocaleDateString()}</div> : contract.ownerOpenedAt && <div className="mt-0.5 text-xs text-[#64748B]">Company opened {new Date(contract.ownerOpenedAt).toLocaleDateString()}</div>}
+                            </> : contract.customerViewedAt ? <div className="mt-0.5 text-xs font-medium text-cyan-700">Viewed PDF {new Date(contract.customerViewedAt).toLocaleDateString()}</div> : contract.customerOpenedAt && <div className="mt-0.5 text-xs font-medium text-sky-700">Opened {new Date(contract.customerOpenedAt).toLocaleDateString()}</div>}
                           </TableCell>
                           <TableCell>
                             <span className="font-semibold text-[#0F172A]">
-                              {money(contract.value, contract.currency)}
+                              {contract.showValue === false ? "-" : money(contract.value, contract.currency)}
                             </span>
                           </TableCell>
                           <TableCell className="text-right">
@@ -1337,7 +1397,7 @@ export default function ContractsPage() {
                                   </TooltipTrigger>
                                   <TooltipContent>View Details</TooltipContent>
                                 </Tooltip>
-                                {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && (
+                                {canUpdate && canSendContract(contract) && (
                                   <Tooltip>
                                     <TooltipTrigger asChild>
                                       <Button aria-label={`Send ${contract.contractNumber}`} variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={() => setContractToSend(contract)}>
@@ -1345,6 +1405,16 @@ export default function ContractsPage() {
                                       </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>Send Contract</TooltipContent>
+                                  </Tooltip>
+                                )}
+                                {canUpdate && canRemindCompanySigner(contract) && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button aria-label={`Remind company signer for ${contract.contractNumber}`} variant="ghost" size="icon" className="h-8 w-8 rounded-md" disabled={Boolean(remindingOwnerId)} onClick={() => void remindCompanySigner(contract)}>
+                                        {remindingOwnerId === contract.id ? <Loader2 size={16} className="animate-spin text-[#475569]" /> : <Mail size={16} className="text-[#475569]" />}
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>Remind company signer</TooltipContent>
                                   </Tooltip>
                                 )}
                               </TooltipProvider>
@@ -1360,11 +1430,12 @@ export default function ContractsPage() {
                                     <Eye size={14} className="mr-2" /> View Details
                                   </DropdownMenuItem>
                                   {canUpdate && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => navigate(`/contracts/${encodeURIComponent(contract.id)}/edit`)} className="rounded-md w-full"><FileSignature size={14} className="mr-2" /> Edit Contract</DropdownMenuItem>}
-                                  {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && (
+                                  {canUpdate && canSendContract(contract) && (
                                     <DropdownMenuItem onClick={() => setContractToSend(contract)} className="rounded-md">
                                       <Send size={14} className="mr-2" /> {contract.status === "SENT" ? "Resend" : "Send"}
                                     </DropdownMenuItem>
                                   )}
+                                  {canUpdate && canRemindCompanySigner(contract) && <DropdownMenuItem disabled={Boolean(remindingOwnerId)} onClick={() => void remindCompanySigner(contract)} className="rounded-md"><Mail size={14} className="mr-2" /> Remind company signer</DropdownMenuItem>}
                                   {contract.signedFileId && <DropdownMenuItem onClick={() => setPreviewContract(contract)} className="rounded-md"><FileSignature size={14} className="mr-2" />View signed document</DropdownMenuItem>}
                                   {canUpdate && contract.status === "SENT" && (
                                     <DropdownMenuItem onClick={() => runAction("Contract declined", () => declineContract(contract.id))} className="rounded-md text-red-600 focus:text-red-600">
@@ -1377,7 +1448,7 @@ export default function ContractsPage() {
                                   {canUpdate && !contract.signedFileId && <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))} className="rounded-md">
                                     <Save size={14} className="mr-2" /> Save to Documents
                                   </DropdownMenuItem>}
-                                  {canCreateInvoice && contract.kind !== "CONTRACTOR" && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
+                                  {canCreateInvoice && contract.kind !== "CONTRACTOR" && contract.showValue !== false && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
                                     <FileText size={14} className="mr-2" /> Create Invoice
                                   </DropdownMenuItem>}
                                   {canDelete && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">
@@ -1414,6 +1485,8 @@ export default function ContractsPage() {
         onAction={runAction} 
         onCreateInvoice={createInvoice} 
         onSend={setContractToSend} 
+        onRemindOwner={(contract) => { void remindCompanySigner(contract); }}
+        remindingOwner={remindingOwnerId === selectedContract?.id}
         canUpdate={canUpdate}
         canDelete={canDelete}
         canCreateInvoice={canCreateInvoice}

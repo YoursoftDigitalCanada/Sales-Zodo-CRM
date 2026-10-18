@@ -8,9 +8,12 @@ export const publicContractSignatureSchema = z.object({
     agreed: z.literal(true),
     placement: z.object({
         page: z.number().int().min(1).max(200),
-        x: z.number().min(0).max(0.68),
-        y: z.number().min(0).max(0.92),
-    }).strict(),
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        width: z.number().min(0.12).max(0.8).default(0.32),
+        height: z.number().min(0.04).max(0.4).default(0.08),
+    }).strict().refine(({ x, y, width, height }) => x + width <= 1 + 1e-9 && y + height <= 1 + 1e-9,
+        'Signature must fit within the selected PDF page.'),
     signature: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('TYPED') }).strict(),
         z.object({ kind: z.literal('DRAWN'), dataUrl: z.string().max(350_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/) }).strict(),

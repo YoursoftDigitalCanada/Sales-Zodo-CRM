@@ -80,6 +80,16 @@ export function errorHandler(
     return;
   }
 
+  if ((error as Error & { status?: number; type?: string }).status === 413 &&
+      (error as Error & { type?: string }).type === 'entity.too.large') {
+    res.status(413).json({
+      success: false,
+      message: 'Request body is too large',
+      code: 'REQUEST_BODY_TOO_LARGE',
+    });
+    return;
+  }
+
   // Handle syntax errors (malformed JSON)
   if (error instanceof SyntaxError && 'body' in error) {
     res.status(400).json({

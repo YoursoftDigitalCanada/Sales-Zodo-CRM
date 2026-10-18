@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const MAX_CONTRACT_DESIGN_BYTES = 10 * 1024 * 1024;
+
 const plainText = (maxLength: number) => z.string().trim().min(1).max(maxLength)
     .refine((value) => !/[<>\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(value), 'Use plain text without HTML or control characters');
 
@@ -146,8 +148,8 @@ export const contractDesignSchema = z.object({
         }
         seen.add(section.id);
     });
-    if (Buffer.byteLength(JSON.stringify(design), 'utf8') > 64 * 1024) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sections'], message: 'Design must be 64 KB or less' });
+    if (Buffer.byteLength(JSON.stringify(design), 'utf8') > MAX_CONTRACT_DESIGN_BYTES) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sections'], message: 'Design must be 10 MB or less' });
     }
 });
 

@@ -417,6 +417,13 @@ describe("Contract creator", () => {
     expect(resolvePreviewText("For {{ counterparty.name }}", { "{{counterparty.name}}": "Acme" })).toBe("For Acme");
   });
 
+  it("allows editable contract designs larger than the former 64 KB limit", () => {
+    const sections = Array.from({ length: 7 }, (_, index) => ({ id: `section-${index}`, type: "PARAGRAPH" as const, body: "x".repeat(10_000) }));
+    const largeDesign = { ...starterPresets[0].design, sections };
+    expect(new TextEncoder().encode(JSON.stringify(largeDesign)).length).toBeGreaterThan(64 * 1024);
+    expect(designSaveError(largeDesign)).toBeNull();
+  });
+
   it("uploads PDF/TXT as multipart data and reports upload progress", async () => {
     const service = await vi.importActual<typeof import("@/features/contracts/services/contracts-service")>("@/features/contracts/services/contracts-service");
     const file = new File(["Agreement"], "agreement.txt", { type: "text/plain" });

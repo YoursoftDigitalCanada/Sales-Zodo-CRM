@@ -88,4 +88,54 @@ describe("contract signing PDF viewer", () => {
     expect(page.style.width).toBe("320px");
     expect(page.querySelector("canvas")?.style.width).toBe("320px");
   });
+
+  it("resizes both signature dimensions by dragging the corner handle", async () => {
+    const placement = { page: 1, x: 0.3, y: 0.5, width: 0.32, height: 0.08 };
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={placement} signaturePreview={{ kind: "TYPED", text: "Buyer Person" }} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const page = container.querySelector<HTMLElement>('[aria-label="Place signature on document page 1"]')!;
+    vi.spyOn(page, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 780, height: 1000 } as DOMRect);
+    const handle = container.querySelector<HTMLButtonElement>('[aria-label="Drag to resize signature"]')!;
+    handle.setPointerCapture = vi.fn();
+    const pointer = (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      return event;
+    };
+
+    await act(async () => {
+      handle.dispatchEvent(pointer("pointerdown", 300, 500));
+      handle.dispatchEvent(pointer("pointermove", 456, 600));
+    });
+
+    expect(handle.setPointerCapture).toHaveBeenCalledWith(1);
+    expect(onPlace).toHaveBeenLastCalledWith({ ...placement, width: 0.52, height: 0.18 });
+    await act(async () => handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+    expect(onPlace).toHaveBeenLastCalledWith({ ...placement, width: 0.34 });
+  });
+
+  it("does not resize a signature beyond the PDF page edge", async () => {
+    const placement = { page: 1, x: 0.7, y: 0.8, width: 0.2, height: 0.08 };
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={placement} signaturePreview={{ kind: "TYPED", text: "Buyer Person" }} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const page = container.querySelector<HTMLElement>('[aria-label="Place signature on document page 1"]')!;
+    vi.spyOn(page, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 780, height: 1000 } as DOMRect);
+    const handle = container.querySelector<HTMLButtonElement>('[aria-label="Drag to resize signature"]')!;
+    handle.setPointerCapture = vi.fn();
+    const pointer = (type: string, x: number, y: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      return event;
+    };
+
+    await act(async () => {
+      handle.dispatchEvent(pointer("pointerdown", 300, 500));
+      handle.dispatchEvent(pointer("pointermove", 1080, 1500));
+    });
+    const resized = onPlace.mock.lastCall?.[0];
+    expect(resized.width).toBeCloseTo(0.3);
+    expect(resized.height).toBeCloseTo(0.2);
+    expect(resized.x + resized.width).toBeCloseTo(1);
+    expect(resized.y + resized.height).toBeCloseTo(1);
+  });
 });

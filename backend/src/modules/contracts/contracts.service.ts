@@ -1143,8 +1143,13 @@ export class ContractsService {
         const pdf = await PDFDocument.load(original);
         if (visual) {
             const { page: pageNumber, x, y } = visual.placement;
+            const boxWidth = visual.placement.width ?? 0.32;
+            const boxHeight = visual.placement.height ?? 0.08;
             if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.getPageCount() ||
-                !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 0.68 || y < 0 || y > 0.92) {
+                !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
+                !Number.isFinite(boxWidth) || !Number.isFinite(boxHeight) ||
+                boxWidth < 0.12 || boxWidth > 0.8 || boxHeight < 0.04 || boxHeight > 0.4 ||
+                x + boxWidth > 1 + 1e-9 || y + boxHeight > 1 + 1e-9) {
                 throw new BadRequestError('Choose a valid location on the contract PDF.', ErrorCodes.INVALID_INPUT);
             }
             let signaturePng: Buffer;
@@ -1184,9 +1189,9 @@ export class ContractsService {
             const displayWidth = rotation === 90 || rotation === 270 ? height : width;
             const displayHeight = rotation === 90 || rotation === 270 ? width : height;
             const signature = await pdf.embedPng(signaturePng);
-            const fitted = signature.scaleToFit(displayWidth * 0.32, displayHeight * 0.08);
-            const left = x * displayWidth + (displayWidth * 0.32 - fitted.width) / 2;
-            const top = y * displayHeight + (displayHeight * 0.08 - fitted.height) / 2;
+            const fitted = signature.scaleToFit(displayWidth * boxWidth, displayHeight * boxHeight);
+            const left = x * displayWidth + (displayWidth * boxWidth - fitted.width) / 2;
+            const top = y * displayHeight + (displayHeight * boxHeight - fitted.height) / 2;
             const bottom = top + fitted.height;
             const origin = rotation === 90 ? { x: bottom, y: left }
                 : rotation === 180 ? { x: width - left, y: bottom }

@@ -1,5 +1,5 @@
 import { Contract, ContractKind, ContractStatus } from '@prisma/client';
-import { ContractDesign } from './contract-design.schema';
+import { ContractDesign, UploadedContractPdf } from './contract-design.schema';
 
 // ============================================================================
 // CONTRACTS DTOs — Matching Prisma Schema (Contract)
@@ -76,7 +76,7 @@ export interface ContractResponseDto {
     signingEmailSentAt: Date | null;
     terms: string | null;
     notes: string | null;
-    design: ContractDesign | null;
+    design: ContractDesign | UploadedContractPdf | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -126,7 +126,7 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         signingEmailSentAt: c.signingEmailSentAt,
         terms: c.terms,
         notes: c.notes,
-        design: c.design == null ? null : c.design as unknown as ContractDesign,
+        design: c.design == null ? null : c.design as unknown as ContractDesign | UploadedContractPdf,
         createdAt: c.createdAt,
         updatedAt: c.updatedAt,
     };

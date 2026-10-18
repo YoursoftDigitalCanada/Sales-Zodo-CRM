@@ -232,6 +232,87 @@ describe('ContractsService Sales CRM readiness', () => {
     }), { entityType: 'Contract', entityId: 'contract-1', dedupeKey: 'contract.sent:contract-1' });
   });
 
+  it('stores a ready-made PDF on a tenant-owned draft and reuses it on duplicate upload', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const buffer = Buffer.from(await pdf.save());
+    const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const fileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
+    jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: fileId } as any);
+    mockRepository.findById.mockResolvedValueOnce(baseContract).mockResolvedValue({ ...baseContract,
+      design: { version: 2, sourceFileId: fileId, fileName: 'agreement.pdf', checksum },
+    });
+    const file = { buffer, originalname: 'agreement.pdf' } as Express.Multer.File;
+
+    await contractsService.uploadReadyPdf('contract-1', 'tenant-1', file, 'user-1');
+    expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledWith('tenant-1', 'contract-1', 'user-1', 'uploaded',
+      { buffer, fileName: 'agreement.pdf' });
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'contract-1', tenantId: 'tenant-1', status: 'DRAFT' }),
+      data: { design: { version: 2, sourceFileId: fileId, fileName: 'agreement.pdf', checksum } },
+    }));
+    mockDb.file.findFirst.mockResolvedValue({ checksum });
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer, fileName: 'agreement.pdf' });
+    await contractsService.uploadReadyPdf('contract-1', 'tenant-1', file, 'user-1');
+    expect(contractsService.saveContractPdfToDocuments).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks cross-tenant and invalid ready-made PDF uploads', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const buffer = Buffer.from(await pdf.save());
+    const save = jest.spyOn(contractsService, 'saveContractPdfToDocuments');
+    mockRepository.findById.mockResolvedValue(null);
+    await expect(contractsService.uploadReadyPdf('contract-1', 'tenant-other', { buffer, originalname: 'agreement.pdf' } as Express.Multer.File))
+      .rejects.toThrow('Contract not found');
+    await expect(contractsService.uploadReadyPdf('contract-1', 'tenant-other', { buffer: Buffer.from('not a pdf'), originalname: 'agreement.pdf' } as Express.Multer.File))
+      .rejects.toThrow('valid PDF');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('sends and previews the uploaded PDF bytes without regenerating them', async () => {
+    const buffer = Buffer.from('%PDF-1.7\noriginal uploaded pages');
+    const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const sourceFileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
+    const contract = { ...baseContract, design: { version: 2, sourceFileId, fileName: 'original.pdf', checksum } };
+    mockRepository.findById.mockResolvedValue(contract);
+    mockRepository.updateIfStatus.mockResolvedValue({ ...contract, status: 'SENT' });
+    mockDb.file.findFirst.mockResolvedValue({ checksum });
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer, fileName: 'original.pdf' });
+    const save = jest.spyOn(contractsService, 'saveContractPdfToDocuments');
+
+    const preview = await contractsService.generatePdf('contract-1', 'tenant-1');
+    await contractsService.send('contract-1', 'tenant-1', 'user-1');
+
+    expect(preview.buffer).toBe(buffer);
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
+      attachments: [expect.objectContaining({ filename: 'original.pdf', content: buffer })],
+    }));
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { sentFileId: sourceFileId } }));
+    expect(save).not.toHaveBeenCalled();
+    expect(mockDb.file.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: sourceFileId, tenantId: 'tenant-1',
+        documentMetadata: { is: expect.objectContaining({ linkedEntityType: 'Contract', linkedEntityId: 'contract-1' }) } }),
+    }));
+  });
+
+  it('rejects a PDF linked to a different contract before preview or email delivery', async () => {
+    const buffer = Buffer.from('%PDF-1.7\nother contract');
+    const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const sourceFileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
+    mockRepository.findById.mockResolvedValue({ ...baseContract,
+      design: { version: 2, sourceFileId, fileName: 'other.pdf', checksum },
+    });
+    mockDb.file.findFirst.mockResolvedValue(null);
+
+    await expect(contractsService.generatePdf('contract-1', 'tenant-1')).rejects.toThrow('missing or no longer matches');
+    await expect(contractsService.send('contract-1', 'tenant-1')).rejects.toThrow('missing or no longer matches');
+    expect(filesService.download).not.toHaveBeenCalled();
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+  });
+
   it('refuses to send without a tenant Owner or when the Owner is the customer', async () => {
     mockDb.employee.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ userId: 'buyer-user', user: { email: 'BUYER@example.com' } });
 

@@ -23,6 +23,13 @@ export interface ContractDesign {
   sections: ContractDesignSection[];
 }
 
+export interface UploadedContractPdf {
+  version: 2;
+  sourceFileId: string;
+  fileName: string;
+  checksum: string;
+}
+
 export interface ContractTemplateEntity {
   id: string;
   name: string;
@@ -84,7 +91,7 @@ export interface ContractEntity {
   signingEmailSentAt?: string | null;
   terms?: string | null;
   notes?: string | null;
-  design?: ContractDesign | null;
+  design?: ContractDesign | UploadedContractPdf | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -124,6 +131,17 @@ export async function importContractDraft(file: File, onProgress?: (percent: num
   const formData = new FormData();
   formData.append("file", file);
   const response = await api.post("/contracts/import-draft", formData, {
+    onUploadProgress: (event) => {
+      if (event.total) onProgress?.(Math.min(99, Math.round(event.loaded / event.total * 100)));
+    },
+  });
+  return response.data?.data ?? response.data;
+}
+
+export async function uploadReadyContractPdf(id: string, file: File, onProgress?: (percent: number) => void): Promise<ContractEntity> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await api.post(`/contracts/${encodeURIComponent(id)}/ready-pdf`, formData, {
     onUploadProgress: (event) => {
       if (event.total) onProgress?.(Math.min(99, Math.round(event.loaded / event.total * 100)));
     },

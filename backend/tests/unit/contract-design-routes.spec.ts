@@ -2,7 +2,7 @@ jest.mock('../../src/modules/contracts/contracts.controller', () => {
   const handler = jest.fn();
   return { contractsController: {
     listTemplates: handler, getTemplate: handler, createTemplate: handler, updateTemplate: handler, deleteTemplate: handler,
-    getMany: handler, create: handler, importDraft: handler, getById: handler, downloadPdf: handler, update: handler, delete: handler,
+    getMany: handler, create: handler, importDraft: handler, uploadReadyPdf: handler, getById: handler, downloadPdf: handler, update: handler, delete: handler,
     updateStatus: handler, send: handler, resendOwner: handler, sign: handler, decline: handler, saveDocument: handler, createInvoice: handler,
   } };
 });
@@ -34,6 +34,7 @@ describe('contract template routes', () => {
     ['patch', '/templates/:id', PERMISSIONS.CONTRACTS_UPDATE],
     ['delete', '/templates/:id', PERMISSIONS.CONTRACTS_DELETE],
     ['post', '/:id/resend-owner', PERMISSIONS.CONTRACTS_UPDATE],
+    ['post', '/:id/ready-pdf', PERMISSIONS.CONTRACTS_UPDATE],
   ])('requires %s %s permission', async (method, path, permission) => {
     const guard = route(method, path).stack[0].handle;
     const request = (permissions: string[]) => ({

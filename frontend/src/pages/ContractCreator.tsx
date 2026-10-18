@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { createContract, downloadContractPdf, getContractById, importContractDraft, sendContract, updateContract, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft } from "@/features/contracts";
+import { createContract, downloadContractPdf, getContractById, importContractDraft, sendContract, updateContract, uploadReadyContractPdf, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft, type UploadedContractPdf } from "@/features/contracts";
 import { ContractContinuousEditor } from "@/features/contracts/components/ContractContinuousEditor";
 import { ContractDocumentPreview } from "@/features/contracts/components/ContractDocumentPreview";
 import { continuousDocumentSendError } from "@/features/contracts/components/contract-continuous-design";
@@ -176,7 +176,10 @@ export default function ContractCreator() {
   const [step, setStep] = useState<Step>("details");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [design, setDesign] = useState<ContractDesign>(() => legacyContractDesign());
+  const [documentMode, setDocumentMode] = useState<"edit" | "ready">("edit");
+  const [uploadedPdf, setUploadedPdf] = useState<UploadedContractPdf | null>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const readyFileRef = useRef<HTMLInputElement>(null);
   const [importBusy, setImportBusy] = useState(false);
   const [importProgress, setImportProgress] = useState(0);
   const [importError, setImportError] = useState<string | null>(null);
@@ -292,6 +295,8 @@ export default function ContractCreator() {
       };
     });
     setDesign(cloneContractDesign(importResult.design));
+    setDocumentMode("edit");
+    setUploadedPdf(null);
     setDirty(true);
     clearPdf();
     setImportResult(null);
@@ -316,7 +321,14 @@ export default function ContractCreator() {
       activeProposalIdRef.current = contract.quoteId || null;
       setRecord(contract);
       setDraft(contractDraft(contract));
-      setDesign(normalizeContractDesign(contract.design, legacyContractDesign(contract.description || "", contract.terms || "", contract.notes || "")));
+      if (contract.design?.version === 2) {
+        setDocumentMode("ready");
+        setUploadedPdf(contract.design);
+      } else {
+        setDocumentMode("edit");
+        setUploadedPdf(null);
+        setDesign(normalizeContractDesign(contract.design, legacyContractDesign(contract.description || "", contract.terms || "", contract.notes || "")));
+      }
       setDirty(false);
       setSelectedCompany(contract.client ? { id: contract.client.id, label: contract.client.clientName, email: contract.client.primaryEmail } : null);
       setSelectedContact(contract.contact ? { id: contract.contact.id, label: contract.contact.contactName || contract.contact.email || "Contact", email: contract.contact.email } : null);
@@ -325,7 +337,7 @@ export default function ContractCreator() {
       setRecipientEmail(contract.contact?.email || contract.client?.primaryEmail || "");
       if (contract.projectId && canViewDeals && !contract.project) void getDealById(contract.projectId).then((deal) => { if (!cancelled) setSelectedDeal(asDeal(deal)); }).catch(() => { if (!cancelled) setLookupError("Linked Deal details could not be loaded."); });
       if (contract.quoteId && canViewProposals && !contract.quote) void getQuoteById(contract.quoteId).then((quote) => { if (!cancelled) setSelectedProposal(asProposal(quote)); }).catch(() => { if (!cancelled) setLookupError("Linked Proposal details could not be loaded."); });
-      if (previewRequested) {
+      if (previewRequested || contract.design?.version === 2) {
         try {
           const blob = await downloadContractPdf(contract.id);
           if (cancelled) return;
@@ -333,7 +345,7 @@ export default function ContractCreator() {
           clearPdf();
           pdfUrlRef.current = url;
           setPdfUrl(url);
-          setStep("review");
+          if (previewRequested) setStep("review");
         } catch (error: any) {
           if (!cancelled) toast.error(error?.response?.data?.message || "Could not generate the contract PDF.");
         }
@@ -460,10 +472,13 @@ export default function ContractCreator() {
     endDate: draft.endDate && draft.endDate >= draft.startDate ? "" : "End date must be on or after the start date.",
   }), [draft]);
   const hasErrors = Object.values(errors).some(Boolean);
-  const sendDesignError = designSendError(design) || continuousDocumentSendError(design)
+  const sendDesignError = documentMode === "ready"
+    ? (uploadedPdf ? null : "Upload a ready-made PDF before sending this contract.")
+    : designSendError(design) || continuousDocumentSendError(design)
     || (!draft.showValue && JSON.stringify(design).includes("{{contract.value}}")
       ? "Remove the contract value field from the document or enable a structured contract value." : null);
-  const canSend = Boolean(canUpdateContracts && pdfUrl && record && !dirty && !importResult && !sendDesignError && !designSaveError(design));
+  const canSend = Boolean(canUpdateContracts && pdfUrl && record && !dirty && !importResult && !sendDesignError &&
+    (documentMode === "ready" || !designSaveError(design)));
 
   const selectKind = (kind: Draft["kind"]) => {
     if (kind === draft.kind) return;
@@ -585,14 +600,14 @@ export default function ContractCreator() {
     }).catch(() => toast.error("Could not load the Proposal's Deal."));
   };
 
-  const saveDraft = async (previewAfterSave = false): Promise<ContractEntity | null> => {
+  const saveDraft = async (previewAfterSave = false, stayOnPage = false): Promise<ContractEntity | null> => {
     if (prefillBlocked || routeId && !record) {
       toast.error("Resolve the linked-record error before saving this contract.");
       return null;
     }
     setShowErrors(true);
     if (hasErrors) { setStep(errors.title || errors.clientId || errors.contactId ? "details" : "agreement"); toast.error("Complete the required contract details before saving."); return null; }
-    const validationError = designSaveError(design);
+    const validationError = documentMode === "edit" ? designSaveError(design) : null;
     if (validationError) { setStep("document"); toast.error(validationError); return null; }
     if (savingRef.current) return null;
     savingRef.current = true;
@@ -604,7 +619,7 @@ export default function ContractCreator() {
         showValue: draft.showValue, value: draft.showValue ? Number(draft.value) : 0,
         currency: draft.currency, startDate: draft.startDate, endDate: draft.endDate,
         description: draft.description.trim() || null, terms: draft.terms.trim() || null, notes: draft.notes.trim() || null,
-        design: prepareDesignForSave(design),
+        ...(documentMode === "edit" ? { design: prepareDesignForSave(design) } : uploadedPdf ? {} : { design: null }),
       };
       const existingId = recordIdRef.current;
       const saved = existingId ? await updateContract(existingId, payload) : await createContract(payload);
@@ -612,7 +627,7 @@ export default function ContractCreator() {
       loadedIdRef.current = existingId ? saved.id : null;
       setRecord(saved);
       setDirty(false);
-      if (!existingId && canUpdateContracts) navigate(`/contracts/${saved.id}/edit${previewAfterSave ? "?preview=1" : ""}`, { replace: true });
+      if (!existingId && canUpdateContracts && !stayOnPage) navigate(`/contracts/${saved.id}/edit${previewAfterSave ? "?preview=1" : ""}`, { replace: true });
       toast.success(existingId ? "Draft updated" : "Draft created");
       return saved;
     } catch (error: any) {
@@ -622,6 +637,7 @@ export default function ContractCreator() {
   };
 
   const generatePreview = async () => {
+    if (documentMode === "ready" && !uploadedPdf) { setStep("document"); toast.error("Upload the ready-made PDF first."); return; }
     const wasNew = !recordIdRef.current;
     const saved = await saveDraft(true);
     if (!saved) return;
@@ -636,6 +652,39 @@ export default function ContractCreator() {
       setStep("review");
     } catch (error: any) { toast.error(error?.response?.data?.message || "Could not generate the contract PDF."); }
     finally { setBusy(null); }
+  };
+
+  const uploadReadyPdf = async (file?: File) => {
+    if (!file || importBusy) return;
+    setImportError(null);
+    if (!/\.pdf$/i.test(file.name) || file.type && file.type !== "application/pdf" || !file.size || file.size > 10 * 1024 * 1024) {
+      setImportError("Choose a PDF contract between 1 byte and 10 MB.");
+      return;
+    }
+    const hadRecord = Boolean(recordIdRef.current);
+    const saved = await saveDraft(false, true);
+    if (!saved) return;
+    setImportBusy(true);
+    setImportProgress(0);
+    try {
+      const updated = await uploadReadyContractPdf(saved.id, file, setImportProgress);
+      if (updated.design?.version !== 2) throw new Error("The uploaded PDF could not be linked to this contract.");
+      setRecord(updated);
+      setUploadedPdf(updated.design);
+      setImportResult(null);
+      setDirty(false);
+      const blob = await downloadContractPdf(updated.id);
+      const url = URL.createObjectURL(blob);
+      clearPdf();
+      pdfUrlRef.current = url;
+      setPdfUrl(url);
+      toast.success("Ready-made PDF saved. Review it before sending for signature.");
+    } catch (error: any) {
+      setImportError(error?.response?.data?.message || error?.message || "Could not save the PDF contract.");
+    } finally {
+      setImportBusy(false);
+      if (!hadRecord && canUpdateContracts) navigate(`/contracts/${saved.id}/edit`, { replace: true });
+    }
   };
 
   const deliver = async () => {
@@ -675,13 +724,16 @@ export default function ContractCreator() {
     (draft.clientId || draft.contactId || draft.projectId || draft.quoteId));
   const preview = <div className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
     <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
-      <span>Live document preview (layout approximation)</span>
+      <span>{documentMode === "ready" ? "Original PDF" : "Live document preview (layout approximation)"}</span>
       {pdfUrl && step === "review" && <div className="flex flex-wrap items-center gap-3">
         <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-teal-700 hover:underline">Open PDF</a>
         <a href={pdfUrl} download={`${record?.contractNumber || "contract"}.pdf`} className="inline-flex items-center gap-1 text-teal-700 hover:underline"><Download className="h-4 w-4" />Download</a>
       </div>}
     </div>
-    <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} />
+    {documentMode === "ready" ? (pdfUrl
+      ? <iframe title="Ready-made contract PDF" src={pdfUrl} className="h-[min(75vh,780px)] w-full" />
+      : <p className="px-4 py-10 text-center text-sm text-slate-500">Upload a PDF to preview the exact pages recipients will sign.</p>)
+      : <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} />}
   </div>;
 
   const isBusy = Boolean(busy || importBusy);
@@ -731,6 +783,13 @@ export default function ContractCreator() {
           </section>}
           {step === "document" && <section aria-labelledby="contract-document-heading" className="space-y-5">
             <div><h2 id="contract-document-heading" className="text-base font-semibold">Document</h2></div>
+            <div role="group" aria-label="Contract document method" className="inline-flex max-w-full rounded-md border border-slate-200 bg-white p-1">
+              <button type="button" aria-pressed={documentMode === "edit"} onClick={() => { if (documentMode !== "edit") { setDocumentMode("edit"); setUploadedPdf(null); setDirty(true); clearPdf(); } }}
+                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "edit" ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Parse and edit</button>
+              <button type="button" aria-pressed={documentMode === "ready"} onClick={() => { if (documentMode !== "ready") { setDocumentMode("ready"); setDirty(true); clearPdf(); } }}
+                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "ready" ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Send ready PDF</button>
+            </div>
+            {documentMode === "edit" ? <>
             <div className="space-y-3 border-y border-slate-200 py-5">
               <div><h3 className="text-sm font-semibold">Upload a contract to edit</h3><p className="mt-1 text-xs text-slate-600">PDF, DOCX, or TXT, up to 10 MB. Text is extracted and sent to the CRM's configured AI provider for a review-only draft. Applying it creates a reflowed editable document; original pages, positioning, tables, and images are not edited in place and source layout is not preserved. Check every clause before sending.</p></div>
               <Input ref={importFileRef} type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" aria-label="Contract file" className="sr-only"
@@ -755,6 +814,19 @@ export default function ContractCreator() {
             </div>
             <div className="space-y-2"><h3 className="text-sm font-semibold">Edit document</h3><ContractContinuousEditor design={design} onChange={changeDesign} /></div>
             {!draft.showValue && <p className="text-xs text-slate-600">Amounts already written in the document remain part of its text until you remove them.</p>}
+            </> : <div className="space-y-3 border-y border-slate-200 py-5">
+              <div><h3 className="text-sm font-semibold">Upload the finished contract</h3>
+                <p className="mt-1 text-xs text-slate-600">PDF only, up to 10 MB. Its original pages and layout are preserved. The recipient and company owner will sign this same document in sequence.</p></div>
+              <Input ref={readyFileRef} type="file" accept=".pdf,application/pdf" aria-label="Ready-made contract PDF" className="sr-only"
+                onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadReadyPdf(file); }} />
+              <Button type="button" variant="outline" disabled={isBusy || !canUpdateContracts} onClick={() => readyFileRef.current?.click()}>
+                {importBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                {importBusy ? "Uploading PDF..." : uploadedPdf ? "Replace PDF" : "Choose ready PDF"}
+              </Button>
+              {importBusy && <p role="status" className="text-xs text-slate-600">Uploading {importProgress}%</p>}
+              {uploadedPdf && <p className="text-sm text-slate-700">Current PDF: <strong>{uploadedPdf.fileName}</strong></p>}
+              {importError && <p role="alert" className="text-sm text-red-700">{importError}</p>}
+            </div>}
             <div className="xl:hidden">{preview}</div>
             <div className="flex gap-2 border-t border-slate-200 pt-5"><Button type="button" variant="outline" onClick={() => setStep("agreement")}>Back</Button><Button type="button" onClick={() => setStep("review")} className="bg-teal-700 hover:bg-teal-800">Review <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
@@ -764,7 +836,7 @@ export default function ContractCreator() {
               {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", money(draft.value, draft.currency)]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-slate-500">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
             </dl>
             {sendDesignError && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{sendDesignError}</div>}
-            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>Edit document</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)} className="bg-teal-700 hover:bg-teal-800">{busy === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>{documentMode === "ready" ? "Change PDF" : "Edit document"}</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record) || documentMode === "ready" && !uploadedPdf} className="bg-teal-700 hover:bg-teal-800">{busy === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
             <div className="xl:hidden">{preview}</div>
             <div className="border-t border-slate-200 pt-5"><Button type="button" onClick={() => setSendOpen(true)} disabled={!canSend || isBusy} className="bg-teal-700 hover:bg-teal-800"><Send className="mr-2 h-4 w-4" />Send for signature</Button></div>
           </section>}

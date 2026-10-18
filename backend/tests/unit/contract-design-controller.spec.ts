@@ -44,6 +44,16 @@ describe('contract send design validation', () => {
     expect(mockService.send).toHaveBeenCalledTimes(2);
   });
 
+  it('allows a server-attached ready PDF to use the normal send action', async () => {
+    mockService.getById.mockResolvedValue({ status: 'DRAFT', design: {
+      version: 2, sourceFileId: '4e4b9172-65b6-47c8-958b-fd10833c1771', fileName: 'agreement.pdf', checksum: 'a'.repeat(64),
+    } });
+    const next = jest.fn();
+    await contractsController.send(request(), response(), next);
+    expect(next).not.toHaveBeenCalled();
+    expect(mockService.send).toHaveBeenCalledTimes(1);
+  });
+
   it('allows imported contracts with an empty generated block and completed terms', async () => {
     mockService.getById.mockResolvedValue({ status: 'DRAFT', design: {
       version: 1, theme, sections: [

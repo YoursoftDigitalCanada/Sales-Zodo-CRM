@@ -36,6 +36,7 @@ import { getClients, type ClientEntity } from "@/features/clients/services/clien
 import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { getQuoteById, getQuotes, type QuoteEntity } from "@/features/quotes/services/quotes-service";
 import api from "@/lib/axios";
+import { canAccessFeature } from "@/lib/access-control";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -499,6 +500,7 @@ function ContractDetailDialog({
   contract,
   onClose,
   onDownload,
+  onViewPdf,
   onAction,
   onCreateInvoice,
   onSend,
@@ -508,10 +510,13 @@ function ContractDetailDialog({
   canCreateInvoice,
   canViewDeals,
   canViewProposals,
+  canViewDocuments,
+  canViewContacts,
 }: {
   contract: ContractEntity | null;
   onClose: () => void;
   onDownload: (contract: ContractEntity) => void;
+  onViewPdf: (contract: ContractEntity) => void;
   onAction: (label: string, action: () => Promise<unknown>) => void;
   onCreateInvoice: (contract: ContractEntity) => void;
   onSend: (contract: ContractEntity) => void;
@@ -521,6 +526,8 @@ function ContractDetailDialog({
   canCreateInvoice: boolean;
   canViewDeals: boolean;
   canViewProposals: boolean;
+  canViewDocuments: boolean;
+  canViewContacts: boolean;
 }) {
   if (!contract) return null;
   const docsUrl = `/documents?linkedEntityType=Contract&linkedEntityId=${encodeURIComponent(contract.id)}`;
@@ -550,13 +557,13 @@ function ContractDetailDialog({
             <section className="rounded-md border bg-white p-4">
               <h3 className="mb-3 flex items-center gap-2 font-semibold text-[#0F172A]"><Building2 className="h-4 w-4 text-[#0F766E]" />Relationships</h3>
               <div className="space-y-2 text-sm">
-                {contract.kind === "CONTRACTOR" && contract.contactId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Contractor contact</span><Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={`/contacts?contactId=${encodeURIComponent(contract.contactId)}`}>Open contact</Link></Button></div>}
+                {contract.kind === "CONTRACTOR" && contract.contactId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Contractor contact</span>{canViewContacts ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={`/contacts?contactId=${encodeURIComponent(contract.contactId)}`}>Open contact</Link></Button> : <span>{contactName(contract.contact)}</span>}</div>}
                 {contract.kind !== "CONTRACTOR" && <>
                   <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Proposal</span>{proposalUrl && canViewProposals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={proposalUrl}>{(contract as ContractEntity & { quote?: ProposalChoice | null }).quote?.quoteNumber || "Open Proposal"}</Link></Button> : <span>{proposalUrl ? "Linked" : "-"}</span>}</div>
                   <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Deal</span>{dealUrl && canViewDeals ? <Button size="sm" variant="ghost" className="min-w-0 text-[#0F766E]" asChild><Link to={dealUrl}>{(contract as ContractEntity & { project?: DealChoice | null }).project?.name || "Open Deal"}</Link></Button> : <span>{dealUrl ? "Linked" : "-"}</span>}</div>
                 </>}
-                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Documents</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => window.location.assign(docsUrl)}>Open</Button></div>
-                {contract.signedFileId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Signed copy</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" asChild><Link to={`/documents?documentId=${encodeURIComponent(contract.signedFileId)}`}>View document</Link></Button></div>}
+                <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Documents</span>{canViewDocuments ? <Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" asChild><Link to={docsUrl}>Open</Link></Button> : <Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => onViewPdf(contract)}>View PDF</Button>}</div>
+                {contract.signedFileId && <div className="flex min-h-9 items-center justify-between gap-3"><span className="text-[#64748B]">Signed copy</span><Button size="sm" variant="ghost" className="shrink-0 text-[#0F766E]" onClick={() => onViewPdf(contract)}>View document</Button></div>}
               </div>
             </section>
 
@@ -587,13 +594,57 @@ function ContractDetailDialog({
           {canUpdate && ["DRAFT", "SENT"].includes(contract.status) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
           {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : "Download PDF"}</Button>
-          {canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
+          {contract.signedFileId ? <span className="flex min-h-9 items-center text-sm text-[#64748B]">Signed copy saved to Documents</span> : canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
           {canCreateInvoice && contract.kind !== "CONTRACTOR" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
-          {canDelete && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
+          {canDelete && contract.status === "DRAFT" && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
+          {canDelete && contract.status !== "DRAFT" && <span className="flex min-h-9 items-center text-sm text-[#64748B]">Sent and signed contracts are retained</span>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+function ContractPdfPreviewDialog({ contract, onClose, onDownload }: {
+  contract: ContractEntity | null;
+  onClose: () => void;
+  onDownload: (contract: ContractEntity) => void;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!contract) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setUrl(null);
+    setError(false);
+    void downloadContractPdf(contract.id).then((blob) => {
+      objectUrl = URL.createObjectURL(blob);
+      if (cancelled) URL.revokeObjectURL(objectUrl);
+      else setUrl(objectUrl);
+    }).catch(() => {
+      if (!cancelled) setError(true);
+    });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [contract?.id]);
+
+  return <Dialog open={Boolean(contract)} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent className="grid h-[calc(100svh-1rem)] w-[calc(100vw-1rem)] max-w-5xl grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:h-[calc(100svh-2rem)] sm:w-[calc(100vw-2rem)]">
+      <DialogHeader className="border-b px-4 py-4 pr-12 text-left sm:px-6">
+        <DialogTitle>{contract?.signedFileId ? "Signed contract" : "Contract PDF"} {contract?.contractNumber}</DialogTitle>
+        <DialogDescription>{contract?.title}</DialogDescription>
+      </DialogHeader>
+      {url ? <iframe title={`Contract ${contract?.contractNumber} PDF`} src={url} sandbox="" className="h-full w-full border-0 bg-white" />
+        : <div className="flex items-center justify-center px-4 text-center text-sm text-[#64748B]">{error ? "PDF preview is unavailable. Try downloading the contract." : "Loading PDF..."}</div>}
+      <DialogFooter className="border-t px-4 py-3 sm:px-6">
+        <Button variant="outline" onClick={onClose}>Close</Button>
+        {contract && <Button variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />Download PDF</Button>}
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 function SendContractDialog({
@@ -700,10 +751,13 @@ export default function ContractsPage() {
   const canCreateInvoice = useHasPermission("invoices.create");
   const canViewDeals = useCanPerformAction("projects", "view");
   const canViewProposals = useCanPerformAction("quotes", "view");
+  const canViewDocuments = useCanPerformAction("files", "view") && canAccessFeature("files");
+  const canViewContacts = useCanPerformAction("contacts", "view") && canAccessFeature("clients");
   const [contracts, setContracts] = useState<ContractEntity[]>([]);
   const [clients, setClients] = useState<ClientEntity[]>([]);
   const [contacts, setContacts] = useState<ContractContactEntity[]>([]);
   const [selectedContract, setSelectedContract] = useState<ContractEntity | null>(null);
+  const [previewContract, setPreviewContract] = useState<ContractEntity | null>(null);
   const [contractToSend, setContractToSend] = useState<ContractEntity | null>(null);
   const [contractToDelete, setContractToDelete] = useState<ContractEntity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -879,7 +933,7 @@ export default function ContractsPage() {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Could not download PDF");
     }
@@ -893,7 +947,7 @@ export default function ContractsPage() {
       return result;
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Action failed");
-      throw error;
+      return undefined;
     }
   };
 
@@ -1311,7 +1365,7 @@ export default function ContractsPage() {
                                       <Send size={14} className="mr-2" /> {contract.status === "SENT" ? "Resend" : "Send"}
                                     </DropdownMenuItem>
                                   )}
-                                  {contract.signedFileId && <DropdownMenuItem onClick={() => navigate(`/documents?documentId=${encodeURIComponent(contract.signedFileId!)}`)} className="rounded-md"><FileSignature size={14} className="mr-2" />View signed document</DropdownMenuItem>}
+                                  {contract.signedFileId && <DropdownMenuItem onClick={() => setPreviewContract(contract)} className="rounded-md"><FileSignature size={14} className="mr-2" />View signed document</DropdownMenuItem>}
                                   {canUpdate && contract.status === "SENT" && (
                                     <DropdownMenuItem onClick={() => runAction("Contract declined", () => declineContract(contract.id))} className="rounded-md text-red-600 focus:text-red-600">
                                       <XCircle size={14} className="mr-2" /> Decline
@@ -1320,13 +1374,13 @@ export default function ContractsPage() {
                                   <DropdownMenuItem onClick={() => downloadPdf(contract)} className="rounded-md">
                                     <Download size={14} className="mr-2" /> Download PDF
                                   </DropdownMenuItem>
-                                  {canUpdate && <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, contract.status === "ACTIVE" ? "signed" : "sent"))} className="rounded-md">
+                                  {canUpdate && !contract.signedFileId && <DropdownMenuItem onClick={() => runAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))} className="rounded-md">
                                     <Save size={14} className="mr-2" /> Save to Documents
                                   </DropdownMenuItem>}
                                   {canCreateInvoice && contract.kind !== "CONTRACTOR" && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
                                     <FileText size={14} className="mr-2" /> Create Invoice
                                   </DropdownMenuItem>}
-                                  {canDelete && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">
+                                  {canDelete && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50">
                                     <Trash2 size={14} className="mr-2" /> Delete Contract
                                   </DropdownMenuItem>}
                                 </DropdownMenuContent>
@@ -1356,6 +1410,7 @@ export default function ContractsPage() {
         contract={selectedContract} 
         onClose={closeContract} 
         onDownload={downloadPdf} 
+        onViewPdf={(contract) => { closeContract(); setPreviewContract(contract); }}
         onAction={runAction} 
         onCreateInvoice={createInvoice} 
         onSend={setContractToSend} 
@@ -1364,11 +1419,14 @@ export default function ContractsPage() {
         canCreateInvoice={canCreateInvoice}
         canViewDeals={canViewDeals}
         canViewProposals={canViewProposals}
+        canViewDocuments={canViewDocuments}
+        canViewContacts={canViewContacts}
         onDelete={(c) => {
           closeContract();
           setContractToDelete(c);
         }}
       />
+      <ContractPdfPreviewDialog contract={previewContract} onClose={() => setPreviewContract(null)} onDownload={downloadPdf} />
       {canUpdate && <SendContractDialog
         contract={contractToSend} 
         onClose={() => setContractToSend(null)} 

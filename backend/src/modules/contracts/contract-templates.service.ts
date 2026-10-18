@@ -56,7 +56,7 @@ export class ContractTemplatesService {
                     name: data.name,
                     kind: data.kind ?? 'SALES',
                     description: data.description ?? null,
-                    design: data.design as Prisma.InputJsonValue,
+                    design: data.design as unknown as Prisma.InputJsonValue,
                 },
             });
         } catch (error) {
@@ -73,7 +73,7 @@ export class ContractTemplatesService {
                     ...(data.name !== undefined && { name: data.name }),
                     ...(data.kind !== undefined && { kind: data.kind }),
                     ...(data.description !== undefined && { description: data.description }),
-                    ...(data.design !== undefined && { design: data.design as Prisma.InputJsonValue }),
+                    ...(data.design !== undefined && { design: data.design as unknown as Prisma.InputJsonValue }),
                 },
             });
         } catch (error) {

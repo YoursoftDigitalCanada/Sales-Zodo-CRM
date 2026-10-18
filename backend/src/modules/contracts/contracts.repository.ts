@@ -6,7 +6,7 @@ import { ContractDesign } from './contract-design.schema';
 type ContractDb = Pick<Prisma.TransactionClient, 'contract'>;
 
 function designData(design: ContractDesign | null | undefined) {
-    return design === undefined ? {} : { design: design === null ? Prisma.DbNull : design as Prisma.InputJsonValue };
+    return design === undefined ? {} : { design: design === null ? Prisma.DbNull : design as unknown as Prisma.InputJsonValue };
 }
 const contractInclude = {
     client: { select: { id: true, clientName: true, companyName: true, primaryEmail: true, primaryPhone: true } },

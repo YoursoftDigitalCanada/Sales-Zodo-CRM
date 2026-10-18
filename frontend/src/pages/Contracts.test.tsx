@@ -5,15 +5,17 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractsPage from "./Contracts";
 
-const { apiGet, createContract, getClients, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
+const { apiGet, createContract, deleteContract, downloadContractPdf, getClients, getContractById, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
   apiGet: vi.fn(), createContract: vi.fn(), getClients: vi.fn(), getContractContacts: vi.fn(),
+  deleteContract: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(),
   getContracts: vi.fn(), getDealById: vi.fn(), getDeals: vi.fn(), getQuoteById: vi.fn(),
   getQuotes: vi.fn(), sendContract: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
 }));
 
 vi.mock("@/features/contracts", () => ({
-  createContract, getContractContacts, getContracts, sendContract,
+  createContract, deleteContract, downloadContractPdf, getContractById, getContractContacts, getContracts, sendContract,
 }));
+vi.mock("@/lib/access-control", () => ({ canAccessFeature: (feature: string) => feature !== "files" }));
 vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDealById, getDeals }));
 vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuoteById, getQuotes }));
@@ -43,6 +45,11 @@ describe("contract list actions", () => {
     getClients.mockReset().mockResolvedValue([]);
     getContractContacts.mockReset().mockResolvedValue([]);
     getContracts.mockReset().mockResolvedValue({ data: [] });
+    getContractById.mockReset();
+    deleteContract.mockReset().mockResolvedValue(undefined);
+    downloadContractPdf.mockReset().mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:contract-pdf") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     sendContract.mockReset().mockResolvedValue({ id: "contract-1", status: "SENT" });
     getDealById.mockReset().mockResolvedValue({
       id: "deal-1", name: "Acme opportunity", quoteId: null,
@@ -62,6 +69,7 @@ describe("contract list actions", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -113,5 +121,29 @@ describe("contract list actions", () => {
     });
     expect(sendContract).toHaveBeenCalledWith("contract-1", "actual@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
     expect(toastSuccess).toHaveBeenCalledWith("Contract email accepted for delivery to actual@example.com");
+  });
+
+  it("opens a signed PDF from the contract when Documents is disabled and retains the signed contract", async () => {
+    getContracts.mockResolvedValue({ data: [{
+      id: "contract-1", contractNumber: "CT-00003", title: "Internship Agreement", kind: "CONTRACTOR", status: "ACTIVE",
+      contactId: "contact-1", contact: { id: "contact-1", contactName: "Test Test" },
+      signedFileId: "signed-file-1", signerName: "Signer", signedAt: "2026-10-18T00:00:00.000Z",
+      startDate: "2025-09-01T00:00:00.000Z", endDate: "2026-01-01T00:00:00.000Z",
+      value: 150, currency: "CAD", createdAt: "2026-10-18T00:00:00.000Z", updatedAt: "2026-10-18T00:00:00.000Z",
+    }] });
+    await renderAt("contractId=contract-1");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Signed copy saved to Documents"));
+    expect(document.body.querySelector('a[href="/contacts?contactId=contact-1"]')).not.toBeNull();
+    expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "View PDF")).toBe(true);
+    expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "Delete")).toBe(false);
+    expect([...document.body.querySelectorAll("button")].some((button) => button.textContent === "Save to Documents")).toBe(false);
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const download = [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Download signed PDF");
+    await act(async () => download?.click());
+    await vi.waitFor(() => expect(anchorClick).toHaveBeenCalledOnce());
+    const view = [...document.body.querySelectorAll("button")].find((button) => button.textContent === "View document");
+    await act(async () => view?.click());
+    await vi.waitFor(() => expect(downloadContractPdf).toHaveBeenCalledWith("contract-1"));
+    await vi.waitFor(() => expect(document.body.querySelector('iframe[title="Contract CT-00003 PDF"]')).not.toBeNull());
   });
 });

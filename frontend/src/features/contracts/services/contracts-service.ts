@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import type { JSONContent } from "@tiptap/core";
 
 export type ContractSectionType = "HEADING" | "PARAGRAPH" | "CLAUSE" | "BULLETS" | "PAGE_BREAK";
 
@@ -7,6 +8,7 @@ export interface ContractDesignSection {
   type: ContractSectionType;
   title?: string;
   body?: string;
+  richText?: JSONContent;
   items?: string[];
 }
 

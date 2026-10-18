@@ -9,7 +9,7 @@ const mockContract = {
 jest.mock('../../src/config/database', () => ({ prisma: { contract: mockContract } }));
 
 import { Prisma } from '@prisma/client';
-import { contractDesignSchema, sendableContractDesignSchema } from '../../src/modules/contracts/contract-design.schema';
+import { contractDesignSchema, sendableContractDesignSchema, type ContractRichTextNode } from '../../src/modules/contracts/contract-design.schema';
 import { toContractResponseDto } from '../../src/modules/contracts/contracts.dto';
 import { contractsRepository } from '../../src/modules/contracts/contracts.repository';
 import { createContractSchema, updateContractSchema } from '../../src/modules/contracts/contracts.validators';
@@ -51,6 +51,29 @@ describe('contract design validation and persistence', () => {
     expect(contractDesignSchema.safeParse({ ...design, version: 2 }).success).toBe(false);
     expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: '{{unknown.token}}' }] }).success).toBe(false);
     expect(contractDesignSchema.safeParse({ ...design, sections: [{ id: 'a', type: 'PARAGRAPH', body: '{{company.name}}' }] }).success).toBe(true);
+  });
+
+  it('accepts structured formatting while rejecting unsafe links and mismatched text', () => {
+    const richText = { type: 'doc', content: [
+      { type: 'paragraph', attrs: { textAlign: 'center' }, content: [
+        { type: 'text', text: 'Agreed ', marks: [{ type: 'bold' }] },
+        { type: 'text', text: 'terms', marks: [{ type: 'italic' }, { type: 'underline' }] },
+      ] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Deliverables', marks: [{ type: 'link', attrs: { href: 'https://example.com/terms' } }] },
+      ] }] }] },
+    ] };
+    const section = { id: 'formatted', type: 'CLAUSE', body: 'Agreed terms Deliverables', richText };
+    expect(sendableContractDesignSchema.safeParse({ ...design, sections: [section] }).success).toBe(true);
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ ...section, body: 'Different terms' }] }).success).toBe(false);
+    const unsafe: ContractRichTextNode = structuredClone(richText);
+    unsafe.content![1].content![0].content![0].content![0].marks![0].attrs!.href = 'javascript:alert(1)';
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ ...section, richText: unsafe }] }).success).toBe(false);
+    const styled: ContractRichTextNode = structuredClone(richText);
+    styled.content![0].content![0].marks!.push({ type: 'textStyle', attrs: { fontSize: '18px', color: '#1d4ed8', backgroundColor: '#fef08a', fontFamily: 'Arial' } });
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ ...section, richText: styled }] }).success).toBe(true);
+    styled.content![0].content![0].marks!.at(-1)!.attrs!.color = 'url(javascript:alert(1))';
+    expect(contractDesignSchema.safeParse({ ...design, sections: [{ ...section, richText: styled }] }).success).toBe(false);
   });
 
   it('allows incomplete drafts but rejects empty content before sending', () => {

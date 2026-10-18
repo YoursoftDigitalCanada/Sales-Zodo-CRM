@@ -160,9 +160,19 @@ export default function PublicContractSign() {
                   : <div className="mt-4 flex min-h-28 items-center justify-center border border-[#cbd7db] bg-[#fbfcfd] px-3 font-serif text-2xl italic text-[#192a33]">{name.trim() || "Your name appears here"}</div>}
               </div>
               <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Place on document</p>
-                <p className="mt-1 text-sm leading-6 text-[#52646f]">{placement ? `Placed on page ${placement.page}. Click or drag the signature to move it.` : "Click a location on any PDF page to place your signature."}</p>
+                <p className="mt-1 text-sm leading-6 text-[#52646f]">{placement ? `Placed on page ${placement.page}. Drag to move it or use the corner handle to resize it.` : "Click a location on any PDF page to place your signature."}</p>
                 {!placement && signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Move className="mr-2 h-4 w-4" />Choose position</Button>}
                 {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#4f8b38]"><Check className="h-4 w-4" />Signature position selected</div>}
+                {placement && <div className="mt-4 space-y-3">
+                  <label className="block text-xs font-medium text-[#52646f]" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
+                  <input id="signature-width" type="range" min="12" max={Math.floor(Math.min(0.8, 1 - placement.x) * 100)} step="1" value={Math.round(placement.width * 100)}
+                    onChange={(event) => setPlacement((current) => current && { ...current, width: Math.min(Number(event.target.value) / 100, 1 - current.x) })}
+                    className="w-full accent-[#377fa8]" />
+                  <label className="block text-xs font-medium text-[#52646f]" htmlFor="signature-height">Height <span className="float-right tabular-nums">{Math.round(placement.height * 100)}%</span></label>
+                  <input id="signature-height" type="range" min="4" max={Math.floor(Math.min(0.4, 1 - placement.y) * 100)} step="1" value={Math.round(placement.height * 100)}
+                    onChange={(event) => setPlacement((current) => current && { ...current, height: Math.min(Number(event.target.value) / 100, 1 - current.y) })}
+                    className="w-full accent-[#377fa8]" />
+                </div>}
               </div>
               <label className="mt-6 flex items-start gap-3 border-t border-[#e2e9ec] pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-[#377fa8]" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
               {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}

@@ -172,7 +172,7 @@ export function designSaveError(design: ContractDesign): string | null {
     if (section.items && (section.items.length > 40 || section.items.some((item) => textIsInvalid(item, 1_000)))) return `Section ${index + 1} bullets must be plain text, at most 40 items of 1,000 characters each.`;
     if ([section.title, section.body, ...(section.items || [])].some((value) => value && invalidToken(value))) return `Section ${index + 1} contains an unsupported field token.`;
   }
-  if (new TextEncoder().encode(JSON.stringify(prepared)).length > 64 * 1024) return "The document exceeds the 64 KB limit.";
+  if (new TextEncoder().encode(JSON.stringify(prepared)).length > 10 * 1024 * 1024) return "The document exceeds the 10 MB limit.";
   return null;
 }
 

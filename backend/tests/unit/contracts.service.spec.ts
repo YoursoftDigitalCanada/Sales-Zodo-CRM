@@ -510,7 +510,7 @@ describe('ContractsService Sales CRM readiness', () => {
 
   it('passes a placed visual signature into the PDF and preserves its evidence', async () => {
     const contract = issuedContract();
-    const visual = { kind: 'TYPED' as const, placement: { page: 1, x: 0.42, y: 0.75 } };
+    const visual = { kind: 'TYPED' as const, placement: { page: 1, x: 0.42, y: 0.75, width: 0.32, height: 0.08 } };
     mockDb.contract.findFirst.mockResolvedValue(contract);
     mockRepository.findById.mockResolvedValue({ ...contract, status: 'SENT', ownerSignerUserId: 'owner-user' });
     jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: Buffer.from('original-pdf'), fileName: 'contract.pdf' });
@@ -936,6 +936,21 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(parsed.getPageCount()).toBe(source.getPageCount() + 1);
     expect(parsed.getPage(0).node.Contents()?.toString()).not.toBe(source.getPage(0).node.Contents()?.toString());
     expect(signed.buffer.equals(original.buffer)).toBe(false);
+  });
+
+  it('uses the selected signature width and height in the final PDF', async () => {
+    const snapshot = { ...issuedContract().signingSnapshot, companyName: 'Acme Workspace' };
+    const original = await (contractsService as any).renderContractPdf(snapshot);
+    const hash = crypto.createHash('sha256').update(original.buffer).digest('hex');
+    const signedAt = new Date('2026-05-02T10:30:00.000Z');
+    const small = await (contractsService as any).appendSignaturePdf(original.buffer, snapshot, 'Buyer Person', signedAt, hash,
+      { kind: 'TYPED', placement: { page: 1, x: 0.2, y: 0.7, width: 0.2, height: 0.05 } });
+    const large = await (contractsService as any).appendSignaturePdf(original.buffer, snapshot, 'Buyer Person', signedAt, hash,
+      { kind: 'TYPED', placement: { page: 1, x: 0.2, y: 0.7, width: 0.5, height: 0.2 } });
+
+    expect(small.buffer.equals(large.buffer)).toBe(false);
+    await expect((contractsService as any).appendSignaturePdf(original.buffer, snapshot, 'Buyer Person', signedAt, hash,
+      { kind: 'TYPED', placement: { page: 1, x: 0.7, y: 0.7, width: 0.5, height: 0.2 } })).rejects.toThrow('valid location');
   });
 
   it('embeds a drawn signature on the chosen PDF page', async () => {

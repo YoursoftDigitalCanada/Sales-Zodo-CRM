@@ -56,6 +56,10 @@ export function createApp(): Application {
   // PARSING MIDDLEWARE
   // =========================================================================
 
+  // Contract designs can be 10 MB; allow room for the surrounding request fields
+  // without increasing the limit on unrelated JSON endpoints.
+  app.use(`/api/${config.app.apiVersion}/contracts`, express.json({ limit: '11mb' }));
+
   // Body parsing
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));

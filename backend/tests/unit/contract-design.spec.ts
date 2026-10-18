@@ -9,7 +9,7 @@ const mockContract = {
 jest.mock('../../src/config/database', () => ({ prisma: { contract: mockContract } }));
 
 import { Prisma } from '@prisma/client';
-import { contractDesignSchema, sendableContractDesignSchema, type ContractRichTextNode } from '../../src/modules/contracts/contract-design.schema';
+import { MAX_CONTRACT_DESIGN_BYTES, contractDesignSchema, sendableContractDesignSchema, type ContractRichTextNode } from '../../src/modules/contracts/contract-design.schema';
 import { toContractResponseDto } from '../../src/modules/contracts/contracts.dto';
 import { contractsRepository } from '../../src/modules/contracts/contracts.repository';
 import { createContractSchema, updateContractSchema } from '../../src/modules/contracts/contracts.validators';
@@ -105,7 +105,21 @@ describe('contract design validation and persistence', () => {
     const manySections = Array.from({ length: 101 }, (_, index) => ({ id: `s${index}`, type: 'HEADING', title: 'Title' }));
     expect(contractDesignSchema.safeParse({ ...design, sections: manySections }).success).toBe(false);
     const largeSections = Array.from({ length: 7 }, (_, index) => ({ id: `s${index}`, type: 'PARAGRAPH', body: 'x'.repeat(10_000) }));
-    expect(contractDesignSchema.safeParse({ ...design, sections: largeSections }).success).toBe(false);
+    expect(Buffer.byteLength(JSON.stringify({ ...design, sections: largeSections }))).toBeGreaterThan(64 * 1024);
+    expect(contractDesignSchema.safeParse({ ...design, sections: largeSections }).success).toBe(true);
+
+    const paragraph = { type: 'paragraph', content: Array.from({ length: 160 }, () => ({
+      type: 'text', text: 'x', marks: [{ type: 'bold' }, { type: 'italic' }, { type: 'underline' }, { type: 'strike' }],
+    })) };
+    const oversizedSections = Array.from({ length: 70 }, (_, index) => ({
+      id: `oversized-${index}`, type: 'PARAGRAPH', body: Array(10).fill('x'.repeat(160)).join('\n'),
+      richText: { type: 'doc', content: Array(10).fill(paragraph) },
+    }));
+    expect(Buffer.byteLength(JSON.stringify({ ...design, sections: oversizedSections }))).toBeGreaterThan(MAX_CONTRACT_DESIGN_BYTES);
+    expect(contractDesignSchema.safeParse({ ...design, sections: oversizedSections })).toMatchObject({
+      success: false,
+      error: { issues: expect.arrayContaining([expect.objectContaining({ message: 'Design must be 10 MB or less' })]) },
+    });
   });
 
   it('persists design on create and exposes it in responses', async () => {

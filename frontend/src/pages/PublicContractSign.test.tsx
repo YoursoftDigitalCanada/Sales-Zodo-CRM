@@ -14,7 +14,7 @@ vi.mock("@/features/contracts/components/ContractSigningPdfViewer", async () => 
   const { useEffect } = await import("react");
   return { ContractSigningPdfViewer: ({ url, onPlace, onReady, version }: { url: string; onPlace: (value: unknown) => void; onReady: (ready: boolean) => void; version: number }) => {
     useEffect(() => { onReady(true); }, [onReady]);
-    return <div data-testid="pdf-viewer" data-url={url} data-version={version}><button type="button" onClick={() => onPlace({ page: 2, x: 0.4, y: 0.5 })}>Place signature on page 2</button></div>;
+    return <div data-testid="pdf-viewer" data-url={url} data-version={version}><button type="button" onClick={() => onPlace({ page: 2, x: 0.4, y: 0.5, width: 0.32, height: 0.08 })}>Place signature on page 2</button></div>;
   } };
 });
 
@@ -90,6 +90,31 @@ describe("public contract signing", () => {
     expect(signButton.disabled).toBe(false);
   });
 
+  it("updates the signed placement when width and height controls change", async () => {
+    await renderPage();
+    await click("Type");
+    const name = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Buyer Person");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    const width = container.querySelector<HTMLInputElement>('#signature-width')!;
+    const height = container.querySelector<HTMLInputElement>('#signature-height')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(width, "50");
+      width.dispatchEvent(new Event("input", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(height, "20");
+      height.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(width.value).toBe("50");
+    expect(height.value).toBe("20");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ customerSignedAt: "2026-05-02T10:30:00.000Z", awaitingOwner: true }) });
+    await click("Agree and sign");
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body).placement).toEqual({ page: 2, x: 0.4, y: 0.5, width: 0.5, height: 0.2 });
+  });
+
   it("records the customer signature and waits for the company before offering the final copy", async () => {
     await renderPage();
     await click("Type");
@@ -105,7 +130,7 @@ describe("public contract signing", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.example.test/api/v1/public/contracts/secure-token/sign",
       expect.objectContaining({ method: "POST", body: JSON.stringify({
-        signerName: "Buyer Person", agreed: true, placement: { page: 2, x: 0.4, y: 0.5 }, signature: { kind: "TYPED" },
+        signerName: "Buyer Person", agreed: true, placement: { page: 2, x: 0.4, y: 0.5, width: 0.32, height: 0.08 }, signature: { kind: "TYPED" },
       }) }),
     );
     expect(container.textContent).toContain("You have signed");
@@ -140,7 +165,7 @@ describe("public contract signing", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ signedAt: "2026-05-03T10:30:00.000Z", fileId: "final-file" }) });
     await click("Agree and sign");
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/sign"), expect.objectContaining({
-      method: "POST", body: JSON.stringify({ signerName: "Company Owner", agreed: true, placement: { page: 2, x: 0.4, y: 0.5 }, signature: { kind: "TYPED" } }),
+      method: "POST", body: JSON.stringify({ signerName: "Company Owner", agreed: true, placement: { page: 2, x: 0.4, y: 0.5, width: 0.32, height: 0.08 }, signature: { kind: "TYPED" } }),
     }));
     expect(container.textContent).toContain("Contract fully signed");
     expect(container.querySelector('a[href$="/pdf"]')?.textContent).toContain("Download signed PDF");

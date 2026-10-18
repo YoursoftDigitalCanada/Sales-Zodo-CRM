@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Move } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Move, MoveDiagonal2 } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { Button } from "@/components/ui/button";
 
-export type SignaturePlacement = { page: number; x: number; y: number };
+export type SignaturePlacement = { page: number; x: number; y: number; width: number; height: number };
 export type SignaturePreview = { kind: "TYPED"; text: string } | { kind: "DRAWN"; dataUrl: string };
 
-const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
+const DEFAULT_WIDTH = 0.32;
+const DEFAULT_HEIGHT = 0.08;
+const MIN_WIDTH = 0.12;
+const MIN_HEIGHT = 0.04;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+type Interaction = { mode: "move" | "resize"; pointerId: number; clientX: number; clientY: number; placement: SignaturePlacement };
 
 export function ContractSigningPdfViewer({ url, placement, signaturePreview, onPlace, onReady, version }: {
   url: string;
@@ -25,7 +30,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const pageContainerRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef(false);
+  const interactionRef = useRef<Interaction | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,18 +119,38 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
   const placeAt = (clientX: number, clientY: number) => {
     const rect = pageRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
-    onPlace({ page: pageNumber, x: clamp((clientX - rect.left) / rect.width - 0.16, 0.68), y: clamp((clientY - rect.top) / rect.height - 0.04, 0.92) });
+    const width = placement?.width ?? DEFAULT_WIDTH;
+    const height = placement?.height ?? DEFAULT_HEIGHT;
+    onPlace({ page: pageNumber, x: clamp((clientX - rect.left) / rect.width - width / 2, 0, 1 - width), y: clamp((clientY - rect.top) / rect.height - height / 2, 0, 1 - height), width, height });
   };
 
   const onPageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onPlace({ page: pageNumber, x: 0.34, y: 0.74 });
+      onPlace({ page: pageNumber, x: 0.34, y: 0.74, width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
     }
   };
 
-  const moveSignature = (event: PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current) placeAt(event.clientX, event.clientY);
+  const startInteraction = (event: PointerEvent<HTMLDivElement | HTMLButtonElement>, mode: Interaction["mode"]) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!placement || placement.page !== pageNumber) return;
+    interactionRef.current = { mode, pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, placement };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const updateInteraction = (event: PointerEvent<HTMLDivElement>) => {
+    const active = interactionRef.current;
+    const rect = pageRef.current?.getBoundingClientRect();
+    if (!active || active.pointerId !== event.pointerId || !rect?.width || !rect.height) return;
+    event.preventDefault();
+    const dx = (event.clientX - active.clientX) / rect.width;
+    const dy = (event.clientY - active.clientY) / rect.height;
+    const { placement: start } = active;
+    onPlace(active.mode === "resize"
+      ? { ...start, width: clamp(start.width + dx, MIN_WIDTH, Math.min(0.8, 1 - start.x)), height: clamp(start.height + dy, MIN_HEIGHT, Math.min(0.4, 1 - start.y)) }
+      : { ...start, x: clamp(start.x + dx, 0, 1 - start.width), y: clamp(start.y + dy, 0, 1 - start.height) });
   };
 
   return <div className="flex w-full min-w-0 flex-col bg-[#e9eef1]" ref={pageContainerRef}>
@@ -143,23 +168,36 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
         <p>{error}</p>
         <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-3 inline-block font-medium underline">Open the PDF in your browser</a>
       </div>}
-      <div ref={pageRef} role="button" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place signature on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
-        onClick={(event) => { if (!dragRef.current && pdf) placeAt(event.clientX, event.clientY); }}
-        onPointerMove={moveSignature} onPointerUp={() => { dragRef.current = false; }}
+      <div ref={pageRef} role="group" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place signature on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
+        onClick={(event) => { if (pdf && (event.target === event.currentTarget || event.target === canvasRef.current)) placeAt(event.clientX, event.clientY); }}
+        onPointerMove={updateInteraction} onPointerUp={() => { interactionRef.current = null; }} onPointerCancel={() => { interactionRef.current = null; }}
         className={`relative mx-auto block shrink-0 bg-white shadow-[0_5px_28px_rgba(25,42,51,.14)] ${pdf ? "cursor-crosshair" : "hidden"}`}
         style={{ width: pageWidth, height: pageHeight || undefined }}>
         <canvas ref={canvasRef} className="block" />
-        {placement?.page === pageNumber && signaturePreview && <div role="img" aria-label="Placed signature. Drag to move it." onPointerDown={(event) => { event.stopPropagation(); dragRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); }}
-          onPointerUp={(event) => { event.stopPropagation(); dragRef.current = false; }} onClick={(event) => event.stopPropagation()}
+        {placement?.page === pageNumber && signaturePreview && <div role="group" aria-label="Placed signature. Drag to move it or use the corner handle to resize it." onPointerDown={(event) => startInteraction(event, "move")}
+          onClick={(event) => event.stopPropagation()}
           className="absolute flex cursor-move items-center justify-center border-2 border-[#377fa8] bg-white/80 shadow-sm touch-none"
-          style={{ left: `${placement.x * 100}%`, top: `${placement.y * 100}%`, width: "32%", height: "8%" }}>
+          style={{ left: `${placement.x * 100}%`, top: `${placement.y * 100}%`, width: `${placement.width * 100}%`, height: `${placement.height * 100}%` }}>
           {signaturePreview.kind === "DRAWN"
-            ? <img src={signaturePreview.dataUrl} alt="" className="h-full max-w-full object-contain" />
-            : <span className="truncate px-2 font-serif text-[clamp(12px,2vw,28px)] italic text-[#192a33]">{signaturePreview.text}</span>}
+            ? <img src={signaturePreview.dataUrl} alt="" className="h-full w-full object-contain" />
+            : <span className="max-w-full truncate px-2 font-serif italic text-[#192a33]"
+                style={{ fontSize: `${Math.max(10, Math.min(52, pageWidth * placement.width * 0.085, pageHeight * placement.height * 0.45))}px` }}>{signaturePreview.text}</span>}
           <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#377fa8] p-0.5 text-white" />
+          <button type="button" aria-label="Drag to resize signature" title="Drag to resize signature" onPointerDown={(event) => startInteraction(event, "resize")}
+            onKeyDown={(event) => {
+              const arrows: Record<string, [number, number]> = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] };
+              const delta = arrows[event.key];
+              if (!delta) return;
+              event.preventDefault();
+              event.stopPropagation();
+              onPlace({ ...placement, width: clamp(placement.width + delta[0], MIN_WIDTH, Math.min(0.8, 1 - placement.x)), height: clamp(placement.height + delta[1], MIN_HEIGHT, Math.min(0.4, 1 - placement.y)) });
+            }}
+            onClick={(event) => event.stopPropagation()} className="absolute -bottom-3 -right-3 flex h-7 w-7 touch-none items-center justify-center rounded-sm bg-[#377fa8] text-white shadow-sm cursor-nwse-resize">
+            <MoveDiagonal2 aria-hidden="true" className="h-4 w-4" />
+          </button>
         </div>}
       </div>
-      {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page, then click where your signature should appear. Drag it to adjust.</p>}
+      {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page and place your signature. Drag to move it; drag the corner to resize it.</p>}
     </div>
   </div>;
 }

@@ -12,8 +12,13 @@ on:
     inputs:
       backup_reference:
         description: 'Verified current Hostinger VPS snapshot reference or completion timestamp'
-        required: true
+        required: false
         type: string
+      migration_free_waiver:
+        description: 'Explicitly waive a new backup only for a release with unchanged Prisma files and no pending migrations'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -86,6 +91,7 @@ jobs:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       BACKUP_REFERENCE: ${{ inputs.backup_reference }}
+      MIGRATION_FREE_WAIVER: ${{ inputs.migration_free_waiver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Configure SSH transport
@@ -105,13 +111,19 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 2
-          test -n "${BACKUP_REFERENCE:-}" || { echo "::error::A verified backup reference is required"; exit 1; }
-          [[ "$BACKUP_REFERENCE" =~ ^[A-Za-z0-9._:-]{1,100}$ ]] || { echo "::error::Backup reference has invalid characters"; exit 1; }
+          if [ "$MIGRATION_FREE_WAIVER" = true ]; then
+            test -z "${BACKUP_REFERENCE:-}" || { echo "::error::Do not combine a backup reference with the migration-free waiver"; exit 1; }
+            GATE_ENV='SALES_CRM_MIGRATION_FREE_WAIVER=YES'
+          else
+            test -n "${BACKUP_REFERENCE:-}" || { echo "::error::A verified backup reference is required"; exit 1; }
+            [[ "$BACKUP_REFERENCE" =~ ^[A-Za-z0-9._:-]{1,100}$ ]] || { echo "::error::Backup reference has invalid characters"; exit 1; }
+            GATE_ENV="SALES_CRM_BACKUP_CONFIRMED=YES SALES_CRM_BACKUP_REFERENCE='$BACKUP_REFERENCE'"
+          fi
           bash -n deploy/sales-deploy.sh
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
           TARGET="$VPS_USER@$VPS_HOST"
           REMOTE_SCRIPT="/tmp/sales-crm-deploy-$RELEASE_SHA-$GITHUB_RUN_ID.sh"
           scp "${SSH_OPTIONS[@]}" deploy/sales-deploy.sh "$TARGET:$REMOTE_SCRIPT"
-          ssh "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; trap 'rm -f $REMOTE_SCRIPT' EXIT; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' SALES_CRM_BACKUP_CONFIRMED=YES SALES_CRM_BACKUP_REFERENCE='$BACKUP_REFERENCE' flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash '$REMOTE_SCRIPT'"
+          ssh "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; trap 'rm -f $REMOTE_SCRIPT' EXIT; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' $GATE_ENV flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash '$REMOTE_SCRIPT'"
       - name: Verify production API health
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://salesapi.zodo.ca/api/health

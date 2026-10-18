@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ContractSigningPdfViewer } from "./ContractSigningPdfViewer";
+
+const mocks = vi.hoisted(() => ({
+  getDocument: vi.fn(),
+  workerOptions: { workerSrc: "" },
+}));
+
+vi.mock("pdfjs-dist", () => ({
+  GlobalWorkerOptions: mocks.workerOptions,
+  getDocument: mocks.getDocument,
+}));
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "/assets/pdf.worker.min-test.js" }));
+
+describe("contract signing PDF viewer", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let viewportWidth = 1000;
+  const onPlace = vi.fn();
+  const onReady = vi.fn();
+
+  beforeEach(() => {
+    viewportWidth = 1000;
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => viewportWidth);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+    mocks.getDocument.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({ width: 612 * scale, height: 792 * scale }),
+          render: () => ({ promise: Promise.resolve(), cancel() {} }),
+        }),
+      }),
+      destroy: async () => {},
+    });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    mocks.getDocument.mockReset();
+    mocks.workerOptions.workerSrc = "";
+    onPlace.mockReset();
+    onReady.mockReset();
+  });
+
+  it("uses the JavaScript worker and centers the PDF at its measured page size", async () => {
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={null} signaturePreview={null} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    expect(mocks.workerOptions.workerSrc).toBe("/assets/pdf.worker.min-test.js");
+    const page = container.querySelector<HTMLElement>('[aria-label="Place signature on document page 1"]')!;
+    const canvas = page.querySelector("canvas")!;
+    expect(page.className).toContain("mx-auto");
+    expect(page.style.width).toBe("780px");
+    expect(canvas.style.width).toBe("780px");
+    expect(page.style.height).toBe(canvas.style.height);
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
+  it("offers the original PDF when browser preview startup fails", async () => {
+    mocks.getDocument.mockReturnValue({ promise: Promise.reject(new Error("Setting up fake worker failed")), destroy: async () => {} });
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={null} signaturePreview={null} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    expect(container.textContent).toContain("The contract preview could not start");
+    expect(container.querySelector('a[href="/contract.pdf"]')?.textContent).toContain("Open the PDF");
+    expect(onReady).not.toHaveBeenCalledWith(true);
+  });
+
+  it("keeps the PDF and signature page within a narrow signing pane", async () => {
+    viewportWidth = 360;
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={null} signaturePreview={null} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const page = container.querySelector<HTMLElement>('[aria-label="Place signature on document page 1"]')!;
+    expect(page.style.width).toBe("320px");
+    expect(page.querySelector("canvas")?.style.width).toBe("320px");
+  });
+});

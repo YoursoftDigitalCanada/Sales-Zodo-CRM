@@ -30,6 +30,13 @@ export default defineConfig(() => ({
 
   build: {
     chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        assetFileNames: (asset) => asset.name?.endsWith("pdf.worker.min.mjs")
+          ? "assets/pdf.worker.min-[hash].js"
+          : "assets/[name]-[hash][extname]",
+      },
+    },
   },
 
   resolve: {

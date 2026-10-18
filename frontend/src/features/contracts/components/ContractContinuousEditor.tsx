@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Editor } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { Braces } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,8 +13,9 @@ export function ContractContinuousEditor({ design, onChange }: {
   onChange: (next: ContractDesign) => void;
 }) {
   const editorRef = useRef<Editor | null>(null);
+  const emittedRef = useRef<{ design: ContractDesign; document: JSONContent } | null>(null);
   const [fieldsOpen, setFieldsOpen] = useState(false);
-  const document = designToEditorDocument(design);
+  const document = emittedRef.current?.design === design ? emittedRef.current.document : designToEditorDocument(design);
 
   return <div className="space-y-3">
     <div className="flex items-center justify-end">
@@ -36,7 +37,11 @@ export function ContractContinuousEditor({ design, onChange }: {
           editorRef.current = editor;
           editor?.view.dom.setAttribute("aria-label", "Contract document");
         }}
-        onChange={(_text, next) => onChange(editorDocumentToDesign(design, next))} />
+        onChange={(_text, next) => {
+          const updated = editorDocumentToDesign(design, next);
+          emittedRef.current = { design: updated, document: next };
+          onChange(updated);
+        }} />
     </div>
   </div>;
 }

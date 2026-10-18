@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { designSendError, normalizeContractDesign, prepareDesignForSave } from "./contract-design";
+import { contractSaveFailureMessage, designSendError, normalizeContractDesign, prepareDesignForSave } from "./contract-design";
 
 const theme = { accentColor: "#0f766e", fontFamily: "helvetica", pageSize: "LETTER", showLogo: true } as const;
 
@@ -22,5 +22,11 @@ describe("imported contract draft cleanup", () => {
       { id: "scope", type: "CLAUSE", body: "Agreed scope." },
     ] });
     expect(designSendError(design)).toContain("Complete each document section");
+  });
+
+  it("shows the failing document section from API validation errors", () => {
+    expect(contractSaveFailureMessage({ response: { data: { message: "Validation failed", details: {
+      errors: { "design.sections.2.richText": ["Use supported text formatting and safe links only"] },
+    } } } })).toBe("Document section 3: Use supported text formatting and safe links only");
   });
 });

@@ -1,6 +1,6 @@
 import { ContractStatus, Prisma } from '@prisma/client';
 import { contractsRepository } from './contracts.repository';
-import { sendableContractDesignSchema, withoutEmptyImportedContractSections, type ContractRichTextNode } from './contract-design.schema';
+import { sendableContractDesignSchema, uploadedContractPdfSchema, withoutEmptyImportedContractSections, type ContractRichTextNode, type UploadedContractPdf } from './contract-design.schema';
 import { renderContractRichTextPdf } from './contract-rich-text-pdf';
 import type { PublicVisualSignature } from './contract-signature.schema';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto, toContractResponseDto } from './contracts.dto';
@@ -333,6 +333,7 @@ export class ContractsService {
 
     private assertDesignReadyToSend(contract: any) {
         if (!contract.design) return;
+        if (uploadedContractPdfSchema.safeParse(contract.design).success) return;
         if (contract.showValue === false && JSON.stringify(contract.design).includes('{{contract.value}}')) {
             throw new BadRequestError('Remove the contract value field from the document or enable a structured contract value.', ErrorCodes.INVALID_INPUT);
         }
@@ -537,6 +538,44 @@ export class ContractsService {
         return toContractResponseDto(contract);
     }
 
+    async uploadReadyPdf(id: string, tenantId: string, file?: Express.Multer.File, actorUserId?: string) {
+        if (!file?.buffer?.length || file.buffer.length > 10 * 1024 * 1024 || !file.buffer.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
+            throw new BadRequestError('Upload a valid PDF contract of 10 MB or less.', ErrorCodes.INVALID_INPUT);
+        }
+        try {
+            const { PDFDocument } = await import('pdf-lib');
+            const pdf = await PDFDocument.load(file.buffer);
+            if (pdf.getPageCount() < 1) throw new Error('PDF has no pages');
+        } catch {
+            throw new BadRequestError('The PDF cannot be opened. Upload an unencrypted, valid PDF.', ErrorCodes.INVALID_INPUT);
+        }
+        const contract = await contractsRepository.findById(id, tenantId);
+        if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.status !== 'DRAFT' || contract.signingStatus || contract.signingTokenHash) {
+            throw new ConflictError('Only an unsigned draft can receive a replacement PDF.');
+        }
+        const checksum = crypto.createHash('sha256').update(file.buffer).digest('hex');
+        const currentPdf = uploadedContractPdfSchema.safeParse(contract.design);
+        if (currentPdf.success && currentPdf.data.checksum === checksum) {
+            try {
+                await this.readUploadedContractPdf(tenantId, id, currentPdf.data);
+                return toContractResponseDto(contract);
+            } catch (error) {
+                if (!(error instanceof ServiceUnavailableError)) throw error;
+            }
+        }
+        const safeName = path.basename(file.originalname || 'contract.pdf').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 251);
+        const fileName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName || 'contract'}.pdf`;
+        const document = await this.saveContractPdfToDocuments(tenantId, id, actorUserId, 'uploaded', { buffer: file.buffer, fileName });
+        const design: UploadedContractPdf = { version: 2, sourceFileId: document.id, fileName, checksum };
+        const changed = await db.contract.updateMany({
+            where: { id, tenantId, status: 'DRAFT', updatedAt: contract.updatedAt, signingStatus: null, signingTokenHash: null },
+            data: { design },
+        });
+        if (changed.count !== 1) throw new ConflictError('Contract changed while uploading. Refresh and try again.');
+        return this.getById(id, tenantId);
+    }
+
     private async transitionStatus(id: string, tenantId: string, status: ContractStatus, eventOverrides: Record<string, unknown> = {}) {
         return prisma.$transaction(async (tx) => {
             const existing = await contractsRepository.findById(id, tenantId, tx);
@@ -655,11 +694,16 @@ export class ContractsService {
         await db.contract.updateMany({ where: { id: contract.id, tenantId, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') }, data: { ownerSignerUserId: owner.userId, ownerSignerEmail: owner.email } });
         const company = await this.getCompanyProfile(tenantId);
         const recipientName = contract.contact?.contactName || contract.client?.clientName || 'Customer';
+        const uploaded = uploadedContractPdfSchema.safeParse(snapshot.design);
         const { buffer, fileName } = contract.sentFileId && contract.signingSnapshot
             ? await this.readStoredPdf(tenantId, contract.sentFileId)
-            : await this.renderContractPdf(snapshot, undefined, tenantId);
+            : uploaded.success
+                ? await this.readUploadedContractPdf(tenantId, contract.id, uploaded.data)
+                : await this.renderContractPdf(snapshot, undefined, tenantId);
         const sentFileId = contract.sentFileId && contract.signingSnapshot
             ? contract.sentFileId
+            : uploaded.success
+                ? uploaded.data.sourceFileId
             : (await this.saveContractPdfToDocuments(tenantId, contract.id, actorUserId, 'sent', { buffer, fileName })).id;
         const stored = await db.contract.updateMany({
             where: { id: contract.id, tenantId, status: contract.status, signingStatus: { in: ['ISSUED', 'OPENED', 'VIEWED'] }, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') },
@@ -1029,6 +1073,8 @@ export class ContractsService {
             if (contract.sentFileId) return this.readStoredPdf(tenantId, contract.sentFileId);
             throw new ServiceUnavailableError('The sent contract PDF is missing. Review its Documents before proceeding.');
         }
+        const uploaded = uploadedContractPdfSchema.safeParse(contract.design);
+        if (uploaded.success) return this.readUploadedContractPdf(tenantId, id, uploaded.data);
         const company = await this.getCompanyProfile(tenantId);
         return this.renderContractPdf(contract.signingSnapshot || {
             ...this.signingSnapshot(contract),
@@ -1051,6 +1097,19 @@ export class ContractsService {
             throw new ServiceUnavailableError('The stored contract PDF failed its integrity check. Ask the sender to review the document.');
         }
         return { buffer, fileName: stored.fileName };
+    }
+
+    private async readUploadedContractPdf(tenantId: string, contractId: string, design: UploadedContractPdf) {
+        const source = await db.file.findFirst({
+            where: { id: design.sourceFileId, tenantId, deletedAt: null, mimeType: 'application/pdf',
+                documentMetadata: { is: { tenantId, linkedEntityType: 'Contract', linkedEntityId: contractId } } },
+            select: { checksum: true },
+        });
+        if (!source || source.checksum !== design.checksum) {
+            throw new ServiceUnavailableError('The uploaded contract PDF is missing or no longer matches this contract.');
+        }
+        const stored = await this.readStoredPdf(tenantId, design.sourceFileId);
+        return { buffer: stored.buffer, fileName: design.fileName };
     }
 
     private async findBySigningToken(token: string) {
@@ -1411,7 +1470,7 @@ export class ContractsService {
         tenantId: string,
         contractId: string,
         actorUserId?: string,
-        variant: 'sent' | 'signed' = 'sent',
+        variant: 'sent' | 'signed' | 'uploaded' = 'sent',
         rendered?: { buffer: Buffer; fileName: string },
     ) {
         const contract = await contractsRepository.findById(contractId, tenantId);
@@ -1422,7 +1481,7 @@ export class ContractsService {
             return documentsService.get(contract.signedFileId, tenantId);
         }
 
-        const description = 'Contract PDF';
+        const description = variant === 'uploaded' ? 'Uploaded contract PDF' : 'Contract PDF';
         const { buffer, fileName } = rendered || await this.generatePdf(contractId, tenantId);
         const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
         const existing = await db.file.findFirst({

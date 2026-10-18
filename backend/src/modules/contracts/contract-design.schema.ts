@@ -153,6 +153,16 @@ export const contractDesignSchema = z.object({
     }
 });
 
+// Uploaded PDFs are attached by the server-only upload action, never by a create/update body.
+export const uploadedContractPdfSchema = z.object({
+    version: z.literal(2),
+    sourceFileId: z.string().uuid(),
+    fileName: z.string().min(1).max(255),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+
+export type UploadedContractPdf = z.infer<typeof uploadedContractPdfSchema>;
+
 export function withoutEmptyImportedContractSections<T extends { sections: Array<{ id: string; type: string; title?: string; body?: string; items?: string[] }> }>(design: T): T {
     const sections = design.sections.filter((section) => !(
         section.type === 'PARAGRAPH'

@@ -29,6 +29,11 @@ router.get('/', requirePermission(PERMISSIONS.CONTRACTS_VIEW), validateQuery(con
 router.post('/', requirePermission(PERMISSIONS.CONTRACTS_CREATE), validateBody(createContractSchema), contractsController.create.bind(contractsController));
 router.get('/:id', requirePermission(PERMISSIONS.CONTRACTS_VIEW), contractsController.getById.bind(contractsController));
 router.get('/:id/pdf', requirePermission(PERMISSIONS.CONTRACTS_VIEW), contractsController.downloadPdf.bind(contractsController));
+router.post('/:id/ready-pdf', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateParams(idParamSchema), rateLimiter({
+    windowMs: 60 * 60 * 1000,
+    max: 20,
+    keyGenerator: protectedRateLimitKey,
+}), uploadContractDraft, contractsController.uploadReadyPdf.bind(contractsController));
 router.put('/:id', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractSchema), contractsController.update.bind(contractsController));
 router.delete('/:id', requirePermission(PERMISSIONS.CONTRACTS_DELETE), contractsController.delete.bind(contractsController));
 router.patch('/:id/status', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractStatusSchema), contractsController.updateStatus.bind(contractsController));

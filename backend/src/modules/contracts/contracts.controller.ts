@@ -2,14 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import { contractsService } from './contracts.service';
 import { contractTemplatesService } from './contract-templates.service';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
-import { sendableContractDesignSchema } from './contract-design.schema';
+import { sendableContractDesignSchema, uploadedContractPdfSchema } from './contract-design.schema';
 import { BadRequestError } from '../../common/errors/HttpErrors';
 import { contractImportService } from './contract-import.service';
 
 export class ContractsController {
     private async assertSendableDesign(id: string, tenantId: string) {
         const contract = await contractsService.getById(id, tenantId);
-        if (contract.status === 'DRAFT' && contract.design != null && !sendableContractDesignSchema.safeParse(contract.design).success) {
+        if (contract.status === 'DRAFT' && contract.design != null &&
+            !uploadedContractPdfSchema.safeParse(contract.design).success &&
+            !sendableContractDesignSchema.safeParse(contract.design).success) {
             throw new BadRequestError('Complete the contract document and resolve unsupported tokens before sending.');
         }
     }
@@ -58,6 +60,12 @@ export class ContractsController {
     async importDraft(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             res.json(await contractImportService.importDraft(req.context.tenantId, req.file));
+        } catch (error) { next(error); }
+    }
+
+    async uploadReadyPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            res.json(await contractsService.uploadReadyPdf(req.params.id, req.context.tenantId, req.file, req.user?.userId));
         } catch (error) { next(error); }
     }
 

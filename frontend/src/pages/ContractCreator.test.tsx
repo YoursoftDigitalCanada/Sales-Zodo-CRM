@@ -9,16 +9,16 @@ import { designSaveError, designSendError, resolvePreviewText, starterPresets } 
 import ContractCreator from "./ContractCreator";
 
 const {
-  apiGet, apiPatch, apiPost, createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, getClients, getDealById,
+  apiGet, apiPatch, apiPost, createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, uploadReadyContractPdf, getClients, getDealById,
   getDeals, getQuoteById, getQuotes, sendContract, updateContract, updateContractTemplate, canPerformAction, toastError, toastSuccess,
 } = vi.hoisted(() => ({
-  apiGet: vi.fn(), apiPatch: vi.fn(), apiPost: vi.fn(), createContract: vi.fn(), createContractTemplate: vi.fn(), deleteContractTemplate: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(), getContractTemplates: vi.fn(), importContractDraft: vi.fn(),
+  apiGet: vi.fn(), apiPatch: vi.fn(), apiPost: vi.fn(), createContract: vi.fn(), createContractTemplate: vi.fn(), deleteContractTemplate: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(), getContractTemplates: vi.fn(), importContractDraft: vi.fn(), uploadReadyContractPdf: vi.fn(),
   getClients: vi.fn(), getDealById: vi.fn(), getDeals: vi.fn(), getQuoteById: vi.fn(),
   getQuotes: vi.fn(), sendContract: vi.fn(), updateContract: vi.fn(), updateContractTemplate: vi.fn(), canPerformAction: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
 }));
 
 vi.mock("@/features/contracts", () => ({
-  createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, sendContract, updateContract, updateContractTemplate,
+  createContract, createContractTemplate, deleteContractTemplate, downloadContractPdf, getContractById, getContractTemplates, importContractDraft, uploadReadyContractPdf, sendContract, updateContract, updateContractTemplate,
 }));
 vi.mock("@/features/contracts/components/ContractRichTextEditor", () => ({
   ContractRichTextEditor: ({ id, value, onChange, onFocus }: {
@@ -116,6 +116,7 @@ describe("Contract creator", () => {
     deleteContractTemplate.mockReset().mockResolvedValue(undefined);
     getContractTemplates.mockReset().mockResolvedValue([]);
     importContractDraft.mockReset();
+    uploadReadyContractPdf.mockReset();
     updateContractTemplate.mockReset().mockImplementation(async (id, input) => ({ id, ...input }));
     canPerformAction.mockReset().mockReturnValue(true);
     updateContract.mockReset().mockResolvedValue(savedContract);
@@ -233,6 +234,27 @@ describe("Contract creator", () => {
     await click("Send contract");
     expect(sendContract).toHaveBeenCalledWith("contract-1", "buyer@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
     await vi.waitFor(() => expect(document.body.textContent).toContain("Contracts list"));
+  });
+
+  it("uploads a ready-made PDF and previews its original pages before sending", async () => {
+    const uploaded = { version: 2, sourceFileId: "4e4b9172-65b6-47c8-958b-fd10833c1771", fileName: "agreement.pdf", checksum: "a".repeat(64) };
+    uploadReadyContractPdf.mockResolvedValue({ ...savedContract, design: uploaded });
+    await renderAt("/contracts/contract-1/edit");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await click("Document");
+    await click("Send ready PDF");
+    expect(document.body.textContent).toContain("Its original pages and layout are preserved");
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Ready-made contract PDF"]')!;
+    const file = new File(["%PDF-1.7\nready"], "agreement.pdf", { type: "application/pdf" });
+    await act(async () => {
+      Object.defineProperty(input, "files", { configurable: true, value: [file] });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(uploadReadyContractPdf).toHaveBeenCalledWith("contract-1", file, expect.any(Function)));
+    await vi.waitFor(() => expect(document.body.querySelector('iframe[title="Ready-made contract PDF"]')).not.toBeNull());
+    expect(updateContract).toHaveBeenCalledWith("contract-1", expect.objectContaining({ design: null }));
+    await click("Review");
+    expect(button("Send for signature").disabled).toBe(false);
   });
 
   it("does not create a contract from a rejected tenant-scoped Proposal lookup", async () => {

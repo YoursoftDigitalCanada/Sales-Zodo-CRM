@@ -176,6 +176,17 @@ export function designSaveError(design: ContractDesign): string | null {
   return null;
 }
 
+export function contractSaveFailureMessage(error: unknown): string {
+  const data = (error as { response?: { data?: { message?: string; details?: { errors?: Record<string, string[]> } } } })?.response?.data;
+  const issue = Object.entries(data?.details?.errors || {}).find(([, messages]) => messages?.length);
+  if (issue) {
+    const section = issue[0].match(/^design\.sections\.(\d+)/);
+    const label = section ? `Document section ${Number(section[1]) + 1}` : issue[0].replace(/^design\./, "Document ");
+    return `${label}: ${issue[1][0]}`;
+  }
+  return data?.message || "Could not save the contract draft.";
+}
+
 export function hasDocumentContent(design: ContractDesign): boolean {
   return !designSendError(design);
 }

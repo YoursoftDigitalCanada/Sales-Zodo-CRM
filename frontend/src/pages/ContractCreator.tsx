@@ -14,7 +14,7 @@ import { createContract, downloadContractPdf, getContractById, importContractDra
 import { ContractContinuousEditor } from "@/features/contracts/components/ContractContinuousEditor";
 import { ContractDocumentPreview } from "@/features/contracts/components/ContractDocumentPreview";
 import { continuousDocumentSendError } from "@/features/contracts/components/contract-continuous-design";
-import { cloneContractDesign, designSaveError, designSendError, legacyContractDesign, normalizeContractDesign, prepareDesignForSave, type PreviewFields } from "@/features/contracts/components/contract-design";
+import { cloneContractDesign, contractSaveFailureMessage, designSaveError, designSendError, legacyContractDesign, normalizeContractDesign, prepareDesignForSave, type PreviewFields } from "@/features/contracts/components/contract-design";
 import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
 import { getStoredTenant } from "@/features/auth/lib/auth-storage";
 import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
@@ -616,7 +616,7 @@ export default function ContractCreator() {
       toast.success(existingId ? "Draft updated" : "Draft created");
       return saved;
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || "Could not save the contract draft.");
+      toast.error(contractSaveFailureMessage(error));
       return null;
     } finally { savingRef.current = false; setBusy(null); }
   };

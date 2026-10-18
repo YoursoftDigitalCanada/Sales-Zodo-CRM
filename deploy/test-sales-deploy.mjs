@@ -25,10 +25,12 @@ function fixture(name) {
   git(author, 'config', 'user.name', 'Deployment Fixture');
   git(author, 'checkout', '-b', 'main');
   mkdirSync(path.join(author, 'backend'));
+  mkdirSync(path.join(author, 'backend', 'prisma'));
   mkdirSync(path.join(author, 'frontend'));
   writeFileSync(path.join(author, 'tracked.txt'), 'original\n');
   writeFileSync(path.join(author, '.gitignore'), '.env\nnode_modules/\nbackend/dist/\nfrontend/dist/\nignored.txt\n');
   writeFileSync(path.join(author, 'backend', 'package.json'), '{"name":"fixture-backend"}\n');
+  writeFileSync(path.join(author, 'backend', 'prisma', 'schema.prisma'), 'datasource db { provider = "postgresql" }\n');
   writeFileSync(path.join(author, 'frontend', 'package.json'), '{"name":"fixture-frontend"}\n');
   git(author, 'add', '.');
   git(author, 'commit', '-m', 'initial');
@@ -83,7 +85,7 @@ function fixture(name) {
     'if [ -n "${SALES_TEST_FAIL_PREFIX:-}" ] && [ "${step#"$SALES_TEST_FAIL_PREFIX"}" != "$step" ]; then exit 55; fi',
     'if [ "$1" = reload ]; then',
     '  [ "$2" = sales-zodo-crm-api ] && [ "$3" = --interpreter ] && [ "$4" = "$SALES_CRM_NODE_BIN" ] && [ "$5" = --update-env ] && [ "${PRODUCT_VARIANT:-}" = sales-crm ] || exit 56',
-    '  [ -z "${SALES_CRM_BACKUP_CONFIRMED:-}" ] && [ -z "${SALES_CRM_BACKUP_REFERENCE:-}" ] || exit 57',
+    '  [ -z "${SALES_CRM_BACKUP_CONFIRMED:-}" ] && [ -z "${SALES_CRM_BACKUP_REFERENCE:-}" ] && [ -z "${SALES_CRM_MIGRATION_FREE_WAIVER:-}" ] || exit 57',
     '  printf "%s\\n" "$SALES_CRM_NODE_BIN" > "$SALES_TEST_PM2_STATE"',
     '  printf "%s\\n" "$PRODUCT_VARIANT" > "$SALES_TEST_PM2_VARIANT"',
     'fi',
@@ -192,6 +194,7 @@ try {
   for (const env of [
     { SALES_CRM_BACKUP_CONFIRMED: '', SALES_CRM_BACKUP_REFERENCE: '' },
     { SALES_CRM_BACKUP_CONFIRMED: 'YES', SALES_CRM_BACKUP_REFERENCE: ' ' },
+    { SALES_CRM_MIGRATION_FREE_WAIVER: 'YES' },
     { SALES_TEST_NODE_VERSION: 'v24.11.1' },
     { SALES_CRM_NODE_BIN: path.join(root, 'missing-node') },
   ]) {
@@ -271,6 +274,35 @@ try {
   assert.equal(readFileSync(path.join(healthy.backend, backendPrevious, 'backend', 'src', 'server.js'), 'utf8'), 'old backend\n');
   assert.equal(readFileSync(path.join(healthy.frontend, frontendPrevious, 'index.html'), 'utf8'), 'old frontend\n');
   pass('built release switches only after migration; PM2 variant, cwd and health gate frontend');
+
+  const waiver = fixture('migration-free-waiver');
+  waiver.publish('tracked.txt', 'first release\n');
+  assert.equal(waiver.runWithEnv({ SALES_TEST_FAIL_STEP: '' }).status, 0);
+  waiver.publish('tracked.txt', 'code-only release\n');
+  const beforeWaiver = waiver.commands().length;
+  const waived = waiver.runWithEnv({ SALES_CRM_BACKUP_CONFIRMED: '', SALES_CRM_BACKUP_REFERENCE: '', SALES_CRM_MIGRATION_FREE_WAIVER: 'YES', SALES_TEST_FAIL_STEP: '' });
+  assert.equal(waived.status, 0, waived.stderr);
+  const waiverSteps = waiver.commands().slice(beforeWaiver);
+  assert(waiverSteps.includes('npm:backend:exec -- prisma migrate status'));
+  assert(!waiverSteps.includes('npm:backend:run prisma:migrate:prod'));
+  assert(waiverSteps.includes('npm:backend:run prisma:verify-schema'));
+  pass('migration-free waiver checks status and schema without applying migrations');
+
+  waiver.publish('tracked.txt', 'pending migration release\n');
+  const beforePending = realpathSync(path.join(waiver.backend, 'dist'));
+  const pending = waiver.runWithEnv({ SALES_CRM_BACKUP_CONFIRMED: '', SALES_CRM_BACKUP_REFERENCE: '', SALES_CRM_MIGRATION_FREE_WAIVER: 'YES', SALES_TEST_FAIL_STEP: 'npm:backend:exec -- prisma migrate status' });
+  assert.equal(pending.status, 55, pending.stderr);
+  assert.equal(realpathSync(path.join(waiver.backend, 'dist')), beforePending);
+  pass('migration-free waiver stops before runtime switch when migration status fails');
+
+  waiver.publish('backend/prisma/schema.prisma', 'datasource db { provider = "mysql" }\n');
+  const beforeSchemaChange = waiver.commands().length;
+  const schemaChange = waiver.runWithEnv({ SALES_CRM_BACKUP_CONFIRMED: '', SALES_CRM_BACKUP_REFERENCE: '', SALES_CRM_MIGRATION_FREE_WAIVER: 'YES', SALES_TEST_FAIL_STEP: '' });
+  assert.equal(schemaChange.status, 1);
+  assert.match(schemaChange.stderr, /Prisma schema or migration files differ/);
+  assert(!waiver.commands().slice(beforeSchemaChange).some((step) => step.startsWith('npm:') || step.startsWith('exchange:')));
+  assert.equal(realpathSync(path.join(waiver.backend, 'dist')), beforePending);
+  pass('migration-free waiver refuses any Prisma schema or migration change');
 
   const invalidConfig = fixture('production-config-failure');
   invalidConfig.publish('tracked.txt', 'release\n');

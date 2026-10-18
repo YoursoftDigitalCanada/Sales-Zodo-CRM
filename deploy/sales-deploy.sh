@@ -59,14 +59,22 @@ if [ ! -x "$NPM_RUNTIME" ]; then
 fi
 
 BACKUP_REFERENCE="${SALES_CRM_BACKUP_REFERENCE:-}"
-if [ "${SALES_CRM_BACKUP_CONFIRMED:-}" != "YES" ] || ! [[ "$BACKUP_REFERENCE" =~ [^[:space:]] ]]; then
+MIGRATION_FREE_WAIVER="${SALES_CRM_MIGRATION_FREE_WAIVER:-}"
+if [ "$MIGRATION_FREE_WAIVER" = "YES" ]; then
+  if [ "${SALES_CRM_BACKUP_CONFIRMED:-}" = "YES" ] || [ -n "$BACKUP_REFERENCE" ]; then
+    echo "Deployment refused: choose either a verified backup or the migration-free waiver." >&2
+    exit 1
+  fi
+  echo "Operator waived a new backup for a migration-free release; verifying that restriction before any runtime change."
+elif [ "${SALES_CRM_BACKUP_CONFIRMED:-}" != "YES" ] || ! [[ "$BACKUP_REFERENCE" =~ [^[:space:]] ]]; then
   echo "Deployment refused: an operator must confirm a verified, restorable production backup/snapshot before checkout or migration." >&2
-  echo "After verifying it outside this script, set SALES_CRM_BACKUP_CONFIRMED=YES and SALES_CRM_BACKUP_REFERENCE=<backup-or-snapshot-id>." >&2
+  echo "After verifying it outside this script, set SALES_CRM_BACKUP_CONFIRMED=YES and SALES_CRM_BACKUP_REFERENCE=<backup-or-snapshot-id>, or explicitly choose the migration-free waiver." >&2
   echo "Hostinger hPanel snapshots are manual and cannot be verified from SSH; this script does not verify them." >&2
   exit 1
+else
+  echo "Operator attested a backup/snapshot reference (not verified by this script)."
 fi
-echo "Operator attested a backup/snapshot reference (not verified by this script)."
-unset SALES_CRM_BACKUP_CONFIRMED SALES_CRM_BACKUP_REFERENCE
+unset SALES_CRM_BACKUP_CONFIRMED SALES_CRM_BACKUP_REFERENCE SALES_CRM_MIGRATION_FREE_WAIVER
 unset BACKUP_REFERENCE
 
 echo "Fetching the reviewed Sales CRM release..."
@@ -140,6 +148,23 @@ RELEASE_DIR="$RELEASE_ROOT/$TARGET_COMMIT-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 echo "Preparing isolated release $RELEASE_DIR"
 git worktree add --detach "$RELEASE_DIR" "$TARGET_COMMIT"
 
+if [ "$MIGRATION_FREE_WAIVER" = "YES" ]; then
+  if [ ! -L "$BACKEND_LIVE" ]; then
+    echo "Deployment refused: cannot identify the currently deployed backend release for a migration-free comparison." >&2
+    exit 1
+  fi
+  CURRENT_DIST="$(readlink -f "$BACKEND_LIVE")"
+  CURRENT_BACKEND="$(dirname "$CURRENT_DIST")"
+  if [ "$CURRENT_DIST" != "$CURRENT_BACKEND/dist" ] ||
+     [ ! -f "$CURRENT_BACKEND/prisma/schema.prisma" ] ||
+     [ ! -f "$RELEASE_DIR/backend/prisma/schema.prisma" ] ||
+     ! diff -qr "$CURRENT_BACKEND/prisma" "$RELEASE_DIR/backend/prisma" >/dev/null; then
+    echo "Deployment refused: Prisma schema or migration files differ from the live release; a verified backup is required." >&2
+    exit 1
+  fi
+  echo "Verified Prisma schema and migration files match the live release."
+fi
+
 echo "Installing and building backend in the release worktree..."
 cd "$RELEASE_DIR/backend"
 "$NPM_RUNTIME" ci --include=dev
@@ -197,9 +222,14 @@ if renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2]), 2) 
 PY
 }
 
-echo "Applying production migrations from the built release..."
 cd "$RELEASE_DIR/backend"
-"$NPM_RUNTIME" run prisma:migrate:prod
+if [ "$MIGRATION_FREE_WAIVER" = "YES" ]; then
+  echo "Checking that production has no pending migrations; the waiver never applies migrations."
+  "$NPM_RUNTIME" exec -- prisma migrate status
+else
+  echo "Applying production migrations from the built release..."
+  "$NPM_RUNTIME" run prisma:migrate:prod
+fi
 echo "Verifying the deployed database matches Prisma schema..."
 "$NPM_RUNTIME" run prisma:verify-schema
 

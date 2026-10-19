@@ -98,3 +98,32 @@ body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
   .section-hero :is(.tasks-group-svg, .integrations-svg-group) { height: 130px !important; }
   .section-hero .centertext3555 { width: 44px; height: 44px; flex-basis: 44px; }
 }
+
+/* Product update requests use the existing marketing form and button theme. */
+.wn-hero-actions a, .wn-cta-action a { text-decoration: none; }
+.wn-subscription-section { padding: 56px 24px; scroll-margin-top: 110px; }
+.wn-subscription-inner { max-width: 620px; margin: 0 auto; }
+.wn-subscription-inner h2 { font-size: 30px; line-height: 1.25; margin: 0 0 16px; }
+.wn-subscription-inner p { line-height: 1.65; color: #4b5563; }
+.wn-subscription-form { display: grid; gap: 14px; margin-top: 24px; }
+.wn-subscription-form input[type="email"] { width: 100%; min-height: 48px; border: 1px solid #9ca3af; padding: 12px; border-radius: 8px; font: inherit; }
+.wn-subscription-consent { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.6; }
+.wn-subscription-consent input { margin-top: 5px; }
+.wn-subscription-consent a { color: #1d4ed8; text-decoration: underline; }
+.wn-subscription-form button { justify-self: start; }
+.wn-subscription-form :focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+#faq { scroll-margin-top: 110px; }
+
+/* The homepage Features pill is the shared label for public marketing sections. */
+body .zodo-section-label {
+  display: inline-block; width: fit-content; background: #f3f4f6; color: #4b5563;
+  border: 1px solid #bcbcbc; border-radius: 999px; padding: 13px 18px;
+  font-size: 18px; line-height: 1.4; font-weight: 400; letter-spacing: .04em;
+  box-shadow: 0 12px 20px -6px #6b728066; margin: 0 0 24px;
+  position: relative; inset: auto; text-transform: none; height: auto;
+}
+.zodo-section-label-row { display: block; width: 100%; text-align: center; grid-column: 1 / -1; }
+.sol-hero-visual { width: 100%; height: auto; object-fit: contain; }
+@media (max-width: 768px) {
+  body .zodo-section-label { font-size: 14px; padding: 9px 14px; }
+}

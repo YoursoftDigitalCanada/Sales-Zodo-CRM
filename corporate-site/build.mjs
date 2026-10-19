@@ -1,4 +1,6 @@
 import { legalContent, legalMain, legalLinks } from "./legal-content.mjs";
+import { addUpdateAnchors, createUpdatesFeed } from "./updates-feed.mjs";
+import { addSectionLabels } from "./section-labels.mjs";
 import { createHash } from "node:crypto";
 import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -243,6 +245,9 @@ const upsertMeta = (markup, route) => {
 
 const transformPage = async ({ source, output, route }) => {
   let markup = await readFile(path.join(referenceDir, source), "utf8");
+  if (route === "/whats-new") {
+    markup = addUpdateAnchors(markup).replace(/<\/head>/i, '<link rel="alternate" type="application/rss+xml" title="ZODO Sales product updates" href="/assets/updates.xml"></head>');
+  }
   if (route === "/solutions") {
     const footer = homepageMarkup.match(/<section class="section-footer">[\s\S]*?<\/section>/)?.[0];
     if (!footer) throw new Error("Missing shared homepage footer");
@@ -262,6 +267,7 @@ const transformPage = async ({ source, output, route }) => {
   markup = markup.replace(/<\/head>/i, `<link rel="stylesheet" href="/assets/zodo-legal/legal.css?v=${legalAssetVersion}"><script defer src="/assets/zodo-legal/privacy-controls.js?v=${legalAssetVersion}"></script></head>`);
   markup = markup.replace(/<\/body>/i, `${legalLinks}</body>`);
   markup = normalizePrimaryNavigation(markup, route);
+  markup = addSectionLabels(markup);
   markup = markup.replace(/(<a\b[^>]*href=["'])(?:#|\/#solutions)(["'][^>]*>\s*(?:→\s*)?Solutions\s*<\/a>)/gi, "$1/solutions$2");
   if (!whatsappEnabled) {
     markup = markup.replace(/\s*<label\b[^>]*data-whatsapp-opt-in[^>]*>[\s\S]*?<\/label>/gi, "");
@@ -308,6 +314,7 @@ await cp(referenceDir, assetsDir, {
   },
 });
 await cp(path.join(siteDir, "site-runtime.js"), path.join(assetsDir, "site-runtime.js"));
+await writeFile(path.join(assetsDir, "updates.xml"), createUpdatesFeed(await readFile(path.join(referenceDir, "pages/whats-new.html"), "utf8")));
 await writeFile(path.join(assetsDir, "sales-automation.css"), salesAutomationSource);
 await writeFile(path.join(assetsDir, "responsive-overrides.css"), Buffer.concat([responsiveSource, Buffer.from("\n"), sharedMobileSource, Buffer.from("\n"), refinementSource]));
 

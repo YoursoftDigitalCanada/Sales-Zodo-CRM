@@ -774,7 +774,7 @@ function SendContractDialog({
             <Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail}
               onChange={(event) => { requestIdRef.current = null; setOwnerEmail(event.target.value); }}
               placeholder="owner@example.com" className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20" />
-            <p className="text-xs text-[#64748B]">Must belong to an active Owner in this workspace.</p>
+            <p className="text-xs text-[#64748B]">This address will receive the private company-signing link after the customer signs. Check it carefully.</p>
           </div>
           {contract?.status === "SENT" && contract.signingEmailSentAt && (
             <p className="text-xs text-[#64748B]">Last sent {new Date(contract.signingEmailSentAt).toLocaleString()}</p>

@@ -21,6 +21,7 @@ import { resolveTenantUploadPath } from '../files/file-storage-path';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import { z } from 'zod';
 
 const db = prisma as any;
 
@@ -88,7 +89,7 @@ export class ContractsService {
             throw new ConflictError('Customer signature or company signer is missing. Review this contract before emailing the owner.');
         }
         if (contract.ownerSigningEmailSentAt) return;
-        await this.assertStoredOwnerIsActive(contract);
+        await this.resolveOwnerSigner(tenantId, contract.signingRecipientEmail || '', contract.ownerSignerEmail);
         const token = decryptSecret(contract.ownerSigningTokenEncrypted);
         if (!token) throw new ServiceUnavailableError('The company signing link is unavailable. Review the contract.');
         const key = automationIdempotencyService.buildKey(tenantId, 'contract.customerSigned', 'Contract', contractId, 'owner-signature-email');
@@ -102,16 +103,6 @@ export class ContractsService {
                 await this.recordAcceptedEmail(tenantId, contractId, { ownerSigningTokenHash: contract.ownerSigningTokenHash }, 'ownerSigningEmailSentAt');
             });
         if (!attempt.executed && attempt.skippedReason !== 'duplicate') throw new ConflictError('Company signing email is still processing or needs review.');
-    }
-
-    private async assertStoredOwnerIsActive(contract: any) {
-        const membership = await prisma.employee.findFirst({
-            where: { tenantId: contract.tenantId, userId: contract.ownerSignerUserId, isActive: true,
-                role: { tenantId: contract.tenantId, name: 'Owner', isSystemRole: true },
-                user: { status: 'ACTIVE', email: contract.ownerSignerEmail } },
-            select: { id: true },
-        });
-        if (!membership) throw new ConflictError('The assigned company Owner is no longer active. Review and reassign this signing request.');
     }
 
     async resendOwnerSigningLink(contractId: string, tenantId: string, requestId?: string) {
@@ -128,7 +119,7 @@ export class ContractsService {
             select: { id: true },
         });
         if (uncertainDelivery) throw new ConflictError('The company signing invitation needs review before it can be resent.');
-        await this.assertStoredOwnerIsActive(contract);
+        await this.resolveOwnerSigner(tenantId, contract.signingRecipientEmail || '', contract.ownerSignerEmail);
         const bucket = Math.floor(Date.now() / 60_000);
         const key = automationIdempotencyService.buildKey(tenantId, 'contract.ownerResend', 'Contract', contractId,
             `email-request:${requestId || bucket}`);
@@ -628,20 +619,20 @@ export class ContractsService {
     }
 
     private async resolveOwnerSigner(tenantId: string, recipientEmail: string, requestedOwnerEmail?: string) {
-        const ownerEmail = requestedOwnerEmail?.trim();
-        const owner = await prisma.employee.findFirst({
-            where: { tenantId, isActive: true, role: { tenantId, name: 'Owner', isSystemRole: true },
-                user: { status: 'ACTIVE', ...(ownerEmail ? { email: { equals: ownerEmail, mode: 'insensitive' as const } } : {}) } },
+        const requested = requestedOwnerEmail?.trim();
+        const fallback = requested ? null : await prisma.employee.findFirst({
+            where: { tenantId, isActive: true, role: { tenantId, name: 'Owner', isSystemRole: true }, user: { status: 'ACTIVE' } },
             orderBy: { createdAt: 'asc' },
             select: { userId: true, user: { select: { email: true } } },
         });
-        if (!owner?.user.email) throw new BadRequestError(ownerEmail
-            ? 'Company signer email must belong to an active Owner in this workspace.'
-            : 'Assign an active tenant Owner with an email before sending contracts.');
-        if (owner.user.email.toLowerCase() === recipientEmail.toLowerCase()) {
+        const email = requested || fallback?.user.email?.trim();
+        if (!email || !z.string().email().safeParse(email).success) {
+            throw new BadRequestError('Enter a valid company signer email before sending contracts.');
+        }
+        if (email.toLowerCase() === recipientEmail.toLowerCase()) {
             throw new BadRequestError('The customer signer and company Owner must use different email addresses.');
         }
-        return { userId: owner.userId, email: owner.user.email };
+        return { userId: requested ? null : fallback?.userId || null, email };
     }
 
     async getSigningUrlForTenant(tenantId: string, contractId: string) {
@@ -653,11 +644,11 @@ export class ContractsService {
         return this.signingUrl(token);
     }
 
-    private async prepareSigningLink(contract: any, tenantId: string, recipientEmail: string, owner: { userId: string; email: string }) {
+    private async prepareSigningLink(contract: any, tenantId: string, recipientEmail: string, owner: { userId: string | null; email: string }) {
         const existingToken = decryptSecret(contract.signingTokenEncrypted);
         if (existingToken && contract.signingTokenHash && contract.signingExpiresAt &&
             new Date(contract.signingExpiresAt).getTime() > Date.now() && contract.signingRecipientEmail === recipientEmail &&
-            contract.ownerSignerUserId === owner.userId && contract.ownerSignerEmail === owner.email &&
+            contract.ownerSignerEmail?.toLowerCase() === owner.email.toLowerCase() &&
             ['ISSUED', 'OPENED', 'VIEWED'].includes(contract.signingStatus)) {
             return { token: existingToken, snapshot: contract.signingSnapshot || this.signingSnapshot(contract) };
         }
@@ -697,7 +688,7 @@ export class ContractsService {
     private async deliverContractEmail(contract: any, tenantId: string, recipientEmail: string, actorUserId?: string, ownerEmail?: string) {
         if (contract.customerSignedAt) throw new ConflictError('The customer has already signed. The contract is awaiting the company signature.');
         const owner = await this.resolveOwnerSigner(tenantId, recipientEmail, ownerEmail);
-        if (contract.signingEmailSentAt && contract.ownerSignerEmail && contract.ownerSignerEmail !== owner.email) {
+        if (contract.signingEmailSentAt && contract.ownerSignerEmail && contract.ownerSignerEmail.toLowerCase() !== owner.email.toLowerCase()) {
             throw new ConflictError('A sent contract cannot be reassigned to another company Owner. Create a new draft.');
         }
         const { token, snapshot } = await this.prepareSigningLink(contract, tenantId, recipientEmail, owner);
@@ -746,6 +737,63 @@ export class ContractsService {
         await this.recordAcceptedEmail(tenantId, contract.id,
             { signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') }, 'signingEmailSentAt');
         return { delivery, recipientEmail };
+    }
+
+    private async validateDraftSend(contract: any, tenantId: string, recipientEmailOverride?: string, ownerEmailOverride?: string) {
+        this.assertDesignReadyToSend(contract);
+        const recipientEmail = String(contract.signingEmailSentAt
+            ? contract.signingRecipientEmail
+            : recipientEmailOverride || contract.contact?.email || contract.client?.primaryEmail || '').trim();
+        if (!recipientEmail) throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+        if (contract.signingEmailSentAt) {
+            if (recipientEmailOverride && recipientEmailOverride.trim().toLowerCase() !== recipientEmail.toLowerCase()) {
+                throw new ConflictError('The contract email was already accepted for another recipient. Finish that send before changing the recipient.');
+            }
+            if (ownerEmailOverride && ownerEmailOverride.trim().toLowerCase() !== String(contract.ownerSignerEmail || '').toLowerCase()) {
+                throw new ConflictError('The contract email was already accepted for another company Owner. Finish that send before changing the signer.');
+            }
+            if (!contract.signingTokenHash || !contract.sentFileId) {
+                throw new ConflictError('Contract delivery needs review: the signing link or PDF is missing.');
+            }
+        } else {
+            await this.resolveOwnerSigner(tenantId, recipientEmail, ownerEmailOverride);
+        }
+        return recipientEmail;
+    }
+
+    private async releaseExhaustedSafeSendFailure(tenantId: string, id: string, key: string) {
+        const failed = await db.automationIdempotencyKey.findFirst({
+            where: { tenantId, key, status: 'FAILED' },
+            select: { id: true, retryCount: true, error: true },
+        });
+        const message = String(failed?.error || '');
+        const knownPreDeliveryFailure = [
+            'A recipient email is required before sending the contract.',
+            'Company signer email must belong to an active Owner in this workspace.',
+            'Assign an active tenant Owner with an email before sending contracts.',
+            'Enter a valid company signer email before sending contracts.',
+            'The customer signer and company Owner must use different email addresses.',
+            'Remove the contract value field from the document or enable a structured contract value.',
+        ].includes(message) || message.startsWith('Contract email delivery failed because the configured SMTP credentials were rejected.');
+        if (!failed) return false;
+
+        const current = await contractsRepository.findById(id, tenantId);
+        if (!current || current.status !== 'DRAFT') return false;
+        const acceptedEmailCanFinishWithoutResending = Boolean(current.signingEmailSentAt && current.signingTokenHash && current.sentFileId);
+        if (!acceptedEmailCanFinishWithoutResending && !knownPreDeliveryFailure) return false;
+        const reset = await db.automationIdempotencyKey.updateMany({
+            where: { id: failed.id, tenantId, key, status: 'FAILED', retryCount: failed.retryCount, error: failed.error },
+            data: { retryCount: 0 },
+        });
+        if (reset.count !== 1) return false;
+        activityLogger.log({
+            tenantId, entityType: 'Contract', entityId: id, action: 'UPDATE', module: 'contracts',
+            description: acceptedEmailCanFinishWithoutResending
+                ? 'Recovered a failed contract status update without resending the accepted email.'
+                : 'Recovered a failed pre-delivery contract send after the request was corrected.',
+            metadata: { idempotencyKey: key, previousRetryCount: failed.retryCount, emailAlreadyAccepted: acceptedEmailCanFinishWithoutResending },
+        });
+        return true;
     }
 
     async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string, requestId?: string, ownerEmailOverride?: string) {
@@ -803,8 +851,9 @@ export class ContractsService {
             return latest ? toContractResponseDto(latest) : attempt.result || toContractResponseDto(existing);
         }
 
+        await this.validateDraftSend(existing, tenantId, recipientEmailOverride, ownerEmailOverride);
         const key = automationIdempotencyService.buildKey(tenantId, 'contract.send', 'Contract', id, 'email');
-        const deliveryAttempt = await automationIdempotencyService.runOnce(
+        const runDelivery = () => automationIdempotencyService.runOnce(
             tenantId,
             key,
             { eventName: 'contract.send', entityType: 'Contract', entityId: id, actionType: 'email' },
@@ -815,26 +864,7 @@ export class ContractsService {
                 if (['CANCELLED', 'EXPIRED'].includes(current.status)) {
                     throw new BadRequestError('This contract can no longer be sent.', ErrorCodes.INVALID_INPUT);
                 }
-                this.assertDesignReadyToSend(current);
-
-                if (current.signingEmailSentAt && recipientEmailOverride &&
-                    recipientEmailOverride.trim().toLowerCase() !== String(current.signingRecipientEmail || '').toLowerCase()) {
-                    throw new ConflictError('The contract email was already accepted for another recipient. Finish that send before changing the recipient.');
-                }
-                if (current.signingEmailSentAt && ownerEmailOverride &&
-                    ownerEmailOverride.trim().toLowerCase() !== String(current.ownerSignerEmail || '').toLowerCase()) {
-                    throw new ConflictError('The contract email was already accepted for another company Owner. Finish that send before changing the signer.');
-                }
-                const recipientEmail = String(current.signingEmailSentAt
-                    ? current.signingRecipientEmail
-                    : recipientEmailOverride || (current as any).contact?.email || (current as any).client?.primaryEmail || '').trim();
-                if (!recipientEmail) {
-                    throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
-                }
-
-                if (current.signingEmailSentAt && (!current.signingTokenHash || !current.sentFileId)) {
-                    throw new ConflictError('Contract delivery needs review: the signing link or PDF is missing.');
-                }
+                const recipientEmail = await this.validateDraftSend(current, tenantId, recipientEmailOverride, ownerEmailOverride);
                 const delivery = current.signingEmailSentAt
                     ? { senderEmail: undefined }
                     : (await this.deliverContractEmail(current, tenantId, recipientEmail, actorUserId, ownerEmailOverride)).delivery;
@@ -857,10 +887,19 @@ export class ContractsService {
                 return contract;
             },
         );
+        let deliveryAttempt = await runDelivery();
+        if (!deliveryAttempt.executed && deliveryAttempt.skippedReason === 'max_retries') {
+            if (!await this.releaseExhaustedSafeSendFailure(tenantId, id, key)) {
+                throw new ConflictError('Contract delivery retry limit reached. Review the failed send before trying again.');
+            }
+            deliveryAttempt = await runDelivery();
+        }
         if (deliveryAttempt.executed && deliveryAttempt.result) return deliveryAttempt.result;
         const latest = await contractsRepository.findById(id, tenantId);
         if (latest && ['SENT', 'ACTIVE', 'COMPLETED'].includes(latest.status)) return toContractResponseDto(latest);
-        throw new ConflictError('Contract delivery is already in progress or needs review before retrying.', ErrorCodes.INVALID_INPUT);
+        throw new ConflictError(deliveryAttempt.skippedReason === 'in_progress'
+            ? 'Contract delivery is already in progress. Wait a moment and refresh.'
+            : 'Contract delivery needs review before retrying.', ErrorCodes.INVALID_INPUT);
     }
 
     async sign(id: string, tenantId: string, actorUserId?: string) {
@@ -1393,7 +1432,7 @@ export class ContractsService {
         if (role === 'owner' && !contract.customerSignedFileId) {
             throw new ConflictError('The customer signature must be completed before the company can sign.');
         }
-        const owner = role === 'customer' && (!contract.ownerSignerEmail || !contract.ownerSignerUserId)
+        const owner = role === 'customer' && !contract.ownerSignerEmail
             ? await this.resolveOwnerSigner(contract.tenantId, contract.signingRecipientEmail || '') : null;
         const startedAt = new Date();
         const consentAt = contract.signingConsentAt ? new Date(contract.signingConsentAt) : startedAt;

@@ -700,10 +700,11 @@ export default function ContractCreator() {
     try {
       await sendContract(record.id, recipientEmail.trim(), ownerEmail.trim(), requestIdRef.current);
       toast.success(`Contract email accepted for delivery to ${recipientEmail.trim()}`);
+      setSendOpen(false);
       navigate(`/contracts?contractId=${encodeURIComponent(record.id)}`);
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Delivery was not confirmed. Check the contract status before retrying.");
-    } finally { setBusy(null); setSendOpen(false); }
+    } finally { setBusy(null); }
   };
 
   const tenant = getStoredTenant();
@@ -853,7 +854,7 @@ export default function ContractCreator() {
       <DialogContent className="max-h-[calc(100svh-2rem)] max-w-md overflow-y-auto rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>We email the customer or contractor first. After they sign, the company Owner receives a separate signing link.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2"><Label htmlFor="contract-recipient">Customer / Contractor email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; }} /></div>
-          <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-slate-500">Must belong to an active Owner in this workspace.</p></div>
+          <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-slate-500">This address will receive the private company-signing link after the customer signs. Check it carefully.</p></div>
         </div>
         <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
       </DialogContent>

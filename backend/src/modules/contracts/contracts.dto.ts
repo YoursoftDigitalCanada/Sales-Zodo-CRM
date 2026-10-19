@@ -73,6 +73,7 @@ export interface ContractResponseDto {
     signerName: string | null;
     signingExpiresAt: Date | null;
     signingRecipientEmail: string | null;
+    ownerSignerEmail: string | null;
     signingEmailSentAt: Date | null;
     terms: string | null;
     notes: string | null;
@@ -123,6 +124,7 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         signerName: c.signerName,
         signingExpiresAt: c.signingExpiresAt,
         signingRecipientEmail: c.signingRecipientEmail,
+        ownerSignerEmail: c.ownerSignerEmail,
         signingEmailSentAt: c.signingEmailSentAt,
         terms: c.terms,
         notes: c.notes,

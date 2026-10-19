@@ -231,8 +231,10 @@ describe("Contract creator", () => {
     expect(document.body.querySelector('iframe[title="Contract PDF preview"]')).toBeNull();
     await click("Send for signature");
     await vi.waitFor(() => expect(document.body.querySelector<HTMLInputElement>("#contract-recipient")?.value).toBe("buyer@example.com"));
+    expect(button("Send contract").disabled).toBe(true);
+    await fill("#contract-owner-email", "owner@example.com");
     await click("Send contract");
-    expect(sendContract).toHaveBeenCalledWith("contract-1", "buyer@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
+    expect(sendContract).toHaveBeenCalledWith("contract-1", "buyer@example.com", "owner@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
     await vi.waitFor(() => expect(document.body.textContent).toContain("Contracts list"));
   });
 

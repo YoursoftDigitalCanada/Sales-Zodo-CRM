@@ -4,6 +4,7 @@ jest.mock('../../src/modules/contracts/contracts.service', () => ({ contractsSer
 jest.mock('../../src/modules/contracts/contract-templates.service', () => ({ contractTemplatesService: {} }));
 
 import { contractsController } from '../../src/modules/contracts/contracts.controller';
+import { sendContractSchema, updateContractStatusSchema } from '../../src/modules/contracts/contracts.validators';
 
 const theme = { accentColor: '#3388AA', fontFamily: 'times', pageSize: 'A4', showLogo: false };
 
@@ -67,7 +68,13 @@ describe('contract send design validation', () => {
     await contractsController.send(request(), response(), next);
 
     expect(next).not.toHaveBeenCalled();
-    expect(mockService.send).toHaveBeenCalledWith('contract-1', 'tenant-1', 'user-1', undefined, undefined);
+    expect(mockService.send).toHaveBeenCalledWith('contract-1', 'tenant-1', 'user-1', undefined, undefined, undefined);
+  });
+
+  it('requires both signer addresses on the send API and keeps SENT off the status-only API', () => {
+    expect(sendContractSchema.safeParse({ recipientEmail: 'contractor@example.com' }).success).toBe(false);
+    expect(sendContractSchema.safeParse({ recipientEmail: 'contractor@example.com', ownerEmail: 'owner@example.com' }).success).toBe(true);
+    expect(updateContractStatusSchema.safeParse({ status: 'SENT' }).success).toBe(false);
   });
 
   it('leaves a frozen sent contract resend unaffected by later design data', async () => {

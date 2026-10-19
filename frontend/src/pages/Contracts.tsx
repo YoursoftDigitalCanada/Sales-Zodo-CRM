@@ -695,6 +695,7 @@ function SendContractDialog({
   onSent: () => void;
 }) {
   const [email, setEmail] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
   const [isSending, setIsSending] = useState(false);
   const requestIdRef = useRef<string | null>(null);
 
@@ -702,14 +703,24 @@ function SendContractDialog({
     if (!contract) return;
     requestIdRef.current = null;
     setEmail(contract.signingRecipientEmail || contract.contact?.email || contract.client?.primaryEmail || "");
+    setOwnerEmail(contract.ownerSignerEmail || "");
   }, [contract?.id]);
 
   const handleSend = async () => {
-    if (!contract || !email.trim()) return;
+    if (!contract || !email.trim() || !ownerEmail.trim()) return;
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(email.trim()) || !emailPattern.test(ownerEmail.trim())) {
+      toast.error("Enter valid contractor and company Owner email addresses.");
+      return;
+    }
+    if (email.trim().toLowerCase() === ownerEmail.trim().toLowerCase()) {
+      toast.error("Contractor and company Owner must use different email addresses.");
+      return;
+    }
     setIsSending(true);
     try {
       requestIdRef.current ||= crypto.randomUUID();
-      await sendContract(contract.id, email.trim(), requestIdRef.current);
+      await sendContract(contract.id, email.trim(), ownerEmail.trim(), requestIdRef.current);
       toast.success(`Contract email accepted for delivery to ${email.trim()}`);
       onSent();
       onClose();
@@ -722,12 +733,12 @@ function SendContractDialog({
 
   return (
     <Dialog open={Boolean(contract)} onOpenChange={(open) => { if (!open && !isSending) onClose(); }}>
-      <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto p-0 rounded-md sm:max-w-[450px]">
         <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-[#0F172A]">{contract?.status === "SENT" ? "Resend Contract" : "Send Contract"}</DialogTitle>
             <DialogDescription className="text-[#64748B]">
-              {contract?.status === "SENT" ? "Resend" : "Email"} {contract?.contractNumber || "this contract"} with a PDF and a secure signing link.
+              Email the contractor first. The company Owner gets a signing link after the contractor signs.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -743,12 +754,13 @@ function SendContractDialog({
             {contract?.showValue !== false && <p className="text-base font-bold text-[#0F766E]">{money(contract?.value, contract?.currency)}</p>}
           </div>
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">
-              Recipient Email <span className="text-red-500">*</span>
+            <label htmlFor="contract-recipient-email" className="text-sm font-medium text-[#475569]">
+              Customer / Contractor Email <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
               <Input
+                id="contract-recipient-email"
                 type="email"
                 value={email}
                 onChange={(event) => { requestIdRef.current = null; setEmail(event.target.value); }}
@@ -757,19 +769,26 @@ function SendContractDialog({
               />
             </div>
           </div>
+          <div className="space-y-2">
+            <label htmlFor="contract-owner-email" className="text-sm font-medium text-[#475569]">Company Owner Email <span className="text-red-500">*</span></label>
+            <Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail}
+              onChange={(event) => { requestIdRef.current = null; setOwnerEmail(event.target.value); }}
+              placeholder="owner@example.com" className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/20" />
+            <p className="text-xs text-[#64748B]">Must belong to an active Owner in this workspace.</p>
+          </div>
           {contract?.status === "SENT" && contract.signingEmailSentAt && (
             <p className="text-xs text-[#64748B]">Last sent {new Date(contract.signingEmailSentAt).toLocaleString()}</p>
           )}
           <div className="flex items-start gap-3 p-3 bg-blue-50 rounded-md">
             <AlertCircle size={18} className="text-blue-500 mt-0.5" />
             <p className="text-xs text-blue-700">
-              The recipient will receive a PDF and a signing link valid for 14 days. Use the recipient's own email address.
+              The contractor receives the PDF and a 14-day signing link. The Owner receives a separate link only after the contractor signs.
             </p>
           </div>
         </div>
         <DialogFooter className="p-6 pt-0 gap-3">
           <Button variant="outline" onClick={onClose} disabled={isSending} className="rounded-md">Cancel</Button>
-          <Button onClick={handleSend} disabled={isSending || !email.trim()} className="bg-[#0F766E] hover:bg-[#0F766E]/90 text-white rounded-md">
+          <Button onClick={handleSend} disabled={isSending || !email.trim() || !ownerEmail.trim()} className="bg-[#0F766E] hover:bg-[#0F766E]/90 text-white rounded-md">
             {isSending ? <Loader2 size={16} className="animate-spin mr-2" /> : <Send size={16} className="mr-2" />}
             {contract?.status === "SENT" ? "Resend Contract" : "Send Contract"}
           </Button>

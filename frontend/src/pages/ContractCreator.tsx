@@ -203,6 +203,7 @@ export default function ContractCreator() {
   const [contractorBusy, setContractorBusy] = useState(false);
   const [contractorDetails, setContractorDetails] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [recipientEmail, setRecipientEmail] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
   const [companySearch, setCompanySearch] = useState("");
   const [contactSearch, setContactSearch] = useState("");
   const [dealSearch, setDealSearch] = useState("");
@@ -320,6 +321,7 @@ export default function ContractCreator() {
       activeDealIdRef.current = contract.projectId || null;
       activeProposalIdRef.current = contract.quoteId || null;
       setRecord(contract);
+      setOwnerEmail(contract.ownerSignerEmail || "");
       setDraft(contractDraft(contract));
       if (contract.design?.version === 2) {
         setDocumentMode("ready");
@@ -689,11 +691,14 @@ export default function ContractCreator() {
 
   const deliver = async () => {
     if (!canSend || !record) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())) { toast.error("Enter a valid signer email address."); return; }
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(recipientEmail.trim())) { toast.error("Enter a valid contractor email address."); return; }
+    if (!emailPattern.test(ownerEmail.trim())) { toast.error("Enter a valid company Owner email address."); return; }
+    if (recipientEmail.trim().toLowerCase() === ownerEmail.trim().toLowerCase()) { toast.error("Contractor and company Owner must use different email addresses."); return; }
     requestIdRef.current ||= crypto.randomUUID();
     setBusy("sending");
     try {
-      await sendContract(record.id, recipientEmail.trim(), requestIdRef.current);
+      await sendContract(record.id, recipientEmail.trim(), ownerEmail.trim(), requestIdRef.current);
       toast.success(`Contract email accepted for delivery to ${recipientEmail.trim()}`);
       navigate(`/contracts?contractId=${encodeURIComponent(record.id)}`);
     } catch (error: any) {
@@ -845,9 +850,12 @@ export default function ContractCreator() {
       </div>
     </div>
     <Dialog open={sendOpen} onOpenChange={(open) => { if (!isBusy) setSendOpen(open); }}>
-      <DialogContent className="max-w-md rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>Contract {record?.contractNumber || ""} will be emailed with a secure signing link.</DialogDescription></DialogHeader>
-        <div className="space-y-2"><Label htmlFor="contract-recipient">Signer email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; }} /></div>
-        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !recipientEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
+      <DialogContent className="max-h-[calc(100svh-2rem)] max-w-md overflow-y-auto rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>We email the customer or contractor first. After they sign, the company Owner receives a separate signing link.</DialogDescription></DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2"><Label htmlFor="contract-recipient">Customer / Contractor email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; }} /></div>
+          <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-slate-500">Must belong to an active Owner in this workspace.</p></div>
+        </div>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={importConfirmOpen} onOpenChange={setImportConfirmOpen}>

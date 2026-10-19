@@ -179,6 +179,8 @@ if [ ! -s "$RELEASE_DIR/backend/dist/backend/src/server.js" ]; then
 fi
 echo "Validating production secrets before migration or runtime changes..."
 NODE_ENV=production "$NODE_RUNTIME" -e "require('./dist/backend/src/config/index.js')"
+echo "Verifying automated CRM sender before migration or runtime changes..."
+NODE_ENV=production "$NODE_RUNTIME" "$RELEASE_DIR/deploy/verify-system-smtp.cjs"
 
 echo "Installing and building frontend in the release worktree..."
 cd "$RELEASE_DIR/frontend"

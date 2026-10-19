@@ -12,10 +12,11 @@ describe("contract email requests", () => {
     const contract = { id: "contract-1", status: "SENT" };
     post.mockResolvedValue({ data: { data: contract } });
 
-    await sendContract("contract-1", "buyer@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
+    await sendContract("contract-1", "buyer@example.com", "owner@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
 
     expect(post).toHaveBeenCalledWith("/contracts/contract-1/send", {
       recipientEmail: "buyer@example.com",
+      ownerEmail: "owner@example.com",
       requestId: "7258d396-afdb-4abd-9ecb-84951d49304c",
     });
   });

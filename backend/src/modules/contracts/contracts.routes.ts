@@ -4,7 +4,7 @@ import { authenticate, loadEmployee } from '../../common/middleware/auth.middlew
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { validateQuery, validateBody, validateParams, idParamSchema } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
-import { createContractSchema, updateContractSchema, contractQuerySchema, updateContractStatusSchema, sendContractSchema, createContractTemplateSchema, updateContractTemplateSchema, contractTemplateQuerySchema } from './contracts.validators';
+import { createContractSchema, updateContractSchema, contractQuerySchema, updateContractStatusSchema, sendContractSchema, resendOwnerContractSchema, createContractTemplateSchema, updateContractTemplateSchema, contractTemplateQuerySchema } from './contracts.validators';
 import { uploadContractDraft } from './contract-import.middleware';
 import { protectedRateLimitKey, rateLimiter } from '../../common/middleware/rateLimiter.middleware';
 
@@ -38,7 +38,7 @@ router.put('/:id', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody
 router.delete('/:id', requirePermission(PERMISSIONS.CONTRACTS_DELETE), contractsController.delete.bind(contractsController));
 router.patch('/:id/status', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractStatusSchema), contractsController.updateStatus.bind(contractsController));
 router.post('/:id/send', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(sendContractSchema), contractsController.send.bind(contractsController));
-router.post('/:id/resend-owner', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(sendContractSchema), contractsController.resendOwner.bind(contractsController));
+router.post('/:id/resend-owner', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(resendOwnerContractSchema), contractsController.resendOwner.bind(contractsController));
 router.post('/:id/sign', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.sign.bind(contractsController));
 router.post('/:id/decline', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.decline.bind(contractsController));
 router.post('/:id/save-document', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), contractsController.saveDocument.bind(contractsController));

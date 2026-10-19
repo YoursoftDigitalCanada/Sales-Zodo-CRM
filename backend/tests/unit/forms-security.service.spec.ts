@@ -134,6 +134,7 @@ describe('FormsService security helpers', () => {
     expect(mockSendTenantEmail).toHaveBeenCalledTimes(2);
     expect(mockSendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
       tenantId: 'tenant-1',
+      useSystemSender: true,
       relatedEntityType: 'FormBuilderSubmission',
       relatedEntityId: 'submission-1',
       html: expect.stringContaining('&lt;script&gt;alert(1)&lt;/script&gt;'),

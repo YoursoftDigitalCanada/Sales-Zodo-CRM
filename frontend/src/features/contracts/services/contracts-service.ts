@@ -88,6 +88,7 @@ export interface ContractEntity {
   signerName?: string | null;
   signingExpiresAt?: string | null;
   signingRecipientEmail?: string | null;
+  ownerSignerEmail?: string | null;
   signingEmailSentAt?: string | null;
   terms?: string | null;
   notes?: string | null;
@@ -197,8 +198,8 @@ export async function deleteContract(id: string): Promise<void> {
   await api.delete(`/contracts/${id}`);
 }
 
-export async function sendContract(id: string, recipientEmail?: string, requestId?: string): Promise<ContractEntity> {
-  const response = await api.post(`/contracts/${id}/send`, { recipientEmail, requestId });
+export async function sendContract(id: string, recipientEmail: string, ownerEmail: string, requestId?: string): Promise<ContractEntity> {
+  const response = await api.post(`/contracts/${id}/send`, { recipientEmail, ownerEmail, requestId });
   return response.data?.data || response.data;
 }
 

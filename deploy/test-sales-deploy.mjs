@@ -62,6 +62,7 @@ function fixture(name) {
     '#!/bin/sh',
     'if [ "$1" = --version ]; then printf "%s\\n" "${SALES_TEST_NODE_VERSION:-v22.23.3}"; exit 0; fi',
     "if [ \"$1\" = -e ] && [ \"$2\" = \"require('./dist/backend/src/config/index.js')\" ]; then printf 'config:production-check\\n' >> \"$SALES_TEST_LOG\"; [ \"${NODE_ENV:-}\" = production ] || exit 72; [ \"${SALES_TEST_CONFIG_FAIL:-}\" != 1 ] || exit 73; exit 0; fi",
+    'if [ "${1##*/}" = verify-system-smtp.cjs ]; then printf "smtp:verify\\n" >> "$SALES_TEST_LOG"; [ "${NODE_ENV:-}" = production ] || exit 74; [ "${SALES_TEST_SMTP_FAIL:-}" != 1 ] || exit 75; exit 0; fi',
     `exec "${process.execPath}" "$@"`,
     '',
   ].join('\n'), { mode: 0o755 });
@@ -264,6 +265,7 @@ try {
   const at = (prefix) => steps.findIndex((step) => step.startsWith(prefix));
   assert(at('npm:frontend:run build') < at('npm:backend:run prisma:migrate:prod'));
   assert(at('config:production-check') < at('npm:backend:run prisma:migrate:prod'));
+  assert(at('smtp:verify') < at('npm:backend:run prisma:migrate:prod'));
   assert(at('npm:backend:run prisma:verify-schema') < at('exchange:'));
   assert(at('exchange:') < at('pm2:reload'));
   assert(at('pm2:reload') < at('curl:'));
@@ -312,6 +314,15 @@ try {
   assert(!invalidConfig.commands().some((step) => step.startsWith('npm:backend:run prisma:migrate:prod')));
   assert(!invalidConfig.commands().some((step) => step.startsWith('pm2:reload')));
   pass('missing production secrets stop before migration and preserve old runtime');
+
+  const invalidSmtp = fixture('system-smtp-failure');
+  invalidSmtp.publish('tracked.txt', 'release\n');
+  const smtpFailure = invalidSmtp.runWithEnv({ SALES_TEST_FAIL_STEP: '', SALES_TEST_SMTP_FAIL: '1' });
+  assert.equal(smtpFailure.status, 75, smtpFailure.stderr);
+  invalidSmtp.oldRuntime();
+  assert(!invalidSmtp.commands().some((step) => step.startsWith('npm:backend:run prisma:migrate:prod')));
+  assert(!invalidSmtp.commands().some((step) => step.startsWith('pm2:reload')));
+  pass('invalid system SMTP stops before migration and preserves old runtime');
 
   for (const [name, fail] of [
     ['backend-generate', 'npm:backend:run prisma:generate'],

@@ -627,13 +627,17 @@ export class ContractsService {
         return `${config.frontend.url.replace(/\/$/, '')}/contract/sign/${encodeURIComponent(token)}`;
     }
 
-    private async resolveOwnerSigner(tenantId: string, recipientEmail: string) {
+    private async resolveOwnerSigner(tenantId: string, recipientEmail: string, requestedOwnerEmail?: string) {
+        const ownerEmail = requestedOwnerEmail?.trim();
         const owner = await prisma.employee.findFirst({
-            where: { tenantId, isActive: true, role: { tenantId, name: 'Owner', isSystemRole: true }, user: { status: 'ACTIVE' } },
+            where: { tenantId, isActive: true, role: { tenantId, name: 'Owner', isSystemRole: true },
+                user: { status: 'ACTIVE', ...(ownerEmail ? { email: { equals: ownerEmail, mode: 'insensitive' as const } } : {}) } },
             orderBy: { createdAt: 'asc' },
             select: { userId: true, user: { select: { email: true } } },
         });
-        if (!owner?.user.email) throw new BadRequestError('Assign an active tenant Owner with an email before sending contracts.');
+        if (!owner?.user.email) throw new BadRequestError(ownerEmail
+            ? 'Company signer email must belong to an active Owner in this workspace.'
+            : 'Assign an active tenant Owner with an email before sending contracts.');
         if (owner.user.email.toLowerCase() === recipientEmail.toLowerCase()) {
             throw new BadRequestError('The customer signer and company Owner must use different email addresses.');
         }
@@ -649,10 +653,11 @@ export class ContractsService {
         return this.signingUrl(token);
     }
 
-    private async prepareSigningLink(contract: any, tenantId: string, recipientEmail: string) {
+    private async prepareSigningLink(contract: any, tenantId: string, recipientEmail: string, owner: { userId: string; email: string }) {
         const existingToken = decryptSecret(contract.signingTokenEncrypted);
         if (existingToken && contract.signingTokenHash && contract.signingExpiresAt &&
             new Date(contract.signingExpiresAt).getTime() > Date.now() && contract.signingRecipientEmail === recipientEmail &&
+            contract.ownerSignerUserId === owner.userId && contract.ownerSignerEmail === owner.email &&
             ['ISSUED', 'OPENED', 'VIEWED'].includes(contract.signingStatus)) {
             return { token: existingToken, snapshot: contract.signingSnapshot || this.signingSnapshot(contract) };
         }
@@ -673,6 +678,8 @@ export class ContractsService {
                 signingTokenHash: crypto.createHash('sha256').update(token).digest('hex'),
                 signingTokenEncrypted: encryptSecret(token),
                 signingRecipientEmail: recipientEmail,
+                ownerSignerUserId: owner.userId,
+                ownerSignerEmail: owner.email,
                 signingExpiresAt: expiresAt,
                 signingStatus: 'ISSUED',
                 signingProcessingAt: null,
@@ -687,11 +694,13 @@ export class ContractsService {
         return { token, snapshot };
     }
 
-    private async deliverContractEmail(contract: any, tenantId: string, recipientEmail: string, actorUserId?: string) {
+    private async deliverContractEmail(contract: any, tenantId: string, recipientEmail: string, actorUserId?: string, ownerEmail?: string) {
         if (contract.customerSignedAt) throw new ConflictError('The customer has already signed. The contract is awaiting the company signature.');
-        const owner = await this.resolveOwnerSigner(tenantId, recipientEmail);
-        const { token, snapshot } = await this.prepareSigningLink(contract, tenantId, recipientEmail);
-        await db.contract.updateMany({ where: { id: contract.id, tenantId, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') }, data: { ownerSignerUserId: owner.userId, ownerSignerEmail: owner.email } });
+        const owner = await this.resolveOwnerSigner(tenantId, recipientEmail, ownerEmail);
+        if (contract.signingEmailSentAt && contract.ownerSignerEmail && contract.ownerSignerEmail !== owner.email) {
+            throw new ConflictError('A sent contract cannot be reassigned to another company Owner. Create a new draft.');
+        }
+        const { token, snapshot } = await this.prepareSigningLink(contract, tenantId, recipientEmail, owner);
         const company = await this.getCompanyProfile(tenantId);
         const recipientName = contract.contact?.contactName || contract.client?.clientName || 'Customer';
         const uploaded = uploadedContractPdfSchema.safeParse(snapshot.design);
@@ -739,7 +748,7 @@ export class ContractsService {
         return { delivery, recipientEmail };
     }
 
-    async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string, requestId?: string) {
+    async send(id: string, tenantId: string, actorUserId?: string, recipientEmailOverride?: string, requestId?: string, ownerEmailOverride?: string) {
         const existing = await contractsRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
         if (['ACTIVE', 'COMPLETED'].includes(existing.status)) return toContractResponseDto(existing);
@@ -755,6 +764,9 @@ export class ContractsService {
             if (existing.signingRecipientEmail && recipientEmail.toLowerCase() !== existing.signingRecipientEmail.toLowerCase()) {
                 throw new BadRequestError('A sent contract cannot be reassigned to another recipient. Create a new draft for that person.', ErrorCodes.INVALID_INPUT);
             }
+            if (ownerEmailOverride && existing.ownerSignerEmail && ownerEmailOverride.trim().toLowerCase() !== existing.ownerSignerEmail.toLowerCase()) {
+                throw new BadRequestError('A sent contract cannot be reassigned to another company Owner. Create a new draft.', ErrorCodes.INVALID_INPUT);
+            }
             const uncertainDelivery = await db.automationIdempotencyKey.findFirst({
                 where: {
                     tenantId, entityType: 'Contract', entityId: id,
@@ -769,7 +781,7 @@ export class ContractsService {
             const attempt = await automationIdempotencyService.runOnce(tenantId, key,
                 { eventName: 'contract.resend', entityType: 'Contract', entityId: id, actionType: 'email' },
                 async () => {
-                    await this.deliverContractEmail(existing, tenantId, recipientEmail, actorUserId);
+                    await this.deliverContractEmail(existing, tenantId, recipientEmail, actorUserId, ownerEmailOverride || existing.ownerSignerEmail || undefined);
                     return toContractResponseDto(existing);
                 });
             if (!attempt.executed) {
@@ -809,6 +821,10 @@ export class ContractsService {
                     recipientEmailOverride.trim().toLowerCase() !== String(current.signingRecipientEmail || '').toLowerCase()) {
                     throw new ConflictError('The contract email was already accepted for another recipient. Finish that send before changing the recipient.');
                 }
+                if (current.signingEmailSentAt && ownerEmailOverride &&
+                    ownerEmailOverride.trim().toLowerCase() !== String(current.ownerSignerEmail || '').toLowerCase()) {
+                    throw new ConflictError('The contract email was already accepted for another company Owner. Finish that send before changing the signer.');
+                }
                 const recipientEmail = String(current.signingEmailSentAt
                     ? current.signingRecipientEmail
                     : recipientEmailOverride || (current as any).contact?.email || (current as any).client?.primaryEmail || '').trim();
@@ -821,7 +837,7 @@ export class ContractsService {
                 }
                 const delivery = current.signingEmailSentAt
                     ? { senderEmail: undefined }
-                    : (await this.deliverContractEmail(current, tenantId, recipientEmail, actorUserId)).delivery;
+                    : (await this.deliverContractEmail(current, tenantId, recipientEmail, actorUserId, ownerEmailOverride)).delivery;
 
                 const transition = await this.transitionStatus(id, tenantId, 'SENT', {
                     emailAlreadySent: true,

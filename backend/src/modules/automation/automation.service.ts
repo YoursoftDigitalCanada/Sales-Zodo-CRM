@@ -545,6 +545,7 @@ export class AutomationService {
 
                     const delivery = await tenantMailerService.sendTenantEmail({
                         tenantId: event.tenantId,
+                        useSystemSender: true,
                         to: event.email,
                         subject,
                         html,

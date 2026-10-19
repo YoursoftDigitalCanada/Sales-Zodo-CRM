@@ -115,7 +115,7 @@ export class ContractsController {
             const tenantId = req.context.tenantId;
             await this.assertSendableDesign(req.params.id, tenantId);
             const body = sanitizeBody(req.body);
-            const contract = await contractsService.send(req.params.id, tenantId, req.user?.userId, body?.recipientEmail, body?.requestId);
+            const contract = await contractsService.send(req.params.id, tenantId, req.user?.userId, body?.recipientEmail, body?.requestId, body?.ownerEmail);
             res.json(contract);
         } catch (e) { next(e); }
     }

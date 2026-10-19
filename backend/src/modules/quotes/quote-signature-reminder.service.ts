@@ -82,6 +82,7 @@ class QuoteSignatureReminderService {
 
                 const delivery = await tenantMailerService.sendTenantEmail({
                     tenantId: reminder.tenantId,
+                    useSystemSender: true,
                     preferredUserId: reminder.senderUserId,
                     to: reminder.recipientEmail,
                     subject: schedule.subject,

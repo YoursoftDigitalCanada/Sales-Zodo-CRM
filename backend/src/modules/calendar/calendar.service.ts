@@ -335,6 +335,7 @@ export class CalendarService {
             emails.push(
                 tenantMailerService.sendTenantEmail({
                     tenantId,
+                    useSystemSender: true,
                     to: lead.email,
                     subject: `Meeting Scheduled: ${event.title || 'Upcoming Meeting'}`,
                     html: buildMeetingEmailHtml({ ...emailOpts, recipientName: leadName, isLead: true }),
@@ -349,6 +350,7 @@ export class CalendarService {
             emails.push(
                 tenantMailerService.sendTenantEmail({
                     tenantId,
+                    useSystemSender: true,
                     preferredUserId: event.createdBy?.userId,
                     to: emp.email,
                     subject: `Meeting Scheduled with ${leadName}`,
@@ -407,6 +409,7 @@ export class CalendarService {
                 }),
                 tenantMailerService.sendTenantEmail({
                     tenantId,
+                    useSystemSender: true,
                     preferredUserId: event.createdBy?.userId,
                     to: recipientEmail,
                     subject,

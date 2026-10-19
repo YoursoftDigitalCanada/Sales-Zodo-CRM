@@ -181,6 +181,23 @@ describe('CalendarService tenant relationship validation', () => {
     expect(sendTenantEmail).not.toHaveBeenCalled();
   });
 
+  it('sends meeting notices through the system mailbox', async () => {
+    leadFindFirst.mockResolvedValue({
+      id: 'lead-1', firstName: 'Jane', lastName: 'Buyer', email: 'jane@example.com', assignedTo: null,
+    });
+    calendarCreate.mockResolvedValue({ ...eventFixture, leadId: 'lead-1' });
+
+    await calendarService.create('tenant-1', {
+      ...createInput,
+      leadId: 'lead-1',
+    }, 'employee-creator');
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: 'tenant-1', useSystemSender: true, to: 'jane@example.com',
+    }));
+  });
+
   it('validates reminder bounds, event ordering, and status updates at the route boundary', () => {
     expect(createCalendarEventSchema.safeParse({
       body: { ...createInput, reminderMinutes: -1 },

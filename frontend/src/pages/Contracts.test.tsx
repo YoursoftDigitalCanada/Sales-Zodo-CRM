@@ -106,7 +106,7 @@ describe("contract list actions", () => {
       id: "contract-1", contractNumber: "CT-00001", title: "Sales Contract", status: "SENT",
       client: { id: "client-1", clientName: "Acme", primaryEmail: "company@example.com" },
       contact: { id: "contact-1", contactName: "Buyer", email: "old@example.com" },
-      signingRecipientEmail: "actual@example.com", signingEmailSentAt: "2026-05-01T10:00:00.000Z",
+      signingRecipientEmail: "actual@example.com", ownerSignerEmail: "owner@example.com", signingEmailSentAt: "2026-05-01T10:00:00.000Z",
       startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z",
       value: 2500, currency: "CAD", createdAt: "2026-05-01T00:00:00.000Z",
     }] });
@@ -116,11 +116,12 @@ describe("contract list actions", () => {
     await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Send CT-00001"]')!.click());
     const dialog = document.body.querySelector('[role="dialog"]')!;
     expect(dialog.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("actual@example.com");
+    expect(dialog.querySelector<HTMLInputElement>('#contract-owner-email')?.value).toBe("owner@example.com");
 
     await act(async () => {
       [...dialog.querySelectorAll("button")].find((button) => button.textContent?.includes("Resend Contract"))!.click();
     });
-    expect(sendContract).toHaveBeenCalledWith("contract-1", "actual@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
+    expect(sendContract).toHaveBeenCalledWith("contract-1", "actual@example.com", "owner@example.com", "7258d396-afdb-4abd-9ecb-84951d49304c");
     expect(toastSuccess).toHaveBeenCalledWith("Contract email accepted for delivery to actual@example.com");
   });
 

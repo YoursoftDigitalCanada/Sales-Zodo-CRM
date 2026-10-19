@@ -89,10 +89,15 @@ export const contractQuerySchema = z.object({
 // ── Status Update ───────────────────────────────────────────────────────
 
 export const updateContractStatusSchema = z.object({
-    status: z.enum(['DRAFT', 'SENT', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'EXPIRED']),
+    status: z.enum(['DRAFT', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'EXPIRED']),
 });
 
 export const sendContractSchema = z.object({
-    recipientEmail: z.string().email('Enter a valid recipient email').optional(),
+    recipientEmail: z.string().trim().email('Enter a valid contractor email'),
+    ownerEmail: z.string().trim().email('Enter a valid company Owner email'),
+    requestId: z.string().uuid('Request ID must be a valid UUID').optional(),
+});
+
+export const resendOwnerContractSchema = z.object({
     requestId: z.string().uuid('Request ID must be a valid UUID').optional(),
 });

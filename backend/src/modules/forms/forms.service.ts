@@ -904,6 +904,7 @@ export class FormsService {
 
     const deliveries = await Promise.allSettled(emails.map((email) => tenantMailerService.sendTenantEmail({
       tenantId: form.tenantId,
+      useSystemSender: true,
       to: email,
       subject,
       html,

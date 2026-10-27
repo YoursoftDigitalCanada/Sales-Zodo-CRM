@@ -30,7 +30,10 @@ verify the site. `npm run dev` in frontend serves public documents through the
 Vite middleware while all CRM routes retain the existing React application.
 
 Production uses exact nginx route locations and isolated `/zodo-site/assets/`
-files. Canonical metadata targets sales.zodo.ca. Login/signup remain Sales
+files. The sales homepage, product, solutions, contact, pricing, and demo pages
+use sales.zodo.ca canonicals and appear in its sitemap. Copied About, Blog,
+What's New, Privacy, and Terms pages point their canonicals to www.zodo.ca and
+are omitted from the Sales sitemap. Login/signup remain Sales
 routes. Contact and demo booking retain ZODO's public lead-capture API and
 existing scheduling/email/SMS behavior. Do not submit production forms in QA.
 Public releases neither rebuild the CRM nor restart APIs or change databases.

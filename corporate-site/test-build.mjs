@@ -50,12 +50,25 @@ assert.equal(publicRoutes.has("/blog/roofing-crm/"), false);
 const solutions = await readFile(path.join(dist, "solutions/index.html"), "utf8");
 assert.match(solutions, /<h1>ZODO Sales CRM Solutions<\/h1>/);
 assert.doesNotMatch(solutions, /http-equiv="refresh"/);
-assert.match(solutions, /href="https:\/\/sales\.zodo\.ca\/solutions"/);
+assert.match(solutions, /href="https:\/\/sales\.zodo\.ca\/solutions\/"/);
 assert.match(solutions, /href="\/book-demo\?crm=sales"/);
 assert.match(solutions, /Lead capture and assignment/);
 assert.match(solutions, /zodosalesdashboard\.svg/);
 const landing = await readFile(path.join(dist, "index.html"), "utf8");
 assert.match(landing, /href="\/solutions"[^>]*>\s*→\s*Solutions/);
+
+for (const route of ["whats-new", "about", "blog", "privacy-policy", "terms-of-service"]) {
+  const html = await readFile(path.join(dist, route, "index.html"), "utf8");
+  assert.match(html, new RegExp(`<link rel="canonical" href="https://www\\.zodo\\.ca/${route}/">`));
+  assert.match(html, new RegExp(`<meta property="og:url" content="https://sales\\.zodo\\.ca/${route}/">`));
+}
+for (const route of ["product", "solutions", "contact", "pricing", "book-demo"]) {
+  const html = await readFile(path.join(dist, route, "index.html"), "utf8");
+  assert.match(html, new RegExp(`<link rel="canonical" href="https://sales\\.zodo\\.ca/${route}/">`));
+}
+const sitemap = await readFile(path.join(dist, "sitemap.xml"), "utf8");
+assert.equal((sitemap.match(/<loc>/g) || []).length, 6);
+assert.doesNotMatch(sitemap, /sales\.zodo\.ca\/(?:about|blog|whats-new|privacy-policy|terms-of-service)\//);
 
 const favicon = await readFile(path.join(dist, "favicon.ico"));
 assert.equal(favicon.readUInt16LE(0), 0);

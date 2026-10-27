@@ -37,6 +37,17 @@ const pages = [
   { source: "pages/terms-of-service.html", output: "terms-of-service/index.html", route: "/terms-of-service" },
 ];
 
+// These reference pages duplicate the main corporate site's public content.
+// Keep sales-specific purchase and solution pages indexed on this host.
+const sharedCorporateRoutes = new Set([
+  "/whats-new", "/about", "/blog", "/privacy-policy", "/terms-of-service",
+]);
+
+const selfUrlForRoute = (route) => `https://sales.zodo.ca${route === "/" ? "/" : `${route}/`}`;
+const canonicalForRoute = (route) => sharedCorporateRoutes.has(route)
+  ? `https://www.zodo.ca${route}/`
+  : selfUrlForRoute(route);
+
 const routeByHtmlName = new Map([
   ["index.html", "/"],
   ["product.html", "/product"],
@@ -203,7 +214,8 @@ const normalizePrimaryNavigation = (markup, route) => {
 
 const upsertMeta = (markup, route) => {
   const [title, description] = pageMeta.get(route);
-  const canonical = `https://sales.zodo.ca${route === "/" ? "/" : route}`;
+  const canonical = canonicalForRoute(route);
+  const pageUrl = selfUrlForRoute(route);
   const image = "https://sales.zodo.ca/assets/zodolaptopniphonegkk.png";
   const escapedDescription = description.replace(/"/g, "&quot;");
   const meta = [
@@ -213,7 +225,7 @@ const upsertMeta = (markup, route) => {
     `<meta property="og:site_name" content="ZODO">`,
     `<meta property="og:title" content="${title.replace(/"/g, "&quot;")}">`,
     `<meta property="og:description" content="${escapedDescription}">`,
-    `<meta property="og:url" content="${canonical}">`,
+    `<meta property="og:url" content="${pageUrl}">`,
     `<meta property="og:image" content="${image}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:title" content="${title.replace(/"/g, "&quot;")}">`,
@@ -330,7 +342,7 @@ for (const [output, destination, title] of redirects) await writeRedirect(output
 await writeFile(path.join(outputDir, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /login\nDisallow: /signin\nDisallow: /signup\nDisallow: /dashboard\nDisallow: /settings\nSitemap: https://sales.zodo.ca/sitemap.xml\n`);
 await writeFile(path.join(outputDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map(({ route }) => `  <url><loc>https://sales.zodo.ca${route === "/" ? "/" : route}</loc><lastmod>2026-09-13</lastmod></url>`).join("\n")}
+${pages.filter(({ route }) => !sharedCorporateRoutes.has(route)).map(({ route }) => `  <url><loc>${selfUrlForRoute(route)}</loc><lastmod>2026-09-13</lastmod></url>`).join("\n")}
 </urlset>\n`);
 await writeFile(path.join(outputDir, "404.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found - ZODO</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/zodofavicon512by512gg.svg"><style>body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#111827;display:grid;min-height:100vh;place-items:center;margin:0;text-align:center}.box{max-width:32rem;padding:2rem}img{width:9rem}h1{font-size:2rem}p{color:#64748b;line-height:1.6}a{display:inline-block;margin-top:1rem;padding:.75rem 1.15rem;border-radius:10px;background:#2563eb;color:white;text-decoration:none;font-weight:700}</style></head><body><main class="box"><img src="/assets/zodofavicon512by512.svg" alt="ZODO"><h1>Page not found</h1><p>The page you requested is not available.</p><a href="/">Return home</a></main></body></html>`);
 

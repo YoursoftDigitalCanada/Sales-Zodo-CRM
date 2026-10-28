@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, ChevronRight, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -24,7 +24,8 @@ function toneClasses(color: TrustPageContent["color"]) {
   if (color === "green") {
     return {
       accent: "text-brand-green",
-      badge: "border-brand-green/20 bg-brand-green/10 text-brand-green",
+      readable: "text-emerald-700",
+      badge: "border-brand-green/20 bg-brand-green/10 text-emerald-700",
       panel: "border-brand-green/15 bg-brand-green/[0.06]",
       glow: "bg-brand-green/[0.05]",
     };
@@ -32,27 +33,40 @@ function toneClasses(color: TrustPageContent["color"]) {
   if (color === "orange") {
     return {
       accent: "text-brand-orange",
-      badge: "border-brand-orange/20 bg-brand-orange/10 text-brand-orange",
+      readable: "text-orange-700",
+      badge: "border-brand-orange/20 bg-brand-orange/10 text-orange-700",
       panel: "border-brand-orange/15 bg-brand-orange/[0.06]",
       glow: "bg-brand-orange/[0.05]",
     };
   }
   return {
     accent: "text-brand-cyan",
-    badge: "border-brand-cyan/20 bg-brand-cyan/10 text-brand-cyan",
+    readable: "text-cyan-800",
+    badge: "border-brand-cyan/20 bg-brand-cyan/10 text-cyan-800",
     panel: "border-brand-cyan/15 bg-brand-cyan/[0.06]",
     glow: "bg-brand-cyan/[0.05]",
   };
 }
 
-export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
+interface TrustPageTemplateProps {
+  content: Omit<TrustPageContent, "slug"> & { slug: string };
+  richContent?: ReactNode;
+  navigation?: ReadonlyArray<{ label: string; to: string; slug: string }>;
+}
+
+export function TrustPageTemplate({ content, richContent, navigation = trustNav }: TrustPageTemplateProps) {
   const tone = toneClasses(content.color);
   const Icon = content.icon;
+  const ContentContainer = richContent ? "main" : Fragment;
+  const contentContainerProps = richContent
+    ? { id: "zodo-main", tabIndex: -1, className: "zodo-legal zodo-legal-trust" }
+    : {};
 
   return (
-    <PublicV2Shell>
+    <PublicV2Shell className="public-a11y-accent">
       <MarketingNavbar />
 
+      <ContentContainer {...contentContainerProps}>
       <section className="relative overflow-hidden bg-hero-bg py-16 md:py-24">
         <div className={cn("pointer-events-none absolute left-[8%] top-16 h-72 w-72 rounded-full blur-3xl", tone.glow)} />
         <div className="pointer-events-none absolute right-[10%] top-20 h-80 w-80 rounded-full bg-brand-orange/[0.04] blur-3xl" />
@@ -64,8 +78,8 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
               {content.eyebrow}
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-2">
-              {trustNav.map((item) => (
+            <div className="mt-6 flex flex-wrap gap-2" role={richContent ? "navigation" : undefined} aria-label={richContent ? "Legal and accessibility" : undefined}>
+              {navigation.map((item) => (
                 <Link
                   key={item.slug}
                   to={item.to}
@@ -80,6 +94,15 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
                   {content.slug === item.slug ? <ChevronRight className={cn("h-4 w-4", tone.accent)} /> : null}
                 </Link>
               ))}
+              {richContent ? (
+                <button
+                  type="button"
+                  data-zodo-cookie-settings
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-white/70 px-4 py-2 text-sm font-medium text-muted-foreground transition hover:border-brand-cyan/35 hover:text-foreground"
+                >
+                  Cookie settings
+                </button>
+              ) : null}
             </div>
 
             <h1 className="mt-8 text-5xl font-bold leading-none tracking-[-0.05em] text-foreground md:text-6xl">
@@ -125,14 +148,14 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
       <section className="bg-background py-20 md:py-24">
         <SectionShell>
           <div className="max-w-3xl">
-            <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>Details</p>
+            <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.readable)}>Details</p>
             <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground md:text-5xl">
               Clear, readable information instead of a hard-to-scan legal wall.
             </h2>
           </div>
 
           <div className="mt-12 grid gap-5">
-            {content.sections.map((section, index) => (
+            {richContent ?? content.sections.map((section, index) => (
               <motion.div
                 key={section.title}
                 initial={{ opacity: 0, y: 24 }}
@@ -170,7 +193,7 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
             </p>
           </div>
           <div className="rounded-[2rem] border border-border/60 bg-white p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)] md:p-10">
-            <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>Contact</p>
+            <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.readable)}>Contact</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Reach the team if you need product, privacy, or security clarification.
             </h2>
@@ -191,6 +214,8 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
           </div>
         </SectionShell>
       </section>
+
+      </ContentContainer>
 
       <LandingFooter />
     </PublicV2Shell>

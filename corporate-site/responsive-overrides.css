@@ -2505,3 +2505,21 @@ section.section-solutions {
   .section-hero .hero-brand-pair .hero-center-logo-card { width: 44px !important; height: 44px !important; }
   .section-hero .hero-brand-pair .zodo-center-icon { width: 42px !important; height: 42px !important; }
 }
+
+/* Accessibility: maintain AA contrast on pale backgrounds and blue pricing panels. */
+.pill-btn, .section-sub, .cp-char-count { color: #4b5563; }
+.pro-card .pc-tagline, .pro-card .price-label, .pro-card .pc-features li, .pro-card .pc-learn { color: #fff; opacity: 1; }
+.pro-card .pc-best { color: #fff; background: #174fc2; opacity: 1; }
+.bd-benefits li span.diffsize { color: #2456ae; }
+.bd-progress-step, .bd-label-small small { color: #526175; }
+
+section.section-solutions .pill-btn.solns { color: #4b5563; }
+
+/* Readable small text on pricing controls, status badges and the blue callout. */
+.pricing-toggle-btn:not(.pricing-toggle-active) { color: #4b5563; }
+.pricing-popular-badge, .pricing-th-popular-badge { background-color: #15803d; }
+.pricing-cta-text p { color: #fff; }
+
+/* Keep About page labels readable without reducing the entire logo group opacity. */
+.about-page-wrapper .pp-hero-label { color: #2456ae; }
+.about-page-wrapper .partner-logo { opacity: 1; color: #4b5563; }

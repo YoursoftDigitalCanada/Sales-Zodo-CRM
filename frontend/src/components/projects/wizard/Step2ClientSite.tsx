@@ -1,3 +1,4 @@
+import { ConsentMapPreview } from "./ConsentMapPreview";
 import { AlertCircle, MapPin, Search } from "lucide-react";
 import { Controller, useFormContext } from "react-hook-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -269,17 +270,7 @@ export function Step2ClientSite({
             </Label>
 
             {mapsQuery ? (
-              <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.08)]">
-                <iframe
-                  title="Job site map preview"
-                  src={`https://maps.google.com/maps?q=${mapsQuery}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
-                  width="100%"
-                  height="260"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  className="w-full"
-                />
-              </div>
+              <ConsentMapPreview query={mapsQuery} />
             ) : (
               <p className="rounded-md border border-dashed border-[rgba(15,23,42,0.14)] p-4 text-sm text-[#64748B]">
                 Enter a valid site address to preview map.

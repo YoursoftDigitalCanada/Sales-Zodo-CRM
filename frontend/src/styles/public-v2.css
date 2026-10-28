@@ -115,3 +115,6 @@
     animation: none !important;
   }
 }
+
+/* These forms and trust pages use small white labels on orange controls. */
+.public-v2-theme.public-a11y-accent { --accent: 24 80% 35%; --ring: 24 80% 35%; }

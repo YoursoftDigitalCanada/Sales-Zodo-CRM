@@ -73,7 +73,7 @@ const SolutionMultiLocationPage = lazy(() => import("./pages/SolutionMultiLocati
 const AIEstimatorPage = lazy(() => import("./pages/AIEstimatorPage"));
 const PricingPage = lazy(() => import("./pages/PricingPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
-const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
+const LegalPolicyPage = lazy(() => import("./pages/LegalPolicyPage"));
 const TermsOfServicePage = lazy(() => import("./pages/TermsOfServicePage"));
 const SecurityInfoPage = lazy(() => import("./pages/SecurityInfoPage"));
 const CompareJobNimbusPage = lazy(() => import("./pages/CompareJobNimbusPage"));
@@ -321,6 +321,8 @@ const PUBLIC_SITE_PATHS = new Set([
   "/pricing",
   "/contact",
   "/privacy-policy",
+  "/cookie-policy",
+  "/accessibility",
   "/terms-of-service",
   "/security",
   "/compare",
@@ -727,7 +729,9 @@ const AppRoutes = () => {
         <Route path="/ai-estimator" element={publicRoofingRoute(<AIEstimatorPage />)} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/contact" element={<ContactPage />} />
-        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy-policy" element={<LegalPolicyPage policy="privacy-policy" />} />
+            <Route path="/cookie-policy" element={<LegalPolicyPage policy="cookie-policy" />} />
+            <Route path="/accessibility" element={<LegalPolicyPage policy="accessibility" />} />
         <Route path="/terms-of-service" element={<TermsOfServicePage />} />
         <Route path="/security" element={<SecurityInfoPage />} />
         <Route path="/compare" element={isRoofingPublicMarketingEnabled ? <Navigate to="/compare/jobnimbus" replace /> : <Navigate to="/product" replace />} />

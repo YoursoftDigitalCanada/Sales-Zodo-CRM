@@ -48,7 +48,7 @@ await assert.rejects(access(path.join(dist, "blog/roofing-crm/index.html")));
 assert.equal(publicRoutes.has("/blog/roofing-crm"), false);
 assert.equal(publicRoutes.has("/blog/roofing-crm/"), false);
 const solutions = await readFile(path.join(dist, "solutions/index.html"), "utf8");
-assert.match(solutions, /<h1>ZODO Sales CRM Solutions<\/h1>/);
+assert.match(solutions, /<h1 class="sol-hero-title">\s*ZODO Sales CRM Solutions\s*<\/h1>/);
 assert.doesNotMatch(solutions, /http-equiv="refresh"/);
 assert.match(solutions, /href="https:\/\/sales\.zodo\.ca\/solutions\/"/);
 assert.match(solutions, /href="\/book-demo\?crm=sales"/);

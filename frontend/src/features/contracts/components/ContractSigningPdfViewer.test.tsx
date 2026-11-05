@@ -86,6 +86,23 @@ describe("contract signing PDF viewer", () => {
     expect(onPlace).not.toHaveBeenCalled();
   });
 
+  it("hides both placement boxes and handles until hovered or focused", async () => {
+    const signature = { page: 1, x: 0.2, y: 0.4, width: 0.32, height: 0.08 };
+    const date = { page: 1, x: 0.2, y: 0.6, width: 0.32, height: 0.08 };
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={signature} signaturePreview={{ kind: "TYPED", text: "Buyer Person" }}
+      datePlacement={date} datePreview="November 6, 2026" onPlaceDate={vi.fn()} onPlace={onPlace} onReady={onReady} version={0} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const signatureOverlay = container.querySelector<HTMLElement>('[aria-label^="Placed signature"]')!;
+    const dateOverlay = container.querySelector<HTMLElement>('[aria-label^="Placed date"]')!;
+    expect(signatureOverlay.className).toContain("border-transparent");
+    expect(dateOverlay.className).toContain("border-transparent");
+    expect(signatureOverlay.querySelector<HTMLElement>('button[aria-label="Drag to resize signature"]')?.className).toContain("opacity-0");
+    expect(signatureOverlay.querySelector<HTMLElement>('button[aria-label="Drag to resize signature"]')?.className).toContain("group-hover:opacity-100");
+    expect(dateOverlay.querySelector<HTMLElement>('svg')?.getAttribute("class")).toContain("opacity-0");
+    expect(signatureOverlay.textContent).toContain("Buyer Person");
+    expect(dateOverlay.textContent).toContain("November 6, 2026");
+  });
+
   it("offers the original PDF when browser preview startup fails", async () => {
     mocks.getDocument.mockReturnValue({ promise: Promise.reject(new Error("Setting up fake worker failed")), destroy: async () => {} });
     await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={null} signaturePreview={null} onPlace={onPlace} onReady={onReady} version={0} />));

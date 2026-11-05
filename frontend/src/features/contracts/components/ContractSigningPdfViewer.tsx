@@ -182,13 +182,13 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
         <canvas ref={canvasRef} className="block" />
         {placement?.page === pageNumber && signaturePreview && <div role="group" aria-label="Placed signature. Drag to move it or use the corner handle to resize it." onPointerDown={(event) => startInteraction(event, "move")}
           onClick={(event) => event.stopPropagation()}
-          className="absolute flex cursor-move items-center justify-center border-2 border-[#377fa8] bg-white/80 shadow-sm touch-none"
+          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent shadow-none touch-none hover:border-[#377fa8] hover:bg-white/80 hover:shadow-sm focus-within:border-[#377fa8] focus-within:bg-white/80 focus-within:shadow-sm"
           style={{ left: `${placement.x * 100}%`, top: `${placement.y * 100}%`, width: `${placement.width * 100}%`, height: `${placement.height * 100}%` }}>
           {signaturePreview.kind === "DRAWN"
             ? <img src={signaturePreview.dataUrl} alt="" className="h-full w-full object-contain" />
             : <span className="max-w-full truncate px-2 font-serif italic text-[#192a33]"
                 style={{ fontSize: `${Math.max(10, Math.min(52, pageWidth * placement.width * 0.085, pageHeight * placement.height * 0.45))}px` }}>{signaturePreview.text}</span>}
-          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#377fa8] p-0.5 text-white" />
+          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#377fa8] p-0.5 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
           <button type="button" aria-label="Drag to resize signature" title="Drag to resize signature" onPointerDown={(event) => startInteraction(event, "resize")}
             onKeyDown={(event) => {
               const arrows: Record<string, [number, number]> = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] };
@@ -198,16 +198,16 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
               event.stopPropagation();
               onPlace({ ...placement, width: clamp(placement.width + delta[0], MIN_WIDTH, Math.min(0.8, 1 - placement.x)), height: clamp(placement.height + delta[1], MIN_HEIGHT, Math.min(0.4, 1 - placement.y)) });
             }}
-            onClick={(event) => event.stopPropagation()} className="absolute -bottom-3 -right-3 flex h-7 w-7 touch-none items-center justify-center rounded-sm bg-[#377fa8] text-white shadow-sm cursor-nwse-resize">
+            onClick={(event) => event.stopPropagation()} className="absolute -bottom-3 -right-3 flex h-7 w-7 touch-none items-center justify-center rounded-sm bg-[#377fa8] text-white shadow-sm cursor-nwse-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100">
             <MoveDiagonal2 aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>}
         {datePlacement?.page === pageNumber && datePreview && <div role="group" aria-label="Placed date. Drag to move it." onPointerDown={(event) => startInteraction(event, "move", "date")}
           onClick={(event) => event.stopPropagation()}
-          className="absolute flex cursor-move items-center justify-center border-2 border-[#4f8b38] bg-white/90 px-1 text-[#192a33] shadow-sm touch-none"
+          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent px-1 text-[#192a33] shadow-none touch-none hover:border-[#4f8b38] hover:bg-white/90 hover:shadow-sm"
           style={{ left: `${datePlacement.x * 100}%`, top: `${datePlacement.y * 100}%`, width: `${datePlacement.width * 100}%`, height: `${datePlacement.height * 100}%` }}>
           <span className="max-w-full truncate text-center text-xs font-medium">{datePreview}</span>
-          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#4f8b38] p-0.5 text-white" />
+          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#4f8b38] p-0.5 text-white opacity-0 group-hover:opacity-100" />
         </div>}
       </div>
       {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page to place your {activeTool}. Drag to move it{activeTool === "signature" ? "; drag the corner to resize it" : ""}.</p>}

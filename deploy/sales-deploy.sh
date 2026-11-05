@@ -77,18 +77,6 @@ fi
 unset SALES_CRM_BACKUP_CONFIRMED SALES_CRM_BACKUP_REFERENCE SALES_CRM_MIGRATION_FREE_WAIVER
 unset BACKUP_REFERENCE
 
-echo "Fetching the reviewed Sales CRM release..."
-git fetch origin "$BRANCH"
-TARGET_COMMIT="$(git rev-parse --verify "${RELEASE_SHA:-origin/$BRANCH}^{commit}")"
-if ! git merge-base --is-ancestor HEAD "$TARGET_COMMIT"; then
-  echo "Deployment refused: server HEAD has commits absent from the requested release." >&2
-  exit 1
-fi
-if ! git merge-base --is-ancestor "$TARGET_COMMIT" "origin/$BRANCH"; then
-  echo "Deployment refused: requested release is not on origin/$BRANCH." >&2
-  exit 1
-fi
-
 BACKEND_LIVE="$APP_DIR/backend/dist"
 FRONTEND_LIVE="$APP_DIR/frontend/dist"
 EXPECTED_ENTRY="$BACKEND_LIVE/backend/src/server.js"
@@ -183,6 +171,18 @@ for candidate in "$RELEASE_ROOT"/*; do
   git worktree remove --force "$candidate"
 done
 df -h "$RELEASE_ROOT"
+
+echo "Fetching the reviewed Sales CRM release..."
+git fetch origin "$BRANCH"
+TARGET_COMMIT="$(git rev-parse --verify "${RELEASE_SHA:-origin/$BRANCH}^{commit}")"
+if ! git merge-base --is-ancestor HEAD "$TARGET_COMMIT"; then
+  echo "Deployment refused: server HEAD has commits absent from the requested release." >&2
+  exit 1
+fi
+if ! git merge-base --is-ancestor "$TARGET_COMMIT" "origin/$BRANCH"; then
+  echo "Deployment refused: requested release is not on origin/$BRANCH." >&2
+  exit 1
+fi
 
 RELEASE_DIR="$RELEASE_ROOT/$TARGET_COMMIT-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 echo "Preparing isolated release $RELEASE_DIR"

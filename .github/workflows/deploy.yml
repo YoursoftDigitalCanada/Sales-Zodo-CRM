@@ -122,8 +122,6 @@ jobs:
           bash -n deploy/sales-deploy.sh
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
           TARGET="$VPS_USER@$VPS_HOST"
-          REMOTE_SCRIPT="/tmp/sales-crm-deploy-$RELEASE_SHA-$GITHUB_RUN_ID.sh"
-          scp "${SSH_OPTIONS[@]}" deploy/sales-deploy.sh "$TARGET:$REMOTE_SCRIPT"
-          ssh "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; trap 'rm -f $REMOTE_SCRIPT' EXIT; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' $GATE_ENV flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash '$REMOTE_SCRIPT'"
+          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' $GATE_ENV flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash -s" < deploy/sales-deploy.sh
       - name: Verify production API health
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://salesapi.zodo.ca/api/health

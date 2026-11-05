@@ -28,6 +28,7 @@ export interface UploadedContractPdf {
   sourceFileId: string;
   fileName: string;
   checksum: string;
+  recipient?: { name: string; email: string; initials: string; side: "left" | "right"; preparedFileId: string; preparedChecksum: string };
 }
 
 export interface ContractTemplateEntity {
@@ -147,6 +148,11 @@ export async function uploadReadyContractPdf(id: string, file: File, onProgress?
       if (event.total) onProgress?.(Math.min(99, Math.round(event.loaded / event.total * 100)));
     },
   });
+  return response.data?.data ?? response.data;
+}
+
+export async function prepareReadyContractPdf(id: string, recipientName: string, recipientEmail: string, side: "left" | "right"): Promise<ContractEntity> {
+  const response = await api.post(`/contracts/${encodeURIComponent(id)}/ready-pdf/prepare`, { recipientName, recipientEmail, side });
   return response.data?.data ?? response.data;
 }
 

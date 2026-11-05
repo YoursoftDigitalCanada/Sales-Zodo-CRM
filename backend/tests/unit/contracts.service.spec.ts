@@ -362,15 +362,50 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('sends and previews the uploaded PDF bytes without regenerating them', async () => {
-    const buffer = Buffer.from('%PDF-1.7\noriginal uploaded pages');
-    const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+  it('prepares a separate recipient-initialed PDF while retaining the original', async () => {
+    const { PDFDocument } = await import('pdf-lib');
+    const pdf = await PDFDocument.create();
+    pdf.addPage([612, 792]);
+    const original = Buffer.from(await pdf.save());
+    const checksum = crypto.createHash('sha256').update(original).digest('hex');
     const sourceFileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
-    const contract = { ...baseContract, design: { version: 2, sourceFileId, fileName: 'original.pdf', checksum } };
+    mockRepository.findById.mockResolvedValue({ ...baseContract,
+      design: { version: 2, sourceFileId, fileName: 'agreement.pdf', checksum },
+    });
+    mockDb.file.findFirst.mockResolvedValue({ checksum });
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: original, fileName: 'agreement.pdf' });
+    const save = jest.spyOn(contractsService, 'saveContractPdfToDocuments').mockResolvedValue({ id: '4e4b9172-65b6-47c8-958b-fd10833c1772' } as any);
+
+    await contractsService.prepareReadyPdf('contract-1', 'tenant-1',
+      { recipientName: 'Abhishek Rai', recipientEmail: 'abhishek@example.com', side: 'right' }, 'user-1');
+
+    const prepared = save.mock.calls[0][4] as { buffer: Buffer; fileName: string };
+    expect(prepared.fileName).toBe('initialed-agreement.pdf');
+    expect(prepared.buffer.equals(original)).toBe(false);
+    expect((await PDFDocument.load(prepared.buffer)).getPageCount()).toBe(1);
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'contract-1', tenantId: 'tenant-1', status: 'DRAFT' }),
+      data: { design: expect.objectContaining({ sourceFileId, checksum, recipient: expect.objectContaining({
+        name: 'Abhishek Rai', email: 'abhishek@example.com', initials: 'AR', side: 'right',
+        preparedChecksum: crypto.createHash('sha256').update(prepared.buffer).digest('hex'),
+      }) }) },
+    }));
+  });
+
+  it('sends the exact prepared PDF bytes shown in preview', async () => {
+    const original = Buffer.from('%PDF-1.7\noriginal uploaded pages');
+    const buffer = Buffer.from('%PDF-1.7\nrecipient initials applied');
+    const checksum = crypto.createHash('sha256').update(original).digest('hex');
+    const preparedChecksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const sourceFileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
+    const preparedFileId = '4e4b9172-65b6-47c8-958b-fd10833c1772';
+    const contract = { ...baseContract, design: { version: 2, sourceFileId, fileName: 'original.pdf', checksum,
+      recipient: { name: 'Buyer Person', email: 'buyer@example.com', initials: 'BP', side: 'right', preparedFileId, preparedChecksum } } };
     mockRepository.findById.mockResolvedValue(contract);
     mockRepository.updateIfStatus.mockResolvedValue({ ...contract, status: 'SENT' });
-    mockDb.file.findFirst.mockResolvedValue({ checksum });
-    jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer, fileName: 'original.pdf' });
+    mockDb.file.findFirst.mockImplementation(async ({ where }: any) => ({ checksum: where.id === sourceFileId ? checksum : preparedChecksum }));
+    jest.spyOn(contractsService as any, 'readStoredPdf').mockImplementation(async (...args: unknown[]) =>
+      args[1] === sourceFileId ? { buffer: original, fileName: 'original.pdf' } : { buffer, fileName: 'initialed-original.pdf' });
     const save = jest.spyOn(contractsService, 'saveContractPdfToDocuments');
 
     const preview = await contractsService.generatePdf('contract-1', 'tenant-1');
@@ -378,9 +413,9 @@ describe('ContractsService Sales CRM readiness', () => {
 
     expect(preview.buffer).toBe(buffer);
     expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
-      attachments: [expect.objectContaining({ filename: 'original.pdf', content: buffer })],
+      attachments: [expect.objectContaining({ filename: 'initialed-original.pdf', content: buffer })],
     }));
-    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { sentFileId: sourceFileId } }));
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { sentFileId: preparedFileId } }));
     expect(save).not.toHaveBeenCalled();
     expect(mockDb.file.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: sourceFileId, tenantId: 'tenant-1',
@@ -388,12 +423,27 @@ describe('ContractsService Sales CRM readiness', () => {
     }));
   });
 
+  it('requires a new preview when the recipient email changes', async () => {
+    mockRepository.findById.mockResolvedValue({ ...baseContract, design: {
+      version: 2,
+      sourceFileId: '4e4b9172-65b6-47c8-958b-fd10833c1771', fileName: 'agreement.pdf', checksum: 'a'.repeat(64),
+      recipient: { name: 'Buyer Person', email: 'buyer@example.com', initials: 'BP', side: 'right',
+        preparedFileId: '4e4b9172-65b6-47c8-958b-fd10833c1772', preparedChecksum: 'b'.repeat(64) },
+    } });
+
+    await expect(contractsService.send('contract-1', 'tenant-1', 'user-1', 'different@example.com'))
+      .rejects.toThrow('Recipient changed');
+    expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
+  });
+
   it('rejects a PDF linked to a different contract before preview or email delivery', async () => {
     const buffer = Buffer.from('%PDF-1.7\nother contract');
     const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
     const sourceFileId = '4e4b9172-65b6-47c8-958b-fd10833c1771';
     mockRepository.findById.mockResolvedValue({ ...baseContract,
-      design: { version: 2, sourceFileId, fileName: 'other.pdf', checksum },
+      design: { version: 2, sourceFileId, fileName: 'other.pdf', checksum,
+        recipient: { name: 'Buyer Person', email: 'buyer@example.com', initials: 'BP', side: 'right',
+          preparedFileId: '4e4b9172-65b6-47c8-958b-fd10833c1772', preparedChecksum: checksum } },
     });
     mockDb.file.findFirst.mockResolvedValue(null);
 

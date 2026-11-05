@@ -69,6 +69,12 @@ export class ContractsController {
         } catch (error) { next(error); }
     }
 
+    async prepareReadyPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            res.json(await contractsService.prepareReadyPdf(req.params.id, req.context.tenantId, req.body, req.user?.userId));
+        } catch (error) { next(error); }
+    }
+
     async getById(req: Request, res: Response, next: NextFunction) {
         try {
             const tenantId = req.context.tenantId;

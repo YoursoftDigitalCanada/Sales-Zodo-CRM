@@ -4,7 +4,7 @@ import { authenticate, loadEmployee } from '../../common/middleware/auth.middlew
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { validateQuery, validateBody, validateParams, idParamSchema } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
-import { createContractSchema, updateContractSchema, contractQuerySchema, updateContractStatusSchema, sendContractSchema, resendOwnerContractSchema, createContractTemplateSchema, updateContractTemplateSchema, contractTemplateQuerySchema } from './contracts.validators';
+import { createContractSchema, updateContractSchema, contractQuerySchema, updateContractStatusSchema, sendContractSchema, resendOwnerContractSchema, createContractTemplateSchema, updateContractTemplateSchema, contractTemplateQuerySchema, prepareReadyPdfSchema } from './contracts.validators';
 import { uploadContractDraft } from './contract-import.middleware';
 import { protectedRateLimitKey, rateLimiter } from '../../common/middleware/rateLimiter.middleware';
 
@@ -34,6 +34,7 @@ router.post('/:id/ready-pdf', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), v
     max: 20,
     keyGenerator: protectedRateLimitKey,
 }), uploadContractDraft, contractsController.uploadReadyPdf.bind(contractsController));
+router.post('/:id/ready-pdf/prepare', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateParams(idParamSchema), validateBody(prepareReadyPdfSchema), contractsController.prepareReadyPdf.bind(contractsController));
 router.put('/:id', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractSchema), contractsController.update.bind(contractsController));
 router.delete('/:id', requirePermission(PERMISSIONS.CONTRACTS_DELETE), contractsController.delete.bind(contractsController));
 router.patch('/:id/status', requirePermission(PERMISSIONS.CONTRACTS_UPDATE), validateBody(updateContractStatusSchema), contractsController.updateStatus.bind(contractsController));

@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { z } from 'zod';
+import { addRecipientInitials, recipientInitials } from './recipient-initials';
 
 const db = prisma as any;
 
@@ -324,7 +325,11 @@ export class ContractsService {
 
     private assertDesignReadyToSend(contract: any) {
         if (!contract.design) return;
-        if (uploadedContractPdfSchema.safeParse(contract.design).success) return;
+        const uploaded = uploadedContractPdfSchema.safeParse(contract.design);
+        if (uploaded.success) {
+            if (!uploaded.data.recipient) throw new BadRequestError('Add recipient initials and preview the PDF before sending.', ErrorCodes.INVALID_INPUT);
+            return;
+        }
         if (contract.showValue === false && JSON.stringify(contract.design).includes('{{contract.value}}')) {
             throw new BadRequestError('Remove the contract value field from the document or enable a structured contract value.', ErrorCodes.INVALID_INPUT);
         }
@@ -567,6 +572,39 @@ export class ContractsService {
         return this.getById(id, tenantId);
     }
 
+    async prepareReadyPdf(id: string, tenantId: string, input: { recipientName: string; recipientEmail: string; side: 'left' | 'right' }, actorUserId?: string) {
+        const contract = await contractsRepository.findById(id, tenantId);
+        if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.status !== 'DRAFT' || contract.signingStatus || contract.signingTokenHash) throw new ConflictError('Only an unsigned draft can be prepared.');
+        const uploaded = uploadedContractPdfSchema.safeParse(contract.design);
+        if (!uploaded.success) throw new BadRequestError('Upload a ready-made PDF first.', ErrorCodes.INVALID_INPUT);
+        const name = input.recipientName.trim().replace(/\s+/g, ' ');
+        const email = input.recipientEmail.trim().toLowerCase();
+        if (name.length < 2 || name.length > 200 || !z.string().email().safeParse(email).success || !['left', 'right'].includes(input.side)) {
+            throw new BadRequestError('Enter a valid recipient name, email, and footer side.', ErrorCodes.INVALID_INPUT);
+        }
+        const source = await this.readUploadedContractPdf(tenantId, id, uploaded.data);
+        const initials = recipientInitials(name);
+        const prepared = await addRecipientInitials(source.buffer, name, input.side).catch(() => {
+            throw new BadRequestError('This PDF cannot fit recipient initials. Use another PDF or footer side.', ErrorCodes.INVALID_INPUT);
+        });
+        const checksum = crypto.createHash('sha256').update(prepared).digest('hex');
+        const current = uploaded.data.recipient;
+        if (current?.name === name && current.email === email && current.side === input.side && current.preparedChecksum === checksum) {
+            await this.readStoredPdf(tenantId, current.preparedFileId);
+            return toContractResponseDto(contract);
+        }
+        const fileName = `initialed-${source.fileName.slice(0, 180)}`;
+        const document = await this.saveContractPdfToDocuments(tenantId, id, actorUserId, 'sent', { buffer: prepared, fileName });
+        const design: UploadedContractPdf = { ...uploaded.data, recipient: { name, email, initials, side: input.side, preparedFileId: document.id, preparedChecksum: checksum } };
+        const changed = await db.contract.updateMany({
+            where: { id, tenantId, status: 'DRAFT', updatedAt: contract.updatedAt, signingStatus: null, signingTokenHash: null },
+            data: { design },
+        });
+        if (changed.count !== 1) throw new ConflictError('Contract changed while preparing the PDF. Refresh and try again.');
+        return this.getById(id, tenantId);
+    }
+
     private async transitionStatus(id: string, tenantId: string, status: ContractStatus, eventOverrides: Record<string, unknown> = {}) {
         return prisma.$transaction(async (tx) => {
             const existing = await contractsRepository.findById(id, tenantId, tx);
@@ -698,12 +736,12 @@ export class ContractsService {
         const { buffer, fileName } = contract.sentFileId && contract.signingSnapshot
             ? await this.readStoredPdf(tenantId, contract.sentFileId)
             : uploaded.success
-                ? await this.readUploadedContractPdf(tenantId, contract.id, uploaded.data)
+                ? await this.readPreparedContractPdf(tenantId, contract.id, uploaded.data)
                 : await this.renderContractPdf(snapshot, undefined, tenantId);
         const sentFileId = contract.sentFileId && contract.signingSnapshot
             ? contract.sentFileId
             : uploaded.success
-                ? uploaded.data.sourceFileId
+                ? uploaded.data.recipient!.preparedFileId
             : (await this.saveContractPdfToDocuments(tenantId, contract.id, actorUserId, 'sent', { buffer, fileName })).id;
         const stored = await db.contract.updateMany({
             where: { id: contract.id, tenantId, status: contract.status, signingStatus: { in: ['ISSUED', 'OPENED', 'VIEWED'] }, signingTokenHash: crypto.createHash('sha256').update(token).digest('hex') },
@@ -741,10 +779,14 @@ export class ContractsService {
 
     private async validateDraftSend(contract: any, tenantId: string, recipientEmailOverride?: string, ownerEmailOverride?: string) {
         this.assertDesignReadyToSend(contract);
+        const uploaded = uploadedContractPdfSchema.safeParse(contract.design);
         const recipientEmail = String(contract.signingEmailSentAt
             ? contract.signingRecipientEmail
             : recipientEmailOverride || contract.contact?.email || contract.client?.primaryEmail || '').trim();
         if (!recipientEmail) throw new BadRequestError('A recipient email is required before sending the contract.', ErrorCodes.INVALID_INPUT);
+        if (uploaded.success && uploaded.data.recipient?.email !== recipientEmail.toLowerCase()) {
+            throw new ConflictError('Recipient changed. Preview a new initialed PDF before sending.');
+        }
         if (contract.signingEmailSentAt) {
             if (recipientEmailOverride && recipientEmailOverride.trim().toLowerCase() !== recipientEmail.toLowerCase()) {
                 throw new ConflictError('The contract email was already accepted for another recipient. Finish that send before changing the recipient.');
@@ -1129,7 +1171,9 @@ export class ContractsService {
             throw new ServiceUnavailableError('The sent contract PDF is missing. Review its Documents before proceeding.');
         }
         const uploaded = uploadedContractPdfSchema.safeParse(contract.design);
-        if (uploaded.success) return this.readUploadedContractPdf(tenantId, id, uploaded.data);
+        if (uploaded.success) return uploaded.data.recipient
+            ? this.readPreparedContractPdf(tenantId, id, uploaded.data)
+            : this.readUploadedContractPdf(tenantId, id, uploaded.data);
         const company = await this.getCompanyProfile(tenantId);
         return this.renderContractPdf(contract.signingSnapshot || {
             ...this.signingSnapshot(contract),
@@ -1165,6 +1209,19 @@ export class ContractsService {
         }
         const stored = await this.readStoredPdf(tenantId, design.sourceFileId);
         return { buffer: stored.buffer, fileName: design.fileName };
+    }
+
+    private async readPreparedContractPdf(tenantId: string, contractId: string, design: UploadedContractPdf) {
+        const recipient = design.recipient;
+        if (!recipient) throw new ConflictError('Add recipient initials and preview the PDF before sending.');
+        await this.readUploadedContractPdf(tenantId, contractId, design);
+        const file = await db.file.findFirst({
+            where: { id: recipient.preparedFileId, tenantId, deletedAt: null, mimeType: 'application/pdf',
+                documentMetadata: { is: { tenantId, linkedEntityType: 'Contract', linkedEntityId: contractId } } },
+            select: { checksum: true },
+        });
+        if (file?.checksum !== recipient.preparedChecksum) throw new ServiceUnavailableError('The previewed PDF no longer matches the contract. Prepare it again.');
+        return this.readStoredPdf(tenantId, recipient.preparedFileId);
     }
 
     private async findBySigningToken(token: string) {

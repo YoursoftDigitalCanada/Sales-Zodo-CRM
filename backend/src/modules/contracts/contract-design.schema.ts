@@ -159,6 +159,14 @@ export const uploadedContractPdfSchema = z.object({
     sourceFileId: z.string().uuid(),
     fileName: z.string().min(1).max(255),
     checksum: z.string().regex(/^[a-f0-9]{64}$/),
+    recipient: z.object({
+        name: z.string().min(1).max(200),
+        email: z.string().email(),
+        initials: z.string().min(1).max(4),
+        side: z.enum(['left', 'right']),
+        preparedFileId: z.string().uuid(),
+        preparedChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+    }).optional(),
 }).strict();
 
 export type UploadedContractPdf = z.infer<typeof uploadedContractPdfSchema>;

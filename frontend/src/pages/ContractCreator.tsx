@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { createContract, downloadContractPdf, getContractById, importContractDraft, sendContract, updateContract, uploadReadyContractPdf, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft, type UploadedContractPdf } from "@/features/contracts";
+import { createContract, downloadContractPdf, getContractById, importContractDraft, prepareReadyContractPdf, sendContract, updateContract, uploadReadyContractPdf, type ContractDesign, type ContractEntity, type ContractContactEntity, type ContractImportDraft, type UploadedContractPdf } from "@/features/contracts";
 import { ContractContinuousEditor } from "@/features/contracts/components/ContractContinuousEditor";
 import { ContractDocumentPreview } from "@/features/contracts/components/ContractDocumentPreview";
 import { continuousDocumentSendError } from "@/features/contracts/components/contract-continuous-design";
@@ -203,6 +203,8 @@ export default function ContractCreator() {
   const [contractorBusy, setContractorBusy] = useState(false);
   const [contractorDetails, setContractorDetails] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientName, setRecipientName] = useState("");
+  const [initialsSide, setInitialsSide] = useState<"left" | "right">("right");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [companySearch, setCompanySearch] = useState("");
   const [contactSearch, setContactSearch] = useState("");
@@ -326,6 +328,7 @@ export default function ContractCreator() {
       if (contract.design?.version === 2) {
         setDocumentMode("ready");
         setUploadedPdf(contract.design);
+        setInitialsSide(contract.design.recipient?.side || "right");
       } else {
         setDocumentMode("edit");
         setUploadedPdf(null);
@@ -337,6 +340,8 @@ export default function ContractCreator() {
       setSelectedDeal(contract.project ? { id: contract.project.id, label: contract.project.name, clientId: contract.project.clientId, quoteId: contract.project.quoteId } : null);
       setSelectedProposal(contract.quote ? { id: contract.quote.id, label: contract.quote.quoteNumber, clientId: contract.quote.clientId } : null);
       setRecipientEmail(contract.contact?.email || contract.client?.primaryEmail || "");
+      setRecipientName(contract.design?.version === 2 && contract.design.recipient?.name || contract.contact?.contactName || "");
+      if (contract.design?.version === 2 && contract.design.recipient?.email) setRecipientEmail(contract.design.recipient.email);
       if (contract.projectId && canViewDeals && !contract.project) void getDealById(contract.projectId).then((deal) => { if (!cancelled) setSelectedDeal(asDeal(deal)); }).catch(() => { if (!cancelled) setLookupError("Linked Deal details could not be loaded."); });
       if (contract.quoteId && canViewProposals && !contract.quote) void getQuoteById(contract.quoteId).then((quote) => { if (!cancelled) setSelectedProposal(asProposal(quote)); }).catch(() => { if (!cancelled) setLookupError("Linked Proposal details could not be loaded."); });
       if (previewRequested || contract.design?.version === 2) {
@@ -475,7 +480,10 @@ export default function ContractCreator() {
   }), [draft]);
   const hasErrors = Object.values(errors).some(Boolean);
   const sendDesignError = documentMode === "ready"
-    ? (uploadedPdf ? null : "Upload a ready-made PDF before sending this contract.")
+    ? (!uploadedPdf ? "Upload a ready-made PDF before sending this contract."
+      : !uploadedPdf.recipient || uploadedPdf.recipient.name !== recipientName.trim().replace(/\s+/g, " ") ||
+        uploadedPdf.recipient.email !== recipientEmail.trim().toLowerCase() || uploadedPdf.recipient.side !== initialsSide
+        ? "Add recipient initials and preview the PDF before sending." : null)
     : designSendError(design) || continuousDocumentSendError(design)
     || (!draft.showValue && JSON.stringify(design).includes("{{contract.value}}")
       ? "Remove the contract value field from the document or enable a structured contract value." : null);
@@ -489,6 +497,7 @@ export default function ContractCreator() {
     setSelectedDeal(null);
     setSelectedProposal(null);
     setRecipientEmail("");
+    setRecipientName("");
     activeDealIdRef.current = null;
     activeProposalIdRef.current = null;
     change({ kind, clientId: "", contactId: "", projectId: "", quoteId: "" });
@@ -510,6 +519,7 @@ export default function ContractCreator() {
       setContacts((current) => [contact, ...current.filter((item) => item.id !== contact.id)]);
       setSelectedContact(contact);
       setRecipientEmail(contact.email || "");
+      setRecipientName(contact.label);
       change({ contactId: contact.id });
       setContractorOpen(false);
       setContractorDetails({ firstName: "", lastName: "", email: "", phone: "" });
@@ -522,7 +532,7 @@ export default function ContractCreator() {
   const selectCompany = (company: CompanyChoice | null) => {
     const changed = company?.id !== draft.clientId;
     setSelectedCompany(company);
-    if (changed) { setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); setRecipientEmail(company?.email || ""); activeDealIdRef.current = null; activeProposalIdRef.current = null; }
+    if (changed) { setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); setRecipientEmail(company?.email || ""); setRecipientName(""); activeDealIdRef.current = null; activeProposalIdRef.current = null; }
     change(changed ? {
       clientId: company?.id || "", contactId: "", projectId: "", quoteId: "",
       ...(selectedProposal ? proposalContent(draft, selectedProposal, null) : {}),
@@ -531,6 +541,7 @@ export default function ContractCreator() {
   const selectContact = (contact: ContactChoice | null) => {
     setSelectedContact(contact);
     setRecipientEmail(contact?.email || selectedCompany?.email || "");
+    setRecipientName(contact?.label || "");
     change({ contactId: contact?.id || "" });
   };
   const selectDeal = (deal: DealChoice | null) => {
@@ -640,12 +651,20 @@ export default function ContractCreator() {
 
   const generatePreview = async () => {
     if (documentMode === "ready" && !uploadedPdf) { setStep("document"); toast.error("Upload the ready-made PDF first."); return; }
+    if (documentMode === "ready" && (recipientName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim()))) {
+      setStep("document"); toast.error("Enter the recipient's full name and email before previewing."); return;
+    }
     const wasNew = !recordIdRef.current;
     const saved = await saveDraft(true);
     if (!saved) return;
     if (wasNew && canUpdateContracts) return;
     setBusy("preview");
     try {
+      if (documentMode === "ready") {
+        const prepared = await prepareReadyContractPdf(saved.id, recipientName.trim(), recipientEmail.trim(), initialsSide);
+        setRecord(prepared);
+        if (prepared.design?.version === 2) setUploadedPdf(prepared.design);
+      }
       const blob = await downloadContractPdf(saved.id);
       const url = URL.createObjectURL(blob);
       clearPdf();
@@ -673,6 +692,7 @@ export default function ContractCreator() {
       if (updated.design?.version !== 2) throw new Error("The uploaded PDF could not be linked to this contract.");
       setRecord(updated);
       setUploadedPdf(updated.design);
+      if (updated.design.recipient) { setRecipientName(updated.design.recipient.name); setRecipientEmail(updated.design.recipient.email); setInitialsSide(updated.design.recipient.side); }
       setImportResult(null);
       setDirty(false);
       const blob = await downloadContractPdf(updated.id);
@@ -738,7 +758,7 @@ export default function ContractCreator() {
     </div>
     {documentMode === "ready" ? (pdfUrl
       ? <iframe title="Ready-made contract PDF" src={pdfUrl} className="h-[min(75vh,780px)] w-full" />
-      : <p className="px-4 py-10 text-center text-sm text-slate-500">Upload a PDF to preview the exact pages recipients will sign.</p>)
+      : <p className="px-4 py-10 text-center text-sm text-slate-500">Upload a PDF, add recipient initials, then preview the copy recipients will sign.</p>)
       : <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} />}
   </div>;
 
@@ -831,6 +851,12 @@ export default function ContractCreator() {
               </Button>
               {importBusy && <p role="status" className="text-xs text-slate-600">Uploading {importProgress}%</p>}
               {uploadedPdf && <p className="text-sm text-slate-700">Current PDF: <strong>{uploadedPdf.fileName}</strong></p>}
+              {uploadedPdf && <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2"><Label htmlFor="initials-recipient-name">Recipient full name *</Label><Input id="initials-recipient-name" value={recipientName} onChange={(event) => { setRecipientName(event.target.value); clearPdf(); }} placeholder="Abhishek Rai" /></div>
+                <div className="space-y-2"><Label htmlFor="initials-recipient-email">Recipient email *</Label><Input id="initials-recipient-email" type="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); clearPdf(); }} /></div>
+                <div className="space-y-2"><Label htmlFor="initials-side">Footer side</Label><Select value={initialsSide} onValueChange={(value: "left" | "right") => { setInitialsSide(value); clearPdf(); }}><SelectTrigger id="initials-side"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="left">Left</SelectItem><SelectItem value="right">Right</SelectItem></SelectContent></Select></div>
+                <p className="self-end text-xs text-slate-600">The initials identify the intended recipient; they are not a signature. Review every page for footer overlap.</p>
+              </div>}
               {importError && <p role="alert" className="text-sm text-red-700">{importError}</p>}
             </div>}
             <div className="xl:hidden">{preview}</div>
@@ -853,10 +879,11 @@ export default function ContractCreator() {
     <Dialog open={sendOpen} onOpenChange={(open) => { if (!isBusy) setSendOpen(open); }}>
       <DialogContent className="max-h-[calc(100svh-2rem)] max-w-md overflow-y-auto rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>We email the customer or contractor first. After they sign, the company Owner receives a separate signing link.</DialogDescription></DialogHeader>
         <div className="space-y-4">
-          <div className="space-y-2"><Label htmlFor="contract-recipient">Customer / Contractor email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; }} /></div>
+          <div className="space-y-2"><Label htmlFor="contract-recipient">Customer / Contractor email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; if (documentMode === "ready") clearPdf(); }} /></div>
+          {documentMode === "ready" && !canSend && <p role="status" className="text-xs text-amber-800">Recipient changed. Return to Document, then save and preview the initialed PDF again.</p>}
           <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-slate-500">This address will receive the private company-signing link after the customer signs. Check it carefully.</p></div>
         </div>
-        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !canSend || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={importConfirmOpen} onOpenChange={setImportConfirmOpen}>

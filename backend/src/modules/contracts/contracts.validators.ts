@@ -98,6 +98,12 @@ export const sendContractSchema = z.object({
     requestId: z.string().uuid('Request ID must be a valid UUID').optional(),
 });
 
+export const prepareReadyPdfSchema = z.object({
+    recipientName: z.string().trim().min(2).max(200),
+    recipientEmail: z.string().trim().email(),
+    side: z.enum(['left', 'right']),
+});
+
 export const resendOwnerContractSchema = z.object({
     requestId: z.string().uuid('Request ID must be a valid UUID').optional(),
 });

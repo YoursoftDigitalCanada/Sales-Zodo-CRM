@@ -144,6 +144,46 @@ if [[ "$RELEASE_ROOT" == "$APP_PHYSICAL" || "$RELEASE_ROOT" == "$APP_PHYSICAL/"*
   exit 1
 fi
 
+# Retain the live release and one complete rollback release. Failed and older
+# generated worktrees can otherwise exhaust the disk before the next build.
+LIVE_RELEASE=""
+if [ -L "$BACKEND_LIVE" ]; then
+  LIVE_RELEASE="$(readlink -f "$BACKEND_LIVE")"
+  LIVE_RELEASE="${LIVE_RELEASE%/backend/dist}"
+fi
+PREVIOUS_RELEASE=""
+PREVIOUS_STAMP=""
+for candidate in "$RELEASE_ROOT"/*; do
+  [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+  [[ "${candidate##*/}" =~ ^[a-f0-9]{40}-[0-9]{8}T[0-9]{6}Z-[0-9]+$ ]] || continue
+  [ "$candidate" != "$LIVE_RELEASE" ] || continue
+  [ -s "$candidate/backend/dist/backend/src/server.js" ] && [ -s "$candidate/frontend/dist/index.html" ] || continue
+  stamp="${candidate##*/}"
+  stamp="${stamp#*-}"
+  stamp="${stamp%-*}"
+  if [[ "$stamp" > "$PREVIOUS_STAMP" ]]; then
+    PREVIOUS_RELEASE="$candidate"
+    PREVIOUS_STAMP="$stamp"
+  fi
+done
+echo "Checking generated release worktrees for safe disk cleanup..."
+for candidate in "$RELEASE_ROOT"/*; do
+  [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
+  [[ "${candidate##*/}" =~ ^[a-f0-9]{40}-[0-9]{8}T[0-9]{6}Z-[0-9]+$ ]] || continue
+  [ "$candidate" != "$LIVE_RELEASE" ] && [ "$candidate" != "$PREVIOUS_RELEASE" ] || continue
+  if ! git worktree list --porcelain | grep -Fx "worktree $candidate" >/dev/null; then
+    echo "Skipping unknown release directory $candidate"
+    continue
+  fi
+  if [ -n "$(git -C "$candidate" status --porcelain --untracked-files=normal)" ]; then
+    echo "Preserving release with tracked or untracked changes: $candidate"
+    continue
+  fi
+  echo "Removing old generated release $candidate"
+  git worktree remove --force "$candidate"
+done
+df -h "$RELEASE_ROOT"
+
 RELEASE_DIR="$RELEASE_ROOT/$TARGET_COMMIT-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 echo "Preparing isolated release $RELEASE_DIR"
 git worktree add --detach "$RELEASE_DIR" "$TARGET_COMMIT"

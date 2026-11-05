@@ -150,7 +150,7 @@ function fixture(name) {
     assert.equal(readFileSync(path.join(backend, '.env'), 'utf8'), 'DATABASE_URL=fixture-secret\n');
     assert.equal(readFileSync(path.join(backend, 'uploads', 'customer-file'), 'utf8'), 'old upload\n');
   };
-  return { checkout, author, backend, frontend, nodeBin: baseEnv.SALES_CRM_NODE_BIN, pm2State, pm2Variant: baseEnv.SALES_TEST_PM2_VARIANT, run, runWithEnv, commands, releases, publish, oldRuntime };
+  return { checkout, author, backend, frontend, releaseRoot, nodeBin: baseEnv.SALES_CRM_NODE_BIN, pm2State, pm2Variant: baseEnv.SALES_TEST_PM2_VARIANT, run, runWithEnv, commands, releases, publish, oldRuntime };
 }
 
 try {
@@ -214,6 +214,28 @@ try {
   assert.equal(clean.releases().length, 1);
   assert(!existsSync(path.join(clean.releases()[0], 'backend', '.env')));
   pass('failed release install leaves live checkout and runtime untouched');
+
+  const cleanup = fixture('release-cleanup');
+  const cleanupHead = git(cleanup.checkout, 'rev-parse', 'HEAD');
+  const generatedName = (suffix) => `${cleanupHead}-20260101T000000Z-${suffix}`;
+  const complete = path.join(cleanup.releaseRoot, generatedName(101));
+  const failed = path.join(cleanup.releaseRoot, generatedName(102));
+  const changed = path.join(cleanup.releaseRoot, generatedName(103));
+  for (const release of [complete, failed, changed]) git(cleanup.checkout, 'worktree', 'add', '--detach', release, cleanupHead);
+  mkdirSync(path.join(complete, 'backend', 'dist', 'backend', 'src'), { recursive: true });
+  mkdirSync(path.join(complete, 'frontend', 'dist'), { recursive: true });
+  writeFileSync(path.join(complete, 'backend', 'dist', 'backend', 'src', 'server.js'), 'rollback runtime\n');
+  writeFileSync(path.join(complete, 'frontend', 'dist', 'index.html'), 'rollback frontend\n');
+  mkdirSync(path.join(failed, 'backend', 'node_modules'), { recursive: true });
+  writeFileSync(path.join(failed, 'backend', 'node_modules', 'partial'), 'generated\n');
+  writeFileSync(path.join(changed, 'keep-me.txt'), 'user file\n');
+  const cleanupResult = cleanup.run();
+  assert.equal(cleanupResult.status, 55, `${cleanupResult.stdout}\n${cleanupResult.stderr}`);
+  assert(existsSync(complete));
+  assert(!existsSync(failed));
+  assert.equal(readFileSync(path.join(changed, 'keep-me.txt'), 'utf8'), 'user file\n');
+  cleanup.oldRuntime();
+  pass('release cleanup retains rollback and user changes while removing failed generated builds');
 
   for (const ignored of [false, true]) {
     const f = fixture(ignored ? 'ignored-collision' : 'untracked-collision');

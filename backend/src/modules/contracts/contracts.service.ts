@@ -1291,6 +1291,7 @@ export class ContractsService {
             role,
             recipientEmail: role === 'owner' ? contract.ownerSignerEmail : contract.signingRecipientEmail,
             expiresAt,
+            serverNow: new Date().toISOString(),
             signedAt: contract.signedAt,
             signerName: role === 'owner' ? contract.ownerSignerName : contract.signerName,
             customerSignedAt: contract.customerSignedAt,
@@ -1313,16 +1314,36 @@ export class ContractsService {
         const sharp = (await import('sharp')).default;
         const pdf = await PDFDocument.load(original);
         if (visual) {
-            const { page: pageNumber, x, y } = visual.placement;
-            const boxWidth = visual.placement.width ?? 0.32;
-            const boxHeight = visual.placement.height ?? 0.08;
-            if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.getPageCount() ||
-                !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
-                !Number.isFinite(boxWidth) || !Number.isFinite(boxHeight) ||
-                boxWidth < 0.12 || boxWidth > 0.8 || boxHeight < 0.04 || boxHeight > 0.4 ||
-                x + boxWidth > 1 + 1e-9 || y + boxHeight > 1 + 1e-9) {
-                throw new BadRequestError('Choose a valid location on the contract PDF.', ErrorCodes.INVALID_INPUT);
-            }
+            const drawPlacedImage = async (png: Buffer, placement: PublicVisualSignature['placement']) => {
+                const { page: pageNumber, x, y } = placement;
+                const boxWidth = placement.width ?? 0.32;
+                const boxHeight = placement.height ?? 0.08;
+                if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.getPageCount() ||
+                    !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 ||
+                    !Number.isFinite(boxWidth) || !Number.isFinite(boxHeight) ||
+                    boxWidth < 0.12 || boxWidth > 0.8 || boxHeight < 0.04 || boxHeight > 0.4 ||
+                    x + boxWidth > 1 + 1e-9 || y + boxHeight > 1 + 1e-9) {
+                    throw new BadRequestError('Choose a valid location on the contract PDF.', ErrorCodes.INVALID_INPUT);
+                }
+                const signingPage = pdf.getPage(pageNumber - 1);
+                const { width, height } = signingPage.getSize();
+                const rotation = ((signingPage.getRotation().angle % 360) + 360) % 360;
+                if (![0, 90, 180, 270].includes(rotation)) {
+                    throw new BadRequestError('This PDF page has an unsupported rotation. Ask the sender for a new copy.', ErrorCodes.INVALID_INPUT);
+                }
+                const displayWidth = rotation === 90 || rotation === 270 ? height : width;
+                const displayHeight = rotation === 90 || rotation === 270 ? width : height;
+                const image = await pdf.embedPng(png);
+                const fitted = image.scaleToFit(displayWidth * boxWidth, displayHeight * boxHeight);
+                const left = x * displayWidth + (displayWidth * boxWidth - fitted.width) / 2;
+                const top = y * displayHeight + (displayHeight * boxHeight - fitted.height) / 2;
+                const bottom = top + fitted.height;
+                const origin = rotation === 90 ? { x: bottom, y: left }
+                    : rotation === 180 ? { x: width - left, y: bottom }
+                        : rotation === 270 ? { x: width - bottom, y: height - left }
+                            : { x: left, y: height - bottom };
+                signingPage.drawImage(image, { ...origin, width: fitted.width, height: fitted.height, rotate: degrees(rotation) });
+            };
             let signaturePng: Buffer;
             if (visual.kind === 'DRAWN') {
                 if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(visual.dataUrl) || visual.dataUrl.length > 350_000) {
@@ -1351,24 +1372,22 @@ export class ContractsService {
                 const svg = `<svg width="1000" height="220" xmlns="http://www.w3.org/2000/svg"><text x="12" y="142" font-family="serif" font-style="italic" font-size="${size}" fill="#192a33">${this.escapeHtml(signerName)}</text></svg>`;
                 signaturePng = await sharp(Buffer.from(svg)).png().toBuffer();
             }
-            const signingPage = pdf.getPage(pageNumber - 1);
-            const { width, height } = signingPage.getSize();
-            const rotation = ((signingPage.getRotation().angle % 360) + 360) % 360;
-            if (![0, 90, 180, 270].includes(rotation)) {
-                throw new BadRequestError('This PDF page has an unsupported rotation. Ask the sender for a new copy.', ErrorCodes.INVALID_INPUT);
+            await drawPlacedImage(signaturePng, visual.placement);
+            if (visual.dateStamp) {
+                const { includeTime, timeZone, placement } = visual.dateStamp;
+                let stamp: string;
+                try {
+                    stamp = new Intl.DateTimeFormat('en-CA', {
+                        timeZone, year: 'numeric', month: 'long', day: 'numeric',
+                        ...(includeTime ? { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' } : {}),
+                    }).format(signedAt);
+                } catch {
+                    throw new BadRequestError('Choose a valid time zone.', ErrorCodes.INVALID_INPUT);
+                }
+                const fontSize = Math.max(32, Math.min(70, Math.floor(1500 / stamp.length)));
+                const svg = `<svg width="1200" height="120" xmlns="http://www.w3.org/2000/svg"><text x="8" y="78" font-family="sans-serif" font-size="${fontSize}" fill="#192a33">${this.escapeHtml(stamp)}</text></svg>`;
+                await drawPlacedImage(await sharp(Buffer.from(svg)).png().toBuffer(), placement);
             }
-            const displayWidth = rotation === 90 || rotation === 270 ? height : width;
-            const displayHeight = rotation === 90 || rotation === 270 ? width : height;
-            const signature = await pdf.embedPng(signaturePng);
-            const fitted = signature.scaleToFit(displayWidth * boxWidth, displayHeight * boxHeight);
-            const left = x * displayWidth + (displayWidth * boxWidth - fitted.width) / 2;
-            const top = y * displayHeight + (displayHeight * boxHeight - fitted.height) / 2;
-            const bottom = top + fitted.height;
-            const origin = rotation === 90 ? { x: bottom, y: left }
-                : rotation === 180 ? { x: width - left, y: bottom }
-                    : rotation === 270 ? { x: width - bottom, y: height - left }
-                        : { x: left, y: height - bottom };
-            signingPage.drawImage(signature, { ...origin, width: fitted.width, height: fitted.height, rotate: degrees(rotation) });
         }
         const page = pdf.addPage([612, 792]);
         const regular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -1528,7 +1547,7 @@ export class ContractsService {
                 signingTokenHash: hash,
                 signerIpHash: ipHash,
                 signerUserAgent: userAgent?.slice(0, 500) || null,
-                ...(visual ? { signatureMethod: visual.kind, signaturePlacement: visual.placement, signatureRequestHash } : {}),
+                ...(visual ? { signatureMethod: visual.kind, signaturePlacement: visual.placement, dateStamp: visual.dateStamp || null, signatureRequestHash } : {}),
             }, role === 'owner' ? 'signed' : 'customer-signed');
             const signedChecksum = crypto.createHash('sha256').update(signed.buffer).digest('hex');
             await prisma.$transaction(async (tx) => {

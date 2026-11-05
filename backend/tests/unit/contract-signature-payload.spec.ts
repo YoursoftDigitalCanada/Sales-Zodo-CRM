@@ -7,6 +7,13 @@ const valid = {
 };
 
 describe('public contract signing payload', () => {
+  it('accepts only date placement options, never a client-supplied date value', () => {
+    const dateStamp = { placement: { page: 1, x: 0.2, y: 0.6, width: 0.32, height: 0.08 }, includeTime: true, timeZone: 'America/Toronto' };
+    expect(publicContractSignatureSchema.safeParse({ ...valid, dateStamp }).success).toBe(true);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, dateStamp: { ...dateStamp, date: '2030-01-01' } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, dateStamp: { ...dateStamp, timeZone: 'Invalid/Zone' } }).success).toBe(false);
+    expect(publicContractSignatureSchema.safeParse({ ...valid, dateStamp: { ...dateStamp, placement: { ...dateStamp.placement, page: 0 } } }).success).toBe(false);
+  });
   it('accepts an explicit typed signature and document position', () => {
     expect(publicContractSignatureSchema.parse(valid)).toEqual({ ...valid, placement: { ...valid.placement, width: 0.32, height: 0.08 } });
     expect(publicContractSignatureSchema.parse({ ...valid, placement: { ...valid.placement, width: 0.5, height: 0.2 } }).placement)

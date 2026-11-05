@@ -11,15 +11,19 @@ const DEFAULT_HEIGHT = 0.08;
 const MIN_WIDTH = 0.12;
 const MIN_HEIGHT = 0.04;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-type Interaction = { mode: "move" | "resize"; pointerId: number; clientX: number; clientY: number; placement: SignaturePlacement };
+type Interaction = { mode: "move" | "resize"; target: "signature" | "date"; pointerId: number; clientX: number; clientY: number; placement: SignaturePlacement };
 
-export function ContractSigningPdfViewer({ url, placement, signaturePreview, onPlace, onReady, version }: {
+export function ContractSigningPdfViewer({ url, placement, signaturePreview, onPlace, onReady, version, activeTool = "signature", datePlacement = null, datePreview = null, onPlaceDate }: {
   url: string;
   placement: SignaturePlacement | null;
   signaturePreview: SignaturePreview | null;
   onPlace: (placement: SignaturePlacement) => void;
   onReady: (ready: boolean) => void;
   version: number;
+  activeTool?: "signature" | "date";
+  datePlacement?: SignaturePlacement | null;
+  datePreview?: string | null;
+  onPlaceDate?: (placement: SignaturePlacement) => void;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -119,24 +123,26 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
   const placeAt = (clientX: number, clientY: number) => {
     const rect = pageRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
-    const width = placement?.width ?? DEFAULT_WIDTH;
-    const height = placement?.height ?? DEFAULT_HEIGHT;
-    onPlace({ page: pageNumber, x: clamp((clientX - rect.left) / rect.width - width / 2, 0, 1 - width), y: clamp((clientY - rect.top) / rect.height - height / 2, 0, 1 - height), width, height });
+    const targetPlacement = activeTool === "date" ? datePlacement : placement;
+    const width = targetPlacement?.width ?? DEFAULT_WIDTH;
+    const height = targetPlacement?.height ?? DEFAULT_HEIGHT;
+    (activeTool === "date" ? onPlaceDate : onPlace)?.({ page: pageNumber, x: clamp((clientX - rect.left) / rect.width - width / 2, 0, 1 - width), y: clamp((clientY - rect.top) / rect.height - height / 2, 0, 1 - height), width, height });
   };
 
   const onPageKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onPlace({ page: pageNumber, x: 0.34, y: 0.74, width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
+      (activeTool === "date" ? onPlaceDate : onPlace)?.({ page: pageNumber, x: 0.34, y: 0.74, width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
     }
   };
 
-  const startInteraction = (event: PointerEvent<HTMLDivElement | HTMLButtonElement>, mode: Interaction["mode"]) => {
+  const startInteraction = (event: PointerEvent<HTMLDivElement | HTMLButtonElement>, mode: Interaction["mode"], target: Interaction["target"] = "signature") => {
     event.preventDefault();
     event.stopPropagation();
-    if (!placement || placement.page !== pageNumber) return;
-    interactionRef.current = { mode, pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, placement };
+    const targetPlacement = target === "date" ? datePlacement : placement;
+    if (!targetPlacement || targetPlacement.page !== pageNumber) return;
+    interactionRef.current = { mode, target, pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, placement: targetPlacement };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -148,7 +154,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
     const dx = (event.clientX - active.clientX) / rect.width;
     const dy = (event.clientY - active.clientY) / rect.height;
     const { placement: start } = active;
-    onPlace(active.mode === "resize"
+    (active.target === "date" ? onPlaceDate : onPlace)?.(active.mode === "resize"
       ? { ...start, width: clamp(start.width + dx, MIN_WIDTH, Math.min(0.8, 1 - start.x)), height: clamp(start.height + dy, MIN_HEIGHT, Math.min(0.4, 1 - start.y)) }
       : { ...start, x: clamp(start.x + dx, 0, 1 - start.width), y: clamp(start.y + dy, 0, 1 - start.height) });
   };
@@ -168,7 +174,7 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
         <p>{error}</p>
         <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-3 inline-block font-medium underline">Open the PDF in your browser</a>
       </div>}
-      <div ref={pageRef} role="group" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place signature on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
+      <div ref={pageRef} role="group" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place ${activeTool} on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
         onClick={(event) => { if (pdf && (event.target === event.currentTarget || event.target === canvasRef.current)) placeAt(event.clientX, event.clientY); }}
         onPointerMove={updateInteraction} onPointerUp={() => { interactionRef.current = null; }} onPointerCancel={() => { interactionRef.current = null; }}
         className={`relative mx-auto block shrink-0 bg-white shadow-[0_5px_28px_rgba(25,42,51,.14)] ${pdf ? "cursor-crosshair" : "hidden"}`}
@@ -196,8 +202,15 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
             <MoveDiagonal2 aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>}
+        {datePlacement?.page === pageNumber && datePreview && <div role="group" aria-label="Placed date. Drag to move it." onPointerDown={(event) => startInteraction(event, "move", "date")}
+          onClick={(event) => event.stopPropagation()}
+          className="absolute flex cursor-move items-center justify-center border-2 border-[#4f8b38] bg-white/90 px-1 text-[#192a33] shadow-sm touch-none"
+          style={{ left: `${datePlacement.x * 100}%`, top: `${datePlacement.y * 100}%`, width: `${datePlacement.width * 100}%`, height: `${datePlacement.height * 100}%` }}>
+          <span className="max-w-full truncate text-center text-xs font-medium">{datePreview}</span>
+          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#4f8b38] p-0.5 text-white" />
+        </div>}
       </div>
-      {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page and place your signature. Drag to move it; drag the corner to resize it.</p>}
+      {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page to place your {activeTool}. Drag to move it{activeTool === "signature" ? "; drag the corner to resize it" : ""}.</p>}
     </div>
   </div>;
 }

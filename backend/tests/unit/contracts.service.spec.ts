@@ -1190,6 +1190,25 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(signed.buffer.equals(original.buffer)).toBe(false);
   });
 
+  it('embeds the server signing date and optional time on the original PDF page', async () => {
+    const { PDFDocument, PDFDict, PDFName } = await import('pdf-lib');
+    const snapshot = { ...issuedContract().signingSnapshot, companyName: 'Acme Workspace' };
+    const original = await (contractsService as any).renderContractPdf(snapshot);
+    const signedAt = new Date('2026-05-02T10:30:00.000Z');
+    const hash = crypto.createHash('sha256').update(original.buffer).digest('hex');
+    const visual = { kind: 'TYPED', placement: { page: 1, x: 0.4, y: 0.7, width: 0.32, height: 0.08 },
+      dateStamp: { placement: { page: 1, x: 0.2, y: 0.55, width: 0.32, height: 0.08 }, includeTime: true, timeZone: 'America/Toronto' } };
+    const withDate = await (contractsService as any).appendSignaturePdf(original.buffer, snapshot, 'Buyer Person', signedAt, hash, visual);
+    const withoutDate = await (contractsService as any).appendSignaturePdf(original.buffer, snapshot, 'Buyer Person', signedAt, hash, { kind: visual.kind, placement: visual.placement });
+    const parsed = await PDFDocument.load(withDate.buffer);
+    const withoutParsed = await PDFDocument.load(withoutDate.buffer);
+    expect(parsed.getPageCount()).toBe(2);
+    expect(withDate.buffer.equals(withoutDate.buffer)).toBe(false);
+    expect(parsed.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'), PDFDict)?.keys().length).toBeGreaterThan(
+      withoutParsed.getPage(0).node.Resources()?.lookup(PDFName.of('XObject'), PDFDict)?.keys().length || 0);
+    expect(withDate.buffer.length).toBeGreaterThan(withoutDate.buffer.length);
+  });
+
   it('uses the selected signature width and height in the final PDF', async () => {
     const snapshot = { ...issuedContract().signingSnapshot, companyName: 'Acme Workspace' };
     const original = await (contractsService as any).renderContractPdf(snapshot);

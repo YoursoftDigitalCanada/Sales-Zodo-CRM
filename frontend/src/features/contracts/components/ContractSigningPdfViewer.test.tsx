@@ -71,6 +71,21 @@ describe("contract signing PDF viewer", () => {
     expect(onPlace).not.toHaveBeenCalled();
   });
 
+  it("places a locked date independently from the signature", async () => {
+    const onPlaceDate = vi.fn();
+    const signature = { page: 1, x: 0.2, y: 0.4, width: 0.32, height: 0.08 };
+    await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={signature} signaturePreview={{ kind: "TYPED", text: "Buyer Person" }} onPlace={onPlace} onReady={onReady} version={0}
+      activeTool="date" datePlacement={null} datePreview="May 2, 2026" onPlaceDate={onPlaceDate} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenLastCalledWith(true));
+    const page = container.querySelector<HTMLElement>('[aria-label="Place date on document page 1"]')!;
+    vi.spyOn(page, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 780, height: 1000 } as DOMRect);
+    await act(async () => page.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 390, clientY: 700 })));
+    expect(onPlaceDate.mock.lastCall?.[0]).toEqual(expect.objectContaining({ page: 1, width: 0.32, height: 0.08 }));
+    expect(onPlaceDate.mock.lastCall?.[0].x).toBeCloseTo(0.34);
+    expect(onPlaceDate.mock.lastCall?.[0].y).toBeCloseTo(0.66);
+    expect(onPlace).not.toHaveBeenCalled();
+  });
+
   it("offers the original PDF when browser preview startup fails", async () => {
     mocks.getDocument.mockReturnValue({ promise: Promise.reject(new Error("Setting up fake worker failed")), destroy: async () => {} });
     await act(async () => root.render(<ContractSigningPdfViewer url="/contract.pdf" placement={null} signaturePreview={null} onPlace={onPlace} onReady={onReady} version={0} />));

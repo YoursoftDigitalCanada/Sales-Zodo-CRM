@@ -38,6 +38,7 @@ router.post('/contracts/:token/sign', strictRateLimiter, async (req, res, next) 
         res.json(await contractsService.signPublicContract(req.params.token, input.data.signerName, getRequestIp(req), req.get('user-agent'), {
             ...input.data.signature,
             placement: input.data.placement,
+            dateStamp: input.data.dateStamp,
         }));
     } catch (error) { next(error); }
 });

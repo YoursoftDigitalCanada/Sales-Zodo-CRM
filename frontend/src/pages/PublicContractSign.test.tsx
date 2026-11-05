@@ -12,9 +12,9 @@ vi.mock("@/services/api", () => ({
 
 vi.mock("@/features/contracts/components/ContractSigningPdfViewer", async () => {
   const { useEffect } = await import("react");
-  return { ContractSigningPdfViewer: ({ url, onPlace, onReady, version }: { url: string; onPlace: (value: unknown) => void; onReady: (ready: boolean) => void; version: number }) => {
+  return { ContractSigningPdfViewer: ({ url, onPlace, onPlaceDate, onReady, version }: { url: string; onPlace: (value: unknown) => void; onPlaceDate: (value: unknown) => void; onReady: (ready: boolean) => void; version: number }) => {
     useEffect(() => { onReady(true); }, [onReady]);
-    return <div data-testid="pdf-viewer" data-url={url} data-version={version}><button type="button" onClick={() => onPlace({ page: 2, x: 0.4, y: 0.5, width: 0.32, height: 0.08 })}>Place signature on page 2</button></div>;
+    return <div data-testid="pdf-viewer" data-url={url} data-version={version}><button type="button" onClick={() => onPlace({ page: 2, x: 0.4, y: 0.5, width: 0.32, height: 0.08 })}>Place signature on page 2</button><button type="button" onClick={() => onPlaceDate({ page: 2, x: 0.2, y: 0.7, width: 0.32, height: 0.08 })}>Place date on page 2</button></div>;
   } };
 });
 
@@ -25,7 +25,7 @@ vi.mock("@/features/contracts/components/ContractSignaturePad", () => ({
 const contract = {
   contract: { contractNumber: "CT-001", title: "Service agreement", clientName: "Example Client", value: 2500, showValue: true, currency: "CAD" },
   company: { name: "Example Company", logoUrl: "/uploads/tenant-1/logo.png" },
-  role: "customer" as const, expiresAt: "2026-06-15", customerSignedAt: null, signedAt: null, canSign: true,
+  role: "customer" as const, expiresAt: "2026-06-15", customerSignedAt: null, signedAt: null, canSign: true, serverNow: "2026-05-02T10:30:00.000Z",
 };
 
 describe("public contract signing", () => {
@@ -88,6 +88,53 @@ describe("public contract signing", () => {
     expect(signButton.disabled).toBe(true);
     await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     expect(signButton.disabled).toBe(false);
+  });
+
+  it("previews a locked server date and sends independent date placement with optional time", async () => {
+    await renderPage();
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await click("Add current date");
+    expect(container.querySelector('output[aria-label="Current signing date"]')?.textContent).toContain("May 2, 2026");
+    expect(container.querySelector('input[aria-label="Current signing date"]')).toBeNull();
+    const signButton = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Agree and sign"))!;
+    expect(signButton.disabled).toBe(true);
+    await click("Include time");
+    expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    await click("Place date on page 2");
+    expect(signButton.disabled).toBe(false);
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => contract });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ customerSignedAt: "2026-05-02T10:30:00.000Z" }) });
+    await click("Agree and sign");
+    expect(JSON.parse(fetchMock.mock.lastCall![1].body).dateStamp).toEqual({
+      placement: { page: 2, x: 0.2, y: 0.7, width: 0.32, height: 0.08 },
+      includeTime: true,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    });
+  });
+
+  it("requires another review if the date changes before signing", async () => {
+    await renderPage();
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await click("Add current date");
+    await click("Place date on page 2");
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, serverNow: "2026-05-03T10:30:00.000Z" }) });
+    await click("Agree and sign");
+    expect(container.textContent).toContain("The date changed while this page was open");
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/sign"))).toHaveLength(0);
   });
 
   it("updates the signed placement when width and height controls change", async () => {

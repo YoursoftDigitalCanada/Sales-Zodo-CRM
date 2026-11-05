@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Check, CheckCircle2, Download, FileSignature, Loader2, LockKeyhole, Move, PenLine, Type } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, Download, FileSignature, Loader2, LockKeyhole, Move, PenLine, Type, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { API_ORIGIN, buildApiUrl } from "@/services/api";
@@ -23,9 +23,14 @@ type ContractView = {
   signedAt?: string | null;
   signerName?: string | null;
   canSign: boolean;
+  serverNow: string;
 };
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
+const formatSigningDate = (value: string, timeZone: string, includeTime: boolean) => new Intl.DateTimeFormat("en-CA", {
+  timeZone, year: "numeric", month: "long", day: "numeric",
+  ...(includeTime ? { hour: "numeric", minute: "2-digit", timeZoneName: "short" } : {}),
+}).format(new Date(value));
 
 export default function PublicContractSign() {
   const { token = "" } = useParams();
@@ -34,6 +39,11 @@ export default function PublicContractSign() {
   const [signatureMode, setSignatureMode] = useState<"DRAWN" | "TYPED">("DRAWN");
   const [drawnSignature, setDrawnSignature] = useState<string | null>(null);
   const [placement, setPlacement] = useState<SignaturePlacement | null>(null);
+  const [datePreviewAt, setDatePreviewAt] = useState<string | null>(null);
+  const [datePlacement, setDatePlacement] = useState<SignaturePlacement | null>(null);
+  const [includeTime, setIncludeTime] = useState(false);
+  const [activeTool, setActiveTool] = useState<"signature" | "date">("signature");
+  const [dateBusy, setDateBusy] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [pdfReady, setPdfReady] = useState(false);
   const [pdfVersion, setPdfVersion] = useState(0);
@@ -42,6 +52,7 @@ export default function PublicContractSign() {
   const [error, setError] = useState("");
   const baseUrl = buildApiUrl(`/public/contracts/${encodeURIComponent(token)}`);
   const onPdfReady = useCallback((ready: boolean) => setPdfReady(ready), []);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   useEffect(() => {
     let active = true;
@@ -60,13 +71,42 @@ export default function PublicContractSign() {
   const signaturePreview: SignaturePreview | null = signatureMode === "TYPED"
     ? name.trim().length >= 2 ? { kind: "TYPED", text: name.trim() } : null
     : drawnSignature ? { kind: "DRAWN", dataUrl: drawnSignature } : null;
-  const canSubmit = Boolean(view?.canSign && pdfReady && name.trim().length >= 2 && signaturePreview && placement && agreed && !submitting);
+  const datePreview = datePreviewAt ? formatSigningDate(datePreviewAt, timeZone, includeTime) : null;
+  const canSubmit = Boolean(view?.canSign && pdfReady && name.trim().length >= 2 && signaturePreview && placement && agreed && (!datePreviewAt || datePlacement) && !submitting && !dateBusy);
+
+  const addCurrentDate = async () => {
+    setDateBusy(true);
+    setError("");
+    try {
+      const response = await fetch(baseUrl, { cache: "no-store", referrerPolicy: "no-referrer" });
+      if (!response.ok) throw new Error("Could not get the current date. Please try again.");
+      const data = await response.json() as ContractView;
+      if (!data.canSign || !data.serverNow) throw new Error("This signing link is no longer available. Refresh the page.");
+      setDatePreviewAt(data.serverNow);
+      setActiveTool("date");
+      document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not get the current date.");
+    } finally {
+      setDateBusy(false);
+    }
+  };
 
   const sign = async () => {
     if (!view?.canSign || !placement || !signaturePreview || !canSubmit) return;
     setSubmitting(true);
     setError("");
     try {
+      if (datePreviewAt) {
+        const check = await fetch(baseUrl, { cache: "no-store", referrerPolicy: "no-referrer" });
+        if (!check.ok) throw new Error("Could not verify the current date. Please try again.");
+        const data = await check.json() as ContractView;
+        if (!data.canSign || !data.serverNow) throw new Error("This signing link is no longer available. Refresh the page.");
+        if (formatSigningDate(data.serverNow, timeZone, false) !== formatSigningDate(datePreviewAt, timeZone, false)) {
+          setDatePreviewAt(data.serverNow);
+          throw new Error("The date changed while this page was open. Review the updated date, then sign again.");
+        }
+      }
       const response = await fetch(`${baseUrl}/sign`, {
         method: "POST",
         cache: "no-store",
@@ -75,6 +115,7 @@ export default function PublicContractSign() {
         body: JSON.stringify({
           signerName: name.trim(), agreed: true, placement,
           signature: signatureMode === "DRAWN" ? { kind: "DRAWN", dataUrl: drawnSignature } : { kind: "TYPED" },
+          ...(datePreviewAt && datePlacement ? { dateStamp: { placement: datePlacement, includeTime, timeZone } } : {}),
         }),
       });
       const result = await response.json().catch(() => null);
@@ -93,6 +134,7 @@ export default function PublicContractSign() {
         signedAt: result.signedAt || current.signedAt,
       }));
       setPlacement(null);
+      setDatePlacement(null);
       setPdfVersion((current) => current + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sign the contract.");
@@ -130,7 +172,8 @@ export default function PublicContractSign() {
             <p className="mt-1 text-sm text-[#52646f]">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
         </section>
         <div id="contract-pdf" className="min-w-0"><ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
-            onPlace={view.canSign ? setPlacement : () => {}} onReady={onPdfReady} version={pdfVersion} /></div>
+            onPlace={view.canSign ? setPlacement : () => {}} activeTool={activeTool} datePlacement={view.canSign ? datePlacement : null} datePreview={view.canSign ? datePreview : null}
+            onPlaceDate={view.canSign ? setDatePlacement : () => {}} onReady={onPdfReady} version={pdfVersion} /></div>
 
         <aside className="min-w-0 border-t border-[#d7e1e5] bg-white xl:border-l xl:border-t-0">
           <div className="p-5 sm:p-6 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto">
@@ -161,7 +204,7 @@ export default function PublicContractSign() {
               </div>
               <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Place on document</p>
                 <p className="mt-1 text-sm leading-6 text-[#52646f]">{placement ? `Placed on page ${placement.page}. Drag to move it or use the corner handle to resize it.` : "Click a location on any PDF page to place your signature."}</p>
-                {!placement && signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Move className="mr-2 h-4 w-4" />Choose position</Button>}
+                {signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setActiveTool("signature"); document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Move className="mr-2 h-4 w-4" />{placement ? `Move signature on page ${placement.page}` : "Choose position"}</Button>}
                 {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#4f8b38]"><Check className="h-4 w-4" />Signature position selected</div>}
                 {placement && <div className="mt-4 space-y-3">
                   <label className="block text-xs font-medium text-[#52646f]" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
@@ -173,6 +216,18 @@ export default function PublicContractSign() {
                     onChange={(event) => setPlacement((current) => current && { ...current, height: Math.min(Number(event.target.value) / 100, 1 - current.y) })}
                     className="w-full accent-[#377fa8]" />
                 </div>}
+              </div>
+              <div className="mt-6 border-t border-[#e2e9ec] pt-5">
+                <p className="text-sm font-medium">Date on document</p>
+                {datePreview ? <>
+                  <output aria-label="Current signing date" className="mt-3 block border border-[#cbd7db] bg-[#fbfcfd] px-3 py-2 text-sm font-medium">{datePreview}</output>
+                  <button type="button" role="switch" aria-checked={includeTime} onClick={() => setIncludeTime((current) => !current)} className="mt-3 flex w-full items-center justify-between text-left text-sm">
+                    <span>Include time</span><span aria-hidden="true" className={`flex h-5 w-9 items-center rounded-full p-0.5 ${includeTime ? "bg-[#377fa8]" : "bg-[#a9b8be]"}`}><span className={`h-4 w-4 rounded-full bg-white transition-transform ${includeTime ? "translate-x-4" : ""}`} /></span>
+                  </button>
+                  <p className="mt-2 text-xs text-[#657781]">The final date and time are recorded when you sign.</p>
+                  <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setActiveTool("date"); document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Move className="mr-2 h-4 w-4" />{datePlacement ? `Move date on page ${datePlacement.page}` : "Place date on PDF"}</Button>
+                  <Button type="button" variant="ghost" className="mt-2 w-full" onClick={() => { setDatePreviewAt(null); setDatePlacement(null); setActiveTool("signature"); }}><X className="mr-2 h-4 w-4" />Remove date</Button>
+                </> : <Button type="button" variant="outline" disabled={dateBusy} className="mt-3 w-full" onClick={addCurrentDate}>{dateBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarDays className="mr-2 h-4 w-4" />}Add current date</Button>}
               </div>
               <label className="mt-6 flex items-start gap-3 border-t border-[#e2e9ec] pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-[#377fa8]" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
               {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}

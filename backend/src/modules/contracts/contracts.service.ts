@@ -54,6 +54,7 @@ export class ContractsService {
         this.signingHandlersInitialized = true;
         eventBus.on('contract.customerSigned', (event) => this.emailOwnerForSignature(event.tenantId, event.contractId), 'contracts.email-owner-for-signature');
         eventBus.on('contract.signed', (event) => this.emailFinalSignedCopies(event.tenantId, event.contractId), 'contracts.email-final-signed-copies');
+        eventBus.on('contract.declined', (event) => this.emailDeclineNotice(event.tenantId, event.contractId), 'contracts.email-decline-notice');
     }
 
     private async sendSigningEmail(tenantId: string, contract: any, recipient: string, subject: string, message: string, fileId: string, signingLink?: string) {
@@ -172,6 +173,30 @@ export class ContractsService {
                 });
             if (!attempt.executed && attempt.skippedReason !== 'duplicate') throw new ConflictError(`Final contract email for ${role} is still processing or needs review.`);
         }
+    }
+
+    async emailDeclineNotice(tenantId: string, contractId: string) {
+        const contract = await db.contract.findFirst({ where: { id: contractId, tenantId, status: 'CANCELLED', signingStatus: 'DECLINED' } });
+        if (!contract?.declinedAt) return;
+        const recipient = contract.declinedByRole === 'CUSTOMER' ? contract.ownerSignerEmail : contract.signingRecipientEmail;
+        if (!recipient) return;
+        const key = automationIdempotencyService.buildKey(tenantId, 'contract.declined', 'Contract', contractId, `email:${recipient.toLowerCase()}`);
+        const attempt = await automationIdempotencyService.runOnce(tenantId, key,
+            { eventName: 'contract.declined', entityType: 'Contract', entityId: contractId, actionType: 'email' },
+            async () => {
+                const company = await this.getCompanyProfile(tenantId);
+                const reason = contract.declineReason ? ` Reason: ${contract.declineReason}` : '';
+                const message = `Contract ${contract.contractNumber} was declined on ${new Date(contract.declinedAt).toISOString()}.${reason} No further signatures can be added.`;
+                const delivery = await tenantMailerService.sendTenantEmail({
+                    tenantId, useSystemSender: true, preferredUserId: contract.ownerSignerUserId || undefined,
+                    to: recipient, subject: `Contract ${contract.contractNumber} declined`,
+                    html: `<p>${this.escapeHtml(company.companyName)}: ${this.escapeHtml(message)}</p>`,
+                    text: `${company.companyName}\n\n${message}`,
+                    relatedEntityType: 'Contract', relatedEntityId: contractId,
+                });
+                if (!delivery.sent) throw new ServiceUnavailableError(`Contract decline email failed. ${delivery.error || 'Check mail settings.'}`);
+            });
+        if (!attempt.executed && attempt.skippedReason !== 'duplicate') throw new ConflictError('Contract decline email needs review.');
     }
 
     private escapeHtml(value: string | null | undefined) {
@@ -368,6 +393,7 @@ export class ContractsService {
             await domainEventOutbox.enqueue(tx, 'contract.declined', {
                 ...base,
                 reason: typeof overrides.reason === 'string' ? overrides.reason : undefined,
+                declinedByRole: typeof overrides.declinedByRole === 'string' ? overrides.declinedByRole : undefined,
             }, { entityType: 'Contract', entityId: contract.id, dedupeKey: `contract.declined:${contract.id}` });
         }
         if (status === 'EXPIRED') {
@@ -507,6 +533,9 @@ export class ContractsService {
             if (data.status === 'ACTIVE') {
                 throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
             }
+            if (data.status === 'CANCELLED') {
+                throw new BadRequestError('Use the decline action to record who declined the contract.', ErrorCodes.INVALID_INPUT);
+            }
             const links = await this.validateContractLinks(tenantId, {
                 kind: data.kind ?? existing.kind ?? 'SALES',
                 clientId: data.clientId === undefined ? existing.clientId : data.clientId,
@@ -627,8 +656,9 @@ export class ContractsService {
     async updateStatus(id: string, tenantId: string, status: ContractStatus, actorUserId?: string, eventOverrides: Record<string, unknown> = {}) {
         if (status === 'SENT') return this.send(id, tenantId, actorUserId);
         if (status === 'ACTIVE') throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
+        if (status === 'CANCELLED') return this.decline(id, tenantId, actorUserId, typeof eventOverrides.reason === 'string' ? eventOverrides.reason : undefined);
         const transition = await this.transitionStatus(id, tenantId, status, eventOverrides);
-        if (['CANCELLED', 'EXPIRED'].includes(status)) {
+        if (status === 'EXPIRED') {
             await db.contract.updateMany({ where: { id, tenantId }, data: { signingStatus: 'REVOKED', signingTokenHash: null, signingTokenEncrypted: null } });
         }
         return transition.contract;
@@ -949,22 +979,61 @@ export class ContractsService {
         throw new BadRequestError('The recipient must sign through the secure signing link.', ErrorCodes.INVALID_INPUT);
     }
 
-    async decline(id: string, tenantId: string, actorUserId?: string, reason?: string) {
-        const transition = await this.transitionStatus(id, tenantId, 'CANCELLED', { reason });
-        await db.contract.updateMany({ where: { id, tenantId }, data: { signingStatus: 'REVOKED', signingTokenHash: null, signingTokenEncrypted: null } });
-        if (transition.changed) {
-            activityLogger.log({
-                tenantId,
-                entityType: 'Contract',
-                entityId: id,
-                action: 'STATUS_CHANGE',
-                module: 'contracts',
-                description: `Contract "${transition.contract.contractNumber}" declined${reason ? `: ${reason}` : ''}`,
-                userId: actorUserId,
-                metadata: reason ? { reason } : undefined,
-            });
+    private async declineRecord(contract: any, role: 'CUSTOMER' | 'OWNER' | 'TEAM', reason?: string, actorUserId?: string, tokenHash?: string) {
+        if (!['DRAFT', 'SENT'].includes(contract.status) || (contract.status === 'DRAFT' && role !== 'TEAM')) {
+            throw new ConflictError('This contract can no longer be declined.');
         }
-        return transition.contract;
+        const ready = ['ISSUED', 'OPENED', 'VIEWED', 'OWNER_ISSUED', 'OWNER_OPENED', 'OWNER_VIEWED'];
+        if (contract.status === 'SENT' && !ready.includes(contract.signingStatus)) {
+            throw new ConflictError('Signing is in progress. Refresh and try again.');
+        }
+        const normalizedReason = reason?.trim() || null;
+        if (normalizedReason && normalizedReason.length > 1000) throw new BadRequestError('Decline reason must be 1000 characters or fewer.');
+        const declinedAt = new Date();
+        const result = await prisma.$transaction(async (tx) => {
+            const changed = await tx.contract.updateMany({
+                where: { id: contract.id, tenantId: contract.tenantId, status: contract.status,
+                    signingStatus: contract.status === 'DRAFT' ? (contract.signingStatus || null) : { in: ready },
+                    ...(tokenHash ? { [role === 'OWNER' ? 'ownerSigningTokenHash' : 'signingTokenHash']: tokenHash } : {}),
+                },
+                data: { status: 'CANCELLED', signingStatus: 'DECLINED', declinedAt, declinedByRole: role,
+                    declinedByEmail: role === 'CUSTOMER' ? contract.signingRecipientEmail : role === 'OWNER' ? contract.ownerSignerEmail : null,
+                    declinedByUserId: actorUserId || null, declineReason: normalizedReason,
+                    signingTokenEncrypted: null, ownerSigningTokenEncrypted: null, signingProcessingAt: null },
+            });
+            if (changed.count !== 1) throw new ConflictError('Contract changed while declining. Refresh and try again.');
+            const updated = await contractsRepository.findById(contract.id, contract.tenantId, tx);
+            if (!updated) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+            await tx.salesReminderSchedule.updateMany({
+                where: { tenantId: contract.tenantId, entityType: 'Contract', entityId: contract.id, status: 'SCHEDULED' },
+                data: { status: 'CANCELLED', cancelledAt: declinedAt },
+            });
+            await this.enqueueStatusEvent(tx, updated, contract.tenantId, 'CANCELLED', { reason: normalizedReason, declinedByRole: role });
+            return toContractResponseDto(updated);
+        });
+        activityLogger.log({ tenantId: contract.tenantId, entityType: 'Contract', entityId: contract.id,
+            action: 'STATUS_CHANGE', module: 'contracts',
+            description: `Contract "${contract.contractNumber}" declined by ${role.toLowerCase()}${normalizedReason ? `: ${normalizedReason}` : ''}`,
+            userId: actorUserId, metadata: { declinedAt, declinedByRole: role,
+                declinedByEmail: role === 'CUSTOMER' ? contract.signingRecipientEmail : role === 'OWNER' ? contract.ownerSignerEmail : null,
+                reason: normalizedReason } });
+        return result;
+    }
+
+    async decline(id: string, tenantId: string, actorUserId?: string, reason?: string) {
+        const contract = await contractsRepository.findById(id, tenantId);
+        if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (contract.status === 'CANCELLED') return toContractResponseDto(contract);
+        return this.declineRecord(contract, 'TEAM', reason, actorUserId);
+    }
+
+    async declinePublicContract(token: string, reason?: string) {
+        const { contract, hash, role } = await this.findBySigningToken(token);
+        if (contract.status === 'CANCELLED' && contract.signingStatus === 'DECLINED') {
+            return { declinedAt: contract.declinedAt, declinedByRole: contract.declinedByRole, declineReason: contract.declineReason };
+        }
+        const updated = await this.declineRecord(contract, role === 'owner' ? 'OWNER' : 'CUSTOMER', reason, undefined, hash);
+        return { declinedAt: updated.declinedAt, declinedByRole: updated.declinedByRole, declineReason: updated.declineReason };
     }
 
     private async renderContractPdf(contract: any, signature?: { signerName: string; signedAt: Date; documentHash: string }, tenantId?: string): Promise<{ buffer: Buffer; fileName: string }> {
@@ -1166,6 +1235,9 @@ export class ContractsService {
         if (contract.signedFileId) {
             return this.readStoredPdf(tenantId, contract.signedFileId);
         }
+        if (contract.status === 'CANCELLED' && contract.customerSignedFileId) {
+            return this.readStoredPdf(tenantId, contract.customerSignedFileId);
+        }
         if (contract.status !== 'DRAFT') {
             if (contract.sentFileId) return this.readStoredPdf(tenantId, contract.sentFileId);
             throw new ServiceUnavailableError('The sent contract PDF is missing. Review its Documents before proceeding.');
@@ -1243,14 +1315,16 @@ export class ContractsService {
         const allowed = role === 'owner'
             ? ['OWNER_ISSUED', 'OWNER_OPENED', 'OWNER_VIEWED', 'OWNER_PROCESSING', 'SIGNED']
             : ['ISSUED', 'OPENED', 'VIEWED', 'PROCESSING', 'CUSTOMER_SIGNED', 'OWNER_ISSUED', 'OWNER_OPENED', 'OWNER_VIEWED', 'OWNER_PROCESSING', 'SIGNED'];
-        if (!contract || !contract.signingSnapshot || !['SENT', 'ACTIVE'].includes(contract.status) ||
-            !expiresAt || new Date(expiresAt).getTime() <= Date.now() || !allowed.includes(contract.signingStatus)) {
+        const declined = contract?.status === 'CANCELLED' && contract.signingStatus === 'DECLINED';
+        if (!contract || !contract.signingSnapshot || (!declined && !['SENT', 'ACTIVE'].includes(contract.status)) ||
+            (!declined && (!expiresAt || new Date(expiresAt).getTime() <= Date.now() || !allowed.includes(contract.signingStatus)))) {
             throw new NotFoundError('This signing link is invalid or has expired. Request a new link.', ErrorCodes.RESOURCE_NOT_FOUND);
         }
         return { contract, hash, role, expiresAt };
     }
 
     private async recordPublicView(contract: any, role: 'customer' | 'owner', phase: 'open' | 'view') {
+        if (contract.status !== 'SENT') return;
         if (role === 'owner') {
             await db.contract.updateMany({
                 where: { id: contract.id, tenantId: contract.tenantId, status: 'SENT',
@@ -1295,14 +1369,19 @@ export class ContractsService {
             signedAt: contract.signedAt,
             signerName: role === 'owner' ? contract.ownerSignerName : contract.signerName,
             customerSignedAt: contract.customerSignedAt,
+            declinedAt: contract.declinedAt,
+            declinedByRole: contract.declinedByRole,
+            declineReason: contract.declineReason,
             canSign: contract.status === 'SENT' && (role === 'owner'
                 ? ['OWNER_ISSUED', 'OWNER_OPENED', 'OWNER_VIEWED'].includes(contract.signingStatus)
                 : ['ISSUED', 'OPENED', 'VIEWED'].includes(contract.signingStatus)),
+            canDecline: contract.status === 'SENT' && ['ISSUED', 'OPENED', 'VIEWED', 'OWNER_ISSUED', 'OWNER_OPENED', 'OWNER_VIEWED'].includes(contract.signingStatus),
         };
     }
 
     async getPublicSigningPdf(token: string) {
         const { contract, role } = await this.findBySigningToken(token);
+        if (contract.status === 'CANCELLED') throw new ConflictError('This contract was declined and is no longer available for signing.');
         await this.recordPublicView(contract, role, 'view');
         const fileId = contract.signedFileId || contract.customerSignedFileId || contract.sentFileId;
         if (!fileId) throw new ServiceUnavailableError('The contract PDF is not available. Please ask the sender to resend it.');

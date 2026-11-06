@@ -3,6 +3,8 @@ import { useParams } from "react-router-dom";
 import { CalendarDays, Check, CheckCircle2, Download, FileSignature, Loader2, LockKeyhole, Move, PenLine, Type, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { API_ORIGIN, buildApiUrl } from "@/services/api";
 import { ContractSignaturePad } from "@/features/contracts/components/ContractSignaturePad";
 import { ContractSigningPdfViewer, type SignaturePlacement, type SignaturePreview } from "@/features/contracts/components/ContractSigningPdfViewer";
@@ -23,6 +25,10 @@ type ContractView = {
   signedAt?: string | null;
   signerName?: string | null;
   canSign: boolean;
+  canDecline?: boolean;
+  declinedAt?: string | null;
+  declinedByRole?: string | null;
+  declineReason?: string | null;
   serverNow: string;
 };
 
@@ -49,6 +55,8 @@ export default function PublicContractSign() {
   const [pdfVersion, setPdfVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
   const [error, setError] = useState("");
   const baseUrl = buildApiUrl(`/public/contracts/${encodeURIComponent(token)}`);
   const onPdfReady = useCallback((ready: boolean) => setPdfReady(ready), []);
@@ -143,6 +151,30 @@ export default function PublicContractSign() {
     }
   };
 
+  const decline = async () => {
+    if (!view?.canDecline || submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const response = await fetch(`${baseUrl}/decline`, {
+        method: "POST", cache: "no-store", referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: declineReason.trim() }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.message || "Could not decline the contract. Refresh and try again.");
+      setView((current) => current && ({ ...current, canSign: false, canDecline: false,
+        declinedAt: result.declinedAt, declinedByRole: result.declinedByRole, declineReason: result.declineReason }));
+      setDeclineOpen(false);
+      setPlacement(null);
+      setDatePlacement(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not decline the contract.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const logoUrl = view?.company.logoUrl && /^https?:\/\//i.test(view.company.logoUrl)
     ? view.company.logoUrl
     : view?.company.logoUrl?.startsWith("/uploads/")
@@ -171,9 +203,9 @@ export default function PublicContractSign() {
             <h1 className="mt-1 break-words text-xl font-semibold sm:text-2xl">{view.contract.title}</h1>
             <p className="mt-1 text-sm text-[#52646f]">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
         </section>
-        <div id="contract-pdf" className="min-w-0"><ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
+        <div id="contract-pdf" className="min-w-0">{view.declinedAt ? <div className="flex min-h-72 items-center justify-center bg-[#f5f7f8] px-6 text-center text-sm text-[#52646f]">This signing request has ended. The document remains in the contract record.</div> : <ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
             onPlace={view.canSign ? setPlacement : () => {}} activeTool={activeTool} datePlacement={view.canSign ? datePlacement : null} datePreview={view.canSign ? datePreview : null}
-            onPlaceDate={view.canSign ? setDatePlacement : () => {}} onReady={onPdfReady} version={pdfVersion} /></div>
+            onPlaceDate={view.canSign ? setDatePlacement : () => {}} onReady={onPdfReady} version={pdfVersion} />}</div>
 
         <aside className="min-w-0 border-t border-[#d7e1e5] bg-white xl:border-l xl:border-t-0">
           <div className="p-5 sm:p-6 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto">
@@ -181,7 +213,12 @@ export default function PublicContractSign() {
               <div className={view.customerSignedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
               <div className={view.signedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
             </div>
-            {view.signedAt ? <div className="py-6 text-center">
+            {view.declinedAt ? <div className="py-6 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700"><X className="h-7 w-7" /></div>
+              <h2 className="mt-5 text-xl font-semibold">Contract declined</h2>
+              <p className="mt-2 text-sm leading-6 text-[#52646f]">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
+              {view.declineReason && <p className="mt-3 break-words text-sm text-[#52646f]">Reason: {view.declineReason}</p>}
+            </div> : view.signedAt ? <div className="py-6 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf6e9] text-[#4f8b38]"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract fully signed</h2>
               <p className="mt-2 text-sm leading-6 text-[#52646f]">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
@@ -234,9 +271,18 @@ export default function PublicContractSign() {
               <Button type="button" onClick={sign} disabled={!canSubmit} className="mt-5 h-11 w-full bg-[#377fa8] text-white hover:bg-[#2a688c]">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
               <Button variant="ghost" className="mt-2 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />{view.role === "owner" ? "Open customer-signed PDF" : "Open original PDF"}</a></Button>
             </> : <div className="py-8 text-sm text-[#52646f]">This contract is being processed. Please refresh in a moment.</div>}
+            {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
           </div>
         </aside>
       </div>
     </div>}
+    <Dialog open={declineOpen} onOpenChange={(open) => { if (!submitting) setDeclineOpen(open); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Stop this signing request?</DialogTitle><DialogDescription>Declining ends this signing request for both parties. Any signature already recorded will stay in the contract history.</DialogDescription></DialogHeader>
+        <div className="space-y-2"><label htmlFor="decline-reason" className="text-sm font-medium">Reason (optional)</label><Textarea id="decline-reason" maxLength={1000} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Tell the other party why you are declining" /></div>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <DialogFooter><Button type="button" variant="outline" disabled={submitting} onClick={() => setDeclineOpen(false)}>Keep reviewing</Button><Button type="button" variant="destructive" disabled={submitting} onClick={decline}>{submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </main>;
 }

@@ -143,7 +143,12 @@ export class ContractsController {
     async decline(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
-            const contract = await contractsService.decline(req.params.id, tenantId, req.user?.userId, req.body?.reason);
+            const reason = req.body?.reason;
+            if (reason !== undefined && (typeof reason !== 'string' || reason.length > 1000)) {
+                res.status(422).json({ message: 'Decline reason must be 1000 characters or fewer.' });
+                return;
+            }
+            const contract = await contractsService.decline(req.params.id, tenantId, req.user?.userId, reason);
             res.json(contract);
         } catch (e) { next(e); }
     }

@@ -5,15 +5,15 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContractsPage from "./Contracts";
 
-const { apiGet, apiPost, createContract, deleteContract, downloadContractPdf, getClients, getContractById, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
+const { apiGet, apiPost, createContract, declineContract, deleteContract, downloadContractPdf, getClients, getContractById, getContractContacts, getContracts, getDealById, getDeals, getQuoteById, getQuotes, sendContract, toastError, toastSuccess } = vi.hoisted(() => ({
   apiGet: vi.fn(), apiPost: vi.fn(), createContract: vi.fn(), getClients: vi.fn(), getContractContacts: vi.fn(),
-  deleteContract: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(),
+  declineContract: vi.fn(), deleteContract: vi.fn(), downloadContractPdf: vi.fn(), getContractById: vi.fn(),
   getContracts: vi.fn(), getDealById: vi.fn(), getDeals: vi.fn(), getQuoteById: vi.fn(),
   getQuotes: vi.fn(), sendContract: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn(),
 }));
 
 vi.mock("@/features/contracts", () => ({
-  createContract, deleteContract, downloadContractPdf, getContractById, getContractContacts, getContracts, sendContract,
+  createContract, declineContract, deleteContract, downloadContractPdf, getContractById, getContractContacts, getContracts, sendContract,
 }));
 vi.mock("@/lib/access-control", () => ({ canAccessFeature: (feature: string) => feature !== "files" }));
 vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
@@ -48,6 +48,7 @@ describe("contract list actions", () => {
     getContracts.mockReset().mockResolvedValue({ data: [] });
     getContractById.mockReset();
     deleteContract.mockReset().mockResolvedValue(undefined);
+    declineContract.mockReset();
     downloadContractPdf.mockReset().mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:contract-pdf") });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
@@ -98,6 +99,30 @@ describe("contract list actions", () => {
     const create = [...document.body.querySelectorAll("button")].find((item) => item.textContent?.includes("Create Contract"));
     await act(async () => create?.click());
     await vi.waitFor(() => expect(document.querySelector('[data-testid="creator-url"]')?.textContent).toBe("/contracts/new"));
+  });
+
+  it("confirms decline with an optional reason from contract detail", async () => {
+    const contract = { id: "contract-1", contractNumber: "CT-001", title: "Service agreement", status: "SENT", signingStatus: "OWNER_ISSUED",
+      customerSignedAt: "2026-05-02T10:30:00.000Z", client: { id: "client-1", clientName: "Acme" }, contact: null,
+      startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z", value: 2500, currency: "CAD",
+      createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-02T00:00:00.000Z" };
+    const declined = { ...contract, status: "CANCELLED", declinedAt: "2026-05-03T00:00:00.000Z", declinedByRole: "TEAM", declineReason: "Terms changed" };
+    getContracts.mockResolvedValueOnce({ data: [contract] }).mockResolvedValue({ data: [declined] });
+    declineContract.mockResolvedValue(declined);
+    await renderAt("contractId=contract-1");
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("CT-001"));
+    await act(async () => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Decline")?.click());
+    expect(declineContract).not.toHaveBeenCalled();
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#crm-decline-reason')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reason, "Terms changed");
+      reason.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.includes("Confirm decline"))?.click());
+    expect(declineContract).toHaveBeenCalledWith("contract-1", "Terms changed");
+    expect(document.body.textContent).toContain("Declined");
+    expect(document.body.textContent).toContain("Terms changed");
+    expect(document.body.textContent).toContain("Download customer-signed PDF");
   });
 
   it("resends to the saved signing recipient with a stable request ID", async () => {

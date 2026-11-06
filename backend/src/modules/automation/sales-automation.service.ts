@@ -895,7 +895,8 @@ class SalesAutomationService {
       add('update_customer_lifecycle');
     }
     if (triggerType === 'contract.declined') {
-      add('create_contract_declined_followup_task', { channel: 'TASK' });
+      add('cancel_contract_reminders');
+      add('create_contract_followup_task', { channel: 'TASK' });
       add('notify_owner', { channel: 'NOTIFICATION' });
     }
     if (triggerType === 'contract.expiring' || triggerType === 'contract.expired') {

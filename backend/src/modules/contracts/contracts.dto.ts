@@ -67,6 +67,11 @@ export interface ContractResponseDto {
     ownerViewedAt: Date | null;
     ownerOpenedAt: Date | null;
     ownerSignedAt: Date | null;
+    declinedAt: Date | null;
+    declinedByRole: string | null;
+    declinedByEmail: string | null;
+    declinedByUserId: string | null;
+    declineReason: string | null;
     ownerSignerName: string | null;
     ownerSigningEmailSentAt: Date | null;
     signedFileId: string | null;
@@ -118,6 +123,11 @@ export function toContractResponseDto(c: ContractWithRelations): ContractRespons
         ownerViewedAt: c.ownerViewedAt,
         ownerOpenedAt: c.ownerOpenedAt,
         ownerSignedAt: c.ownerSignedAt,
+        declinedAt: c.declinedAt,
+        declinedByRole: c.declinedByRole,
+        declinedByEmail: c.declinedByEmail,
+        declinedByUserId: c.declinedByUserId,
+        declineReason: c.declineReason,
         ownerSignerName: c.ownerSignerName,
         ownerSigningEmailSentAt: c.ownerSigningEmailSentAt,
         signedFileId: c.signedFileId,

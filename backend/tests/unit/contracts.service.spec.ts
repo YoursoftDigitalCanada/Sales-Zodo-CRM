@@ -1102,12 +1102,83 @@ describe('ContractsService Sales CRM readiness', () => {
     expect(mockDb.documentMetadata.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { tenantId: 'tenant-1', fileId: 'partial-file' } }));
   });
 
-  it('revokes the signing token when a sent contract is declined', async () => {
-    mockRepository.findById.mockResolvedValue(issuedContract());
-    mockRepository.updateIfStatus.mockResolvedValue({ ...issuedContract(), status: 'CANCELLED' });
+  it('atomically declines a sent contract from the CRM and retains read-only link hashes', async () => {
+    const issued = issuedContract();
+    mockRepository.findById.mockResolvedValueOnce(issued).mockResolvedValueOnce({ ...issued, status: 'CANCELLED', signingStatus: 'DECLINED' });
     await contractsService.decline('contract-1', 'tenant-1', 'employee-1', 'Budget paused');
-    expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'contract.declined', expect.objectContaining({ tenantId: 'tenant-1', reason: 'Budget paused' }), expect.anything());
-    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ signingStatus: 'REVOKED', signingTokenHash: null }) }));
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'contract-1', tenantId: 'tenant-1', status: 'SENT', signingStatus: { in: expect.arrayContaining(['ISSUED', 'OWNER_ISSUED']) } }),
+      data: expect.objectContaining({ status: 'CANCELLED', signingStatus: 'DECLINED', declineReason: 'Budget paused', declinedByRole: 'TEAM', declinedByUserId: 'employee-1', signingTokenEncrypted: null, ownerSigningTokenEncrypted: null }),
+    }));
+    expect(domainEventOutbox.enqueue).toHaveBeenCalledWith(mockDb, 'contract.declined', expect.objectContaining({ tenantId: 'tenant-1', reason: 'Budget paused', declinedByRole: 'TEAM' }), expect.anything());
+    expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalled();
+  });
+
+  it('lets the customer decline before signing and keeps the signing link read-only', async () => {
+    const issued = issuedContract();
+    mockDb.contract.findFirst.mockResolvedValueOnce(issued).mockResolvedValue({ ...issued, status: 'CANCELLED', signingStatus: 'DECLINED', declinedAt: new Date(), declinedByRole: 'CUSTOMER', declineReason: 'Terms need changes' });
+    mockRepository.findById.mockResolvedValue({ ...issued, status: 'CANCELLED', signingStatus: 'DECLINED' });
+    await contractsService.declinePublicContract(testToken, 'Terms need changes');
+    expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ signingTokenHash: issued.signingTokenHash, status: 'SENT' }),
+      data: expect.objectContaining({ status: 'CANCELLED', declinedByRole: 'CUSTOMER', declinedByEmail: 'buyer@example.com', signingStatus: 'DECLINED' }),
+    }));
+    const view = await contractsService.getPublicSigning(testToken);
+    expect(view).toEqual(expect.objectContaining({ canSign: false, canDecline: false, declinedByRole: 'CUSTOMER', declineReason: 'Terms need changes' }));
+    await expect(contractsService.signPublicContract(testToken, 'Buyer Person')).rejects.toThrow();
+    expect(mockDb.contract.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets either party decline after the customer has signed but before the company signs', async () => {
+    for (const [token, role] of [[testToken, 'CUSTOMER'], [ownerToken, 'OWNER']] as const) {
+      jest.clearAllMocks();
+      const issued = ownerIssuedContract();
+      mockDb.contract.findFirst.mockResolvedValue(issued);
+      mockRepository.findById.mockResolvedValue({ ...issued, status: 'CANCELLED', signingStatus: 'DECLINED' });
+      mockDb.contract.updateMany.mockResolvedValue({ count: 1 });
+      mockDb.$transaction.mockImplementation(async (work) => work(mockDb));
+      await contractsService.declinePublicContract(token);
+      expect(mockDb.contract.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ signingStatus: { in: expect.arrayContaining(['OWNER_ISSUED']) } }),
+        data: expect.objectContaining({ declinedByRole: role, declinedByEmail: role === 'OWNER' ? 'owner@example.com' : 'buyer@example.com' }),
+      }));
+      expect(mockDb.contract.updateMany.mock.calls[0][0].data).not.toHaveProperty('customerSignedFileId');
+    }
+  });
+
+  it('rejects decline when signing has claimed the contract or it is fully signed', async () => {
+    mockDb.contract.findFirst.mockResolvedValueOnce(issuedContract({ signingStatus: 'PROCESSING' }));
+    await expect(contractsService.declinePublicContract(testToken)).rejects.toThrow();
+    mockDb.contract.findFirst.mockResolvedValueOnce(issuedContract());
+    mockDb.contract.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(contractsService.declinePublicContract(testToken)).rejects.toThrow('changed');
+    mockDb.contract.findFirst.mockResolvedValueOnce(ownerIssuedContract({ status: 'ACTIVE', signingStatus: 'SIGNED' }));
+    await expect(contractsService.declinePublicContract(ownerToken)).rejects.toThrow();
+    expect(domainEventOutbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps the customer-signed PDF available to the CRM after decline', async () => {
+    mockRepository.findById.mockResolvedValue(ownerIssuedContract({ status: 'CANCELLED', signingStatus: 'DECLINED' }));
+    const read = jest.spyOn(contractsService as any, 'readStoredPdf').mockResolvedValue({ buffer: Buffer.from('customer-signed'), fileName: 'customer.pdf' });
+    const pdf = await contractsService.generatePdf('contract-1', 'tenant-1');
+    expect(pdf.buffer).toEqual(Buffer.from('customer-signed'));
+    expect(read).toHaveBeenCalledWith('tenant-1', 'customer-signed-file');
+  });
+
+  it('emails the other party after decline without including another signing link', async () => {
+    mockDb.contract.findFirst.mockResolvedValue(ownerIssuedContract({ status: 'CANCELLED', signingStatus: 'DECLINED', declinedAt: new Date(), declinedByRole: 'OWNER', declineReason: 'Terms changed' }));
+    await contractsService.emailDeclineNotice('tenant-1', 'contract-1');
+    expect(tenantMailerService.sendTenantEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'buyer@example.com', subject: 'Contract CT-00001 declined',
+      text: expect.stringContaining('Terms changed'),
+    }));
+    expect((tenantMailerService.sendTenantEmail as jest.Mock).mock.calls[0][0].text).not.toContain('/contract/sign/');
+  });
+
+  it('does not let the generic draft edit bypass decline evidence', async () => {
+    mockRepository.findById.mockResolvedValue(baseContract);
+    await expect(contractsService.update('contract-1', 'tenant-1', { status: 'CANCELLED' } as any)).rejects.toThrow('decline action');
+    expect(mockRepository.updateIfStatus).not.toHaveBeenCalled();
   });
 
   it('enqueues expiry and blocks reopening a terminal contract', async () => {

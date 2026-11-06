@@ -620,6 +620,7 @@ export interface ContractReminderDueEvent extends ContractSentEvent {
 
 export interface ContractDeclinedEvent extends ContractSentEvent {
     reason?: string;
+    declinedByRole?: string;
 }
 
 export interface ContractExpiringEvent extends ContractSentEvent {

@@ -3,6 +3,7 @@ import { contractsService } from './contracts.service';
 import { publicContractSignatureSchema } from './contract-signature.schema';
 import { strictRateLimiter } from '../../common/middleware/rateLimiter.middleware';
 import { getRequestIp } from '../../common/utils/request-ip';
+import { z } from 'zod';
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -40,6 +41,17 @@ router.post('/contracts/:token/sign', strictRateLimiter, async (req, res, next) 
             placement: input.data.placement,
             dateStamp: input.data.dateStamp,
         }));
+    } catch (error) { next(error); }
+});
+
+router.post('/contracts/:token/decline', strictRateLimiter, async (req, res, next) => {
+    try {
+        const input = z.object({ reason: z.string().trim().max(1000).optional() }).safeParse(req.body ?? {});
+        if (!input.success) {
+            res.status(422).json({ message: 'Decline reason must be 1000 characters or fewer.' });
+            return;
+        }
+        res.json(await contractsService.declinePublicContract(req.params.token, input.data.reason));
     } catch (error) { next(error); }
 });
 

@@ -5972,6 +5972,11 @@ model Contract {
   ownerOpenedAt DateTime?
   ownerViewedAt DateTime?
   ownerSignedAt DateTime?
+  declinedAt DateTime?
+  declinedByRole String?
+  declinedByEmail String?
+  declinedByUserId String?
+  declineReason String? @db.Text
   ownerSigningConsentAt DateTime?
   ownerSignerName String?
   finalCustomerEmailSentAt DateTime?

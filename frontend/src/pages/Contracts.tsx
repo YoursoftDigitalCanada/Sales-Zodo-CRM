@@ -517,6 +517,7 @@ function ContractDetailDialog({
   onDownload,
   onViewPdf,
   onAction,
+  onDecline,
   onCreateInvoice,
   onSend,
   onRemindOwner,
@@ -535,6 +536,7 @@ function ContractDetailDialog({
   onDownload: (contract: ContractEntity) => void;
   onViewPdf: (contract: ContractEntity) => void;
   onAction: (label: string, action: () => Promise<unknown>) => void;
+  onDecline: (contract: ContractEntity) => void;
   onCreateInvoice: (contract: ContractEntity) => void;
   onSend: (contract: ContractEntity) => void;
   onRemindOwner: (contract: ContractEntity) => void;
@@ -571,9 +573,12 @@ function ContractDetailDialog({
             <DetailRow label="Fully signed at" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : awaitingCompany(contract) ? contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending" : "Pending signatures"} />
             {contract.signerName && <DetailRow label="Customer signer" value={contract.signerName} />}
             {contract.ownerSignerName && <DetailRow label="Company signer" value={contract.ownerSignerName} />}
+            {contract.declinedAt && <DetailRow label="Declined at" value={new Date(contract.declinedAt).toLocaleString()} />}
+            {contract.declinedByRole && <DetailRow label="Declined by" value={contract.declinedByRole === "OWNER" ? "Company signer" : contract.declinedByRole === "CUSTOMER" ? "Customer" : "Team member"} />}
           </div>
+          {contract.declineReason && <p className="border-l-2 border-red-300 pl-3 text-sm text-[#475569]">Reason: {contract.declineReason}</p>}
 
-          {["SENT", "ACTIVE", "COMPLETED"].includes(contract.status) && <section aria-label="Signing progress" className="border-b border-[#e2e8f0] pb-4">
+          {(["SENT", "ACTIVE", "COMPLETED"].includes(contract.status) || (contract.status === "CANCELLED" && Boolean(contract.customerSignedAt))) && <section aria-label="Signing progress" className="border-b border-[#e2e8f0] pb-4">
             <h3 className="mb-3 text-sm font-semibold text-[#0F172A]">Signing progress</h3>
             <ol className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               {([
@@ -630,8 +635,8 @@ function ContractDetailDialog({
         <DialogFooter className="max-h-[42svh] shrink-0 overflow-y-auto border-t border-[rgba(15,23,42,0.08)] bg-white px-4 py-3 sm:max-h-none sm:flex-row sm:flex-wrap sm:justify-end sm:gap-2 sm:space-x-0 sm:px-6 sm:py-4">
           {canUpdate && canSendContract(contract) && <Button className="w-full sm:w-auto" onClick={() => onSend(contract)} style={{ background: "#0F766E" }}><Send className="mr-2 h-4 w-4" />{contract.status === "SENT" ? "Resend" : "Send"}</Button>}
           {canUpdate && canRemindCompanySigner(contract) && <Button className="w-full sm:w-auto" variant="outline" disabled={remindingOwner} onClick={() => onRemindOwner(contract)}>{remindingOwner ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}Remind company signer</Button>}
-          {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract declined", () => declineContract(contract.id))}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
-          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : "Download PDF"}</Button>
+          {canUpdate && contract.status === "SENT" && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDecline(contract)}><XCircle className="mr-2 h-4 w-4" />Decline</Button>}
+          <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : contract.status === "CANCELLED" && contract.customerSignedAt ? "Download customer-signed PDF" : "Download PDF"}</Button>
           {contract.signedFileId ? <span className="flex min-h-9 items-center text-sm text-[#64748B]">Signed copy saved to Documents</span> : canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
           {canCreateInvoice && contract.kind !== "CONTRACTOR" && contract.showValue !== false && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
           {canDelete && contract.status === "DRAFT" && <Button variant="outline" className="w-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
@@ -819,6 +824,9 @@ export default function ContractsPage() {
   const [remindingOwnerId, setRemindingOwnerId] = useState<string | null>(null);
   const ownerReminderRequestIds = useRef(new Map<string, string>());
   const [contractToDelete, setContractToDelete] = useState<ContractEntity | null>(null);
+  const [contractToDecline, setContractToDecline] = useState<ContractEntity | null>(null);
+  const [declineReason, setDeclineReason] = useState("");
+  const [declining, setDeclining] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [detailError, setDetailError] = useState(false);
@@ -1007,6 +1015,23 @@ export default function ContractsPage() {
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Action failed");
       return undefined;
+    }
+  };
+
+  const confirmDecline = async () => {
+    if (!contractToDecline || declining) return;
+    setDeclining(true);
+    try {
+      const updated = await declineContract(contractToDecline.id, declineReason.trim());
+      toast.success("Contract declined");
+      setContractToDecline(null);
+      setDeclineReason("");
+      if (selectedContract?.id === updated.id) setSelectedContract(updated);
+      await load();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Could not decline contract");
+    } finally {
+      setDeclining(false);
     }
   };
 
@@ -1457,7 +1482,7 @@ export default function ContractsPage() {
                                   {canUpdate && canRemindCompanySigner(contract) && <DropdownMenuItem disabled={Boolean(remindingOwnerId)} onClick={() => void remindCompanySigner(contract)} className="rounded-md"><Mail size={14} className="mr-2" /> Remind company signer</DropdownMenuItem>}
                                   {contract.signedFileId && <DropdownMenuItem onClick={() => setPreviewContract(contract)} className="rounded-md"><FileSignature size={14} className="mr-2" />View signed document</DropdownMenuItem>}
                                   {canUpdate && contract.status === "SENT" && (
-                                    <DropdownMenuItem onClick={() => runAction("Contract declined", () => declineContract(contract.id))} className="rounded-md text-red-600 focus:text-red-600">
+                                    <DropdownMenuItem onClick={() => setContractToDecline(contract)} className="rounded-md text-red-600 focus:text-red-600">
                                       <XCircle size={14} className="mr-2" /> Decline
                                     </DropdownMenuItem>
                                   )}
@@ -1502,6 +1527,7 @@ export default function ContractsPage() {
         onDownload={downloadPdf} 
         onViewPdf={(contract) => { closeContract(); setPreviewContract(contract); }}
         onAction={runAction} 
+        onDecline={setContractToDecline}
         onCreateInvoice={createInvoice} 
         onSend={setContractToSend} 
         onRemindOwner={(contract) => { void remindCompanySigner(contract); }}
@@ -1519,6 +1545,13 @@ export default function ContractsPage() {
         }}
       />
       <ContractPdfPreviewDialog contract={previewContract} onClose={() => setPreviewContract(null)} onDownload={downloadPdf} />
+      <Dialog open={Boolean(contractToDecline)} onOpenChange={(open) => { if (!open && !declining) { setContractToDecline(null); setDeclineReason(""); } }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Decline {contractToDecline?.contractNumber}?</DialogTitle><DialogDescription>This ends the signing request for both parties. Signatures already recorded remain in the contract history.</DialogDescription></DialogHeader>
+          <div className="space-y-2"><Label htmlFor="crm-decline-reason">Reason (optional)</Label><Textarea id="crm-decline-reason" maxLength={1000} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Why is this contract being declined?" /></div>
+          <DialogFooter><Button variant="outline" disabled={declining} onClick={() => setContractToDecline(null)}>Keep contract</Button><Button variant="destructive" disabled={declining} onClick={confirmDecline}>{declining && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       {canUpdate && <SendContractDialog
         contract={contractToSend} 
         onClose={() => setContractToSend(null)} 

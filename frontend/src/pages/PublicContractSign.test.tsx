@@ -25,7 +25,7 @@ vi.mock("@/features/contracts/components/ContractSignaturePad", () => ({
 const contract = {
   contract: { contractNumber: "CT-001", title: "Service agreement", clientName: "Example Client", value: 2500, showValue: true, currency: "CAD" },
   company: { name: "Example Company", logoUrl: "/uploads/tenant-1/logo.png" },
-  role: "customer" as const, expiresAt: "2026-06-15", customerSignedAt: null, signedAt: null, canSign: true, serverNow: "2026-05-02T10:30:00.000Z",
+  role: "customer" as const, expiresAt: "2026-06-15", customerSignedAt: null, signedAt: null, canSign: true, canDecline: true, serverNow: "2026-05-02T10:30:00.000Z",
 };
 
 describe("public contract signing", () => {
@@ -58,7 +58,7 @@ describe("public contract signing", () => {
   };
 
   const click = async (label: string) => {
-    const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
+    const button = [...document.body.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
     expect(button).toBeDefined();
     await act(async () => button!.click());
   };
@@ -193,6 +193,40 @@ describe("public contract signing", () => {
     await renderPage();
     expect(container.textContent).toContain("You have signed");
     expect(container.querySelector('a[href$="/pdf"]')).toBeNull();
+  });
+
+  it("confirms a customer decline and displays the read-only result", async () => {
+    await renderPage();
+    await click("Decline contract");
+    expect(document.body.textContent).toContain("Stop this signing request");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const reason = document.body.querySelector<HTMLTextAreaElement>('#decline-reason')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reason, "Please revise pricing");
+      reason.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ declinedAt: "2026-05-02T10:30:00.000Z", declinedByRole: "CUSTOMER", declineReason: "Please revise pricing" }) });
+    await click("Confirm decline");
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/decline"), expect.objectContaining({
+      method: "POST", body: JSON.stringify({ reason: "Please revise pricing" }),
+    }));
+    expect(container.textContent).toContain("Contract declined");
+    expect(container.textContent).not.toContain("Agree and sign");
+    expect(container.querySelector('[data-testid="pdf-viewer"]')).toBeNull();
+  });
+
+  it.each(["customer", "owner"] as const)("allows %s to decline while the company signature is pending", async (role) => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, role, customerSignedAt: "2026-05-02T10:30:00.000Z", canSign: role === "owner", canDecline: true }) });
+    await renderPage();
+    expect(container.textContent).toContain("Decline contract");
+  });
+
+  it("shows a previously declined contract without another signing action", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, canSign: false, canDecline: false, declinedAt: "2026-05-02T10:30:00.000Z", declinedByRole: "OWNER", declineReason: "Terms changed" }) });
+    await renderPage();
+    expect(container.textContent).toContain("Contract declined");
+    expect(container.textContent).toContain("Terms changed");
+    expect(container.textContent).not.toContain("Agree and sign");
   });
 
   it("lets the company sign the customer-signed PDF and then download the final copy", async () => {

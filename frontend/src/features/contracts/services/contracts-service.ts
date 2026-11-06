@@ -77,6 +77,11 @@ export interface ContractEntity {
   endDate: string;
   signedAt?: string | null;
   signingStatus?: string | null;
+  declinedAt?: string | null;
+  declinedByRole?: string | null;
+  declinedByEmail?: string | null;
+  declinedByUserId?: string | null;
+  declineReason?: string | null;
   customerOpenedAt?: string | null;
   customerViewedAt?: string | null;
   ownerOpenedAt?: string | null;

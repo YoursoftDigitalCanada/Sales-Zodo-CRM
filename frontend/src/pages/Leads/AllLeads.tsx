@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getLeads, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, checkDuplicates, mergeLeads } from "@/features/leads";
+import { getLeadPage, getLeadStatistics, type LeadStatistics } from "@/features/leads/services/leads-service";
 import { formatLeadScore, getLeadScorePercent, getStoredLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadStatus, LeadTemperature } from "@/types/lead-contracts";
@@ -222,6 +223,9 @@ interface Lead {
   assignedTo?: string;
   assignedToName: string;
   assignedToId?: string;
+  leadOwnerType?: "COMPANY" | "EMPLOYEE" | "UNCLASSIFIED";
+  leadOwnerEmployeeId?: string;
+  leadOwnerName?: string;
   leadSourceId?: string;
   tags?: string[];
   notes?: string;
@@ -1239,6 +1243,9 @@ const LeadRow = ({
         </span>
       </TableCell>
       <TableCell>
+        <span className="text-sm text-[#475569]">{lead.leadOwnerName || "Unclassified"}</span>
+      </TableCell>
+      <TableCell>
         {lead.assignedTo ? (
           <div className="flex items-center gap-2">
             <Avatar className="h-6 w-6">
@@ -1379,6 +1386,8 @@ export const LeadFormDialog = ({
     location: "",
     source: "website",
     leadSourceId: "",
+    leadOwnerType: "COMPANY" as "COMPANY" | "EMPLOYEE" | "UNCLASSIFIED",
+    leadOwnerEmployeeId: "self",
     status: LeadStatus.NEW as Lead["status"],
     temperature: LeadTemperature.WARM as Lead["temperature"],
     potentialValue: "",
@@ -1827,6 +1836,8 @@ export const LeadFormDialog = ({
         location: lead.location || lead.propertyAddress || "",
         source: lead.leadSourceName,
         leadSourceId: lead.leadSourceId || "",
+        leadOwnerType: lead.leadOwnerType || "UNCLASSIFIED",
+        leadOwnerEmployeeId: lead.leadOwnerEmployeeId || "self",
         status: lead.status,
         temperature: lead.temperature,
         potentialValue: lead.potentialValue.toString(),
@@ -1895,6 +1906,7 @@ export const LeadFormDialog = ({
         salutation: "", firstName: "", middleName: "", lastName: "", gender: "", email: "", phone: "", mobileNo: "",
         organization: "", companyName: "", jobTitle: "", website: "", territory: "", industry: "", companySize: "", annualRevenue: "", useCase: "", leadType: "", buyingIntent: "", purchaseTimeline: "", productInterest: "", numberOfUsers: "", currentSolution: "", teamRegion: "", country: "", location: "",
         source: "website", leadSourceId: "", status: LeadStatus.NEW, temperature: LeadTemperature.WARM,
+        leadOwnerType: "COMPANY", leadOwnerEmployeeId: "self",
         potentialValue: "", assignedToId: "", tags: "", notes: "",
         converted: false, facebookLeadId: "", facebookFormId: "", lostReason: "", lostNotes: "",
         propertyAddress: "", city: "", state: "", zipCode: "", propertyType: "",
@@ -1958,6 +1970,10 @@ export const LeadFormDialog = ({
 
       if (!canAssignLeads) {
         delete submissionData.assignedToId;
+        if (lead) {
+          delete submissionData.leadOwnerType;
+          delete submissionData.leadOwnerEmployeeId;
+        }
       }
 
       // Do not silently label an untouched legacy score as a new 0-100 score.
@@ -2973,6 +2989,32 @@ export const LeadFormDialog = ({
                 {renderFieldError("potentialValue")}
               </div>
 
+              {(!lead || canAssignLeads) && (
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-[#475569]">Lead Owner</Label>
+                  <Select value={formData.leadOwnerType} onValueChange={(value) => setFormData((current) => ({
+                    ...current, leadOwnerType: value as typeof current.leadOwnerType,
+                    leadOwnerEmployeeId: value === "EMPLOYEE" ? current.leadOwnerEmployeeId : "self",
+                  }))}>
+                    <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      {lead && formData.leadOwnerType === "UNCLASSIFIED" && <SelectItem value="UNCLASSIFIED">Unclassified</SelectItem>}
+                      <SelectItem value="COMPANY">Company</SelectItem>
+                      <SelectItem value="EMPLOYEE">Employee-sourced</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {formData.leadOwnerType === "EMPLOYEE" && canAssignLeads && (
+                    <Select value={formData.leadOwnerEmployeeId} onValueChange={(value) => setFormData((current) => ({ ...current, leadOwnerEmployeeId: value }))}>
+                      <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select sourcing employee" /></SelectTrigger>
+                      <SelectContent className="rounded-md">
+                        <SelectItem value="self">Myself</SelectItem>
+                        {employees.map((employee) => <SelectItem key={employee.id} value={employee.id}>{employee.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              )}
+
               {canAssignLeads ? (
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
@@ -3911,6 +3953,12 @@ const mapApiLead = (apiLead: any): Lead => ({
     ? `${apiLead.assignedTo.user?.firstName || ""} ${apiLead.assignedTo.user?.lastName || ""}`.trim()
     : "",
   assignedToId: apiLead.assignedToId || apiLead.assignedTo?.id || "",
+  leadOwnerType: apiLead.leadOwnerType || "UNCLASSIFIED",
+  leadOwnerEmployeeId: apiLead.leadOwnerEmployeeId || "",
+  leadOwnerName: apiLead.leadOwnerType === "COMPANY" ? "Company"
+    : apiLead.leadOwnerEmployee?.user
+      ? `${apiLead.leadOwnerEmployee.user.firstName || ""} ${apiLead.leadOwnerEmployee.user.lastName || ""}`.trim()
+      : "Unclassified",
   leadSourceId: apiLead.leadSourceId || "",
   tags: apiLead.tags?.map((t: any) => t.name) || [],
   notes: apiLead.notes,
@@ -4019,6 +4067,12 @@ const AllLeads = () => {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSource, setSelectedSource] = useState<string>("all");
+  const [selectedLeadOwner, setSelectedLeadOwner] = useState<string>("all");
+  const [selectedAssignee, setSelectedAssignee] = useState<string>("all");
+  const [selectedCreator, setSelectedCreator] = useState<string>("all");
+  const [page, setPage] = useState(1);
+  const [pageMeta, setPageMeta] = useState({ total: 0, totalPages: 1 });
+  const [statistics, setStatistics] = useState<LeadStatistics | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [selectedTemperature, setSelectedTemperature] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"date" | "score" | "value" | "name">("date");
@@ -4069,9 +4123,28 @@ const AllLeads = () => {
   const loadLeads = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await getLeads();
-      const apiLeads = Array.isArray(response) ? response : [];
-      setLeads(apiLeads.map(mapApiLead));
+      const [ownerType, ownerEmployeeId] = selectedLeadOwner.startsWith("employee:")
+        ? ["EMPLOYEE", selectedLeadOwner.slice("employee:".length)]
+        : selectedLeadOwner === "all" ? [undefined, undefined] : [selectedLeadOwner, undefined];
+      const response = await getLeadPage({
+        page, limit: 50,
+        ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+        ...(selectedSource !== "all" ? { leadSourceId: selectedSource } : {}),
+        ...(ownerType ? { leadOwnerType: ownerType } : {}),
+        ...(ownerEmployeeId ? { leadOwnerEmployeeId: ownerEmployeeId } : {}),
+        ...(selectedAssignee !== "all" ? { assignedToId: selectedAssignee } : {}),
+        ...(selectedCreator !== "all" ? { createdById: selectedCreator } : {}),
+        ...(selectedStatus !== "all" ? { status: selectedStatus } :
+          ["new", "qualified", "won", "lost"].includes(activeTab) ? { status: activeTab.toUpperCase() } : {}),
+        ...(selectedTemperature !== "all" ? { temperature: normalizeLeadTemperatureValue(selectedTemperature) } :
+          activeTab === "hot" ? { temperature: "HOT" } : {}),
+        sortBy: sortBy === "date" ? "createdAt" : sortBy === "score" ? "leadScore" :
+          sortBy === "value" ? "potentialValue" : "firstName",
+        sortOrder,
+      });
+      setLeads(response.data.map(mapApiLead));
+      setPageMeta({ total: response.meta.total, totalPages: response.meta.totalPages });
+      void getLeadStatistics().then(setStatistics).catch(() => setStatistics(null));
       setLoadError(null);
     } catch (error) {
       console.error("Failed to fetch leads:", error);
@@ -4080,7 +4153,8 @@ const AllLeads = () => {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [activeTab, page, searchQuery, selectedAssignee, selectedCreator, selectedLeadOwner,
+    selectedSource, selectedStatus, selectedTemperature, sortBy, sortOrder, toast]);
 
   const loadLookupData = useCallback(async () => {
     try {
@@ -4116,10 +4190,11 @@ const AllLeads = () => {
     }
   }, [canAssignLeads]);
 
+  useEffect(() => { void loadLookupData(); }, [loadLookupData]);
   useEffect(() => {
-    void loadLeads();
-    void loadLookupData();
-  }, [loadLeads, loadLookupData]);
+    const timer = window.setTimeout(() => { void loadLeads(); }, searchQuery ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadLeads, searchQuery]);
 
   useEffect(() => {
     const editLeadId = (location.state as { editLeadId?: string } | null)?.editLeadId;
@@ -4159,73 +4234,10 @@ const AllLeads = () => {
     [location.hash, location.pathname, location.search],
   );
 
-  // Filtered and sorted leads
-  const filteredLeads = useMemo(() => {
-    let result = [...leads];
+  const filteredLeads = leads;
 
-    // Filter by tab
-    if (activeTab === "new") {
-      result = result.filter((l) => l.status === "NEW");
-    } else if (activeTab === "qualified") {
-      result = result.filter((l) => l.status === "QUALIFIED");
-    } else if (activeTab === "hot") {
-      result = result.filter((l) => l.temperature === "HOT");
-    } else if (activeTab === "won") {
-      result = result.filter((l) => l.status === "WON");
-    } else if (activeTab === "lost") {
-      result = result.filter((l) => l.status === "LOST");
-    }
-
-    // Filter by search
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (l) =>
-          l.firstName.toLowerCase().includes(query) ||
-          l.lastName.toLowerCase().includes(query) ||
-          l.email.toLowerCase().includes(query) ||
-          l.companyName.toLowerCase().includes(query) ||
-          l.jobTitle.toLowerCase().includes(query)
-      );
-    }
-
-    // Filter by source
-    if (selectedSource !== "all") {
-      result = result.filter((l) => l.leadSourceName === selectedSource);
-    }
-
-    // Filter by status
-    if (selectedStatus !== "all") {
-      result = result.filter((l) => l.status === selectedStatus);
-    }
-
-    // Filter by temperature
-    if (selectedTemperature !== "all") {
-      result = result.filter((l) => l.temperature === normalizeLeadTemperatureValue(selectedTemperature));
-    }
-
-    // Sort
-    result.sort((a, b) => {
-      let comparison = 0;
-      switch (sortBy) {
-        case "date":
-          comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-          break;
-        case "score":
-          comparison = (a.displayScore ?? -1) - (b.displayScore ?? -1);
-          break;
-        case "value":
-          comparison = a.potentialValue - b.potentialValue;
-          break;
-        case "name":
-          comparison = `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
-          break;
-      }
-      return sortOrder === "asc" ? comparison : -comparison;
-    });
-
-    return result;
-  }, [leads, activeTab, searchQuery, selectedSource, selectedStatus, selectedTemperature, sortBy, sortOrder]);
+  useEffect(() => { setPage(1); }, [activeTab, searchQuery, selectedSource, selectedStatus,
+    selectedTemperature, selectedLeadOwner, selectedAssignee, selectedCreator, sortBy, sortOrder]);
 
   const closeMeetingDialog = useCallback(() => {
     setIsMeetingDialogOpen(false);
@@ -4321,6 +4333,10 @@ const AllLeads = () => {
       temperature: normalizeLeadTemperatureValue(String(data.temperature || LeadTemperature.WARM)),
       potentialValue: data.potentialValue || 0,
       notes: data.notes?.trim() || undefined,
+      ...(data.leadOwnerType && data.leadOwnerType !== "UNCLASSIFIED"
+        ? { leadOwnerType: data.leadOwnerType } : {}),
+      ...(data.leadOwnerType === "EMPLOYEE" && data.leadOwnerEmployeeId && data.leadOwnerEmployeeId !== "self"
+        ? { leadOwnerEmployeeId: data.leadOwnerEmployeeId } : {}),
       ...buildNewFieldsPayload(data),
     };
 
@@ -5359,17 +5375,18 @@ const AllLeads = () => {
   }, [canAssignLeads, canCreateLeads, employees, ensureTagOptionsLoaded, leadSources, loadLeads, resolveTagIdsByNames, showPermissionDenied, toast]);
 
   // Stats calculations
-  const newCount = leads.filter((l) => l.status === "NEW").length;
-  const qualifiedCount = leads.filter((l) => l.status === "QUALIFIED").length;
-  const hotCount = leads.filter((l) => l.temperature === "HOT").length;
-  const wonCount = leads.filter((l) => l.status === "WON").length;
-  const lostCount = leads.filter((l) => l.status === "LOST").length;
-  const totalValue = leads.reduce((acc, l) => acc + l.potentialValue, 0);
+  const newCount = statistics?.byStatus?.NEW ?? 0;
+  const qualifiedCount = statistics?.byStatus?.QUALIFIED ?? 0;
+  const hotCount = statistics?.byTemperature?.HOT ?? 0;
+  const wonCount = statistics?.byStatus?.WON ?? 0;
+  const lostCount = statistics?.byStatus?.LOST ?? 0;
+  const totalValue = statistics?.totalValue ?? 0;
   const hasActiveFilters =
     Boolean(searchQuery) ||
     selectedSource !== "all" ||
     selectedStatus !== "all" ||
-    selectedTemperature !== "all";
+    selectedTemperature !== "all" || selectedLeadOwner !== "all" ||
+    selectedAssignee !== "all" || selectedCreator !== "all";
 
   return (
     <div
@@ -5468,7 +5485,7 @@ const AllLeads = () => {
             {[
               {
                 title: "Total Leads",
-                value: leads.length,
+                value: statistics?.total ?? pageMeta.total,
                 icon: Target,
                 color: "#6637F4",
               },
@@ -5487,7 +5504,7 @@ const AllLeads = () => {
                 delay: 0.2,
               },
               {
-                title: "Won Deals",
+                title: "Won Leads",
                 value: wonCount,
                 icon: CheckCircle2,
                 color: "#10B981",
@@ -5515,12 +5532,16 @@ const AllLeads = () => {
           >
             {/* Tabs & Filters */}
             <div className="p-3 sm:p-4 border-b border-[rgba(15,23,42,0.06)]">
-              <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <Tabs value={activeTab} onValueChange={(value) => {
+                setActiveTab(value);
+                setSelectedStatus("all");
+                setSelectedTemperature("all");
+              }}>
                 <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                   <div className="overflow-x-auto -mx-1 px-1 flex-1 min-w-0">
                     <TabsList className="bg-white/5 rounded-md p-1 inline-flex w-max">
                       <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
-                        All ({leads.length})
+                        All ({statistics?.total ?? pageMeta.total})
                       </TabsTrigger>
                       <TabsTrigger value="new" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
                         New ({newCount})
@@ -5606,18 +5627,39 @@ const AllLeads = () => {
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
                           <SelectItem value="all" className="rounded-md">All Sources</SelectItem>
-                          {Object.entries(sourceIconMap).map(([key, { icon: Icon, color }]) => (
-                            <SelectItem key={key} value={key} className="rounded-md">
-                              <div className="flex items-center gap-2">
-                                <Icon size={14} style={{ color }} />
-                                {key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}
-                              </div>
-                            </SelectItem>
-                          ))}
+                          {leadSources.map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}
                         </SelectContent>
                       </Select>
 
-                      <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+                      <Select value={selectedLeadOwner} onValueChange={setSelectedLeadOwner}>
+                        <SelectTrigger className="w-[150px] h-10 rounded-md text-sm flex-shrink-0"><SelectValue placeholder="Lead Owner" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Owners</SelectItem>
+                          <SelectItem value="COMPANY">Company</SelectItem>
+                          <SelectItem value="EMPLOYEE">Employee-sourced</SelectItem>
+                          <SelectItem value="UNCLASSIFIED">Unclassified</SelectItem>
+                          {canAssignLeads && employees.map((employee) =>
+                            <SelectItem key={employee.id} value={`employee:${employee.id}`}>{employee.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {canAssignLeads && <Select value={selectedAssignee} onValueChange={setSelectedAssignee}>
+                        <SelectTrigger className="w-[150px] h-10 rounded-md text-sm flex-shrink-0"><SelectValue placeholder="Assigned Rep" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Reps</SelectItem>
+                          <SelectItem value="unassigned">Unassigned</SelectItem>
+                          {employees.map((employee) => <SelectItem key={employee.id} value={employee.id}>{employee.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>}
+                      {canAssignLeads && <Select value={selectedCreator} onValueChange={setSelectedCreator}>
+                        <SelectTrigger className="w-[150px] h-10 rounded-md text-sm flex-shrink-0"><SelectValue placeholder="Created By" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Creators</SelectItem>
+                          <SelectItem value="system">System / Integration</SelectItem>
+                          {employees.map((employee) => <SelectItem key={employee.id} value={employee.id}>{employee.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>}
+
+                      <Select value={selectedStatus} onValueChange={(value) => { setSelectedStatus(value); setActiveTab("all"); }}>
                         <SelectTrigger className="w-[110px] sm:w-[140px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
@@ -5718,7 +5760,7 @@ const AllLeads = () => {
                 )}
 
                 {/* Active Filter Chips */}
-                {(selectedSource !== "all" || selectedStatus !== "all" || selectedTemperature !== "all" || searchQuery) && (
+                {hasActiveFilters && (
                   <div className="flex items-center gap-2 mt-3 flex-wrap">
                     <span className="text-xs text-[#94A3B8] font-medium">Active filters:</span>
                     {searchQuery && (
@@ -5730,7 +5772,7 @@ const AllLeads = () => {
                     )}
                     {selectedSource !== "all" && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
-                        Source: {getSourceInfo(selectedSource).name}
+                        Source: {leadSources.find((source) => source.id === selectedSource)?.name || "Source"}
                         <button onClick={() => setSelectedSource("all")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
                       </span>
                     )}
@@ -5746,6 +5788,20 @@ const AllLeads = () => {
                         <button onClick={() => setSelectedTemperature("all")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
                       </span>
                     )}
+                    {selectedLeadOwner !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      Owner: {selectedLeadOwner.startsWith("employee:")
+                        ? employees.find((employee) => employee.id === selectedLeadOwner.slice(9))?.name || "Employee"
+                        : selectedLeadOwner}
+                      <button onClick={() => setSelectedLeadOwner("all")} aria-label="Clear lead owner filter"><X size={12} /></button>
+                    </span>}
+                    {selectedAssignee !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      Assigned: {selectedAssignee === "unassigned" ? "Unassigned" : employees.find((employee) => employee.id === selectedAssignee)?.name}
+                      <button onClick={() => setSelectedAssignee("all")} aria-label="Clear assigned rep filter"><X size={12} /></button>
+                    </span>}
+                    {selectedCreator !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      Created: {employees.find((employee) => employee.id === selectedCreator)?.name}
+                      <button onClick={() => setSelectedCreator("all")} aria-label="Clear creator filter"><X size={12} /></button>
+                    </span>}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -5755,6 +5811,9 @@ const AllLeads = () => {
                         setSelectedSource("all");
                         setSelectedStatus("all");
                         setSelectedTemperature("all");
+                        setSelectedLeadOwner("all");
+                        setSelectedAssignee("all");
+                        setSelectedCreator("all");
                       }}
                     >
                       <X size={12} className="mr-1" />
@@ -5890,6 +5949,9 @@ const AllLeads = () => {
                             setSelectedSource("all");
                             setSelectedStatus("all");
                             setSelectedTemperature("all");
+                            setSelectedLeadOwner("all");
+                            setSelectedAssignee("all");
+                            setSelectedCreator("all");
                           }}
                         >
                           Clear Filters
@@ -5949,6 +6011,7 @@ const AllLeads = () => {
                         <TableHead>Status</TableHead>
                         <TableHead>Score</TableHead>
                         <TableHead>Value</TableHead>
+                        <TableHead>Lead Owner</TableHead>
                         <TableHead>Assigned To</TableHead>
                         <TableHead>Created</TableHead>
                         <TableHead className="w-32">Actions</TableHead>
@@ -5957,7 +6020,7 @@ const AllLeads = () => {
                     <TableBody>
                       {filteredLeads.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={10} className="text-center py-12">
+                          <TableCell colSpan={11} className="text-center py-12">
                             <div className="flex flex-col items-center">
                               <Target size={48} className="text-[#475569] mb-3" />
                               <p className="text-[#94A3B8] font-medium">No leads found</p>
@@ -6039,6 +6102,14 @@ const AllLeads = () => {
                 )}
               </AnimatePresence>
             )}
+            <div className="flex items-center justify-between border-t border-[#E2E8F0] px-4 py-3 text-sm text-[#475569]">
+              <span>{pageMeta.total} leads</span>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Previous</Button>
+                <span>Page {page} of {pageMeta.totalPages}</span>
+                <Button type="button" variant="outline" size="sm" disabled={page >= pageMeta.totalPages || loading} onClick={() => setPage((current) => current + 1)}>Next</Button>
+              </div>
+            </div>
           </motion.div>
         </div>
       </main>
@@ -6307,21 +6378,50 @@ const AllLeads = () => {
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
                   <SelectItem value="all" className="rounded-md">All Sources</SelectItem>
-                  {Object.entries(sourceIconMap).map(([key, { icon: Icon, color }]) => (
-                    <SelectItem key={key} value={key} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <Icon size={14} style={{ color }} />
-                        {key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}
-                      </div>
-                    </SelectItem>
-                  ))}
+                  {leadSources.map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
+              <Label className="text-xs font-medium text-[#475569]">Lead Owner</Label>
+              <Select value={selectedLeadOwner} onValueChange={setSelectedLeadOwner}>
+                <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Owners</SelectItem>
+                  <SelectItem value="COMPANY">Company</SelectItem>
+                  <SelectItem value="EMPLOYEE">Employee-sourced</SelectItem>
+                  <SelectItem value="UNCLASSIFIED">Unclassified</SelectItem>
+                  {canAssignLeads && employees.map((employee) =>
+                    <SelectItem key={employee.id} value={`employee:${employee.id}`}>{employee.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {canAssignLeads && <div className="space-y-2">
+              <Label className="text-xs font-medium text-[#475569]">Assigned Rep</Label>
+              <Select value={selectedAssignee} onValueChange={setSelectedAssignee}>
+                <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Reps</SelectItem>
+                  <SelectItem value="unassigned">Unassigned</SelectItem>
+                  {employees.map((employee) => <SelectItem key={employee.id} value={employee.id}>{employee.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>}
+            {canAssignLeads && <div className="space-y-2">
+              <Label className="text-xs font-medium text-[#475569]">Created By</Label>
+              <Select value={selectedCreator} onValueChange={setSelectedCreator}>
+                <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Creators</SelectItem>
+                  <SelectItem value="system">System / Integration</SelectItem>
+                  {employees.map((employee) => <SelectItem key={employee.id} value={employee.id}>{employee.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>}
+            <div className="space-y-2">
               <Label className="text-xs font-medium text-[#475569]">Status</Label>
-              <Select value={selectedStatus} onValueChange={setSelectedStatus}>
+              <Select value={selectedStatus} onValueChange={(value) => { setSelectedStatus(value); setActiveTab("all"); }}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>

@@ -85,6 +85,8 @@ interface LeadData {
     createdAt: string;
     updatedAt: string;
     leadSource: { id: string; name: string } | null;
+    leadOwnerType: "COMPANY" | "EMPLOYEE" | "UNCLASSIFIED";
+    leadOwnerEmployee: { id: string; user: { firstName: string; lastName: string } } | null;
     assignedTo: {
         id: string;
         user: { firstName: string; lastName: string; email: string; avatar?: string | null };
@@ -167,6 +169,8 @@ function leadResponseToData(entity: LeadEntity): LeadData {
     }
 
     const source = isRecord(entity.leadSource) ? entity.leadSource : null;
+    const sourcingEmployee = isRecord(entity.leadOwnerEmployee) ? entity.leadOwnerEmployee : null;
+    const sourcingUser = sourcingEmployee && isRecord(sourcingEmployee.user) ? sourcingEmployee.user : null;
     const assignee = isRecord(entity.assignedTo) ? entity.assignedTo : null;
     const assigneeUser = assignee && isRecord(assignee.user) ? assignee.user : null;
     const creator = isRecord(entity.createdBy) ? entity.createdBy : null;
@@ -214,6 +218,13 @@ function leadResponseToData(entity: LeadEntity): LeadData {
         leadSource: source && typeof source.id === "string" && typeof source.name === "string"
             ? { id: source.id, name: source.name }
             : null,
+        leadOwnerType: entity.leadOwnerType === "COMPANY" || entity.leadOwnerType === "EMPLOYEE"
+            ? entity.leadOwnerType : "UNCLASSIFIED",
+        leadOwnerEmployee: sourcingEmployee && sourcingUser && typeof sourcingEmployee.id === "string"
+            ? { id: sourcingEmployee.id, user: {
+                firstName: stringOrNull(sourcingUser.firstName) || "",
+                lastName: stringOrNull(sourcingUser.lastName) || "",
+            } } : null,
         assignedTo: assignee && assigneeUser && typeof assignee.id === "string"
             ? {
                 id: assignee.id,
@@ -916,6 +927,10 @@ const LeadDetailPage = () => {
     const creatorName = lead.createdBy
         ? `${lead.createdBy.user.firstName} ${lead.createdBy.user.lastName}`.trim() || "ZODO Team"
         : "ZODO Team";
+    const sourcingOwnerName = lead.leadOwnerType === "COMPANY" ? "Company"
+        : lead.leadOwnerType === "EMPLOYEE" && lead.leadOwnerEmployee
+            ? `${lead.leadOwnerEmployee.user.firstName} ${lead.leadOwnerEmployee.user.lastName}`.trim()
+            : "Unclassified";
     const leadAge = Math.floor((Date.now() - new Date(lead.createdAt).getTime()) / 86400000);
     const companyAddress = [lead.location, lead.city, lead.state, lead.zipCode].filter(Boolean).join(", ");
     const openRelatedTasks = relatedTasks.filter((task) => !["DONE", "COMPLETED"].includes(String(task.status || "").toUpperCase())).length;
@@ -1115,7 +1130,7 @@ const LeadDetailPage = () => {
                                 { l: "Location", v: lead.location }, { l: "Website", v: lead.website, href: lead.website || undefined },
                                 { l: "Preferred Contact", v: lead.preferredContactMethod }, { l: "Best Time", v: lead.bestTimeToContact },
                                 { l: "Champion / Influencer", v: lead.spouseCoOwnerName }, { l: "Assigned To", v: ownerName },
-                                { l: "Created By", v: creatorName },
+                                { l: "Lead Owner", v: sourcingOwnerName }, { l: "Created By", v: creatorName },
                             ].filter(r => r.v).map((r, i) => (
                                 <div key={i} className="py-1"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium">{r.l}</p>
                                     {r.href ? <a href={r.href} className="text-[#14B8A6] hover:underline font-medium text-sm" target={r.href.startsWith('http') ? '_blank' : undefined} rel={r.href.startsWith('http') ? 'noreferrer' : undefined}>{r.v}</a> : <p className="font-medium text-[#111827]">{r.v}</p>}

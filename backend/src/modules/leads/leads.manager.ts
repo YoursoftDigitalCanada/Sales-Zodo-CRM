@@ -76,7 +76,7 @@ export class LeadsManager {
     }
 
     const previousAssignee = existing.assignedToId;
-    const lead = await leadsService.update(id, tenantId, data);
+    const lead = await leadsService.update(id, tenantId, data, employeeId);
 
     // Notify new assignee if assignment changed
     if (data.assignedToId && data.assignedToId !== previousAssignee) {
@@ -177,7 +177,7 @@ export class LeadsManager {
       throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
 
-    const lead = await leadsService.assign(id, tenantId, assignedToId);
+    const lead = await leadsService.assign(id, tenantId, assignedToId, assignerEmployeeId);
 
     // Notify new assignee
     if (

@@ -23,6 +23,7 @@ import { Prisma, LeadStatus, LeadTemperature, LeadLifecycleStage, ClientType } f
 import { randomUUID } from 'crypto';
 import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { prisma } from '../../config/database';
+import { resolveLeadAttribution, type LeadOwnerType } from './lead-attribution';
 import { logger } from '../../common/utils/logger';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
 import { activityLogger } from '../../common/services/activity-logger.service';
@@ -102,6 +103,24 @@ export class LeadsService {
     options?: { skipDuplicateCheck?: boolean }
   ): Promise<LeadResponseDto> {
     data = stripLegacyLeadFields(data);
+
+    let attribution;
+    try {
+      attribution = resolveLeadAttribution({
+        leadOwnerType: data.leadOwnerType,
+        leadOwnerEmployeeId: data.leadOwnerType === 'EMPLOYEE'
+          ? data.leadOwnerEmployeeId || createdById || null
+          : data.leadOwnerEmployeeId,
+      });
+    } catch (error) {
+      throw new BadRequestError((error as Error).message, ErrorCodes.INVALID_INPUT);
+    }
+    if (attribution.leadOwnerEmployeeId &&
+        !await leadsRepository.employeeExists(attribution.leadOwnerEmployeeId, tenantId)) {
+      throw new BadRequestError('Lead owner employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
+    }
+    data.leadOwnerType = attribution.leadOwnerType as 'COMPANY' | 'EMPLOYEE';
+    data.leadOwnerEmployeeId = attribution.leadOwnerEmployeeId;
 
     // Validate assigned employee
     if (data.assignedToId) {
@@ -206,6 +225,13 @@ export class LeadsService {
 
     let preparedRecords: Awaited<ReturnType<LeadsService['ensureLeadSalesRecords']>> | undefined;
     const lead = await leadsRepository.create(tenantId, data as any, createdById, async (tx, created) => {
+      await tx.leadActivity.create({ data: {
+        leadId: created.id,
+        type: 'ATTRIBUTION',
+        title: 'Lead sourcing recorded',
+        metadata: { leadOwnerType: created.leadOwnerType, leadOwnerEmployeeId: created.leadOwnerEmployeeId,
+          sourceId: created.leadSourceId, createdById: created.createdById, assignedToId: created.assignedToId },
+      } });
       await domainEventOutbox.enqueue(tx, 'lead.created', {
         tenantId,
         leadId: created.id,
@@ -239,7 +265,9 @@ export class LeadsService {
       tenantId, entityType: 'Lead', entityId: dto.id,
       action: 'CREATE', module: 'leads',
       description: `Lead created: ${dto.fullName}`,
-      metadata: { name: dto.fullName, email: dto.email, status: dto.status },
+      metadata: { name: dto.fullName, email: dto.email, status: dto.status,
+        leadOwnerType: dto.leadOwnerType, leadOwnerEmployeeId: dto.leadOwnerEmployeeId,
+        createdById, assignedToId: lead.assignedToId, leadSourceId: lead.leadSourceId },
     });
 
     logger.debug('[LeadsService] Lead created', { leadId: dto.id, tenantId });
@@ -554,6 +582,8 @@ export class LeadsService {
           nextStep: lead.nextStep || 'Schedule demo or qualification call',
           dealStatus: 'Qualification',
           dealOwnerId: lead.assignedToId || null,
+          leadOwnerType: lead.leadOwnerType || null,
+          leadOwnerEmployeeId: lead.leadOwnerEmployeeId || null,
           probability: 25,
           expectedDealValue: dealValue,
           dealValue,
@@ -765,7 +795,8 @@ export class LeadsService {
   async update(
     id: string,
     tenantId: string,
-    data: UpdateLeadDto
+    data: UpdateLeadDto,
+    actorEmployeeId?: string,
   ): Promise<LeadResponseDto> {
     data = stripLegacyLeadFields(data);
 
@@ -773,6 +804,28 @@ export class LeadsService {
     const existing = await leadsRepository.findById(id, tenantId);
     if (!existing) {
       throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    }
+
+    if (data.leadOwnerType !== undefined || data.leadOwnerEmployeeId !== undefined) {
+      let attribution;
+      try {
+        attribution = resolveLeadAttribution({
+          ...data,
+          leadOwnerEmployeeId: data.leadOwnerType === 'EMPLOYEE' && !data.leadOwnerEmployeeId &&
+            existing.leadOwnerType !== 'EMPLOYEE' ? actorEmployeeId : data.leadOwnerEmployeeId,
+        }, {
+          leadOwnerType: existing.leadOwnerType as LeadOwnerType,
+          leadOwnerEmployeeId: existing.leadOwnerEmployeeId,
+        });
+      } catch (error) {
+        throw new BadRequestError((error as Error).message, ErrorCodes.INVALID_INPUT);
+      }
+      if (attribution.leadOwnerEmployeeId &&
+          !await leadsRepository.employeeExists(attribution.leadOwnerEmployeeId, tenantId)) {
+        throw new BadRequestError('Lead owner employee not found', ErrorCodes.EMPLOYEE_NOT_FOUND);
+      }
+      data.leadOwnerType = attribution.leadOwnerType as 'COMPANY' | 'EMPLOYEE';
+      data.leadOwnerEmployeeId = attribution.leadOwnerEmployeeId;
     }
 
     // Validate assigned employee
@@ -811,6 +864,17 @@ export class LeadsService {
         ? { ...data, lifecycleStage: lifecycle }
         : data;
       let updated = await leadsRepository.update(id, tenantId, updateData as any, tx);
+      if (previous.leadOwnerType !== updated.leadOwnerType ||
+          previous.leadOwnerEmployeeId !== updated.leadOwnerEmployeeId) {
+        await tx.leadActivity.create({ data: {
+          leadId: id,
+          type: 'ATTRIBUTION',
+          title: 'Lead sourcing changed',
+          metadata: { previousType: previous.leadOwnerType, previousEmployeeId: previous.leadOwnerEmployeeId,
+            newType: updated.leadOwnerType, newEmployeeId: updated.leadOwnerEmployeeId,
+            actorEmployeeId: actorEmployeeId || null },
+        } });
+      }
       const dealResult = data.status === 'QUALIFIED' && (previous.status !== 'QUALIFIED' || !previous.convertedToDealId)
         ? await this.createQualifiedLeadDeal(tx, tenantId, updated)
         : undefined;
@@ -848,7 +912,13 @@ export class LeadsService {
       tenantId, entityType: 'Lead', entityId: id,
       action: 'UPDATE', module: 'leads',
       description: changedFields.length > 0 ? `Lead updated: ${changedFields.join(', ')}` : 'Lead updated',
-      metadata: { changedFields },
+      metadata: { changedFields, actorEmployeeId: actorEmployeeId || null,
+        ...(changedFields.includes('leadOwnerType') || changedFields.includes('leadOwnerEmployeeId')
+          ? { previousLeadOwnerType: existing.leadOwnerType,
+            previousLeadOwnerEmployeeId: existing.leadOwnerEmployeeId,
+            leadOwnerType: lead.leadOwnerType,
+            leadOwnerEmployeeId: lead.leadOwnerEmployeeId }
+          : {}) },
     });
 
     logger.debug('[LeadsService] Lead updated', { leadId: id, tenantId, changedFields });
@@ -1199,7 +1269,8 @@ export class LeadsService {
   async assign(
     id: string,
     tenantId: string,
-    assignedToId: string | null
+    assignedToId: string | null,
+    actorEmployeeId?: string,
   ): Promise<LeadResponseDto> {
     const existing = await leadsRepository.findById(id, tenantId);
     if (!existing) {
@@ -1230,7 +1301,7 @@ export class LeadsService {
 
     await this.logActivity(tenantId, id, 'ASSIGNED',
       `Assigned: ${previousName} → ${newName}`,
-      { previousAssignee: existing.assignedToId, newAssignee: assignedToId }
+      { previousAssignee: existing.assignedToId, newAssignee: assignedToId, actorEmployeeId }
     );
 
     // ▸ Audit: centralized audit trail
@@ -2100,6 +2171,7 @@ export class LeadsService {
       'firstName', 'lastName', 'email', 'phone', 'companyName',
       'jobTitle', 'website', 'location', 'status', 'temperature',
       'potentialValue', 'notes', 'assignedToId', 'leadSourceId',
+      'leadOwnerType', 'leadOwnerEmployeeId',
       'city', 'state', 'zipCode', 'urgencyLevel', 'preferredContactMethod',
       'bestTimeToContact', 'issueDescription',
       'confirmedName', 'confirmedPhone', 'confirmedEmail', 'confirmedAddress',

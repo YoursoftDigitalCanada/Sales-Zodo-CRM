@@ -919,6 +919,7 @@ model Employee {
   // Relations
   assignedLeads        Lead[]                  @relation("AssignedToEmployee")
   createdLeads         Lead[]                  @relation("CreatedByEmployee")
+  sourcedLeads         Lead[]                  @relation("LeadSourcedByEmployee")
   assignedClients      Client[]                @relation("AssignedToEmployee")
   assignedContacts     Contact[]               @relation("AssignedToEmployee")
   assignedTasks        Task[]                  @relation("AssignedToEmployee")
@@ -1338,6 +1339,11 @@ model Lead {
   leadSourceId String?
   leadSource   LeadSource? @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
 
+  // Sourcing credit is independent of creation and current assignment.
+  leadOwnerType       String    @default("UNCLASSIFIED")
+  leadOwnerEmployeeId String?
+  leadOwnerEmployee   Employee? @relation("LeadSourcedByEmployee", fields: [leadOwnerEmployeeId], references: [id], onDelete: SetNull)
+
   // Assignment
   assignedToId String?
   assignedTo   Employee? @relation("AssignedToEmployee", fields: [assignedToId], references: [id], onDelete: SetNull)
@@ -1481,6 +1487,7 @@ model Lead {
   @@index([temperature])
   @@index([assignedToId])
   @@index([leadSourceId])
+  @@index([tenantId, leadOwnerType, leadOwnerEmployeeId])
   @@index([convertedToClientId])
   @@index([convertedToContactId])
   @@index([convertedToDealId])
@@ -2141,6 +2148,8 @@ model Project {
   nextStep            String?
   dealStatus          String?   @default("Qualification")
   dealOwnerId         String?
+  leadOwnerType       String?
+  leadOwnerEmployeeId String?
   probability         Decimal?  @db.Decimal(5, 2)
   expectedDealValue   Decimal?  @db.Decimal(15, 2)
   dealValue           Decimal?  @db.Decimal(15, 2)

@@ -78,6 +78,8 @@ export interface CreateLeadDto {
 
   // Source
   leadSourceId?: string;
+  leadOwnerType?: 'COMPANY' | 'EMPLOYEE';
+  leadOwnerEmployeeId?: string | null;
 
   // Assignment
   assignedToId?: string;
@@ -215,6 +217,8 @@ export interface UpdateLeadDto {
 
   // Source
   leadSourceId?: string;
+  leadOwnerType?: 'COMPANY' | 'EMPLOYEE';
+  leadOwnerEmployeeId?: string | null;
 
   // Assignment
   assignedToId?: string;
@@ -323,6 +327,9 @@ export interface LeadQueryDto {
   status?: LeadStatus;
   temperature?: LeadTemperature;
   leadSourceId?: string;
+  leadOwnerType?: 'COMPANY' | 'EMPLOYEE' | 'UNCLASSIFIED';
+  leadOwnerEmployeeId?: string;
+  createdById?: string;
   assignedToId?: string;
   convertedToClientId?: string;
   convertedToContactId?: string;
@@ -421,6 +428,9 @@ export interface LeadResponseDto {
     id: string;
     name: string;
   };
+  leadOwnerType: 'COMPANY' | 'EMPLOYEE' | 'UNCLASSIFIED';
+  leadOwnerEmployeeId?: string;
+  leadOwnerEmployee?: { id: string; user: { firstName: string; lastName: string } };
   assignedTo?: {
     id: string;
     userId: string;
@@ -655,6 +665,15 @@ export function toLeadResponseDto(lead: any): LeadResponseDto {
         name: lead.leadSource.name,
       }
       : undefined,
+    leadOwnerType: lead.leadOwnerType || 'UNCLASSIFIED',
+    leadOwnerEmployeeId: lead.leadOwnerEmployeeId || undefined,
+    leadOwnerEmployee: lead.leadOwnerEmployee ? {
+      id: lead.leadOwnerEmployee.id,
+      user: {
+        firstName: lead.leadOwnerEmployee.user.firstName,
+        lastName: lead.leadOwnerEmployee.user.lastName,
+      },
+    } : undefined,
     assignedTo: lead.assignedTo
       ? {
         id: lead.assignedTo.id,

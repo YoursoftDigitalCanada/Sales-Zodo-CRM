@@ -166,7 +166,7 @@ router.get(
 router.post(
   '/',
   requirePermission(PERMISSIONS.LEADS_CREATE),
-  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId']),
+  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId', 'leadOwnerEmployeeId']),
   validate(createLeadSchema),
   leadsController.create.bind(leadsController)
 );
@@ -309,7 +309,7 @@ router.get(
 router.put(
   '/:id',
   requirePermission(PERMISSIONS.LEADS_UPDATE),
-  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId']),
+  requirePermissionForBodyFields(PERMISSIONS.LEADS_ASSIGN, ['assignedToId', 'leadOwnerType', 'leadOwnerEmployeeId']),
   validate(leadIdSchema),
   validate(updateLeadSchema),
   requireAccessibleLead(),

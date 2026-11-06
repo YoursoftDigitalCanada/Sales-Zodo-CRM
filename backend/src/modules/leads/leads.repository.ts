@@ -11,6 +11,7 @@ export class LeadsRepository {
   // Default includes for lead queries
   private readonly defaultInclude = {
     leadSource: true,
+    leadOwnerEmployee: { include: { user: { select: { firstName: true, lastName: true } } } },
     assignedTo: {
       include: {
         user: {
@@ -117,6 +118,9 @@ export class LeadsRepository {
       status,
       temperature,
       leadSourceId,
+      leadOwnerType,
+      leadOwnerEmployeeId,
+      createdById,
       assignedToId,
       convertedToClientId,
       convertedToContactId,
@@ -135,7 +139,10 @@ export class LeadsRepository {
       ...(status && { status }),
       ...(temperature && { temperature }),
       ...(leadSourceId && { leadSourceId }),
-      ...(assignedToId && { assignedToId }),
+      ...(leadOwnerType && { leadOwnerType }),
+      ...(leadOwnerEmployeeId && { leadOwnerEmployeeId }),
+      ...(createdById && { createdById: createdById === 'system' ? null : createdById }),
+      ...(assignedToId && { assignedToId: assignedToId === 'unassigned' ? null : assignedToId }),
       ...(convertedToClientId && { convertedToClientId }),
       ...(convertedToContactId && { convertedToContactId }),
       ...(convertedToDealId && { convertedToDealId }),

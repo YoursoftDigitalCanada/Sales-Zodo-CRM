@@ -22,6 +22,33 @@ export async function getLeads(params?: Record<string, unknown>): Promise<LeadEn
     return extractApiArray<LeadEntity>(response.data);
 }
 
+export async function getLeadPage(params: Record<string, unknown>): Promise<{
+    data: LeadEntity[];
+    meta: { page: number; total: number; totalPages: number };
+}> {
+    const response = await api.get("/leads", { params });
+    return {
+        data: extractApiArray<LeadEntity>(response.data),
+        meta: {
+            page: Number(response.data?.meta?.page) || 1,
+            total: Number(response.data?.meta?.total) || 0,
+            totalPages: Number(response.data?.meta?.totalPages) || 1,
+        },
+    };
+}
+
+export interface LeadStatistics {
+    total: number;
+    byStatus: Record<string, number>;
+    byTemperature: Record<string, number>;
+    totalValue: number;
+}
+
+export async function getLeadStatistics(): Promise<LeadStatistics> {
+    const response = await api.get("/leads/statistics");
+    return response.data?.data || response.data;
+}
+
 export async function getLeadById(id: string | number): Promise<LeadEntity> {
     const response = await api.get(`/leads/${id}`);
     return response.data?.data || response.data;

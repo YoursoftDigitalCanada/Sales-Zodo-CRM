@@ -80,6 +80,7 @@ import { printEmailDocument } from "@/features/emails/utils/email-print";
 import { sanitizeEmailHtmlForDisplay } from "@/features/emails/utils/email-html-sanitizer";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { isEditableElement } from "@/lib/app-shortcuts";
+import "@/styles/sales-mail-workspace.css";
 import {
   Bell,
   Search,
@@ -1240,6 +1241,38 @@ const EmailListItem = ({
   onDelete: () => void;
 }) => {
   const emailLabels = labels.filter((l) => email.labels.includes(l.id));
+
+  if (!isMobile) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        className={cn("sales-mail-row", isActive && "is-active", !email.read && "is-unread")}
+        onClick={onClick}
+        data-testid="sales-mail-row"
+      >
+        <div className="sales-mail-row-controls" onClick={(event) => event.stopPropagation()}>
+          <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select email from ${email.from.name}`} />
+          <button type="button" onClick={onStar} aria-label={email.starred ? "Unstar email" : "Star email"} title={email.starred ? "Unstar email" : "Star email"}>
+            <Star size={15} className={email.starred ? "fill-amber-400 text-amber-500" : "text-slate-300"} />
+          </button>
+          {email.from.avatar ? <img src={email.from.avatar} alt="" className="sales-mail-row-avatar object-cover" /> : <span className="sales-mail-row-avatar">{getInitials(email.from.name)}</span>}
+        </div>
+        <span className="sales-mail-row-sender" title={email.from.name}>{email.from.name}</span>
+        <span className="sales-mail-row-subject" title={`${email.subject} - ${email.preview}`}><strong>{email.subject}</strong><span> - {email.preview}</span></span>
+        <span className="sales-mail-row-meta">
+          {email.hasAttachments ? <Paperclip size={13} aria-label="Has attachments" /> : null}
+          {emailLabels[0] ? <span className="sales-mail-row-label" style={{ backgroundColor: `${emailLabels[0].color}20`, color: emailLabels[0].color }}>{emailLabels[0].name}</span> : email.important ? <Flag size={13} className="text-rose-500" aria-label="Important" /> : null}
+          <time>{email.time || email.date}</time>
+        </span>
+        <span className="sales-mail-row-actions" onClick={(event) => event.stopPropagation()}>
+          <button type="button" onClick={onMarkRead} title={email.read ? "Mark unread" : "Mark read"} aria-label={email.read ? "Mark unread" : "Mark read"}>{email.read ? <Mail size={15} /> : <MailOpen size={15} />}</button>
+          <button type="button" onClick={onArchive} title="Archive" aria-label="Archive"><Archive size={15} /></button>
+          {canDelete ? <button type="button" onClick={onDelete} title="Delete" aria-label="Delete"><Trash2 size={15} /></button> : null}
+        </span>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -3097,7 +3130,7 @@ const LetterBoxPage = () => {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F8FAFC]">
+    <div className="sales-mail-workspace flex h-screen overflow-hidden bg-[#F8FAFC]" data-testid="sales-mail-workspace">
 
       <main
         className={cn(
@@ -3105,7 +3138,7 @@ const LetterBoxPage = () => {
         )}
       >
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[rgba(15,23,42,0.06)]">
+        <header className={cn("crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[rgba(15,23,42,0.06)]", !isMobile && canViewEmails && "hidden")}>
           <div className={cn(isMobile ? "px-3 py-3" : "px-6 py-4")}>
             <div className="crm-toolbar-row gap-3">
               {/* Title & Breadcrumb */}
@@ -3155,6 +3188,24 @@ const LetterBoxPage = () => {
             </div>
           </div>
         </header>
+
+        {!isMobile && canViewEmails ? (
+          <header className="sales-mail-topbar">
+            <div className="sales-mail-global-search">
+              <Search size={16} aria-hidden="true" />
+              <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search emails..." aria-label="Search emails" />
+            </div>
+            <div className="sales-mail-top-actions">
+              {emailConfigured?.mailboxAddress ? <span className="sales-mail-address" title={emailConfigured.mailboxAddress}>{emailConfigured.mailboxAddress}</span> : null}
+              <button type="button" className="sales-mail-top-button" onClick={() => void handleRefresh()} disabled={isRefreshing} title="Refresh inbox">
+                <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh
+              </button>
+              {canAccessMailboxSettings ? <button type="button" className="sales-mail-top-button" onClick={handleOpenMailboxSettings} title="Mailbox settings"><Settings size={15} /> Mailbox</button> : null}
+              {canSendEmails ? <button type="button" className="sales-mail-top-compose" onClick={handleOpenCompose}><Edit size={15} /> Compose</button> : null}
+              <NotificationBell buttonClassName="sales-mail-notification" iconClassName="text-[#64748b]" iconSize={18} />
+            </div>
+          </header>
+        ) : null}
 
         {/* Main Layout */}
         {!canViewEmails ? (
@@ -3334,22 +3385,24 @@ const LetterBoxPage = () => {
             )}
           </div>
         ) : (
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className={cn("sales-mail-desktop flex flex-1 min-h-0 overflow-hidden", activeEmail && "sales-mail-reading")}>
           {/* Folders Sidebar */}
-          <aside className="w-64 border-r border-[rgba(15,23,42,0.06)] bg-white p-4 flex flex-col min-h-0 overflow-y-auto">
+          <aside className="sales-mail-folder-rail w-64 border-r border-[rgba(15,23,42,0.06)] bg-white p-4 flex flex-col min-h-0 overflow-y-auto" aria-label="Mail folders">
             {/* Compose Button */}
             {canSendEmails ? (
               <Button
                 onClick={handleOpenCompose}
-                className="w-full h-12 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md  mb-6"
+                className="sales-mail-rail-compose w-full h-12 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md mb-6"
               >
                 <MailPlus size={18} className="mr-2" />
                 Compose
               </Button>
             ) : null}
 
+            <div className="sales-mail-rail-art" aria-hidden="true"><Mail size={48} strokeWidth={1.5} /></div>
+
             {/* Folders */}
-            <nav className="flex-1 space-y-1">
+            <nav className="sales-mail-folder-nav flex-1 space-y-1">
               {folderCounts.map((folder) => (
                 <motion.button
                   key={folder.id}
@@ -3360,7 +3413,7 @@ const LetterBoxPage = () => {
                     setSelectedEmails([]);
                   }}
                   className={cn(
-                    "w-full flex items-center justify-between px-4 py-3 rounded-md transition-all",
+                    "sales-mail-folder w-full flex items-center justify-between px-4 py-3 rounded-md transition-all",
                     selectedFolder === folder.id
                       ? "bg-[#0891B2]/10 text-[#0891B2]"
                       : "text-[#475569] hover:bg-[#F8FAFC]"
@@ -3392,7 +3445,7 @@ const LetterBoxPage = () => {
             </nav>
 
             {/* Labels */}
-            <div className="pt-4 border-t border-[rgba(15,23,42,0.06)]">
+            <div className="sales-mail-labels pt-4 border-t border-[rgba(15,23,42,0.06)]">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-[#475569] uppercase tracking-wider">
                   Labels
@@ -3423,33 +3476,33 @@ const LetterBoxPage = () => {
               </div>
             </div>
 
-            {/* Storage Info */}
-            <div className="pt-4 mt-4 border-t border-[rgba(15,23,42,0.06)]">
-              <div className="p-4 rounded-md bg-[#F1F5F9]">
-                <div className="flex items-center gap-2 mb-2">
-                  <Sparkles size={16} className="text-[#0891B2]" />
-                  <span className="text-sm font-semibold text-[#0F172A]">Storage</span>
-                </div>
-                <p className="text-xs text-[#94A3B8] mb-2">2.4 GB of 15 GB used</p>
-                <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#F1F5F9] rounded-full"
-                    style={{ width: "16%" }}
-                  />
-                </div>
-              </div>
-            </div>
+            {canAccessMailboxSettings ? (
+              <button type="button" className="sales-mail-rail-settings" onClick={handleOpenMailboxSettings}>
+                <Settings size={17} /> <span>Mailbox settings</span> <ChevronRight size={15} />
+              </button>
+            ) : null}
           </aside>
 
           {/* Email List */}
           <div
             className={cn(
-              "flex-1 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]",
-              activeEmail ? "hidden lg:flex lg:w-[400px] lg:flex-shrink-0" : ""
+              "sales-mail-list-pane flex-1 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]",
+              activeEmail ? "sales-mail-has-reader" : ""
             )}
           >
+            <section className="sales-mail-summary" aria-label="Mailbox overview">
+              <div className="sales-mail-summary-heading">
+                <div><h2>Mail overview</h2><p>{unreadCount === 0 ? "You are all caught up." : `${unreadCount} unread ${unreadCount === 1 ? "message" : "messages"} in your inbox.`}</p></div>
+                <div className="sales-mail-summary-art" aria-hidden="true"><Mail size={37} strokeWidth={1.5} /></div>
+              </div>
+              <div className="sales-mail-summary-stats">
+                <div><span className="sales-mail-stat-icon sales-mail-stat-inbox"><Inbox size={16} /></span><span>Inbox<strong>{folderCounts.find((folder) => folder.id === "inbox")?.count ?? 0}</strong></span></div>
+                <div><span className="sales-mail-stat-icon sales-mail-stat-important"><Star size={16} /></span><span>Important<strong>{folderCounts.find((folder) => folder.id === "important")?.count ?? 0}</strong></span></div>
+                <div><span className="sales-mail-stat-icon sales-mail-stat-sent"><Send size={16} /></span><span>Sent<strong>{folderCounts.find((folder) => folder.id === "sent")?.count ?? 0}</strong></span></div>
+              </div>
+            </section>
             {/* Toolbar */}
-            <div className="flex items-center justify-between p-4 border-b border-[rgba(15,23,42,0.06)]">
+            <div className="sales-mail-list-toolbar flex items-center justify-between p-4 border-b border-[rgba(15,23,42,0.06)]">
               <div className="flex items-center gap-3">
                 <Checkbox
                   checked={
@@ -3606,8 +3659,10 @@ const LetterBoxPage = () => {
             </div>
 
             {/* Email List */}
-            <div className="flex-1 overflow-y-auto">
-              {filteredEmails.length > 0 ? (
+            <div className="sales-mail-message-list flex-1 overflow-y-auto">
+              {emailsLoading ? (
+                <div className="sales-mail-list-empty"><RefreshCw size={22} className="animate-spin" /><span>Loading mailbox...</span></div>
+              ) : filteredEmails.length > 0 ? (
                 <AnimatePresence>
                   {filteredEmails.map((email) => (
                     <EmailListItem
@@ -3676,9 +3731,9 @@ const LetterBoxPage = () => {
           </div>
 
           {/* Email Detail View */}
-          <AnimatePresence mode="wait">
+          <aside className="sales-mail-reader-pane" aria-label="Email reader"><div className="sales-mail-reader-card"><AnimatePresence mode="wait">
             {activeEmail ? (
-              <div className="flex-1 bg-white">
+              <div className="sales-mail-reader-content flex-1 bg-white">
                 <EmailDetailView
                   email={activeEmail}
                   labels={availableLabels}
@@ -3706,11 +3761,11 @@ const LetterBoxPage = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="hidden lg:flex flex-1 flex-col items-center justify-center bg-[#F8FAFC]"
+                className="sales-mail-reader-empty flex-1 flex-col items-center justify-center bg-[#F8FAFC]"
               >
                 <div className="text-center">
                   <div className="w-32 h-32 mx-auto mb-6 rounded-3xl bg-[#F1F5F9] flex items-center justify-center">
-                    <Mail size={56} className="text-[#0891B2]" />
+                    <Mail size={56} className="text-[#6c5ce7]" />
                   </div>
                   <h3 className="text-xl font-semibold text-[#0F172A] mb-2">
                     Select an email to read
@@ -3743,7 +3798,7 @@ const LetterBoxPage = () => {
                 </div>
               </motion.div>
             )}
-          </AnimatePresence>
+          </AnimatePresence></div></aside>
         </div>
         )}
       </main>

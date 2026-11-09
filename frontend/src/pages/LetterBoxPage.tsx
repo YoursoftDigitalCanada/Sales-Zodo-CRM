@@ -2671,6 +2671,7 @@ const LetterBoxPage = () => {
       setComposePreset(undefined);
       setForwardEmail(undefined);
       setReplyToEmail(activeEmail);
+      setActiveEmail(null);
       setShowCompose(true);
     }
   }, [activeEmail, canSendEmails, guardPermission]);
@@ -2708,6 +2709,7 @@ const LetterBoxPage = () => {
       subject: `Re: ${activeEmail.subject}`,
       bodyHtml: quotedReply,
     });
+    setActiveEmail(null);
     setShowCompose(true);
   };
 
@@ -2718,6 +2720,7 @@ const LetterBoxPage = () => {
       setComposePreset(undefined);
       setReplyToEmail(undefined);
       setForwardEmail(activeEmail);
+      setActiveEmail(null);
       setShowCompose(true);
     }
   };
@@ -3385,7 +3388,7 @@ const LetterBoxPage = () => {
             )}
           </div>
         ) : (
-        <div className={cn("sales-mail-desktop flex flex-1 min-h-0 overflow-hidden", activeEmail && "sales-mail-reading")}>
+        <div className="sales-mail-desktop flex flex-1 min-h-0 overflow-hidden">
           {/* Folders Sidebar */}
           <aside className="sales-mail-folder-rail w-64 border-r border-[rgba(15,23,42,0.06)] bg-white p-4 flex flex-col min-h-0 overflow-y-auto" aria-label="Mail folders">
             {/* Compose Button */}
@@ -3486,8 +3489,7 @@ const LetterBoxPage = () => {
           {/* Email List */}
           <div
             className={cn(
-              "sales-mail-list-pane flex-1 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]",
-              activeEmail ? "sales-mail-has-reader" : ""
+              "sales-mail-list-pane flex-1 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]"
             )}
           >
             <section className="sales-mail-summary" aria-label="Mailbox overview">
@@ -3731,33 +3733,7 @@ const LetterBoxPage = () => {
           </div>
 
           {/* Email Detail View */}
-          <aside className="sales-mail-reader-pane" aria-label="Email reader"><div className="sales-mail-reader-card"><AnimatePresence mode="wait">
-            {activeEmail ? (
-              <div className="sales-mail-reader-content flex-1 bg-white">
-                <EmailDetailView
-                  email={activeEmail}
-                  labels={availableLabels}
-                  canSend={canSendEmails}
-                  canDelete={canDeleteEmails}
-                  onClose={() => setActiveEmail(null)}
-                  onReply={handleReply}
-                  onReplyAll={handleReplyAll}
-                  onForward={handleForward}
-                  onStar={() => handleStarEmail(activeEmail.id)}
-                  onArchive={() => handleArchiveEmail(activeEmail.id)}
-                  onDelete={() => handleDeleteEmail(activeEmail.id)}
-                  onMoveToSpam={() => handleMoveToSpam(activeEmail.id)}
-                  onDeletePermanently={() => handlePermanentlyDeleteEmail(activeEmail.id)}
-                  onMarkRead={() => handleReadStatus(activeEmail.id, !activeEmail.read)}
-                  onPrint={() => handlePrintEmail(activeEmail)}
-                  onDownload={() => handleDownloadEmail(activeEmail)}
-                  onDownloadAttachment={(attachment) => handleDownloadAttachment(activeEmail, attachment)}
-                  onToggleLabel={(labelId) => handleToggleLabel(activeEmail.id, labelId)}
-                  onToggleImportant={() => handleToggleImportant(activeEmail.id)}
-                  onSnooze={() => handleSnoozeEmail(activeEmail.id)}
-                />
-              </div>
-            ) : (
+          <aside className="sales-mail-reader-pane" aria-label="Email reader"><div className="sales-mail-reader-card">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -3797,11 +3773,40 @@ const LetterBoxPage = () => {
                   </div>
                 </div>
               </motion.div>
-            )}
-          </AnimatePresence></div></aside>
+          </div></aside>
         </div>
         )}
       </main>
+
+      <Dialog open={!isMobile && Boolean(activeEmail)} onOpenChange={(open) => { if (!open) setActiveEmail(null); }}>
+        {activeEmail && !isMobile ? (
+          <DialogContent className="sales-mail-expanded-reader flex gap-0 overflow-hidden rounded-md p-0">
+            <DialogTitle className="sr-only">{activeEmail.subject}</DialogTitle>
+            <EmailDetailView
+              email={activeEmail}
+              labels={availableLabels}
+              canSend={canSendEmails}
+              canDelete={canDeleteEmails}
+              onClose={() => setActiveEmail(null)}
+              onReply={handleReply}
+              onReplyAll={handleReplyAll}
+              onForward={handleForward}
+              onStar={() => handleStarEmail(activeEmail.id)}
+              onArchive={() => handleArchiveEmail(activeEmail.id)}
+              onDelete={() => handleDeleteEmail(activeEmail.id)}
+              onMoveToSpam={() => handleMoveToSpam(activeEmail.id)}
+              onDeletePermanently={() => handlePermanentlyDeleteEmail(activeEmail.id)}
+              onMarkRead={() => handleReadStatus(activeEmail.id, !activeEmail.read)}
+              onPrint={() => handlePrintEmail(activeEmail)}
+              onDownload={() => handleDownloadEmail(activeEmail)}
+              onDownloadAttachment={(attachment) => handleDownloadAttachment(activeEmail, attachment)}
+              onToggleLabel={(labelId) => handleToggleLabel(activeEmail.id, labelId)}
+              onToggleImportant={() => handleToggleImportant(activeEmail.id)}
+              onSnooze={() => handleSnoozeEmail(activeEmail.id)}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
       <MailboxSettingsDialog
         open={showMailboxSettings && canAccessMailboxSettings}

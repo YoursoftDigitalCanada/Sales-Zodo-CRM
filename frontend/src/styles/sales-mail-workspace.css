@@ -213,6 +213,37 @@
 .sales-mail-reader-empty .flex.items-center.justify-center.gap-4 { flex-wrap: wrap; gap: 10px; }
 .sales-mail-reader-empty .w-8 { background: #f2f4f8; }
 
+.sales-mail-expanded-reader {
+  width: min(1080px, calc(100vw - 32px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 32px));
+  min-height: 300px;
+  border: 1px solid #e4e7ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 25px 80px #17213b33;
+}
+.sales-mail-expanded-reader > div:not(.sr-only) { min-width: 0; width: 100%; }
+.sales-mail-expanded-reader > div:not(.sr-only) > div:first-child { padding-right: 50px; }
+.sales-mail-expanded-reader > button:last-child {
+  z-index: 1;
+  top: 17px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  color: #526176;
+}
+.sales-mail-expanded-reader > button:last-child:hover { background: #f1edff; color: #5947d0; }
+.sales-mail-expanded-reader .prose { max-width: 100%; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .sales-mail-expanded-reader { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+}
+
 @media (max-width: 1400px) {
   .sales-mail-address { display: none; }
   .sales-mail-folder-rail { flex-basis: 190px; width: 190px; }
@@ -224,9 +255,7 @@
 @media (max-width: 1100px) {
   .sales-mail-topbar { padding-inline: 14px; }
   .sales-mail-top-actions { gap: 6px; }
-  .sales-mail-desktop:not(.sales-mail-reading) .sales-mail-reader-pane { display: none; }
-  .sales-mail-desktop.sales-mail-reading .sales-mail-list-pane { display: none; }
-  .sales-mail-desktop.sales-mail-reading .sales-mail-reader-pane { flex: 1; }
+  .sales-mail-desktop .sales-mail-reader-pane { display: none; }
   .sales-mail-row-sender { flex-basis: 116px; }
 }
 

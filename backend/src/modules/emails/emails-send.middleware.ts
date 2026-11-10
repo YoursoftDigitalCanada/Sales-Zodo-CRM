@@ -51,6 +51,7 @@ export function normalizeSendEmailBody(req: Request, _res: Response, next: NextF
     const files = ((req as any).files as Express.Multer.File[] | undefined) || [];
 
     req.body = {
+        mailAccountId: parseOptionalString(req.body?.mailAccountId),
         toAddresses: parseAddressList(req.body?.toAddresses),
         ccAddresses: parseAddressList(req.body?.ccAddresses),
         bccAddresses: parseAddressList(req.body?.bccAddresses),

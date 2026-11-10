@@ -1,6 +1,7 @@
 import api from "@/lib/axios";
 
 export interface SendEmailPayload {
+    mailAccountId?: string;
     toAddresses: { email: string; name?: string }[];
     ccAddresses?: { email: string; name?: string }[];
     bccAddresses?: { email: string; name?: string }[];
@@ -15,6 +16,7 @@ export interface SendEmailPayload {
 
 export interface EmailResponse {
     id: string;
+    mailAccountId?: string | null;
     subject: string;
     bodyHtml?: string;
     bodyText?: string;
@@ -78,6 +80,16 @@ export interface MailboxSettings {
     smtp: MailboxSmtpSettings;
     imap: MailboxImapSettings;
     mailboxAddress: string | null;
+}
+
+export interface MailAccountSummary {
+    id: string;
+    address: string;
+    displayName: string | null;
+    isDefault: boolean;
+    unreadCount: number;
+    smtpConfigured: boolean;
+    imapConfigured: boolean;
 }
 
 export interface UpdateMailboxSettingsPayload {
@@ -205,8 +217,8 @@ export async function getEmailConfigStatus(): Promise<{ smtpConfigured: boolean;
     return response.data?.data || response.data;
 }
 
-export async function fetchEmailsNow(): Promise<{ fetched: number; error: string | null }> {
-    const response = await api.post("/emails/fetch-now");
+export async function fetchEmailsNow(mailAccountId?: string): Promise<{ fetched: number; error: string | null }> {
+    const response = await api.post("/emails/fetch-now", { mailAccountId });
     return response.data?.data || response.data;
 }
 
@@ -225,6 +237,34 @@ export async function getMailboxSettings(): Promise<MailboxSettings> {
     return response.data?.data || response.data;
 }
 
+export async function getMailAccounts(): Promise<MailAccountSummary[]> {
+    const response = await api.get('/emails/accounts');
+    return response.data?.data || response.data || [];
+}
+
+export async function getMailAccountSettings(id: string): Promise<MailboxSettings> {
+    const response = await api.get(`/emails/accounts/${id}`);
+    return response.data?.data || response.data;
+}
+
+export async function createMailAccount(address: string, settings: UpdateMailboxSettingsPayload): Promise<{ id: string } & MailboxSettings> {
+    const response = await api.post('/emails/accounts', { address, ...settings });
+    return response.data?.data || response.data;
+}
+
+export async function updateMailAccount(id: string, settings: UpdateMailboxSettingsPayload): Promise<MailboxSettings> {
+    const response = await api.patch(`/emails/accounts/${id}`, settings);
+    return response.data?.data || response.data;
+}
+
+export async function setDefaultMailAccount(id: string): Promise<void> {
+    await api.post(`/emails/accounts/${id}/default`);
+}
+
+export async function disconnectMailAccount(id: string): Promise<void> {
+    await api.delete(`/emails/accounts/${id}`);
+}
+
 export async function updateMailboxSettings(payload: UpdateMailboxSettingsPayload): Promise<MailboxSettings> {
     const response = await api.put("/emails/mailbox/settings", payload);
     return response.data?.data || response.data;
@@ -232,6 +272,7 @@ export async function updateMailboxSettings(payload: UpdateMailboxSettingsPayloa
 
 function buildEmailFormData(payload: SendEmailPayload): FormData {
     const formData = new FormData();
+    if (payload.mailAccountId) formData.append("mailAccountId", payload.mailAccountId);
     formData.append("toAddresses", JSON.stringify(payload.toAddresses || []));
     formData.append("ccAddresses", JSON.stringify(payload.ccAddresses || []));
     formData.append("bccAddresses", JSON.stringify(payload.bccAddresses || []));

@@ -16,6 +16,10 @@ import {
     snoozeEmailSchema,
     createEmailLabelSchema,
     emailAttachmentIdSchema,
+    createMailAccountSchema,
+    mailAccountIdSchema,
+    updateMailAccountSchema,
+    fetchMailAccountSchema,
 } from './emails.validators';
 import { uploadEmailAttachments } from './emails-upload.middleware';
 import { cleanupUploadedEmailFilesOnError, normalizeSendEmailBody } from './emails-send.middleware';
@@ -40,6 +44,12 @@ router.put(
     validate(updateMailboxSettingsSchema),
     emailsController.updateMailboxSettings.bind(emailsController),
 );
+router.get('/accounts', requireAnyPermission([PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]), emailsController.listMailAccounts.bind(emailsController));
+router.post('/accounts', requireAnyPermission([PERMISSIONS.EMAILS_SEND, PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS]), validate(createMailAccountSchema), emailsController.createMailAccount.bind(emailsController));
+router.get('/accounts/:id', requireAnyPermission([PERMISSIONS.EMAILS_VIEW, PERMISSIONS.EMAILS_SEND]), validate(mailAccountIdSchema), emailsController.getMailAccount.bind(emailsController));
+router.patch('/accounts/:id', requireAnyPermission([PERMISSIONS.EMAILS_SEND, PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS]), validate(updateMailAccountSchema), emailsController.updateMailAccount.bind(emailsController));
+router.post('/accounts/:id/default', requireAnyPermission([PERMISSIONS.EMAILS_SEND, PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS]), validate(mailAccountIdSchema), emailsController.setDefaultMailAccount.bind(emailsController));
+router.delete('/accounts/:id', requireAnyPermission([PERMISSIONS.EMAILS_SEND, PERMISSIONS.SETTINGS_MANAGE_INTEGRATIONS]), validate(mailAccountIdSchema), emailsController.disconnectMailAccount.bind(emailsController));
 router.get('/labels', requirePermission(PERMISSIONS.EMAILS_VIEW), emailsController.getLabels.bind(emailsController));
 router.post('/labels', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(createEmailLabelSchema), emailsController.createLabel.bind(emailsController));
 router.get('/', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(emailQuerySchema), emailsController.getEmails.bind(emailsController));
@@ -59,7 +69,7 @@ router.post(
     validate(saveDraftSchema),
     emailsController.saveDraft.bind(emailsController),
 );
-router.post('/fetch-now', requirePermission(PERMISSIONS.EMAILS_VIEW), emailsController.fetchNow.bind(emailsController));
+router.post('/fetch-now', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(fetchMailAccountSchema), emailsController.fetchNow.bind(emailsController));
 router.get(
     '/:id/attachments/:attachmentId/download',
     requirePermission(PERMISSIONS.EMAILS_VIEW),

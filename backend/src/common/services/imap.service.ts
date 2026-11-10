@@ -84,7 +84,7 @@ class ImapService {
      * Fetch new (unseen) emails from IMAP server and store them in DB.
      * Uses messageId for deduplication.
      */
-    async fetchNewEmails(tenantId: string, mailboxOwnerUserId: string, config: ImapConfig): Promise<number> {
+    async fetchNewEmails(tenantId: string, mailboxOwnerUserId: string, config: ImapConfig, mailAccountId: string): Promise<number> {
         if (!config.host || !config.user || !config.pass) {
             return 0;
         }
@@ -103,10 +103,10 @@ class ImapService {
         try {
             const [existingInboxCount, existingSentCount] = await Promise.all([
                 prisma.email.count({
-                    where: { tenantId, mailboxOwnerUserId, folder: 'INBOX', deletedAt: null },
+                    where: { tenantId, mailboxOwnerUserId, mailAccountId, folder: 'INBOX', deletedAt: null },
                 }),
                 prisma.email.count({
-                    where: { tenantId, mailboxOwnerUserId, folder: 'SENT', deletedAt: null },
+                    where: { tenantId, mailboxOwnerUserId, mailAccountId, folder: 'SENT', deletedAt: null },
                 }),
             ]);
 
@@ -127,6 +127,7 @@ class ImapService {
                             client,
                             tenantId,
                             mailboxOwnerUserId,
+                            mailAccountId,
                             target.folder,
                         );
                     } else {
@@ -134,6 +135,7 @@ class ImapService {
                             client,
                             tenantId,
                             mailboxOwnerUserId,
+                            mailAccountId,
                             target.folder,
                         );
                     }
@@ -146,6 +148,7 @@ class ImapService {
         } catch (err: any) {
             console.error(`❌ IMAP fetch failed for tenant ${tenantId}:`, err.message);
             try { await client.logout(); } catch {}
+            throw err;
         }
 
         if (fetched > 0) {
@@ -199,6 +202,7 @@ class ImapService {
         client: ImapFlow,
         tenantId: string,
         mailboxOwnerUserId: string,
+        mailAccountId: string,
         folder: EmailFolder,
     ): Promise<number> {
         const uidList = await client.search({ all: true }, { uid: true });
@@ -216,7 +220,7 @@ class ImapService {
         for await (const msg of client.fetch(latestUids, { source: true, envelope: true, uid: true, flags: true, internalDate: true }, { uid: true })) {
             try {
                 const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, parsed, folder, {
+                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
                     fallbackDate: msg.envelope?.date || msg.internalDate,
                     isRead: this.isSeenMessage(msg.flags),
                     notifyIncoming: false,
@@ -233,6 +237,7 @@ class ImapService {
         client: ImapFlow,
         tenantId: string,
         mailboxOwnerUserId: string,
+        mailAccountId: string,
         folder: EmailFolder,
     ): Promise<number> {
         let fetched = 0;
@@ -249,7 +254,7 @@ class ImapService {
             for await (const msg of sentMessages) {
                 try {
                     const parsed = await simpleParser(msg.source);
-                    fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, parsed, folder, {
+                    fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
                         fallbackDate: msg.envelope?.date || msg.internalDate,
                         isRead: this.isSeenMessage(msg.flags),
                     });
@@ -272,7 +277,7 @@ class ImapService {
         for await (const msg of unseenMessages) {
             try {
                 const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, parsed, folder, {
+                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
                     fallbackDate: msg.envelope?.date || msg.internalDate,
                     isRead: this.isSeenMessage(msg.flags),
                 });
@@ -292,7 +297,7 @@ class ImapService {
         for await (const msg of seenMessages) {
             try {
                 const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, parsed, folder, {
+                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
                     fallbackDate: msg.envelope?.date || msg.internalDate,
                     isRead: this.isSeenMessage(msg.flags),
                 });
@@ -311,6 +316,7 @@ class ImapService {
     private async _storeEmail(
         tenantId: string,
         mailboxOwnerUserId: string,
+        mailAccountId: string,
         parsed: any,
         folder: EmailFolder,
         options: { fallbackDate?: unknown; isRead?: boolean; notifyIncoming?: boolean } = {},
@@ -320,7 +326,7 @@ class ImapService {
         // Deduplicate by messageId
         if (messageId) {
             const existing = await prisma.email.findFirst({
-                where: { tenantId, mailboxOwnerUserId, messageId },
+                where: { tenantId, mailAccountId, messageId },
             });
             if (existing) return 0; // Already stored
         }
@@ -347,6 +353,7 @@ class ImapService {
             data: {
                 tenantId,
                 mailboxOwnerUserId,
+                mailAccountId,
                 messageId: messageId || undefined,
                 threadId: parsed.inReplyTo || undefined,
                 fromAddress: fromAddr?.address || '',

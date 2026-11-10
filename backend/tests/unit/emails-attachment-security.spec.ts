@@ -18,6 +18,9 @@ jest.mock('../../src/modules/emails/emails.repository', () => ({
 jest.mock('../../src/modules/emails/mailbox.repository', () => ({
   mailboxRepository: {},
 }));
+jest.mock('../../src/modules/emails/mail-accounts.repository', () => ({
+  mailAccountsRepository: {},
+}));
 jest.mock('../../src/common/services/activity-logger.service', () => ({
   activityLogger: { log: jest.fn() },
 }));
@@ -75,6 +78,7 @@ describe('email attachment security', () => {
       updatedAt: new Date(),
       tenantId: 'tenant-a',
       mailboxOwnerUserId: 'user-a',
+      mailAccountId: null,
       sentById: null,
       clientId: null,
       leadId: null,
@@ -110,6 +114,7 @@ describe('email attachment security', () => {
         toAddresses: '[{"email":"customer@example.com"}]',
         subject: 'Scheduled message',
         bodyText: 'Hello',
+        mailAccountId: 'account-1',
         scheduledFor: '2026-09-29T10:00:00.000Z',
       },
       files: [],
@@ -119,6 +124,7 @@ describe('email attachment security', () => {
     normalizeSendEmailBody(req, {} as any, next);
 
     expect(req.body.scheduledFor).toBe('2026-09-29T10:00:00.000Z');
+    expect(req.body.mailAccountId).toBe('account-1');
     expect(next).toHaveBeenCalledTimes(1);
   });
 

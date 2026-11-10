@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -58,7 +57,6 @@ import {
   sendEmail as apiSendEmail,
   saveDraft as apiSaveDraft,
   getEmails as apiGetEmails,
-  getEmailConfigStatus,
   fetchEmailsNow,
   toggleStar as apiToggleStar,
   toggleImportant as apiToggleImportant,
@@ -69,10 +67,15 @@ import {
   permanentlyDeleteEmail as apiPermanentlyDeleteEmail,
   getEmailLabels as apiGetEmailLabels,
   createEmailLabel as apiCreateEmailLabel,
-  getMailboxSettings as apiGetMailboxSettings,
-  updateMailboxSettings as apiUpdateMailboxSettings,
+  getMailAccounts,
+  getMailAccountSettings,
+  createMailAccount,
+  updateMailAccount,
+  setDefaultMailAccount,
+  disconnectMailAccount,
   downloadEmailAttachment as apiDownloadEmailAttachment,
   type MailboxSettings,
+  type MailAccountSummary,
   type UpdateMailboxSettingsPayload,
   type EmailResponse,
 } from "@/features/emails/services/emails-service";
@@ -671,6 +674,8 @@ const ComposeEmailDialog = ({
   isOpen,
   onClose,
   canSend,
+  mailAccountId,
+  senderAddress,
   replyTo,
   forwardEmail,
   preset,
@@ -678,6 +683,8 @@ const ComposeEmailDialog = ({
   isOpen: boolean;
   onClose: () => void;
   canSend: boolean;
+  mailAccountId: string;
+  senderAddress: string;
   replyTo?: Email;
   forwardEmail?: Email;
   preset?: {
@@ -759,6 +766,7 @@ const ComposeEmailDialog = ({
       const bodyText = htmlToPlainText(currentBodyHtml).trim();
 
       await apiSendEmail({
+        mailAccountId,
         toAddresses,
         ccAddresses,
         bccAddresses,
@@ -800,6 +808,7 @@ const ComposeEmailDialog = ({
         const bodyText = htmlToPlainText(currentBodyHtml).trim();
 
         await apiSaveDraft({
+          mailAccountId,
           toAddresses,
           ccAddresses,
           bccAddresses,
@@ -857,6 +866,7 @@ const ComposeEmailDialog = ({
         const bodyText = htmlToPlainText(currentBodyHtml).trim();
 
         await apiSaveDraft({
+          mailAccountId,
           toAddresses,
           ccAddresses,
           bccAddresses,
@@ -950,6 +960,10 @@ const ComposeEmailDialog = ({
 
         {/* Form */}
         <div className="p-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <Label className="w-12 text-sm text-[#94A3B8]">From:</Label>
+            <span className="text-sm text-[#0F172A] truncate" title={senderAddress}>{senderAddress}</span>
+          </div>
           {/* To */}
           <div className="flex items-center gap-3">
             <Label className="w-12 text-sm text-[#94A3B8]">To:</Label>
@@ -1871,6 +1885,7 @@ function mapMailboxSettingsToForm(settings: MailboxSettings | null): MailboxForm
 
 type MailboxSettingsDialogProps = {
   open: boolean;
+  isNew?: boolean;
   onOpenChange: (open: boolean) => void;
   form: MailboxFormState;
   onFormChange: (updater: (current: MailboxFormState) => MailboxFormState) => void;
@@ -1880,6 +1895,7 @@ type MailboxSettingsDialogProps = {
 
 const MailboxSettingsDialog = ({
   open,
+  isNew = false,
   onOpenChange,
   form,
   onFormChange,
@@ -1889,9 +1905,9 @@ const MailboxSettingsDialog = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>My Mailbox</DialogTitle>
+        <DialogTitle>{isNew ? "Add Mail Account" : "Mail Account Settings"}</DialogTitle>
         <DialogDescription>
-          Configure the mailbox this employee will use inside Zodo Mail.
+          Connect an email address with its SMTP and IMAP settings.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-6 py-2 md:grid-cols-2">
@@ -1953,7 +1969,7 @@ const MailboxSettingsDialog = ({
           </div>
           <div className="space-y-2">
             <Label>Sender Email</Label>
-            <Input value={form.senderEmail} onChange={(event) => onFormChange((current) => ({ ...current, senderEmail: event.target.value }))} />
+            <Input type="email" value={form.senderEmail} readOnly={!isNew} onChange={(event) => onFormChange((current) => ({ ...current, senderEmail: event.target.value }))} />
           </div>
         </div>
         <div className="space-y-4">
@@ -2013,7 +2029,7 @@ const MailboxSettingsDialog = ({
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button type="button" onClick={onSave} disabled={saving}>
-          {saving ? "Saving..." : "Save Mailbox"}
+          {saving ? "Saving..." : isNew ? "Connect Account" : "Save Account"}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -2025,9 +2041,10 @@ const LetterBoxPage = () => {
   const { toast } = useToast();
   const canViewEmails = useHasPermission("emails.view");
   const canSendEmails = useHasPermission("emails.send");
+  const canManageIntegrations = useHasPermission("settings.manage-integrations");
   const canDeleteEmails = useHasPermission("emails.delete");
   const canReadMailboxSettings = canViewEmails || canSendEmails;
-  const canAccessMailboxSettings = canSendEmails;
+  const canAccessMailboxSettings = canSendEmails || canManageIntegrations;
 
   // State
   const [emails, setEmails] = useState<Email[]>([]);
@@ -2047,13 +2064,60 @@ const LetterBoxPage = () => {
   const [composePreset, setComposePreset] = useState<{ to?: string; cc?: string; bcc?: string; subject?: string; bodyHtml?: string } | undefined>(undefined);
   const [emailsLoading, setEmailsLoading] = useState(true);
   const [emailConfigured, setEmailConfigured] = useState<{ smtp: boolean; imap: boolean; mailboxAddress: string | null } | null>(null);
+  const [mailAccounts, setMailAccounts] = useState<MailAccountSummary[]>([]);
+  const [selectedMailAccountId, setSelectedMailAccountId] = useState<string | null>(null);
+  const [editingMailAccountId, setEditingMailAccountId] = useState<string | null>(null);
+  const [accountsLoading, setAccountsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showMailboxSettings, setShowMailboxSettings] = useState(false);
   const [mailboxSettings, setMailboxSettings] = useState<MailboxSettings | null>(null);
   const [mailboxForm, setMailboxForm] = useState<MailboxFormState>({ ...EMPTY_MAILBOX_FORM });
   const [mailboxSaving, setMailboxSaving] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmationState>(null);
+  const [disconnectConfirmation, setDisconnectConfirmation] = useState<MailAccountSummary | null>(null);
   const autoSyncAttemptedRef = useRef(false);
+  const mailLoadRef = useRef(0);
+
+  const activeMailAccount = mailAccounts.find((account) => account.id === selectedMailAccountId) || null;
+
+  const loadMailAccounts = useCallback(async (preferredId?: string | null) => {
+    try {
+      const accounts = await getMailAccounts();
+      setMailAccounts(accounts);
+      const persisted = preferredId ?? window.localStorage.getItem('zodo:selectedMailAccount');
+      const next = accounts.find((account) => account.id === persisted) || accounts.find((account) => account.isDefault) || accounts[0];
+      setSelectedMailAccountId(next?.id || null);
+      if (next) window.localStorage.setItem('zodo:selectedMailAccount', next.id);
+    } catch {
+      setMailAccounts([]);
+      setSelectedMailAccountId(null);
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadMailAccounts(); }, [loadMailAccounts]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      void getMailAccounts().then(setMailAccounts).catch(() => undefined);
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const selectMailAccount = (accountId: string) => {
+    if (accountId === selectedMailAccountId) return;
+    mailLoadRef.current += 1;
+    setSelectedMailAccountId(accountId);
+    window.localStorage.setItem('zodo:selectedMailAccount', accountId);
+    setEmailConfigured(null);
+    setMailboxSettings(null);
+    setEmails([]);
+    setActiveEmail(null);
+    setSelectedEmails([]);
+    setShowCompose(false);
+    autoSyncAttemptedRef.current = false;
+  };
 
   const guardPermission = useCallback((allowed: boolean, action: string) => {
     if (allowed) return true;
@@ -2067,17 +2131,14 @@ const LetterBoxPage = () => {
   }, [toast]);
 
   const refreshMailboxState = useCallback(async () => {
-    if (!canReadMailboxSettings) return;
+    if (!canReadMailboxSettings || !selectedMailAccountId) return;
 
     try {
-      const [status, settings] = await Promise.all([
-        getEmailConfigStatus(),
-        apiGetMailboxSettings(),
-      ]);
+      const settings = await getMailAccountSettings(selectedMailAccountId);
       setEmailConfigured({
-        smtp: status.smtpConfigured,
-        imap: status.imapConfigured,
-        mailboxAddress: status.mailboxAddress,
+        smtp: settings.smtp.configured,
+        imap: settings.imap.configured,
+        mailboxAddress: settings.mailboxAddress,
       });
       setMailboxSettings(settings);
       setMailboxForm(mapMailboxSettingsToForm(settings));
@@ -2086,7 +2147,7 @@ const LetterBoxPage = () => {
       setMailboxSettings(null);
       setMailboxForm({ ...EMPTY_MAILBOX_FORM });
     }
-  }, [canReadMailboxSettings]);
+  }, [canReadMailboxSettings, selectedMailAccountId]);
 
   useEffect(() => {
     void refreshMailboxState();
@@ -2148,18 +2209,20 @@ const LetterBoxPage = () => {
 
   // Fetch emails from API
   const loadEmails = useCallback(async (silent = false) => {
-    if (!canViewEmails) {
+    if (!canViewEmails || !selectedMailAccountId) {
+      setEmails([]);
       setEmailsLoading(false);
       return;
     }
 
+    const requestId = ++mailLoadRef.current;
     try {
       if (!silent) setEmailsLoading(true);
       const selectedApiFolder = folderToApiFolder(selectedFolder);
       const [allEmailsData, selectedFolderData] = await Promise.all([
-        apiGetEmails({ limit: 200 }),
+        apiGetEmails({ mailAccountId: selectedMailAccountId, limit: 200 }),
         selectedApiFolder
-          ? apiGetEmails({ folder: selectedApiFolder, limit: 200 })
+          ? apiGetEmails({ mailAccountId: selectedMailAccountId, folder: selectedApiFolder, limit: 200 })
           : Promise.resolve([]),
       ]);
       const mappedAll: Email[] = (Array.isArray(allEmailsData) ? allEmailsData : []).map((email) =>
@@ -2168,13 +2231,13 @@ const LetterBoxPage = () => {
       const mappedSelected: Email[] = (Array.isArray(selectedFolderData) ? selectedFolderData : []).map((email) =>
         mapEmailResponseToEmail(email as EmailResponse),
       );
-      setEmails(mergeEmailCollections(mappedAll, mappedSelected));
+      if (requestId === mailLoadRef.current) setEmails(mergeEmailCollections(mappedAll, mappedSelected));
     } catch (err) {
       console.error('Failed to load emails:', err);
     } finally {
-      setEmailsLoading(false);
+      if (requestId === mailLoadRef.current) setEmailsLoading(false);
     }
-  }, [canViewEmails, selectedFolder]);
+  }, [canViewEmails, selectedFolder, selectedMailAccountId]);
 
   // Initial load
   useEffect(() => {
@@ -2193,7 +2256,7 @@ const LetterBoxPage = () => {
 
   // If IMAP is configured but we have no imported emails yet, try one silent sync.
   useEffect(() => {
-    if (!canViewEmails || !emailConfigured?.imap || emailsLoading || emails.length > 0 || autoSyncAttemptedRef.current) {
+    if (!canViewEmails || !selectedMailAccountId || !emailConfigured?.imap || emailsLoading || emails.length > 0 || autoSyncAttemptedRef.current) {
       return;
     }
 
@@ -2203,8 +2266,13 @@ const LetterBoxPage = () => {
     const syncMailbox = async () => {
       setIsRefreshing(true);
       try {
-        const result = await fetchEmailsNow();
+        const result = await fetchEmailsNow(selectedMailAccountId || undefined);
         if (cancelled) return;
+
+        if (result.error) {
+          toast({ title: "Inbox sync failed", description: result.error, variant: "destructive" });
+          return;
+        }
 
         await loadEmails(true);
         if (cancelled || result.fetched <= 0) return;
@@ -2227,7 +2295,7 @@ const LetterBoxPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [canViewEmails, emailConfigured, emailsLoading, emails.length, loadEmails, toast]);
+  }, [canViewEmails, selectedMailAccountId, emailConfigured, emailsLoading, emails.length, loadEmails, toast]);
 
   useEffect(() => {
     if (!canSendEmails) {
@@ -2881,20 +2949,21 @@ const LetterBoxPage = () => {
   };
 
   const handleRefresh = async () => {
-    if (!guardPermission(canViewEmails, "fetch emails")) return;
+    if (!guardPermission(canViewEmails && Boolean(selectedMailAccountId), "fetch emails")) return;
 
     setIsRefreshing(true);
     toast({ title: "Refreshing", description: "Fetching new emails from server..." });
     try {
-      const result = await fetchEmailsNow();
+      const result = await fetchEmailsNow(selectedMailAccountId || undefined);
+      if (result.error) throw new Error(result.error);
       await loadEmails(true);
       if (result.fetched > 0) {
         toast({ title: "New Emails", description: `${result.fetched} new email(s) received.` });
       } else {
         toast({ title: "Up to Date", description: "No new emails found." });
       }
-    } catch {
-      toast({ title: "Refresh Failed", description: "Could not fetch emails.", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Refresh Failed", description: error instanceof Error ? error.message : "Could not fetch emails.", variant: "destructive" });
     } finally {
       setIsRefreshing(false);
     }
@@ -2968,7 +3037,7 @@ const LetterBoxPage = () => {
   ]);
 
   const handleOpenCompose = () => {
-    if (!guardPermission(canSendEmails, "compose emails")) return;
+    if (!guardPermission(canSendEmails && Boolean(selectedMailAccountId), "compose emails")) return;
 
     setComposePreset(undefined);
     setReplyToEmail(undefined);
@@ -2978,6 +3047,15 @@ const LetterBoxPage = () => {
 
   const handleOpenMailboxSettings = () => {
     if (!guardPermission(canAccessMailboxSettings, "access mailbox settings")) return;
+    setEditingMailAccountId(selectedMailAccountId);
+    setMailboxForm(mapMailboxSettingsToForm(mailboxSettings));
+    setShowMailboxSettings(true);
+  };
+
+  const handleAddMailAccount = () => {
+    if (!guardPermission(canAccessMailboxSettings, "add a mail account")) return;
+    setEditingMailAccountId(null);
+    setMailboxForm({ ...EMPTY_MAILBOX_FORM });
     setShowMailboxSettings(true);
   };
 
@@ -3030,8 +3108,26 @@ const LetterBoxPage = () => {
         } } : {}),
       };
 
-      const settings = await apiUpdateMailboxSettings(payload);
+      const accountAddress = senderEmail || smtpUsername;
+      let settings: MailboxSettings;
+      let savedAccountId: string;
+      if (editingMailAccountId) {
+        settings = await updateMailAccount(editingMailAccountId, payload);
+        savedAccountId = editingMailAccountId;
+      } else {
+        const created = await createMailAccount(accountAddress, payload);
+        settings = created;
+        savedAccountId = created.id;
+      }
+      setEditingMailAccountId(savedAccountId);
+      if (savedAccountId !== selectedMailAccountId) {
+        mailLoadRef.current += 1;
+        setEmails([]);
+        setActiveEmail(null);
+        setSelectedEmails([]);
+      }
       const connectionTest = (settings as any).connectionTest as { ok: boolean; error?: string } | undefined;
+      await loadMailAccounts(savedAccountId);
       setMailboxSettings(settings);
       setMailboxForm(mapMailboxSettingsToForm(settings));
       setEmailConfigured({
@@ -3044,7 +3140,10 @@ const LetterBoxPage = () => {
         setShowMailboxSettings(false);
       }
       if (canViewEmails && settings.imap.configured && (!connectionTest || connectionTest.ok)) {
-        await fetchEmailsNow();
+        const sync = await fetchEmailsNow(savedAccountId);
+        if (sync.error) {
+          toast({ title: "Inbox sync failed", description: sync.error, variant: "destructive" });
+        }
       }
       if (connectionTest?.ok) {
         toast({
@@ -3063,7 +3162,7 @@ const LetterBoxPage = () => {
           description: "Your personal Zodo Mail settings were saved successfully.",
         });
       }
-      if (canViewEmails && (!connectionTest || connectionTest.ok)) await loadEmails(true);
+      if (canViewEmails && editingMailAccountId && (!connectionTest || connectionTest.ok)) await loadEmails(true);
     } catch (err: any) {
       toast({
         title: "Mailbox Save Failed",
@@ -3075,8 +3174,63 @@ const LetterBoxPage = () => {
     }
   };
 
+  const handleSetDefaultMailAccount = async () => {
+    if (!selectedMailAccountId) return;
+    try {
+      await setDefaultMailAccount(selectedMailAccountId);
+      await loadMailAccounts(selectedMailAccountId);
+      toast({ title: "Default account updated" });
+    } catch {
+      toast({ title: "Could not update default account", variant: "destructive" });
+    }
+  };
+
+  const handleDisconnectMailAccount = async () => {
+    if (!disconnectConfirmation) return;
+    try {
+      await disconnectMailAccount(disconnectConfirmation.id);
+      window.localStorage.removeItem('zodo:selectedMailAccount');
+      setDisconnectConfirmation(null);
+      setEmailConfigured(null);
+      setMailboxSettings(null);
+      setEmails([]);
+      await loadMailAccounts(null);
+      toast({ title: "Account disconnected" });
+    } catch {
+      toast({ title: "Could not disconnect account", variant: "destructive" });
+    }
+  };
+
+  const accountSwitcher = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="sales-mail-top-button max-w-[250px]" aria-label="Switch mail account" title="Switch mail account">
+          <Mail size={15} />
+          <span className="truncate">{activeMailAccount?.address || "Mail accounts"}</span>
+          <ChevronDown size={14} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72 rounded-md">
+        {mailAccounts.map((account) => (
+          <DropdownMenuItem key={account.id} onClick={() => selectMailAccount(account.id)} className="flex items-center justify-between gap-3">
+            <span className="min-w-0 flex flex-col">
+              <span className="truncate">{account.address}{account.isDefault ? " (default)" : ""}</span>
+              <span className="text-xs text-[#64748B]">{account.smtpConfigured && account.imapConfigured ? "Connected" : account.smtpConfigured ? "Sending only" : account.imapConfigured ? "Receiving only" : "Needs setup"}</span>
+            </span>
+            {account.unreadCount > 0 ? <span className="text-xs text-[#0891B2]">{account.unreadCount}</span> : null}
+          </DropdownMenuItem>
+        ))}
+        {canAccessMailboxSettings ? <DropdownMenuSeparator /> : null}
+        {canAccessMailboxSettings ? <DropdownMenuItem onClick={handleAddMailAccount}><MailPlus size={15} className="mr-2" /> Add account</DropdownMenuItem> : null}
+        {canAccessMailboxSettings && activeMailAccount ? <DropdownMenuItem onClick={handleOpenMailboxSettings}><Settings size={15} className="mr-2" /> Account settings</DropdownMenuItem> : null}
+        {canAccessMailboxSettings && activeMailAccount && !activeMailAccount.isDefault ? <DropdownMenuItem onClick={() => void handleSetDefaultMailAccount()}>Set as default</DropdownMenuItem> : null}
+        {canAccessMailboxSettings && activeMailAccount ? <DropdownMenuItem onClick={() => setDisconnectConfirmation(activeMailAccount)} className="text-red-600">Disconnect account</DropdownMenuItem> : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   // Config guard: show setup prompt if email not configured
-  if (emailConfigured && !emailConfigured.smtp && !emailConfigured.imap) {
+  if (!accountsLoading && mailAccounts.length === 0) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
         <motion.div
@@ -3088,9 +3242,9 @@ const LetterBoxPage = () => {
             <div className="w-16 h-16 bg-[#0891B2]/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <Settings size={28} className="text-[#0891B2]" />
             </div>
-            <h2 className="text-xl font-bold text-[#0F172A] mb-2">Set Up Your Mailbox</h2>
+            <h2 className="text-xl font-bold text-[#0F172A] mb-2">Connect Your First Mail Account</h2>
             <p className="text-[#64748B] text-sm mb-6">
-              Each employee uses their own mailbox in Zodo Mail. Connect the settings needed for your permitted mail actions.
+              Add an email address to send and receive mail in Zodo Mail.
             </p>
             <div className="space-y-3 text-left mb-6">
               {canSendEmails ? (
@@ -3109,11 +3263,11 @@ const LetterBoxPage = () => {
             {canAccessMailboxSettings ? (
               <button
                 type="button"
-                onClick={handleOpenMailboxSettings}
+                onClick={handleAddMailAccount}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-[#0891B2] text-white rounded-xl font-medium text-sm hover:bg-[#0891B2]/90 transition-colors"
               >
                 <Settings size={16} />
-                Set Up My Mailbox
+                Add Mail Account
               </button>
             ) : (
               <p className="text-sm text-[#64748B]">Ask a team member with mail access to configure this mailbox.</p>
@@ -3122,7 +3276,8 @@ const LetterBoxPage = () => {
         </motion.div>
         <MailboxSettingsDialog
           open={showMailboxSettings && canAccessMailboxSettings}
-          onOpenChange={(open) => open ? handleOpenMailboxSettings() : setShowMailboxSettings(false)}
+          isNew={!editingMailAccountId}
+          onOpenChange={(open) => open ? handleAddMailAccount() : setShowMailboxSettings(false)}
           form={mailboxForm}
           onFormChange={(updater) => setMailboxForm((current) => updater(current))}
           onSave={() => void handleSaveMailboxSettings()}
@@ -3156,11 +3311,7 @@ const LetterBoxPage = () => {
 
               {/* Header Actions */}
               <div className={cn("crm-toolbar-actions", isMobile && "gap-2")}>
-                {emailConfigured?.mailboxAddress ? (
-                  <Badge variant="outline" className="hidden md:inline-flex border-[rgba(15,23,42,0.08)] bg-white text-[#0F172A]">
-                    {emailConfigured.mailboxAddress}
-                  </Badge>
-                ) : null}
+                {accountSwitcher}
 
                 <Button
                   variant="outline"
@@ -3168,7 +3319,7 @@ const LetterBoxPage = () => {
                   className="crm-toolbar-button crm-toolbar-button-secondary hidden sm:inline-flex"
                 >
                   <Settings size={16} className="mr-2" />
-                  My Mailbox
+                  Account Settings
                 </Button>
 
                 <NotificationBell
@@ -3199,7 +3350,7 @@ const LetterBoxPage = () => {
               <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search emails..." aria-label="Search emails" />
             </div>
             <div className="sales-mail-top-actions">
-              {emailConfigured?.mailboxAddress ? <span className="sales-mail-address" title={emailConfigured.mailboxAddress}>{emailConfigured.mailboxAddress}</span> : null}
+              {accountSwitcher}
               <button type="button" className="sales-mail-top-button" onClick={() => void handleRefresh()} disabled={isRefreshing} title="Refresh inbox">
                 <RefreshCw size={15} className={isRefreshing ? "animate-spin" : ""} /> Refresh
               </button>
@@ -3230,7 +3381,7 @@ const LetterBoxPage = () => {
                 ) : null}
                 <Button variant="outline" onClick={handleOpenMailboxSettings} className="rounded-md">
                   <Settings size={16} className="mr-2" />
-                  My Mailbox
+                  Account Settings
                 </Button>
               </div>
             </div>
@@ -3810,6 +3961,7 @@ const LetterBoxPage = () => {
 
       <MailboxSettingsDialog
         open={showMailboxSettings && canAccessMailboxSettings}
+        isNew={!editingMailAccountId}
         onOpenChange={(open) => open ? handleOpenMailboxSettings() : setShowMailboxSettings(false)}
         form={mailboxForm}
         onFormChange={(updater) => setMailboxForm((current) => updater(current))}
@@ -3822,6 +3974,8 @@ const LetterBoxPage = () => {
         <ComposeEmailDialog
           isOpen={showCompose}
           canSend={canSendEmails}
+          mailAccountId={selectedMailAccountId || ""}
+          senderAddress={activeMailAccount?.address || ""}
           onClose={() => {
             setShowCompose(false);
             setReplyToEmail(undefined);
@@ -3834,6 +3988,19 @@ const LetterBoxPage = () => {
           preset={composePreset}
         />
       ) : null}
+
+      <AlertDialog open={Boolean(disconnectConfirmation)} onOpenChange={(open) => !open && setDisconnectConfirmation(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect {disconnectConfirmation?.address}?</AlertDialogTitle>
+            <AlertDialogDescription>Mail will stop syncing and sending from this account. Its existing messages will be kept if you reconnect it.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handleDisconnectMailAccount()} className="bg-[#DC2626] text-white hover:bg-[#B91C1C]">Disconnect</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={canDeleteEmails && Boolean(deleteConfirmation)} onOpenChange={(open) => !open && setDeleteConfirmation(null)}>
         <AlertDialogContent>

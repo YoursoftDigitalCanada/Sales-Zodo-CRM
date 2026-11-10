@@ -10,6 +10,7 @@ export type EmailEncryption = 'SSL/TLS' | 'STARTTLS' | 'NONE';
 // ============================================================================
 
 export interface SendEmailDto {
+    mailAccountId?: string;
     toAddresses: { email: string; name?: string }[];
     ccAddresses?: { email: string; name?: string }[];
     bccAddresses?: { email: string; name?: string }[];
@@ -30,6 +31,7 @@ export interface SendEmailDto {
 }
 
 export interface SaveDraftDto {
+    mailAccountId?: string;
     toAddresses?: { email: string; name?: string }[];
     ccAddresses?: { email: string; name?: string }[];
     bccAddresses?: { email: string; name?: string }[];
@@ -50,6 +52,7 @@ export interface SaveDraftDto {
 }
 
 export interface EmailQueryDto {
+    mailAccountId?: string;
     page?: number;
     limit?: number;
     search?: string;
@@ -69,6 +72,7 @@ export interface EmailLabelResponseDto {
 
 export interface EmailResponseDto {
     id: string;
+    mailAccountId: string | null;
     subject: string;
     bodyText: string | null;
     bodyHtml: string | null;
@@ -188,6 +192,7 @@ type EmailWithRelations = Email & {
 export function toEmailResponseDto(e: EmailWithRelations): EmailResponseDto {
     return {
         id: e.id,
+        mailAccountId: e.mailAccountId,
         subject: e.subject,
         bodyText: e.bodyText,
         bodyHtml: e.bodyHtml,

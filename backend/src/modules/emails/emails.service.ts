@@ -16,6 +16,7 @@ import { activityLogger } from '../../common/services/activity-logger.service';
 import { mailerService } from '../../common/services/mailer.service';
 import { imapPoller } from '../../common/services/imap-poller.service';
 import { mailboxRepository } from './mailbox.repository';
+import { mailAccountsRepository } from './mail-accounts.repository';
 import { config } from '../../config';
 import fs from 'fs/promises';
 import path from 'path';
@@ -128,7 +129,12 @@ export class EmailsService {
     }
 
     async getEmails(tenantId: string, mailboxOwnerUserId: string, query: EmailQueryDto) {
-        const { data, total } = await emailsRepository.findMany(tenantId, mailboxOwnerUserId, query);
+        const account = query.mailAccountId
+            ? await mailAccountsRepository.get(mailboxOwnerUserId, query.mailAccountId)
+            : await mailAccountsRepository.getDefault(mailboxOwnerUserId);
+        if (!account) return { data: [], meta: { page: query.page || 1, limit: query.limit || 20, total: 0, totalPages: 0, hasNextPage: false, hasPrevPage: false } };
+        if (account.tenantId !== tenantId) throw new NotFoundError('Mail account not found');
+        const { data, total } = await emailsRepository.findMany(tenantId, mailboxOwnerUserId, { ...query, mailAccountId: account.id });
         const page = query.page || 1, limit = query.limit || 20;
         return {
             data: data.map(toEmailResponseDto),
@@ -192,6 +198,30 @@ export class EmailsService {
         return { ...settings, connectionTest, syncResult };
     }
 
+    private async testAccountSmtp(userId: string, accountId: string) {
+        const runtime = await mailAccountsRepository.runtime(userId, accountId);
+        if (!runtime.smtp.host || !runtime.smtp.user || !runtime.smtp.pass) return undefined;
+        return mailerService.testSmtpConnection({
+            host: runtime.smtp.host,
+            port: runtime.smtp.port,
+            user: runtime.smtp.user,
+            pass: runtime.smtp.pass,
+            encryption: runtime.smtp.encryption,
+        });
+    }
+
+    async createMailAccount(userId: string, tenantId: string, address: string, data: UpdateMailboxSettingsDto) {
+        const account = await mailAccountsRepository.create(userId, tenantId, address, data);
+        const connectionTest = await this.testAccountSmtp(userId, account.id);
+        return { ...account, connectionTest };
+    }
+
+    async updateMailAccount(userId: string, accountId: string, data: UpdateMailboxSettingsDto) {
+        const settings = await mailAccountsRepository.update(userId, accountId, data);
+        const connectionTest = data.smtp ? await this.testAccountSmtp(userId, accountId) : undefined;
+        return { ...settings, connectionTest };
+    }
+
     async getMailboxConfigStatus(userId: string): Promise<MailboxConfigStatusDto> {
         return mailboxRepository.getConfigStatus(userId);
     }
@@ -219,16 +249,6 @@ export class EmailsService {
         };
     }
 
-    private async getRequiredMailboxConfig(userId: string) {
-        const mailboxConfig = await mailboxRepository.getRuntimeConfig(userId);
-
-        if (!mailboxConfig) {
-            throw new BadRequestError('Mailbox owner not found', ErrorCodes.RESOURCE_NOT_FOUND);
-        }
-
-        return mailboxConfig;
-    }
-
     async sendEmail(
         tenantId: string,
         mailboxOwnerUserId: string,
@@ -236,7 +256,10 @@ export class EmailsService {
         actor?: { employeeId?: string; userId?: string },
         files: Express.Multer.File[] = [],
     ) {
-        const mailboxConfig = await this.getRequiredMailboxConfig(mailboxOwnerUserId);
+        const mailboxConfig = await mailAccountsRepository.runtime(mailboxOwnerUserId, data.mailAccountId).catch(async (error) => {
+            await this.cleanupUploadedFiles(files);
+            throw error;
+        });
         if (mailboxConfig.tenantId !== tenantId) {
             await this.cleanupUploadedFiles(files);
             throw new BadRequestError('Mailbox does not belong to this workspace', ErrorCodes.INVALID_INPUT);
@@ -340,6 +363,7 @@ export class EmailsService {
         }, {
             sentByEmployeeId: actor?.employeeId,
             mailboxOwnerUserId,
+            mailAccountId: mailboxConfig.accountId,
         });
         const dto = toEmailResponseDto(email);
 
@@ -361,6 +385,14 @@ export class EmailsService {
         actor?: { employeeId?: string; userId?: string },
         files: Express.Multer.File[] = [],
     ) {
+        const account = await mailAccountsRepository.resolve(mailboxOwnerUserId, data.mailAccountId).catch(async (error) => {
+            await this.cleanupUploadedFiles(files);
+            throw error;
+        });
+        if (account.tenantId !== tenantId) {
+            await this.cleanupUploadedFiles(files);
+            throw new NotFoundError('Mail account not found');
+        }
         const uploadedAttachments = await this.buildUploadedAttachments(tenantId, files);
         const draft = await emailsRepository.saveDraft(tenantId, {
             ...data,
@@ -373,6 +405,7 @@ export class EmailsService {
         }, {
             sentByEmployeeId: actor?.employeeId,
             mailboxOwnerUserId,
+            mailAccountId: account.id,
         });
 
         return toEmailResponseDto(draft);
@@ -491,7 +524,11 @@ export class EmailsService {
                     continue;
                 }
 
-                const mailboxConfig = await this.getRequiredMailboxConfig(mailboxOwnerUserId);
+                if (!draft.mailAccountId) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, 'Scheduled email has no mail account');
+                    continue;
+                }
+                const mailboxConfig = await mailAccountsRepository.runtime(mailboxOwnerUserId, draft.mailAccountId);
                 if (mailboxConfig.tenantId !== draft.tenantId) {
                     await emailsRepository.markDraftFailed(draft.id, workerId, 'Mailbox does not belong to the scheduled email workspace');
                     continue;

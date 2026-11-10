@@ -7,6 +7,7 @@ const emailAddress = z.object({
 
 export const sendEmailSchema = z.object({
     body: z.object({
+        mailAccountId: z.string().uuid().optional(),
         toAddresses: z.array(emailAddress).min(1),
         ccAddresses: z.array(emailAddress).optional().default([]),
         bccAddresses: z.array(emailAddress).optional().default([]),
@@ -27,6 +28,7 @@ export const sendEmailSchema = z.object({
 
 export const saveDraftSchema = z.object({
     body: z.object({
+        mailAccountId: z.string().uuid().optional(),
         toAddresses: z.array(emailAddress).optional().default([]),
         ccAddresses: z.array(emailAddress).optional().default([]),
         bccAddresses: z.array(emailAddress).optional().default([]),
@@ -50,6 +52,7 @@ export const saveDraftSchema = z.object({
 
 export const emailQuerySchema = z.object({
     query: z.object({
+        mailAccountId: z.string().uuid().optional(),
         page: z.coerce.number().int().min(1).default(1),
         limit: z.coerce.number().int().min(1).max(200).default(20),
         search: z.string().optional(),
@@ -60,6 +63,10 @@ export const emailQuerySchema = z.object({
         sortBy: z.enum(['receivedAt', 'subject']).default('receivedAt'),
         sortOrder: z.enum(['asc', 'desc']).default('desc'),
     }),
+});
+
+export const fetchMailAccountSchema = z.object({
+    body: z.object({ mailAccountId: z.string().uuid().optional() }).default({}),
 });
 
 export const emailIdSchema = z.object({
@@ -185,4 +192,19 @@ export const updateMailboxSettingsSchema = z.object({
     }).refine((data) => Boolean(data.smtp || data.imap), {
         message: 'Provide SMTP or IMAP mailbox settings to update',
     }),
+});
+
+export const createMailAccountSchema = z.object({
+    body: updateMailboxSettingsSchema.shape.body.and(z.object({
+        address: z.string().trim().email(),
+    })),
+});
+
+export const mailAccountIdSchema = z.object({
+    params: z.object({ id: z.string().uuid() }),
+});
+
+export const updateMailAccountSchema = z.object({
+    params: mailAccountIdSchema.shape.params,
+    body: updateMailboxSettingsSchema.shape.body,
 });

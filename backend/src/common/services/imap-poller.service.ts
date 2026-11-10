@@ -1,5 +1,5 @@
 import { imapService } from './imap.service';
-import { mailboxRepository } from '../../modules/emails/mailbox.repository';
+import { mailAccountsRepository } from '../../modules/emails/mail-accounts.repository';
 
 class ImapPollerService {
     private interval: ReturnType<typeof setInterval> | null = null;
@@ -32,7 +32,7 @@ class ImapPollerService {
         this.polling = true;
 
         try {
-            const mailboxes = await mailboxRepository.listUsersWithImapConfigured();
+            const mailboxes = await mailAccountsRepository.listConfiguredImap();
 
             for (const mailbox of mailboxes) {
                 try {
@@ -42,7 +42,7 @@ class ImapPollerService {
                         user: mailbox.imap.user,
                         pass: mailbox.imap.pass,
                         encryption: mailbox.imap.encryption,
-                    });
+                    }, mailbox.accountId);
                 } catch (err: any) {
                     console.error(`⚠️ IMAP poll failed for user ${mailbox.userId}:`, err.message);
                 }
@@ -57,8 +57,8 @@ class ImapPollerService {
     /**
      * Trigger an immediate fetch for the current user's mailbox.
      */
-    async fetchForUser(userId: string) {
-        const mailbox = await mailboxRepository.getRuntimeConfig(userId);
+    async fetchForUser(userId: string, accountId?: string) {
+        const mailbox = await mailAccountsRepository.runtime(userId, accountId);
 
         if (!mailbox?.imap.host || !mailbox.imap.user || !mailbox.imap.pass) {
             return { fetched: 0, error: 'IMAP not configured' };
@@ -71,7 +71,7 @@ class ImapPollerService {
                 user: mailbox.imap.user,
                 pass: mailbox.imap.pass,
                 encryption: mailbox.imap.encryption,
-            });
+            }, mailbox.accountId);
             return { fetched, error: null };
         } catch (err: any) {
             return { fetched: 0, error: err.message };

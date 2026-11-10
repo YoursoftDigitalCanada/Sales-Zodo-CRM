@@ -42,7 +42,7 @@ export class EmailsRepository {
     async send(
         tenantId: string,
         data: SendEmailDto,
-        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string },
+        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string; mailAccountId: string },
     ) {
         const sentAt = new Date();
 
@@ -64,6 +64,7 @@ export class EmailsRepository {
                 status: 'SENT',
                 sentById: options.sentByEmployeeId,
                 mailboxOwnerUserId: options.mailboxOwnerUserId,
+                mailAccountId: options.mailAccountId,
                 receivedAt: sentAt,
                 sentAt,
                 hasAttachments: (data.attachments?.length || 0) > 0,
@@ -85,7 +86,7 @@ export class EmailsRepository {
     async saveDraft(
         tenantId: string,
         data: SaveDraftDto,
-        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string },
+        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string; mailAccountId: string },
     ) {
         return prisma.email.create({
             data: {
@@ -104,6 +105,7 @@ export class EmailsRepository {
                 status: 'DRAFT',
                 sentById: options.sentByEmployeeId,
                 mailboxOwnerUserId: options.mailboxOwnerUserId,
+                mailAccountId: options.mailAccountId,
                 scheduledFor: data.scheduledFor ? new Date(data.scheduledFor) : null,
                 hasAttachments: (data.attachments?.length || 0) > 0,
                 attachments: data.attachments && data.attachments.length > 0
@@ -159,6 +161,7 @@ export class EmailsRepository {
 
         const where: Prisma.EmailWhereInput = {
             ...this.ownerWhere(tenantId, mailboxOwnerUserId),
+            ...(query.mailAccountId ? { mailAccountId: query.mailAccountId } : {}),
             deletedAt: null,
             ...(folder && { folder }),
             ...(clientId && { clientId }),

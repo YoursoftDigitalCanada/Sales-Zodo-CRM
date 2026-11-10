@@ -728,6 +728,7 @@ model Tenant {
   productCategories                 ProductCategory[]
   orders                            Order[]
   emails                            Email[]
+  mailAccounts                      MailAccount[]
   communicationLogs                 CommunicationLog[]
   emailLabels                       EmailLabel[]
   chatRooms                         ChatRoom[]
@@ -859,6 +860,7 @@ model User {
   notifications   Notification[]
   userPreferences UserPreferences?
   mailboxEmails   Email[]          @relation("MailboxOwnerUser")
+  mailAccounts    MailAccount[]
 
   @@index([email])
   @@index([tenantId])
@@ -4951,6 +4953,26 @@ model EmailLabel {
   @@index([tenantId])
 }
 
+model MailAccount {
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ownerUserId String
+  owner       User     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  address     String
+  displayName String?
+  smtp        Json     @default("{}")
+  imap        Json     @default("{}")
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  emails      Email[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([ownerUserId, address])
+  @@index([tenantId, ownerUserId, isActive])
+}
+
 model Email {
   id String @id @default(uuid())
 
@@ -4998,6 +5020,8 @@ model Email {
   // Mailbox owner (personal letter box)
   mailboxOwnerUserId String?
   mailboxOwnerUser   User?   @relation("MailboxOwnerUser", fields: [mailboxOwnerUserId], references: [id], onDelete: SetNull)
+  mailAccountId      String?
+  mailAccount        MailAccount? @relation(fields: [mailAccountId], references: [id], onDelete: SetNull)
 
   // Entity links (optional — link emails to CRM entities)
   clientId String?
@@ -5032,9 +5056,10 @@ model Email {
   labels      EmailLabelAssignment[]
   attachments EmailAttachment[]
 
-  @@unique([tenantId, mailboxOwnerUserId, messageId])
+  @@unique([tenantId, mailAccountId, messageId])
   @@index([tenantId])
   @@index([tenantId, mailboxOwnerUserId])
+  @@index([tenantId, mailAccountId])
   @@index([folder])
   @@index([status])
   @@index([sentById])

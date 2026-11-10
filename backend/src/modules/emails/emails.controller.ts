@@ -3,6 +3,7 @@ import { emailsService } from './emails.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { imapPoller } from '../../common/services/imap-poller.service';
+import { mailAccountsRepository } from './mail-accounts.repository';
 
 export class EmailsController {
     async getEmails(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -111,7 +112,7 @@ export class EmailsController {
 
     async fetchNow(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const result = await imapPoller.fetchForUser(req.context.userId);
+            const result = await imapPoller.fetchForUser(req.context.userId, req.body?.mailAccountId);
             sendSuccess(res, result, result.error ? 'IMAP fetch completed with errors' : `Fetched ${result.fetched} new emails`);
         } catch (e) { next(e); }
     }
@@ -134,6 +135,39 @@ export class EmailsController {
         try {
             const settings = await emailsService.updateMailboxSettings(req.context.userId, sanitizeBody(req.body));
             sendSuccess(res, settings, 'Mailbox settings updated');
+        } catch (e) { next(e); }
+    }
+
+    async listMailAccounts(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try { sendSuccess(res, await mailAccountsRepository.list(req.context.userId)); } catch (e) { next(e); }
+    }
+
+    async getMailAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try { sendSuccess(res, await mailAccountsRepository.settings(req.context.userId, req.params.id)); } catch (e) { next(e); }
+    }
+
+    async createMailAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { address, ...settings } = sanitizeBody(req.body);
+            sendCreated(res, await emailsService.createMailAccount(req.context.userId, req.context.tenantId, address, settings));
+        } catch (e) { next(e); }
+    }
+
+    async updateMailAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try { sendSuccess(res, await emailsService.updateMailAccount(req.context.userId, req.params.id, sanitizeBody(req.body))); } catch (e) { next(e); }
+    }
+
+    async setDefaultMailAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            await mailAccountsRepository.setDefault(req.context.userId, req.params.id);
+            sendSuccess(res, { id: req.params.id });
+        } catch (e) { next(e); }
+    }
+
+    async disconnectMailAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            await mailAccountsRepository.disconnect(req.context.userId, req.params.id);
+            sendNoContent(res);
         } catch (e) { next(e); }
     }
 

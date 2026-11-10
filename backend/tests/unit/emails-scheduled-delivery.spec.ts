@@ -16,8 +16,8 @@ jest.mock('../../src/modules/emails/emails.repository', () => ({
     markDraftDeliveryUncertain: mockMarkUncertain,
   },
 }));
-jest.mock('../../src/modules/emails/mailbox.repository', () => ({
-  mailboxRepository: { getRuntimeConfig: mockMailboxConfig },
+jest.mock('../../src/modules/emails/mail-accounts.repository', () => ({
+  mailAccountsRepository: { runtime: mockMailboxConfig },
 }));
 jest.mock('../../src/common/services/mailer.service', () => ({
   mailerService: { sendMailWithConfigDetailed: mockSend },
@@ -28,7 +28,7 @@ jest.mock('../../src/common/services/activity-logger.service', () => ({ activity
 import { emailsService } from '../../src/modules/emails/emails.service';
 
 const draft = {
-  id: 'draft-1', tenantId: 'tenant-1', mailboxOwnerUserId: 'user-1',
+  id: 'draft-1', tenantId: 'tenant-1', mailboxOwnerUserId: 'user-1', mailAccountId: 'account-1',
   toAddresses: [{ email: 'buyer@example.com' }], ccAddresses: [], bccAddresses: [],
   attachments: [], subject: 'Invoice', bodyHtml: '<p>Invoice</p>', bodyText: 'Invoice',
 };
@@ -72,6 +72,15 @@ describe('scheduled email delivery outcome', () => {
     expect(mockMarkFailed).toHaveBeenCalledWith('draft-1', 'worker-1', 'SMTP rejected');
     expect(mockMarkSent).not.toHaveBeenCalled();
     expect(mockMarkUncertain).not.toHaveBeenCalled();
+  });
+
+  it('never sends a scheduled draft without its original account', async () => {
+    mockClaim.mockResolvedValue([{ ...draft, mailAccountId: null }]);
+
+    await emailsService.sendDueScheduledDrafts('worker-1');
+
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockMarkFailed).toHaveBeenCalledWith('draft-1', 'worker-1', 'Scheduled email has no mail account');
   });
 
   it('requires review when SMTP accepted but saving sent status failed', async () => {

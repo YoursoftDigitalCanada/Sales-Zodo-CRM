@@ -10,7 +10,13 @@ jest.mock('../../src/common/middleware/auth.middleware', () => ({
 jest.mock('../../src/modules/emails/emails.service', () => ({
   emailsService: {
     updateMailboxSettings: jest.fn(),
+    createMailAccount: jest.fn(),
+    updateMailAccount: jest.fn(),
   },
+}));
+
+jest.mock('../../src/modules/emails/mail-accounts.repository', () => ({
+  mailAccountsRepository: { list: jest.fn(), settings: jest.fn(), setDefault: jest.fn(), disconnect: jest.fn() },
 }));
 
 jest.mock('../../src/modules/settings/settings.service', () => ({
@@ -79,6 +85,8 @@ describe('mail configuration route authorization', () => {
   const testSend = () => route(settingsRouter, 'post', '/email/test');
   const mailWrites: Array<{ router: any; method: Method; path: string }> = [
     { router: emailsRouter, method: 'put', path: '/mailbox/settings' },
+    { router: emailsRouter, method: 'post', path: '/accounts' },
+    { router: emailsRouter, method: 'delete', path: '/accounts/:id' },
     { router: settingsRouter, method: 'post', path: '/email/smtp' },
     { router: settingsRouter, method: 'post', path: '/email/signature-assets/:kind' },
     { router: settingsRouter, method: 'delete', path: '/email/signature-assets/:kind' },
@@ -156,6 +164,23 @@ describe('mail configuration route authorization', () => {
     expect(error).toBeUndefined();
     expect(res.status).toHaveBeenCalledWith(200);
     expect(update).toHaveBeenCalledWith('user-a', { smtp: { host: 'smtp.example.com' } });
+  });
+
+  it('creates a personal account only for the authenticated user and tenant', async () => {
+    const create = emailsService.createMailAccount as jest.Mock;
+    create.mockResolvedValue({ id: 'account-a' });
+    const req = request([PERMISSIONS.EMAILS_SEND], {
+      address: 'sales@example.com',
+      smtp: { host: 'smtp.example.com', username: 'sales@example.com', password: 'test' },
+      userId: 'user-b', tenantId: 'tenant-b',
+    });
+
+    const { error } = await dispatch(route(emailsRouter, 'post', '/accounts'), req);
+
+    expect(error).toBeUndefined();
+    expect(create).toHaveBeenCalledWith('user-a', 'tenant-a', 'sales@example.com', {
+      smtp: { host: 'smtp.example.com', username: 'sales@example.com', password: 'test' },
+    });
   });
 
   it('sends a test email through the current user mailbox, not a supplied user or tenant', async () => {

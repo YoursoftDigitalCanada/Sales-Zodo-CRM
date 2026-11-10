@@ -55,6 +55,7 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
     return { fields, ...buildLeadImportPayload(fields, employees, leadSources, canAssignLeads, { leadSourceId: defaultSource || undefined, assignedToId: defaultRep || undefined }) };
   }) || [], [preview, mapping, overrides, employees, leadSources, canAssignLeads, defaultSource, defaultRep]);
   const invalidCount = reviews.filter((row) => row.errors.length).length;
+  const companyOnlyCount = reviews.filter((row) => row.lead?.firstName === row.lead?.companyName && row.lead?.lastName === "").length;
   const pageCount = Math.ceil(reviews.length / PAGE_SIZE);
   const mappedFields = new Set(Object.values(mapping).filter(Boolean));
   const unmappedHeaders = preview?.headers.filter((header) => !mapping[header]) || [];
@@ -141,6 +142,7 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
             <span>{preview.format.toUpperCase()}</span>
             {preview.headerRowNumber && <span>Header: row {preview.headerRowNumber}</span>}
             <span>{preview.aiUsed ? "AI-assisted" : "Rule-based mapping"}</span>
+            {companyOnlyCount > 0 && <span>{companyOnlyCount} company-only</span>}
             {preview.scannedPages > 0 && <span>{preview.scannedPages} scanned page{preview.scannedPages === 1 ? "" : "s"}</span>}
             {invalidCount > 0 ? <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => { const index = reviews.findIndex((row) => row.errors.length); setPage(Math.floor(index / PAGE_SIZE)); setSelectedRow(index); }}><AlertCircle className="h-4 w-4 mr-1" />{invalidCount} need attention</Button> : <span className="text-green-700 flex items-center gap-1"><Check className="h-4 w-4" />All rows valid</span>}
           </div>

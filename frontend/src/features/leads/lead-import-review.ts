@@ -1,4 +1,5 @@
 import { ImportLeadSchema } from "@contracts/lead";
+import { isValidPersonName } from "@contracts/contact";
 import type { LeadImportField } from "@contracts/lead-import";
 
 export type ImportOption = { id: string; name: string };
@@ -29,7 +30,10 @@ export function buildLeadImportPayload(
     .replace(/\b([A-Za-z])\.(?=\s|$|[A-Za-z]\.)/g, "$1 ")
     .replace(/\s+/g, " ").trim();
   const nameParts = normalizedName.split(/\s+/).filter(Boolean);
-  const companyOnly = !fields.firstName && !fields.lastName && !nameParts.length;
+  const sourceNameValid = nameParts.length >= 2
+    && isValidPersonName(nameParts[0])
+    && isValidPersonName(nameParts.slice(1).join(" "));
+  const companyOnly = !fields.firstName && !fields.lastName && !sourceNameValid;
   const firstName = companyOnly ? (fields.companyName || "").trim() : fields.firstName || nameParts[0] || "";
   const lastName = companyOnly ? "" : fields.lastName || nameParts.slice(1).join(" ") || "";
   const source = fields.leadSource?.trim();
@@ -75,7 +79,8 @@ export function buildLeadImportPayload(
   };
   const strings = ["jobTitle", "website", "industry", "companySize", "budgetRange", "purchaseTimeline", "productInterest", "useCase", "currentSolution", "teamRegion", "country", "state", "city", "zipCode", "location", "notes"] as const;
   for (const field of strings) if (fields[field]?.trim()) lead[field] = fields[field]!.trim();
-  if (!lead.jobTitle && contactRole?.trim()) lead.jobTitle = contactRole.trim();
+  if (!companyOnly && !lead.jobTitle && contactRole?.trim()) lead.jobTitle = contactRole.trim();
+  if (companyOnly && fields.fullName?.trim()) lead.notes = [lead.notes, `Public contact (unverified): ${fields.fullName.trim()}`].filter(Boolean).join("\n");
   if (phoneParts.length > 1) lead.notes = [lead.notes, `Additional phone numbers: ${phoneParts.slice(1).join('; ')}`].filter(Boolean).join("\n");
   for (const field of ["annualRevenue", "numberOfUsers", "potentialValue"] as const) {
     const value = number(fields[field]);

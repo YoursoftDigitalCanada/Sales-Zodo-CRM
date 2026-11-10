@@ -19,7 +19,7 @@ describe("lead import review", () => {
     const result = buildLeadImportPayload({ fullName: "Sam", email: "bad", leadSource: "Unknown" }, employees, sources, true);
     expect(result.lead).toBeUndefined();
     expect(result.errors.join(" ")).toMatch(/Unknown lead source/);
-    expect(result.errors.join(" ")).toMatch(/lastName|full contact name/);
+    expect(result.errors.join(" ")).toMatch(/companyName|Company name/);
   });
 
   it("blocks assignee values without assignment permission", () => {
@@ -47,5 +47,11 @@ describe("lead import review", () => {
     expect(titled.lead).toMatchObject({ firstName: "Bhalvir", lastName: "Atwal", salutation: "Mr." });
     expect(initials.errors).toEqual([]);
     expect(initials.lead).toMatchObject({ firstName: "A", lastName: "D Baria" });
+  });
+
+  it("keeps an ambiguous public contact in notes and imports the business without a fictional person", () => {
+    const result = buildLeadImportPayload({ fullName: 'Guangbin "Benny" Zhou', companyName: "Example Roofing", phone: "6045551212" }, employees, sources, true);
+    expect(result.errors).toEqual([]);
+    expect(result.lead).toMatchObject({ firstName: "Example Roofing", lastName: "", notes: 'Public contact (unverified): Guangbin "Benny" Zhou' });
   });
 });

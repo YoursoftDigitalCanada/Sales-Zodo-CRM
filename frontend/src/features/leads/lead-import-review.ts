@@ -23,7 +23,12 @@ export function buildLeadImportPayload(
 ): { lead?: Record<string, unknown>; errors: string[]; tagNames: string[] } {
   const errors: string[] = [];
   const [contactName, contactRole] = (fields.fullName || "").split(/,(.+)/, 2);
-  const nameParts = contactName.trim().split(/\s+/).filter(Boolean);
+  const salutation = /^(Mr|Mrs|Ms|Dr)\.\s+/i.exec(contactName)?.[1];
+  const normalizedName = contactName.trim()
+    .replace(/^(Mr|Mrs|Ms|Dr)\.\s+/i, "")
+    .replace(/\b([A-Za-z])\.(?=\s|$|[A-Za-z]\.)/g, "$1 ")
+    .replace(/\s+/g, " ").trim();
+  const nameParts = normalizedName.split(/\s+/).filter(Boolean);
   const companyOnly = !fields.firstName && !fields.lastName && !nameParts.length;
   const firstName = companyOnly ? (fields.companyName || "").trim() : fields.firstName || nameParts[0] || "";
   const lastName = companyOnly ? "" : fields.lastName || nameParts.slice(1).join(" ") || "";
@@ -61,6 +66,7 @@ export function buildLeadImportPayload(
   const lead: Record<string, unknown> = {
     firstName, lastName, email: fields.email || "", phone: phoneParts[0] || "", companyName: fields.companyName || "",
     status, temperature, leadOwnerType,
+    ...(salutation ? { salutation: `${salutation}.` } : {}),
     ...(sourceId ? { leadSourceId: sourceId } : {}),
     ...(assignedToId ? { assignedToId } : {}),
     ...(leadOwnerEmployeeId ? { leadOwnerEmployeeId } : {}),

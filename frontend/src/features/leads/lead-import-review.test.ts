@@ -39,4 +39,13 @@ describe("lead import review", () => {
     expect(result.errors).toEqual([]);
     expect(result.lead).toMatchObject({ firstName: "Sam", lastName: "Lee", jobTitle: "Director" });
   });
+
+  it("normalizes titles and initials without losing the salutation", () => {
+    const titled = buildLeadImportPayload({ fullName: "Mr. Bhalvir Atwal, Director", companyName: "Example Roofing" }, employees, sources, true);
+    const initials = buildLeadImportPayload({ fullName: "A.D. Baria, Manager", companyName: "Baria & Co" }, employees, sources, true);
+    expect(titled.errors).toEqual([]);
+    expect(titled.lead).toMatchObject({ firstName: "Bhalvir", lastName: "Atwal", salutation: "Mr." });
+    expect(initials.errors).toEqual([]);
+    expect(initials.lead).toMatchObject({ firstName: "A", lastName: "D Baria" });
+  });
 });

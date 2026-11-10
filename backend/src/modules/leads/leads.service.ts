@@ -284,6 +284,7 @@ export class LeadsService {
     const { logPreparation = true } = options;
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = (lead.companyName || lead.organization || fullName || 'New Lead').trim();
+    const companyOnly = !lead.lastName && lead.firstName === lead.companyName;
     const phone = lead.phone || lead.mobileNo || '';
     const email = lead.email || '';
     const dueDate = lead.followUpDateTime
@@ -330,8 +331,8 @@ export class LeadsService {
           postalCode: lead.zipCode || null,
           country: lead.country || null,
           internalNotes: lead.notes || lead.useCase || null,
-          contactName: fullName || null,
-          position: lead.jobTitle || null,
+          contactName: companyOnly ? null : fullName || null,
+          position: companyOnly ? null : lead.jobTitle || null,
           directPhone: phone || null,
           leadSource: lead.leadSource?.name || lead.leadSourceUTM || null,
           budgetRange: lead.budgetRange || null,
@@ -340,8 +341,8 @@ export class LeadsService {
         },
       });
 
-      const existingContact = await findLeadContact(tx, tenantId, client.id, lead);
-      const accountPrimaryContact = await tx.contact.findFirst({
+      const existingContact = companyOnly ? null : await findLeadContact(tx, tenantId, client.id, lead);
+      const accountPrimaryContact = companyOnly ? null : await tx.contact.findFirst({
           where: {
             tenantId,
             companyId: client.id,
@@ -351,7 +352,7 @@ export class LeadsService {
           select: { id: true },
         });
 
-      const contact = existingContact
+      const contact = companyOnly ? null : existingContact
         ? await tx.contact.update({
           where: { id: existingContact.id },
           data: {
@@ -423,7 +424,7 @@ export class LeadsService {
         where: { id: lead.id },
         data: {
           convertedToClientId: client.id,
-          convertedToContactId: contact.id,
+          convertedToContactId: contact?.id || null,
         },
       });
 
@@ -432,7 +433,7 @@ export class LeadsService {
         contact,
         task,
         clientWasCreated: !existingClient,
-        contactWasCreated: !existingContact,
+        contactWasCreated: Boolean(contact && !existingContact),
         taskWasCreated: !existingTask,
       };
     };
@@ -448,13 +449,13 @@ export class LeadsService {
     tenantId: string,
     lead: any,
     createdById: string | undefined,
-    result: { client: any; contact: any; task: any; clientWasCreated: boolean; contactWasCreated: boolean; taskWasCreated: boolean },
+    result: { client: any; contact: any | null; task: any; clientWasCreated: boolean; contactWasCreated: boolean; taskWasCreated: boolean },
   ): Promise<void> {
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = (lead.companyName || lead.organization || fullName || 'New Lead').trim();
-      await this.logActivity(tenantId, lead.id, 'CREATED', 'Account, contact and follow-up task prepared', {
+      await this.logActivity(tenantId, lead.id, 'CREATED', result.contact ? 'Account, contact and follow-up task prepared' : 'Account and follow-up task prepared', {
         clientId: result.client.id,
-        contactId: result.contact.id,
+        contactId: result.contact?.id,
         taskId: result.task.id,
       });
 
@@ -464,11 +465,11 @@ export class LeadsService {
         entityId: lead.id,
         action: 'CREATE',
         module: 'leads',
-        description: 'Prepared account, contact and follow-up task for new lead',
+        description: result.contact ? 'Prepared account, contact and follow-up task for new lead' : 'Prepared account and follow-up task for company lead',
         userId: createdById,
         metadata: {
           clientId: result.client.id,
-          contactId: result.contact.id,
+          contactId: result.contact?.id,
           taskId: result.task.id,
         },
       });
@@ -483,13 +484,13 @@ export class LeadsService {
         userId: createdById,
         metadata: {
           leadId: lead.id,
-          contactId: result.contact.id,
+          contactId: result.contact?.id,
           taskId: result.task.id,
           autoCreated: true,
         },
       });
 
-      activityLogger.log({
+      if (result.contact) activityLogger.log({
         tenantId,
         entityType: 'Contact',
         entityId: result.contact.id,
@@ -516,7 +517,7 @@ export class LeadsService {
         metadata: {
           leadId: lead.id,
           clientId: result.client.id,
-          contactId: result.contact.id,
+          contactId: result.contact?.id,
           autoCreated: result.taskWasCreated,
         },
       });
@@ -539,7 +540,7 @@ export class LeadsService {
 
   private async createQualifiedLeadDeal(tx: Prisma.TransactionClient, tenantId: string, lead: any) {
     if (!lead.convertedToClientId || !lead.convertedToContactId) {
-      throw new Error('Qualified lead requires linked account and contact before opening a deal');
+      throw new BadRequestError('Add a named contact to this lead before qualifying it and opening a deal.', ErrorCodes.VALIDATION_FAILED);
     }
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = lead.companyName || lead.organization || fullName || 'Qualified Lead';
@@ -1539,6 +1540,9 @@ export class LeadsService {
         'Lead conversion is incomplete and requires review',
         ErrorCodes.VALIDATION_FAILED
       );
+    }
+    if (!lead.convertedToContactId && !lead.lastName && lead.firstName === lead.companyName) {
+      throw new BadRequestError('Add a named contact to this company lead before converting it to a deal.', ErrorCodes.VALIDATION_FAILED);
     }
 
     // ── Atomic writes ─────────────────────────────────────────────────────

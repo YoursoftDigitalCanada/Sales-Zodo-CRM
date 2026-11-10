@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CreateLeadSchema,
+  ImportLeadSchema,
   UpdateLeadSchema,
   LeadQuerySchema,
   LeadPipelineQuerySchema,
@@ -90,6 +91,6 @@ export const mergeLeadsSchema = z.object({
 
 export const importLeadsSchema = z.object({
   body: z.object({
-    leads: z.array(CreateLeadSchema).min(1, 'At least one lead is required').max(1000, 'Imports are limited to 1000 leads at a time'),
+    leads: z.array(ImportLeadSchema).min(1, 'At least one lead is required').max(1000, 'Imports are limited to 1000 leads at a time'),
   }),
 });

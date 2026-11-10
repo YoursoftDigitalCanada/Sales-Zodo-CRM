@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { parseLeadImportFile } from '../../src/modules/leads/lead-import-file.service';
 
@@ -27,6 +28,17 @@ describe('lead import file parsing', () => {
     expect(result.format).toBe('xlsx');
     expect(result.headers).toEqual(['Full Name', 'Email', 'Company']);
     expect(result.rows).toEqual([{ 'Full Name': 'Sam Lee', Email: 'sam@example.com', Company: 'Sam Roofing' }]);
+  });
+
+  it('reads namespaced XLSX files with a title above the actual header', async () => {
+    const zip = new JSZip();
+    zip.file('xl/workbook.xml', '<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><x:sheets><x:sheet name="Leads" r:id="sheet1"/></x:sheets></x:workbook>');
+    zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="sheet1" Target="/xl/worksheets/sheet1.xml"/></Relationships>');
+    zip.file('xl/worksheets/sheet1.xml', '<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheetData><x:row r="1"><x:c r="A1" t="str"><x:v>Business prospects</x:v></x:c></x:row><x:row r="3"><x:c r="A3" t="str"><x:v>Public contact</x:v></x:c><x:c r="B3" t="str"><x:v>Company name</x:v></x:c><x:c r="C3" t="str"><x:v>Phone number(s)</x:v></x:c></x:row><x:row r="4"><x:c r="A4" t="str"><x:v>Sam Lee</x:v></x:c><x:c r="B4" t="str"><x:v>Example Roofing</x:v></x:c><x:c r="C4" t="str"><x:v>6045551212</x:v></x:c></x:row></x:sheetData></x:worksheet>');
+    const result = await parseLeadImportFile({ originalname: 'prospects.xlsx', buffer: await zip.generateAsync({ type: 'nodebuffer' }) });
+    expect(result.headerRowNumber).toBe(3);
+    expect(result.headers).toEqual(['Public contact', 'Company name', 'Phone number(s)']);
+    expect(result.rows).toEqual([{ 'Public contact': 'Sam Lee', 'Company name': 'Example Roofing', 'Phone number(s)': '6045551212' }]);
   });
 
   it('rejects unsupported legacy Excel files rather than treating them as CSV', async () => {

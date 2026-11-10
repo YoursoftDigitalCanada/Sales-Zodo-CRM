@@ -19,12 +19,24 @@ describe("lead import review", () => {
     const result = buildLeadImportPayload({ fullName: "Sam", email: "bad", leadSource: "Unknown" }, employees, sources, true);
     expect(result.lead).toBeUndefined();
     expect(result.errors.join(" ")).toMatch(/Unknown lead source/);
-    expect(result.errors.join(" ")).toMatch(/lastName|Last name/);
+    expect(result.errors.join(" ")).toMatch(/lastName|full contact name/);
   });
 
   it("blocks assignee values without assignment permission", () => {
     const result = buildLeadImportPayload({ firstName: "Sam", lastName: "Lee", email: "sam@example.com", phone: "4165551234", companyName: "Sam Roofing", assignedTo: "Sales Rep" }, employees, sources, false);
     expect(result.lead).toBeUndefined();
     expect(result.errors.join(" ")).toMatch(/permission/);
+  });
+
+  it("prepares company-only prospects without inventing an email or contact", () => {
+    const result = buildLeadImportPayload({ companyName: "Example Roofing", phone: "(604) 555-1212; (778) 555-1212" }, employees, sources, true);
+    expect(result.errors).toEqual([]);
+    expect(result.lead).toMatchObject({ firstName: "Example Roofing", lastName: "", email: "", phone: "(604) 555-1212", notes: "Additional phone numbers: (778) 555-1212" });
+  });
+
+  it("keeps a public contact's role separate from their name", () => {
+    const result = buildLeadImportPayload({ fullName: "Sam Lee, Director", companyName: "Example Roofing", phone: "6045551212" }, employees, sources, true);
+    expect(result.errors).toEqual([]);
+    expect(result.lead).toMatchObject({ firstName: "Sam", lastName: "Lee", jobTitle: "Director" });
   });
 });

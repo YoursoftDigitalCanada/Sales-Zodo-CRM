@@ -41,4 +41,15 @@ describe('new lead sales records', () => {
     expect(tx.contact.update).toHaveBeenCalledWith({ where: { id: 'matching-contact' }, data: expect.objectContaining({ isPrimaryContact: false }) });
     expect(tx.contact.create).not.toHaveBeenCalled();
   });
+
+  it('prepares an account and task for a company-only lead without inventing a contact', async () => {
+    tx.client.findFirst.mockResolvedValue(null);
+    tx.client.create.mockResolvedValue({ id: 'company-1' });
+    const companyLead = { id: 'lead-2', firstName: 'Example Roofing', lastName: '', companyName: 'Example Roofing', email: '', phone: '6045551212' };
+    await (new LeadsService() as any).ensureLeadSalesRecords('tenant-1', companyLead, undefined, { logPreparation: false });
+    expect(tx.client.create).toHaveBeenCalledWith({ data: expect.objectContaining({ contactName: null, companyName: 'Example Roofing' }) });
+    expect(tx.contact.findMany).not.toHaveBeenCalled();
+    expect(tx.contact.create).not.toHaveBeenCalled();
+    expect(tx.lead.update).toHaveBeenCalledWith({ where: { id: 'lead-2' }, data: { convertedToClientId: 'company-1', convertedToContactId: null } });
+  });
 });

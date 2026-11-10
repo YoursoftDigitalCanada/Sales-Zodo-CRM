@@ -1,4 +1,4 @@
-import { CreateLeadSchema } from "@contracts/lead";
+import { ImportLeadSchema } from "@contracts/lead";
 import type { LeadImportField } from "@contracts/lead-import";
 
 export type ImportOption = { id: string; name: string };
@@ -22,9 +22,11 @@ export function buildLeadImportPayload(
   defaults: { assignedToId?: string; leadSourceId?: string } = {},
 ): { lead?: Record<string, unknown>; errors: string[]; tagNames: string[] } {
   const errors: string[] = [];
-  const nameParts = (fields.fullName || "").trim().split(/\s+/).filter(Boolean);
-  const firstName = fields.firstName || nameParts[0] || "";
-  const lastName = fields.lastName || nameParts.slice(1).join(" ") || "";
+  const [contactName, contactRole] = (fields.fullName || "").split(/,(.+)/, 2);
+  const nameParts = contactName.trim().split(/\s+/).filter(Boolean);
+  const companyOnly = !fields.firstName && !fields.lastName && !nameParts.length;
+  const firstName = companyOnly ? (fields.companyName || "").trim() : fields.firstName || nameParts[0] || "";
+  const lastName = companyOnly ? "" : fields.lastName || nameParts.slice(1).join(" ") || "";
   const source = fields.leadSource?.trim();
   const sourceId = source
     ? sources.find((item) => key(item.id) === key(source) || key(item.name) === key(source))?.id
@@ -55,8 +57,9 @@ export function buildLeadImportPayload(
   const leadType = fields.leadType?.trim().toLowerCase();
   const buyingIntent = fields.buyingIntent?.trim().toLowerCase();
   const leadOwnerType = fields.leadOwnerType?.trim().toUpperCase() || (leadOwnerEmployeeId ? "EMPLOYEE" : "COMPANY");
+  const phoneParts = (fields.phone || "").split(/\s*;\s*/).filter(Boolean);
   const lead: Record<string, unknown> = {
-    firstName, lastName, email: fields.email || "", phone: fields.phone || "", companyName: fields.companyName || "",
+    firstName, lastName, email: fields.email || "", phone: phoneParts[0] || "", companyName: fields.companyName || "",
     status, temperature, leadOwnerType,
     ...(sourceId ? { leadSourceId: sourceId } : {}),
     ...(assignedToId ? { assignedToId } : {}),
@@ -66,11 +69,13 @@ export function buildLeadImportPayload(
   };
   const strings = ["jobTitle", "website", "industry", "companySize", "budgetRange", "purchaseTimeline", "productInterest", "useCase", "currentSolution", "teamRegion", "country", "state", "city", "zipCode", "location", "notes"] as const;
   for (const field of strings) if (fields[field]?.trim()) lead[field] = fields[field]!.trim();
+  if (!lead.jobTitle && contactRole?.trim()) lead.jobTitle = contactRole.trim();
+  if (phoneParts.length > 1) lead.notes = [lead.notes, `Additional phone numbers: ${phoneParts.slice(1).join('; ')}`].filter(Boolean).join("\n");
   for (const field of ["annualRevenue", "numberOfUsers", "potentialValue"] as const) {
     const value = number(fields[field]);
     if (value !== undefined) lead[field] = value;
   }
-  const result = CreateLeadSchema.safeParse(lead);
+  const result = ImportLeadSchema.safeParse(lead);
   if (!result.success) errors.push(...result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
   return {
     lead: errors.length ? undefined : result.success ? result.data : undefined,

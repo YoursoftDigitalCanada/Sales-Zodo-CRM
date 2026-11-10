@@ -1,4 +1,7 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+import { DOMParser } from '@xmldom/xmldom';
+import path from 'path';
 import { parse } from 'csv-parse/sync';
 import { PDFParse } from 'pdf-parse';
 import { BadRequestError } from '../../common/errors/HttpErrors';
@@ -14,9 +17,91 @@ export type ParsedLeadFile = {
   headers: string[];
   rows: Record<string, string>[];
   pages?: Array<{ number: number; text: string; imageUrl?: string }>;
+  headerRowNumber?: number;
 };
 
 const cellText = (value: unknown): string => String(value ?? '').trim();
+
+const knownHeaders = new Set([
+  'name', 'fullname', 'publiccontact', 'firstname', 'lastname', 'email', 'emailaddress',
+  'phone', 'phonenumber', 'phonenumbers', 'company', 'companyname', 'business',
+  'organization', 'address', 'businesscategorycategories', 'industry', 'website',
+  'source', 'leadsource', 'status', 'notes',
+]);
+
+function spreadsheetHeaderIndex(grid: string[][]): number {
+  let bestIndex = 0;
+  let bestScore = 0;
+  for (let index = 0; index < Math.min(grid.length, 20); index++) {
+    const labels = grid[index].map((value) => cellText(value).toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const score = labels.filter((label) => knownHeaders.has(label)).length;
+    if (score > bestScore && labels.filter(Boolean).length >= 2) {
+      bestIndex = index;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 2 ? bestIndex : 0;
+}
+
+function xmlChildren(node: Node, name: string): Element[] {
+  return Array.from(node.childNodes).filter((child): child is Element => child.nodeType === 1 && (child as Element).localName === name);
+}
+
+function readXml(xml: string): Document {
+  let invalid = false;
+  const document = new DOMParser({ errorHandler: { warning: () => {}, error: () => { invalid = true; }, fatalError: () => { invalid = true; } } }).parseFromString(xml, 'application/xml');
+  if (invalid || !document?.documentElement) throw new Error('Invalid workbook XML');
+  return document;
+}
+
+async function namespacedXlsxGrid(buffer: Buffer): Promise<string[][]> {
+  const zip = await JSZip.loadAsync(buffer, { checkCRC32: true });
+  const read = async (name: string): Promise<Document | null> => {
+    const entry = zip.file(name);
+    if (!entry) return null;
+    const xml = await entry.async('string');
+    if (xml.length > 8 * 1024 * 1024) throw new Error('Workbook sheet is too large');
+    return readXml(xml);
+  };
+  const workbook = await read('xl/workbook.xml');
+  const relationships = await read('xl/_rels/workbook.xml.rels');
+  if (!workbook || !relationships) throw new Error('Workbook structure is missing');
+  const sheets = xmlChildren(workbook.documentElement, 'sheets');
+  const sheet = sheets.flatMap((node) => xmlChildren(node, 'sheet'))[0];
+  const relationId = sheet?.getAttribute('r:id') || sheet?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+  const relationship = xmlChildren(relationships.documentElement, 'Relationship').find((node) => node.getAttribute('Id') === relationId);
+  const target = relationship?.getAttribute('Target');
+  if (!target) throw new Error('Worksheet relationship is missing');
+  const sheetPath = path.posix.normalize(target.startsWith('/') ? target.slice(1) : path.posix.join('xl', target));
+  if (!sheetPath.startsWith('xl/')) throw new Error('Invalid worksheet path');
+  const sheetXml = await read(sheetPath);
+  if (!sheetXml) throw new Error('Worksheet is missing');
+  const sharedXml = await read('xl/sharedStrings.xml');
+  const shared = sharedXml ? xmlChildren(sharedXml.documentElement, 'si').map((node) => node.textContent || '') : [];
+  const sheetData = xmlChildren(sheetXml.documentElement, 'sheetData')[0];
+  const rows = sheetData ? xmlChildren(sheetData, 'row') : [];
+  if (rows.length > MAX_LEAD_IMPORT_ROWS + 20) throw new Error('Too many worksheet rows');
+  const grid: string[][] = [];
+  for (const row of rows) {
+    const rowNumber = Number(row.getAttribute('r'));
+    if (rowNumber > grid.length && rowNumber <= MAX_LEAD_IMPORT_ROWS + 20) {
+      while (grid.length < rowNumber - 1) grid.push([]);
+    }
+    const values: string[] = [];
+    for (const cell of xmlChildren(row, 'c')) {
+      const reference = cell.getAttribute('r') || '';
+      const letters = /^[A-Z]+/i.exec(reference)?.[0]?.toUpperCase();
+      if (!letters) continue;
+      const column = [...letters].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+      if (column >= 200) throw new Error('Too many worksheet columns');
+      const raw = xmlChildren(cell, 'v')[0]?.textContent || '';
+      values[column] = cell.getAttribute('t') === 's' ? shared[Number(raw)] || ''
+        : cell.getAttribute('t') === 'inlineStr' ? xmlChildren(cell, 'is')[0]?.textContent || '' : raw;
+    }
+    grid.push(Array.from({ length: values.length }, (_, index) => values[index] || ''));
+  }
+  return grid;
+}
 
 function rowsFromGrid(grid: string[][], format: ImportFormat): ParsedLeadFile {
   const [headerRow, ...dataRows] = grid;
@@ -89,20 +174,28 @@ export async function parseLeadImportFile(file: { originalname: string; buffer: 
       throw new BadRequestError('This is not a valid XLSX workbook.', 'LEAD_IMPORT_INVALID_XLSX');
     }
     const workbook = new ExcelJS.Workbook();
+    let grid: string[][];
     try {
       await workbook.xlsx.load(file.buffer as never);
+      const sheet = workbook.worksheets.find((worksheet) => worksheet.actualRowCount > 0);
+      if (!sheet) throw new BadRequestError('The XLSX workbook has no populated sheet.', 'LEAD_IMPORT_EMPTY');
+      grid = [];
+      sheet.eachRow({ includeEmpty: false }, (row) => {
+        if (grid.length > MAX_LEAD_IMPORT_ROWS + 20) return;
+        if (row.number <= MAX_LEAD_IMPORT_ROWS + 20) {
+          while (grid.length < row.number - 1) grid.push([]);
+        }
+        grid.push(Array.from({ length: row.cellCount }, (_, index) => row.getCell(index + 1).text));
+      });
     } catch {
-      throw new BadRequestError('The XLSX workbook could not be read.', 'LEAD_IMPORT_INVALID_XLSX');
+      try {
+        grid = await namespacedXlsxGrid(file.buffer);
+      } catch {
+        throw new BadRequestError('The XLSX workbook could not be read.', 'LEAD_IMPORT_INVALID_XLSX');
+      }
     }
-    const sheet = workbook.worksheets.find((worksheet) => worksheet.actualRowCount > 0);
-    if (!sheet) throw new BadRequestError('The XLSX workbook has no populated sheet.', 'LEAD_IMPORT_EMPTY');
-    const grid: string[][] = [];
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      if (grid.length > MAX_LEAD_IMPORT_ROWS + 1) return;
-      const values = Array.from({ length: row.cellCount }, (_, index) => row.getCell(index + 1).text);
-      grid.push(values);
-    });
-    return rowsFromGrid(grid, 'xlsx');
+    const headerIndex = spreadsheetHeaderIndex(grid);
+    return { ...rowsFromGrid(grid.slice(headerIndex), 'xlsx'), headerRowNumber: headerIndex + 1 };
   }
 
   if (extension === 'pdf') {

@@ -6,17 +6,17 @@ import { parseLeadImportFile, type ParsedLeadFile } from './lead-import-file.ser
 
 const IMPORT_FIELD_SET = new Set<string>(LEAD_IMPORT_FIELDS.map(([key]) => key));
 const aliases: Record<string, LeadImportField> = {
-  name: 'fullName', fullname: 'fullName', contact: 'fullName', contactname: 'fullName',
+  name: 'fullName', fullname: 'fullName', contact: 'fullName', contactname: 'fullName', publiccontact: 'fullName',
   firstname: 'firstName', lastname: 'lastName', surname: 'lastName',
   email: 'email', emailaddress: 'email', workemail: 'email', businessemail: 'email',
-  phone: 'phone', phonenumber: 'phone', mobile: 'phone', mobilephone: 'phone', telephone: 'phone',
+  phone: 'phone', phonenumber: 'phone', phonenumbers: 'phone', mobile: 'phone', mobilephone: 'phone', telephone: 'phone',
   company: 'companyName', companyname: 'companyName', business: 'companyName', organization: 'companyName', account: 'companyName',
   title: 'jobTitle', jobtitle: 'jobTitle', position: 'jobTitle',
   source: 'leadSource', leadsource: 'leadSource',
   assignedto: 'assignedTo', assignedrep: 'assignedTo', assignedsalesrep: 'assignedTo', salesrep: 'assignedTo', owner: 'leadOwnerEmployee',
   leadowner: 'leadOwnerEmployee', leadownertype: 'leadOwnerType',
   status: 'status', leadstatus: 'status', temperature: 'temperature',
-  industry: 'industry', website: 'website', companysize: 'companySize',
+  industry: 'industry', businesscategorycategories: 'industry', website: 'website', companysize: 'companySize',
   annualrevenue: 'annualRevenue', budget: 'budgetRange', budgetrange: 'budgetRange',
   timeline: 'purchaseTimeline', purchasetimeline: 'purchaseTimeline',
   usecase: 'useCase', requirement: 'useCase', requirements: 'useCase',
@@ -24,7 +24,7 @@ const aliases: Record<string, LeadImportField> = {
   currentsolution: 'currentSolution', leadtype: 'leadType', buyingintent: 'buyingIntent',
   region: 'teamRegion', teamregion: 'teamRegion', country: 'country', state: 'state', province: 'state',
   city: 'city', postalcode: 'zipCode', zipcode: 'zipCode', postcode: 'zipCode',
-  location: 'location', value: 'potentialValue', potentialvalue: 'potentialValue',
+  location: 'location', address: 'location', value: 'potentialValue', potentialvalue: 'potentialValue',
   notes: 'notes', description: 'notes', tags: 'tags',
 };
 
@@ -47,6 +47,7 @@ export function resolveLeadColumnMapping(
   }
   for (const header of headers) {
     if (mapping[header]) continue;
+    if (['websearch', 'websitecheck'].includes(normalizedHeader(header))) continue;
     const suggested = aiSuggestions[header];
     if (typeof suggested === 'string' && IMPORT_FIELD_SET.has(suggested) && !used.has(suggested)) {
       mapping[header] = suggested as LeadImportField;

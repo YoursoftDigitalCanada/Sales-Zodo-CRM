@@ -41,6 +41,8 @@ import {
   inspectionListForLeadSchema,
 } from './inspections.validators';
 import { insuranceClaimsController } from './insurance-claims.controller';
+import { uploadLeadImportPreview } from './lead-import-upload.middleware';
+import { uploadRateLimiter } from '../../common/middleware/rateLimiter.middleware';
 import {
   createInsuranceClaimSchema,
   updateInsuranceClaimSchema,
@@ -212,6 +214,14 @@ router.post(
  *     security:
  *       - bearerAuth: []
  */
+router.post(
+  '/import/preview',
+  requirePermission(PERMISSIONS.LEADS_IMPORT),
+  uploadRateLimiter,
+  uploadLeadImportPreview,
+  leadsController.previewImport.bind(leadsController),
+);
+
 router.post(
   '/import',
   requirePermission(PERMISSIONS.LEADS_IMPORT),

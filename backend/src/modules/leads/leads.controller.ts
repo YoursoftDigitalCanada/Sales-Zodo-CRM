@@ -11,6 +11,8 @@ import type { CreateLeadDto, UpdateLeadDto } from '@contracts/lead';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { duplicateDetectionService } from './duplicate-detection.service';
 import { DuplicateLeadError } from './leads.service';
+import { BadRequestError } from '../../common/errors/HttpErrors';
+import { previewLeadImport } from './lead-import-ai.service';
 
 export class LeadsController {
   /**
@@ -305,6 +307,18 @@ export class LeadsController {
    * POST /leads/import
    * Import leads
    */
+  async previewImport(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.file) {
+        throw new BadRequestError('Choose a CSV, JSON, XLSX, or PDF file.', 'LEAD_IMPORT_FILE_REQUIRED');
+      }
+      const preview = await previewLeadImport(req.file);
+      sendSuccess(res, preview, 'Lead import preview ready');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async import(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const tenantId = req.context.tenantId;

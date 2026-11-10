@@ -1,0 +1,80 @@
+import { CreateLeadSchema } from "@contracts/lead";
+import type { LeadImportField } from "@contracts/lead-import";
+
+export type ImportOption = { id: string; name: string };
+export type ImportMapping = Record<string, LeadImportField | null>;
+
+const key = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
+
+export function mappedImportRow(row: Record<string, string>, mapping: ImportMapping): Partial<Record<LeadImportField, string>> {
+  const fields: Partial<Record<LeadImportField, string>> = {};
+  for (const [header, target] of Object.entries(mapping)) {
+    if (target && row[header]?.trim()) fields[target] = row[header].trim();
+  }
+  return fields;
+}
+
+export function buildLeadImportPayload(
+  fields: Partial<Record<LeadImportField, string>>,
+  employees: ImportOption[],
+  sources: ImportOption[],
+  canAssign: boolean,
+  defaults: { assignedToId?: string; leadSourceId?: string } = {},
+): { lead?: Record<string, unknown>; errors: string[]; tagNames: string[] } {
+  const errors: string[] = [];
+  const nameParts = (fields.fullName || "").trim().split(/\s+/).filter(Boolean);
+  const firstName = fields.firstName || nameParts[0] || "";
+  const lastName = fields.lastName || nameParts.slice(1).join(" ") || "";
+  const source = fields.leadSource?.trim();
+  const sourceId = source
+    ? sources.find((item) => key(item.id) === key(source) || key(item.name) === key(source))?.id
+    : defaults.leadSourceId;
+  if (source && !sourceId) errors.push(`Unknown lead source: ${source}`);
+
+  const assignee = fields.assignedTo?.trim();
+  const assignedToId = canAssign
+    ? (assignee ? employees.find((item) => key(item.id) === key(assignee) || key(item.name) === key(assignee))?.id : defaults.assignedToId)
+    : undefined;
+  if (assignee && !canAssign) errors.push("Lead assignment permission is required for this row.");
+  else if (assignee && !assignedToId) errors.push(`Unknown assigned rep: ${assignee}`);
+
+  const owner = fields.leadOwnerEmployee?.trim();
+  const leadOwnerEmployeeId = owner
+    ? employees.find((item) => key(item.id) === key(owner) || key(item.name) === key(owner))?.id
+    : undefined;
+  if (owner && !canAssign) errors.push("Lead assignment permission is required to set an employee owner.");
+  else if (owner && !leadOwnerEmployeeId) errors.push(`Unknown lead owner: ${owner}`);
+
+  const number = (value?: string): number | undefined => {
+    if (!value?.trim()) return undefined;
+    const parsed = Number(value.replace(/[$,\s]/g, ""));
+    return Number.isFinite(parsed) ? parsed : Number.NaN;
+  };
+  const status = fields.status?.trim().toUpperCase().replace(/[\s-]+/g, "_") || "NEW";
+  const temperature = fields.temperature?.trim().toUpperCase() || "WARM";
+  const leadType = fields.leadType?.trim().toLowerCase();
+  const buyingIntent = fields.buyingIntent?.trim().toLowerCase();
+  const leadOwnerType = fields.leadOwnerType?.trim().toUpperCase() || (leadOwnerEmployeeId ? "EMPLOYEE" : "COMPANY");
+  const lead: Record<string, unknown> = {
+    firstName, lastName, email: fields.email || "", phone: fields.phone || "", companyName: fields.companyName || "",
+    status, temperature, leadOwnerType,
+    ...(sourceId ? { leadSourceId: sourceId } : {}),
+    ...(assignedToId ? { assignedToId } : {}),
+    ...(leadOwnerEmployeeId ? { leadOwnerEmployeeId } : {}),
+    ...(leadType ? { leadType: leadType[0].toUpperCase() + leadType.slice(1) } : {}),
+    ...(buyingIntent ? { buyingIntent: buyingIntent[0].toUpperCase() + buyingIntent.slice(1) } : {}),
+  };
+  const strings = ["jobTitle", "website", "industry", "companySize", "budgetRange", "purchaseTimeline", "productInterest", "useCase", "currentSolution", "teamRegion", "country", "state", "city", "zipCode", "location", "notes"] as const;
+  for (const field of strings) if (fields[field]?.trim()) lead[field] = fields[field]!.trim();
+  for (const field of ["annualRevenue", "numberOfUsers", "potentialValue"] as const) {
+    const value = number(fields[field]);
+    if (value !== undefined) lead[field] = value;
+  }
+  const result = CreateLeadSchema.safeParse(lead);
+  if (!result.success) errors.push(...result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+  return {
+    lead: errors.length ? undefined : result.success ? result.data : undefined,
+    errors,
+    tagNames: (fields.tags || "").split(/[,;]+/).map((tag) => tag.trim()).filter(Boolean),
+  };
+}

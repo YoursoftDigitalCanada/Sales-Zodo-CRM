@@ -8,6 +8,7 @@ import { createCalendarEvent } from "@/features/calendar";
 import { autocompleteAddress } from "@/services/address/address-service";
 import { getEmployees } from "@/features/users";
 import api from "@/lib/axios";
+import { LeadImportDialog } from "./LeadImportDialog";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getLeadInsights } from "@/components/ai/AiInsightBadge";
 import { motion, AnimatePresence } from "framer-motion";
@@ -441,15 +442,6 @@ const getRequestedAssigneeId = (
   return normalized === "unassigned" ? null : normalized;
 };
 
-const getImportedAssigneeValue = (row: Record<string, string>): string => {
-  const matchingEntry = Object.entries(row).find(([key]) => {
-    const normalizedKey = normalizeLookupKey(key).replace(/[_-]+/g, " ");
-    return ["assigned to", "assignedto", "assigned to id", "assignedtoid"].includes(normalizedKey);
-  });
-
-  return typeof matchingEntry?.[1] === "string" ? matchingEntry[1].trim() : "";
-};
-
 const normalizeLeadStatusValue = (value?: string | null): LeadStatus => {
   if (!value) return LeadStatus.NEW;
 
@@ -511,56 +503,6 @@ const buildDateTimeIsoValue = (parts: DateTimeFieldParts): string => {
   const next = new Date(`${parts.date}T00:00:00`);
   next.setHours(hour24, normalizedMinute, 0, 0);
   return next.toISOString();
-};
-
-const parseCsvText = (content: string): string[][] => {
-  const rows: string[][] = [];
-  let currentField = "";
-  let currentRow: string[] = [];
-  let insideQuotes = false;
-
-  for (let index = 0; index < content.length; index += 1) {
-    const char = content[index];
-    const nextChar = content[index + 1];
-
-    if (char === '"') {
-      if (insideQuotes && nextChar === '"') {
-        currentField += '"';
-        index += 1;
-      } else {
-        insideQuotes = !insideQuotes;
-      }
-      continue;
-    }
-
-    if (char === "," && !insideQuotes) {
-      currentRow.push(currentField);
-      currentField = "";
-      continue;
-    }
-
-    if ((char === "\n" || char === "\r") && !insideQuotes) {
-      if (char === "\r" && nextChar === "\n") {
-        index += 1;
-      }
-      currentRow.push(currentField);
-      if (currentRow.some((field) => field.trim().length > 0)) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentField = "";
-      continue;
-    }
-
-    currentField += char;
-  }
-
-  currentRow.push(currentField);
-  if (currentRow.some((field) => field.trim().length > 0)) {
-    rows.push(currentRow);
-  }
-
-  return rows;
 };
 
 const pickTagColor = (tagName: string): string => {
@@ -4045,9 +3987,9 @@ const AllLeads = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const importFileInputRef = useRef<HTMLInputElement | null>(null);
   const { isMobile, isTablet } = useIsMobile();
   const canCreateLeads = useCanPerformAction("leads", "create");
+  const canImportLeads = useCanPerformAction("leads", "import");
   const canUpdateLeads = useCanPerformAction("leads", "update");
   const canDeleteLeads = useCanPerformAction("leads", "delete");
   const canAssignLeads = useCanPerformAction("leads", "assign");
@@ -4090,6 +4032,11 @@ const AllLeads = () => {
 
   // Dialog states
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+
+  useEffect(() => {
+    if (canImportLeads && new URLSearchParams(location.search).get("import") === "1") setIsImportOpen(true);
+  }, [canImportLeads, location.search]);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   const [isMeetingDialogOpen, setIsMeetingDialogOpen] = useState(false);
@@ -5228,151 +5175,6 @@ const AllLeads = () => {
     }
   }, [canDeleteLeads, selectedLeads, showPermissionDenied, toast]);
 
-  const handleImportLeads = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (!canCreateLeads) {
-      showPermissionDenied("You no longer have permission to import leads.");
-      return;
-    }
-
-    const file = event.target.files?.[0];
-    event.target.value = "";
-
-    if (!file) {
-      return;
-    }
-
-    try {
-      setBulkActionLoading("import");
-      const content = await file.text();
-      let importedRows: Record<string, string>[] = [];
-
-      if (file.name.toLowerCase().endsWith(".json")) {
-        const parsed = JSON.parse(content);
-        importedRows = Array.isArray(parsed) ? parsed as Record<string, string>[] : [];
-      } else {
-        const csvRows = parseCsvText(content);
-        if (csvRows.length < 2) {
-          throw new Error("The selected CSV file is empty.");
-        }
-
-        const [rawHeaders, ...dataRows] = csvRows;
-        const headers = rawHeaders.map((header) => normalizeLookupKey(header));
-        importedRows = dataRows.map((row) =>
-          headers.reduce<Record<string, string>>((accumulator, header, index) => {
-            accumulator[header] = row[index] || "";
-            return accumulator;
-          }, {})
-        );
-      }
-
-      const containsAssigneeValues = importedRows.some((row) => Boolean(getImportedAssigneeValue(row)));
-      if (containsAssigneeValues && !canAssignLeads) {
-        showPermissionDenied(
-          "Assigned To values were ignored because lead assignment permission is required. The leads will use automatic assignment rules."
-        );
-      }
-
-      const employeeMap = new Map(
-        (canAssignLeads ? employees : []).flatMap((employee) => [
-          [normalizeLookupKey(employee.name), employee.id],
-          [normalizeLookupKey(employee.id), employee.id],
-        ])
-      );
-      const leadSourceMap = new Map(
-        leadSources.flatMap((source) => [
-          [normalizeLookupKey(source.name), source.id],
-          [normalizeLookupKey(source.id), source.id],
-        ])
-      );
-
-      const parsedLeads = importedRows.map((row, index) => {
-        const firstName = row["first name"] || row["firstname"] || row["first_name"] || row["firstName"] || "";
-        const lastName = row["last name"] || row["lastname"] || row["last_name"] || row["lastName"] || "";
-        if (!firstName.trim() || !lastName.trim()) {
-          throw new Error(`Row ${index + 2}: first name and last name are required.`);
-        }
-
-        const rawTags = row["tags"] || "";
-        const parsedTagNames = rawTags
-          .split(",")
-          .map((tag) => tag.trim())
-          .filter(Boolean);
-
-        return {
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          email: (row["email"] || "").trim() || undefined,
-          phone: (row["phone"] || "").trim() || undefined,
-          companyName: (row["company name"] || row["company"] || row["companyName"] || "").trim(),
-          jobTitle: (row["job title"] || row["jobtitle"] || row["jobTitle"] || "").trim() || undefined,
-          location: (row["location"] || "").trim() || undefined,
-          status: normalizeLeadStatusValue(row["status"]),
-          temperature: normalizeLeadTemperatureValue(row["temperature"]),
-          potentialValue: Number((row["potential value"] || row["value"] || row["potentialValue"] || "0").replace(/[^0-9.-]/g, "")) || 0,
-          assignedToId: canAssignLeads
-            ? employeeMap.get(normalizeLookupKey(getImportedAssigneeValue(row))) || undefined
-            : undefined,
-          leadSourceId: leadSourceMap.get(normalizeLookupKey(row["lead source"] || row["source"] || row["leadSourceId"] || "")) || undefined,
-          city: (row["city"] || "").trim() || undefined,
-          state: (row["state"] || "").trim() || undefined,
-          zipCode: (row["zip code"] || row["zipcode"] || row["postal code"] || row["zipCode"] || "").trim() || undefined,
-          productInterest: (row["product interest"] || row["productinterest"] || row["productInterest"] || "").trim() || undefined,
-          notes: (row["notes"] || "").trim() || undefined,
-          tagNames: parsedTagNames,
-        };
-      });
-
-      const uniqueImportTagNames = [...new Set(parsedLeads.flatMap((lead) => lead.tagNames))];
-      await resolveTagIdsByNames(uniqueImportTagNames);
-      const tagResponse = await api.get("/tags/all");
-      const tagOptions = (tagResponse.data?.data || tagResponse.data || []).map((tag: any) => ({
-        id: String(tag.id),
-        name: String(tag.name || ""),
-      }));
-      const tagMap = new Map(tagOptions.map((tag) => [normalizeLookupKey(tag.name), tag.id]));
-
-      const payload = parsedLeads.map((lead) => ({
-        firstName: lead.firstName,
-        lastName: lead.lastName,
-        email: lead.email,
-        phone: lead.phone,
-        companyName: lead.companyName,
-        jobTitle: lead.jobTitle,
-        location: lead.location,
-        status: lead.status,
-        temperature: lead.temperature,
-        potentialValue: lead.potentialValue,
-        ...(canAssignLeads && lead.assignedToId ? { assignedToId: lead.assignedToId } : {}),
-        leadSourceId: lead.leadSourceId,
-        city: lead.city,
-        state: lead.state,
-        zipCode: lead.zipCode,
-        productInterest: lead.productInterest,
-        notes: lead.notes,
-        tagIds: lead.tagNames
-          .map((tagName) => tagMap.get(normalizeLookupKey(tagName)))
-          .filter((id): id is string => Boolean(id)),
-      }));
-
-      const response = await api.post("/leads/import", { leads: payload });
-      const result = response.data?.data || response.data || {};
-      await loadLeads();
-
-      toast({
-        title: "Import Completed",
-        description: `${result.imported || payload.length} imported, ${result.failed || 0} failed, ${result.duplicates || 0} duplicates handled.`,
-      });
-    } catch (error: any) {
-      console.error("Failed to import leads:", error);
-      toast({
-        title: "Import Failed",
-        description: getLeadErrorMessage(error, "Failed to import leads from the selected file."),
-        variant: "destructive",
-      });
-    } finally {
-      setBulkActionLoading(null);
-    }
-  }, [canAssignLeads, canCreateLeads, employees, ensureTagOptionsLoaded, leadSources, loadLeads, resolveTagIdsByNames, showPermissionDenied, toast]);
 
   // Stats calculations
   const newCount = statistics?.byStatus?.NEW ?? 0;
@@ -5415,12 +5217,12 @@ const AllLeads = () => {
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      {canCreateLeads ? (
+                      {canImportLeads ? (
                         <Button
                           variant="outline"
                           size="icon"
                           className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button hidden sm:inline-flex"
-                          onClick={() => importFileInputRef.current?.click()}
+                          onClick={() => setIsImportOpen(true)}
                           disabled={bulkActionLoading === "import"}
                         >
                           <Upload size={18} />
@@ -6171,12 +5973,14 @@ const AllLeads = () => {
       )}
 
       {/* Dialogs */}
-      <input
-        ref={importFileInputRef}
-        type="file"
-        accept=".csv,application/json,.json"
-        className="hidden"
-        onChange={(event) => void handleImportLeads(event)}
+      <LeadImportDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        employees={employees}
+        leadSources={leadSources}
+        canAssignLeads={canAssignLeads}
+        onImported={loadLeads}
+        resolveTagIdsByNames={resolveTagIdsByNames}
       />
 
       <LeadFormDialog

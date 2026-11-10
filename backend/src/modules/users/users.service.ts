@@ -174,17 +174,19 @@ export class UsersService {
     if (!user) {
       throw new NotFoundError('User not found', ErrorCodes.RESOURCE_NOT_FOUND);
     }
-    return toUserResponseDto(user);
+    const presence = await usersRepository.getPresenceForUsers([id], tenantId);
+    return toUserResponseDto(user, presence.get(id));
   }
 
   async getMany(query: UserQueryDto, tenantId: string): Promise<UserListResponseDto> {
     const { data, total } = await usersRepository.findMany(query, tenantId);
+    const presence = await usersRepository.getPresenceForUsers(data.map((user) => user.id), tenantId);
     const page = query.page || 1;
     const limit = query.limit || 20;
     const totalPages = Math.ceil(total / limit);
 
     return {
-      data: data.map(toUserResponseDto),
+      data: data.map((user) => toUserResponseDto(user, presence.get(user.id))),
       meta: {
         page,
         limit,

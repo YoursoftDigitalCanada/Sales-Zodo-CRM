@@ -6,6 +6,7 @@ import { moduleGuard } from '../common/middleware/module.middleware';
 import { apiRateLimiter } from '../common/middleware/rateLimiter.middleware';
 import { stripTenantFromBody } from '../common/middleware/sanitize-body.middleware';
 import { requestContextStore } from '../common/services/request-context.store';
+import { trackCrmActivity } from '../common/middleware/crm-activity.middleware';
 
 // Core module routes
 import authRoutes from '../modules/auth/auth.routes';
@@ -162,6 +163,7 @@ export function registerRoutes(app: Application): void {
   protectedRouter.use(apiRateLimiter);
   protectedRouter.use((req, _res, next) => requestContextStore.run(req, next));
   protectedRouter.use(moduleGuard);
+  protectedRouter.use(trackCrmActivity);
 
   // CRM - Leads
   protectedRouter.use('/dashboard', dashboardRoutes);

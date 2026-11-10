@@ -90,11 +90,11 @@ import {
 } from "lucide-react";
 import {
   AUTH_ACCESS_UPDATED_EVENT,
-  clearAuthSession,
   getStoredEmployee,
   getStoredTenant,
   isStoredEmployeeAdmin,
 } from "@/features/auth/lib/auth-storage";
+import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
 
@@ -1526,8 +1526,8 @@ function SidebarContent({
                       )}
                       <div className="border-t border-[rgba(15,23,42,0.06)]">
                         <button
-                          onClick={() => {
-                            clearAuthSession();
+                          onClick={async () => {
+                            await logoutCurrentSession().catch(() => undefined);
                             window.location.href = "/login";
                           }}
                           className="flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all w-full"

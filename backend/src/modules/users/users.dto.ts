@@ -1,4 +1,5 @@
 import { UserStatus } from '@prisma/client';
+import { type UserPresence } from './user-presence';
 
 export interface CreateUserDto {
   email: string;
@@ -62,6 +63,10 @@ export interface UserResponseDto {
   status: UserStatus;
   emailVerified: boolean;
   lastLoginAt: Date | null;
+  isOnline: boolean;
+  onlineSince: Date | null;
+  lastSeenAt: Date | null;
+  lastLogoutAt: Date | null;
   employeeId: string | null;
   role: { id: string; name: string; isSystemRole?: boolean } | null;
   department: string | null;
@@ -111,7 +116,7 @@ type UserMembershipRecord = {
   }>;
 };
 
-export function toUserResponseDto(user: UserMembershipRecord): UserResponseDto {
+export function toUserResponseDto(user: UserMembershipRecord, presence?: UserPresence): UserResponseDto {
   const membership = user.employees?.[0] || null;
   const status: UserStatus = user.status !== 'ACTIVE'
     ? user.status
@@ -136,6 +141,10 @@ export function toUserResponseDto(user: UserMembershipRecord): UserResponseDto {
     status,
     emailVerified: user.emailVerified,
     lastLoginAt: user.lastLoginAt,
+    isOnline: status === 'ACTIVE' && Boolean(presence?.isOnline),
+    onlineSince: status === 'ACTIVE' && presence?.isOnline ? user.lastLoginAt || presence.onlineSince : null,
+    lastSeenAt: presence?.lastSeenAt || null,
+    lastLogoutAt: presence?.lastLogoutAt || null,
     employeeId: membership?.id || null,
     role: membership?.role || null,
     department: membership?.department || null,

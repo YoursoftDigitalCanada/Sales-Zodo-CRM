@@ -115,7 +115,7 @@ export class AuthController {
     try {
       const { refreshToken } = req.body;
 
-      await authService.logout(refreshToken);
+      await authService.logout(refreshToken, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req) });
 
       sendNoContent(res);
     } catch (error) {
@@ -130,7 +130,7 @@ export class AuthController {
     try {
       const userId = req.user!.userId;
 
-      await authService.logoutAll(userId);
+      await authService.logoutAll(userId, req.user!.tenantId, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req) });
 
       sendNoContent(res);
     } catch (error) {

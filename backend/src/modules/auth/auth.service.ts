@@ -1,4 +1,5 @@
 import { randomUUID as uuidv4 } from 'crypto';
+import { AuditAction } from '@prisma/client';
 import { authRepository } from './auth.repository';
 import {
   generateAccessToken,
@@ -42,6 +43,7 @@ import {
 import { signupOtpService } from './signup-otp.service';
 import { authManager } from './auth.manager';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
+import { auditService } from '../audit/audit.service';
 
 export class AuthService {
   async sendSignupOtp(input: SignupOtpSendInput): Promise<{
@@ -157,6 +159,17 @@ export class AuthService {
     });
 
     logger.info(`User logged in: ${user.email}`, { userId: user.id, tenantId: employee.tenantId });
+    await auditService.log({
+      action: AuditAction.LOGIN,
+      module: 'auth',
+      description: 'Signed in',
+      entityType: 'Session',
+      entityId: verifyRefreshToken(tokens.refreshToken).sessionId,
+      userId: user.id,
+      tenantId: employee.tenantId,
+      ipAddress: metadata.ipAddress,
+      userAgent: metadata.userAgent,
+    });
 
     return this.buildAuthResponse({
       user,
@@ -532,11 +545,24 @@ export class AuthService {
   /**
    * Logout user by revoking refresh token
    */
-  async logout(refreshToken: string): Promise<void> {
+  async logout(refreshToken: string, metadata: { userAgent?: string; ipAddress?: string } = {}): Promise<void> {
     const storedToken = await authRepository.findRefreshToken(refreshToken);
 
     if (storedToken && !storedToken.revokedAt) {
+      let decoded: ReturnType<typeof verifyRefreshToken> | null = null;
+      try { decoded = verifyRefreshToken(refreshToken); } catch { /* Expired tokens can still be revoked. */ }
       await authRepository.revokeRefreshToken(refreshToken);
+      if (decoded?.tenantId && decoded.userId === storedToken.userId && decoded.sessionId === storedToken.id) {
+        await auditService.log({
+          action: AuditAction.LOGOUT,
+          module: 'auth',
+          description: 'Signed out',
+          userId: storedToken.userId,
+          tenantId: decoded.tenantId,
+          ipAddress: metadata.ipAddress,
+          userAgent: metadata.userAgent,
+        });
+      }
       logger.info('User logged out', { userId: storedToken.userId });
     }
   }
@@ -544,8 +570,17 @@ export class AuthService {
   /**
    * Logout from all devices
    */
-  async logoutAll(userId: string): Promise<void> {
+  async logoutAll(userId: string, tenantId: string, metadata: { userAgent?: string; ipAddress?: string } = {}): Promise<void> {
     await authRepository.revokeAllUserRefreshTokens(userId);
+    await auditService.log({
+      action: AuditAction.LOGOUT,
+      module: 'auth',
+      description: 'Signed out from all devices',
+      userId,
+      tenantId,
+      ipAddress: metadata.ipAddress,
+      userAgent: metadata.userAgent,
+    });
     logger.info('User logged out from all devices', { userId });
   }
 

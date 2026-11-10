@@ -23,6 +23,10 @@ export interface WorkspaceUserEntity {
     status: WorkspaceUserStatus;
     emailVerified: boolean;
     lastLoginAt: string | null;
+    isOnline: boolean;
+    onlineSince: string | null;
+    lastSeenAt: string | null;
+    lastLogoutAt: string | null;
     employeeId: string | null;
     role: { id: string; name: string } | null;
     department: string | null;

@@ -177,6 +177,9 @@ interface UserRecord {
   createdAt: string;
   updatedAt: string;
   isOnline: boolean;
+  onlineSince: string | null;
+  lastSeenAt: string | null;
+  lastLogoutAt: string | null;
 }
 
 interface UserMetrics {
@@ -245,6 +248,12 @@ function getRelativeTime(dateString?: string | null): string {
   return date.toLocaleDateString();
 }
 
+function formatDateTime(dateString?: string | null): string {
+  if (!dateString) return "Never";
+  const date = new Date(dateString);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 function getStatusColor(status: UserStatus) {
   switch (status) {
     case "active":
@@ -258,6 +267,16 @@ function getStatusColor(status: UserStatus) {
     default:
       return { bg: "bg-slate-50", text: "text-slate-500", dot: "bg-slate-400" };
   }
+}
+
+function PresenceBadge({ user }: { user: UserRecord }) {
+  return <span className={cn(
+    "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium",
+    user.isOnline ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600",
+  )}>
+    <span className={cn("h-1.5 w-1.5 rounded-full", user.isOnline ? "bg-green-500" : "bg-slate-400")} />
+    {user.isOnline ? "Online" : "Offline"}
+  </span>;
 }
 
 function getRoleVisual(roleName?: string | null): {
@@ -343,7 +362,10 @@ function mapUserRecord(user: WorkspaceUserEntity): UserRecord {
     lastLogin,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
-    isOnline: lastLogin ? Date.now() - new Date(lastLogin).getTime() < 15 * 60 * 1000 : false,
+    isOnline: user.isOnline,
+    onlineSince: user.onlineSince,
+    lastSeenAt: user.lastSeenAt,
+    lastLogoutAt: user.lastLogoutAt,
   };
 }
 
@@ -565,7 +587,6 @@ const UserCard = ({
   isMobile?: boolean;
   delay?: number;
 }) => {
-  const statusColors = getStatusColor(user.status);
   const roleVisual = getRoleVisual(user.roleName);
 
   return (
@@ -693,10 +714,7 @@ const UserCard = ({
         </div>
 
         <div className="flex items-center justify-center gap-3 text-xs">
-          <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5", statusColors.bg, statusColors.text)}>
-            <span className={cn("h-1.5 w-1.5 rounded-full", statusColors.dot)} />
-            {user.status}
-          </span>
+          <PresenceBadge user={user} />
           {user.department && <span className="text-[#475569]">{user.department}</span>}
         </div>
       </div>
@@ -713,7 +731,7 @@ const UserCard = ({
           </div>
           <div className="text-center">
             <p className="font-semibold text-[#0F172A]">{metrics.loginCount}</p>
-            <p className="text-[#475569]">Logins</p>
+            <p className="text-[#475569]">Recent Logins</p>
           </div>
         </div>
       </div>
@@ -752,7 +770,6 @@ const UserRow = ({
   canSendEmail: boolean;
   canManageStatus: boolean;
 }) => {
-  const statusColors = getStatusColor(user.status);
   const roleVisual = getRoleVisual(user.roleName);
 
   return (
@@ -805,15 +822,12 @@ const UserRow = ({
         <span className="text-sm text-[#475569]">{user.department || "-"}</span>
       </TableCell>
       <TableCell>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium", statusColors.bg, statusColors.text)}>
-          <span className={cn("h-1.5 w-1.5 rounded-full", statusColors.dot)} />
-          {user.status.charAt(0).toUpperCase() + user.status.slice(1)}
-        </span>
+        <PresenceBadge user={user} />
       </TableCell>
       <TableCell>
         <div className="space-y-1">
-          <p className="text-sm text-[#94A3B8]">{getRelativeTime(user.lastLogin)}</p>
-          <p className="text-xs text-[#CBD5E1]">{metrics.loginCount} logins logged</p>
+          <p className="text-sm text-[#475569]">{user.isOnline ? `Online since ${getRelativeTime(user.onlineSince)}` : `Last seen ${getRelativeTime(user.lastSeenAt)}`}</p>
+          <p className="text-xs text-[#94A3B8]">Last login {getRelativeTime(user.lastLogin)}</p>
         </div>
       </TableCell>
       <TableCell className="text-right">
@@ -1464,10 +1478,7 @@ const UserProfileDialog = ({
           </div>
 
           <div className="mb-6 flex flex-wrap items-center gap-4">
-            <span className={cn("inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium", statusColors.bg, statusColors.text)}>
-              <span className={cn("h-2 w-2 rounded-full", statusColors.dot)} />
-              {user.status.charAt(0).toUpperCase() + user.status.slice(1)}
-            </span>
+            <PresenceBadge user={user} />
             {user.department && (
               <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#475569]">
                 <Building2 size={14} />
@@ -1505,7 +1516,7 @@ const UserProfileDialog = ({
                 </div>
                 <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
                   <p className="text-2xl font-bold text-[#D97706]">{metrics.loginCount}</p>
-                  <p className="text-sm text-[#94A3B8]">Login Events</p>
+                  <p className="text-sm text-[#94A3B8]">Recent Login Events</p>
                 </div>
                 <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
                   <p className="text-2xl font-bold text-[#8B5CF6]">{role?.permissions.length || 0}</p>
@@ -1545,9 +1556,21 @@ const UserProfileDialog = ({
                     <p className="text-sm font-medium text-[#0F172A]">{formatDate(user.createdAt)}</p>
                   </div>
                   <div className="rounded-md bg-[#F8FAFC] p-4">
+                    <p className="mb-1 text-xs text-[#475569]">Account Status</p>
+                    <p className={cn("text-sm font-medium", statusColors.text)}>{user.status.charAt(0).toUpperCase() + user.status.slice(1)}</p>
+                  </div>
+                  <div className="rounded-md bg-[#F8FAFC] p-4">
                     <p className="mb-1 text-xs text-[#475569]">Last Login</p>
                     <p className="text-sm font-medium text-[#0F172A]">{getRelativeTime(user.lastLogin)}</p>
                   </div>
+                  <div className="rounded-md bg-[#F8FAFC] p-4">
+                    <p className="mb-1 text-xs text-[#475569]">{user.isOnline ? "Online Since" : "Last Seen"}</p>
+                    <p className="text-sm font-medium text-[#0F172A]">{formatDateTime(user.isOnline ? user.onlineSince : user.lastSeenAt)}</p>
+                  </div>
+                  {!user.isOnline && user.lastLogoutAt && <div className="rounded-md bg-[#F8FAFC] p-4">
+                    <p className="mb-1 text-xs text-[#475569]">Last Logout</p>
+                    <p className="text-sm font-medium text-[#0F172A]">{formatDateTime(user.lastLogoutAt)}</p>
+                  </div>}
                 </div>
               </div>
             </TabsContent>
@@ -2376,6 +2399,18 @@ export default function UsersPage() {
   useEffect(() => {
     void loadPageData();
   }, [loadPageData]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void getUsers({ limit: 200, sortBy: "createdAt", sortOrder: "desc" }).then((result) => {
+        const nextUsers = result.map(mapUserRecord);
+        setUsers(nextUsers);
+        setViewingUser((current) => current ? nextUsers.find((user) => user.id === current.id) || current : null);
+      }).catch(() => undefined);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if ((activeTab === "roles" && !canViewRoles)

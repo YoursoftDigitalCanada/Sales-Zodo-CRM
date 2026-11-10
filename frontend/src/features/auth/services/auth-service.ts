@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import { AUTH_STORAGE_KEYS, clearAuthSession } from "@/features/auth/lib/auth-storage";
 import type { ApiResponse, AnyRecord } from "@/types/api";
 
 export interface LoginPayload {
@@ -77,6 +78,17 @@ function slugifyTenantName(name: string): string {
 export async function login(payload: LoginPayload): Promise<AuthApiResponse> {
   const response = await api.post<AuthApiResponse>("/auth/login", payload);
   return response.data;
+}
+
+export async function logoutCurrentSession(): Promise<void> {
+  const refreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
+  try {
+    if (refreshToken) {
+      await api.post("/auth/logout", { refreshToken });
+    }
+  } finally {
+    clearAuthSession();
+  }
 }
 
 export async function register(payload: RegisterPayload): Promise<AuthApiResponse> {

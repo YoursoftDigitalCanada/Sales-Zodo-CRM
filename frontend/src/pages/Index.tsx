@@ -50,10 +50,10 @@ import useIsMobile from "@/hooks/useIsMobile";
 import { canAccessFeature, canAccessModule, canPerformAction } from "@/lib/access-control";
 import {
   AUTH_ACCESS_UPDATED_EVENT,
-  clearAuthSession,
   getStoredEmployee,
   getStoredEmployeeRoleName,
 } from "@/features/auth/lib/auth-storage";
+import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import { isRoofingProductVariant } from "@/lib/public-product-config";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { syncLegacyThemeStorage } from "@/lib/workspace-theme";
@@ -1048,8 +1048,8 @@ const Index = () => {
     }
   };
 
-  const handleLogout = () => {
-    clearAuthSession();
+  const handleLogout = async () => {
+    await logoutCurrentSession().catch(() => undefined);
     navigate("/login");
   };
 

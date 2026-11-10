@@ -11,12 +11,19 @@ type ActivityState =
 export function UserRecentActivity({ userId, formatTime }: { userId: string; formatTime: (value: string) => string }) {
   const [state, setState] = useState<ActivityState>({ status: "loading", logs: [] });
   const [retryCount, setRetryCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async (isCurrent: () => boolean) => {
     setState({ status: "loading", logs: [] });
     try {
       const logs = await getAuditLogs({ userId, page: 1, limit: 10, sortBy: "createdAt", sortOrder: "desc" });
-      if (isCurrent()) setState({ status: "ready", logs });
+      if (isCurrent()) {
+        setState({ status: "ready", logs });
+        setPage(1);
+        setHasMore(logs.length === 10);
+      }
     } catch {
       if (isCurrent()) setState({ status: "error", logs: [] });
     }
@@ -27,6 +34,19 @@ export function UserRecentActivity({ userId, formatTime }: { userId: string; for
     void load(() => current);
     return () => { current = false; };
   }, [load, retryCount]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const logs = await getAuditLogs({ userId, page: nextPage, limit: 10, sortBy: "createdAt", sortOrder: "desc" });
+      setState((current) => current.status === "ready" ? { status: "ready", logs: [...current.logs, ...logs] } : current);
+      setPage(nextPage);
+      setHasMore(logs.length === 10);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return <div className="space-y-4">
     <h3 className="font-semibold text-[#0F172A]">Recent Activity</h3>
@@ -56,5 +76,8 @@ export function UserRecentActivity({ userId, formatTime }: { userId: string; for
         </div>
       </div>)}
     </div>}
+    {state.status === "ready" && hasMore && <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void loadMore().catch(() => undefined)}>
+      {loadingMore ? "Loading..." : "Load more activity"}
+    </Button>}
   </div>;
 }

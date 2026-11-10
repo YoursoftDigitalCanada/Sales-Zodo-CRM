@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { clearAuthSession } from "@/features/auth/lib/auth-storage";
+import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import {
   Settings,
   Settings2,
@@ -209,8 +209,8 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
         {/* Logout */}
         <DropdownMenuItem
           className="rounded-md p-3 cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
-          onClick={() => {
-            clearAuthSession();
+          onClick={async () => {
+            try { await logoutCurrentSession(); } catch { /* Local session is cleared even if the request fails. */ }
             navigate("/login", { replace: true });
           }}
         >

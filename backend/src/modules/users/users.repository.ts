@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
-import { Prisma, UserStatus } from '@prisma/client';
+import { AuditAction, Prisma, UserStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { type CreateUserDto, type UpdateUserDto, type UserQueryDto } from './users.dto';
+import { PRESENCE_WINDOW_MS, summarizePresence, type UserPresence } from './user-presence';
 
 const tenantMembershipInclude = (tenantId: string) => ({
   employees: {
@@ -24,6 +25,51 @@ const tenantMembershipInclude = (tenantId: string) => ({
 });
 
 export class UsersRepository {
+  async getPresenceForUsers(userIds: string[], tenantId: string): Promise<Map<string, UserPresence>> {
+    const result = new Map<string, UserPresence>();
+    if (userIds.length === 0) return result;
+
+    const now = new Date();
+    const [sessions, lastSeen, logouts] = await Promise.all([
+      prisma.refreshToken.findMany({
+        where: {
+          userId: { in: userIds },
+          lastSeenAt: { gte: new Date(now.getTime() - PRESENCE_WINDOW_MS) },
+          user: { employees: { some: { tenantId } } },
+        },
+        select: { id: true, userId: true, createdAt: true, lastSeenAt: true, expiresAt: true, revokedAt: true, forceLogoutAt: true },
+      }),
+      prisma.refreshToken.groupBy({
+        by: ['userId'],
+        where: { userId: { in: userIds }, user: { employees: { some: { tenantId } } } },
+        _max: { lastSeenAt: true },
+      }),
+      prisma.auditLog.groupBy({
+        by: ['userId'],
+        where: { tenantId, userId: { in: userIds }, action: AuditAction.LOGOUT },
+        _max: { createdAt: true },
+      }),
+    ]);
+
+    const sessionsByUser = new Map<string, typeof sessions>();
+    for (const session of sessions) {
+      const userSessions = sessionsByUser.get(session.userId) || [];
+      userSessions.push(session);
+      sessionsByUser.set(session.userId, userSessions);
+    }
+    const lastSeenByUser = new Map(lastSeen.map((entry) => [entry.userId, entry._max.lastSeenAt]));
+    const logoutByUser = new Map(logouts.map((entry) => [entry.userId, entry._max.createdAt]));
+    for (const userId of userIds) {
+      result.set(userId, summarizePresence(
+        sessionsByUser.get(userId) || [],
+        logoutByUser.get(userId) || null,
+        now,
+        lastSeenByUser.get(userId) || null,
+      ));
+    }
+    return result;
+  }
+
   async findRoleById(roleId: string, tenantId: string) {
     return prisma.role.findFirst({
       where: {

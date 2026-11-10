@@ -141,6 +141,7 @@ import {
   getAuditLogs,
   type AuditLogItem,
 } from "@/features/settings/services/settings-service";
+import { UserRecentActivity } from "./UserRecentActivity";
 import {
   createRole as createRoleApi,
   deleteRole as deleteRoleApi,
@@ -1377,7 +1378,7 @@ const UserProfileDialog = ({
   user,
   metrics,
   role,
-  userActivity,
+  canViewAudit,
   onEdit,
   onManagePermissions,
   onChangeRole,
@@ -1390,7 +1391,7 @@ const UserProfileDialog = ({
   user: UserRecord | null;
   metrics: UserMetrics;
   role: ApiRole | null;
-  userActivity: AuditLogItem[];
+  canViewAudit: boolean;
   onEdit: () => void;
   onManagePermissions: () => void;
   onChangeRole: () => void;
@@ -1484,9 +1485,9 @@ const UserProfileDialog = ({
               <TabsTrigger value="overview" className="rounded-md data-[state=active]:bg-white">
                 Overview
               </TabsTrigger>
-              <TabsTrigger value="activity" className="rounded-md data-[state=active]:bg-white">
+              {canViewAudit && <TabsTrigger value="activity" className="rounded-md data-[state=active]:bg-white">
                 Activity
-              </TabsTrigger>
+              </TabsTrigger>}
               <TabsTrigger value="permissions" className="rounded-md data-[state=active]:bg-white">
                 Permissions
               </TabsTrigger>
@@ -1551,34 +1552,9 @@ const UserProfileDialog = ({
               </div>
             </TabsContent>
 
-            <TabsContent value="activity" className="space-y-4">
-              <h3 className="font-semibold text-[#0F172A]">Recent Activity</h3>
-              <div className="space-y-3">
-                {userActivity.slice(0, 10).map((log) => (
-                  <div key={log.id} className="flex items-start gap-4 rounded-md bg-[#F8FAFC] p-4">
-                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-[#0891B2]/10">
-                      {log.action === "LOGIN" && <LogIn size={18} className="text-[#0891B2]" />}
-                      {log.action === "LOGOUT" && <LogOut size={18} className="text-[#64748B]" />}
-                      {log.action === "UPDATE" && <UserCog size={18} className="text-[#D97706]" />}
-                      {!["LOGIN", "LOGOUT", "UPDATE"].includes(log.action) && (
-                        <Activity size={18} className="text-[#475569]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-[#0F172A]">{log.description}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[#475569]">
-                        <span>{getRelativeTime(log.createdAt)}</span>
-                        {log.module && <span>Module: {log.module}</span>}
-                        {log.ipAddress && <span>IP: {log.ipAddress}</span>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {userActivity.length === 0 && (
-                  <div className="py-8 text-center text-[#94A3B8]">No activity recorded yet</div>
-                )}
-              </div>
-            </TabsContent>
+            {canViewAudit && <TabsContent value="activity" className="space-y-4">
+              <UserRecentActivity key={user.id} userId={user.id} formatTime={getRelativeTime} />
+            </TabsContent>}
 
             <TabsContent value="permissions" className="space-y-4">
               <div className="flex items-center justify-between">
@@ -2506,13 +2482,6 @@ export default function UsersPage() {
     return roles.find((role) => role.id === viewingUser.roleId) || null;
   }, [roles, viewingUser]);
 
-  const viewingUserActivity = useMemo(() => {
-    if (!viewingUser) {
-      return [];
-    }
-    return activityLogs.filter((log) => log.user?.id === viewingUser.id);
-  }, [activityLogs, viewingUser]);
-
   const handleSelectUser = (userId: string) => {
     setSelectedUsers((current) =>
       current.includes(userId) ? current.filter((id) => id !== userId) : [...current, userId],
@@ -3386,7 +3355,7 @@ export default function UsersPage() {
         user={viewingUser}
         metrics={viewingUser ? userMetricsById.get(viewingUser.id) || { loginCount: 0, tasksCompleted: 0, projectsCount: 0 } : { loginCount: 0, tasksCompleted: 0, projectsCount: 0 }}
         role={viewingUserRole}
-        userActivity={viewingUserActivity}
+        canViewAudit={canViewAudit}
         canEdit={canUpdateUsers}
         canManagePermissions={canUpdateRoles}
         canChangeRole={canChangeUserRole}

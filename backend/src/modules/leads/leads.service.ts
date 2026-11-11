@@ -865,6 +865,9 @@ export class LeadsService {
         ? { ...data, lifecycleStage: lifecycle }
         : data;
       let updated = await leadsRepository.update(id, tenantId, updateData as any, tx);
+      if (previous.assignedToId !== updated.assignedToId) {
+        await this.syncLeadFollowUpTaskAssignee(tx, tenantId, [id], updated.assignedToId);
+      }
       if (previous.leadOwnerType !== updated.leadOwnerType ||
           previous.leadOwnerEmployeeId !== updated.leadOwnerEmployeeId) {
         await tx.leadActivity.create({ data: {
@@ -1289,7 +1292,11 @@ export class LeadsService {
       return toLeadResponseDto(existing);
     }
 
-    const lead = await leadsRepository.assign(id, tenantId, assignedToId);
+    const lead = await this.runSerializable(async (tx) => {
+      const updated = await leadsRepository.assign(id, tenantId, assignedToId, tx);
+      await this.syncLeadFollowUpTaskAssignee(tx, tenantId, [id], assignedToId);
+      return updated;
+    });
     const dto = toLeadResponseDto(lead);
 
     // ▸ Timeline: log assignment
@@ -1335,7 +1342,11 @@ export class LeadsService {
     }
 
     const accessibleLeadIds = await this.requireAccessibleBulkLeadIds(leadIds, tenantId, dataAccess);
-    const result = await leadsRepository.bulkAssign(accessibleLeadIds, tenantId, assignedToId);
+    const result = await this.runSerializable(async (tx) => {
+      const updated = await leadsRepository.bulkAssign(accessibleLeadIds, tenantId, assignedToId, tx);
+      await this.syncLeadFollowUpTaskAssignee(tx, tenantId, accessibleLeadIds, assignedToId);
+      return updated;
+    });
 
     // ▸ Timeline: log bulk assignment
     for (const leadId of accessibleLeadIds) {
@@ -2193,6 +2204,27 @@ export class LeadsService {
     }
 
     return changed;
+  }
+
+  private async syncLeadFollowUpTaskAssignee(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    leadIds: string[],
+    assignedToId: string | null,
+  ): Promise<void> {
+    if (leadIds.length === 0) return;
+    await tx.task.updateMany({
+      where: {
+        tenantId,
+        leadId: { in: leadIds },
+        parentTaskId: null,
+        referenceDoctype: 'Lead',
+        referenceDocname: { in: leadIds },
+        title: { startsWith: 'Follow up new lead' },
+        status: { notIn: ['DONE', 'COMPLETED', 'CANCELLED'] },
+      },
+      data: { assignedToId },
+    });
   }
 
   private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

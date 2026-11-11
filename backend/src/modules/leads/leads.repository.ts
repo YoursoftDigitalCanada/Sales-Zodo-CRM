@@ -296,12 +296,17 @@ export class LeadsRepository {
   /**
    * Assign lead to employee
    */
-  async assign(id: string, tenantId: string, assignedToId: string | null) {
+  async assign(
+    id: string,
+    tenantId: string,
+    assignedToId: string | null,
+    client: Pick<Prisma.TransactionClient, 'lead'> = prisma,
+  ) {
     // Verify tenant ownership
-    const existing = await prisma.lead.findFirst({ where: { id, tenantId } });
+    const existing = await client.lead.findFirst({ where: { id, tenantId } });
     if (!existing) throw new Error('Lead not found or access denied');
 
-    return prisma.lead.update({
+    return client.lead.update({
       where: { id_tenantId: { id, tenantId } },
       data: { assignedToId },
       include: this.defaultInclude,
@@ -311,8 +316,13 @@ export class LeadsRepository {
   /**
    * Bulk assign leads
    */
-  async bulkAssign(ids: string[], tenantId: string, assignedToId: string) {
-    return prisma.lead.updateMany({
+  async bulkAssign(
+    ids: string[],
+    tenantId: string,
+    assignedToId: string,
+    client: Pick<Prisma.TransactionClient, 'lead'> = prisma,
+  ) {
+    return client.lead.updateMany({
       where: {
         id: { in: ids },
         tenantId,

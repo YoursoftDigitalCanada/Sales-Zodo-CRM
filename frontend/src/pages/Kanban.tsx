@@ -75,6 +75,7 @@ import { MobileCreateFab } from "@/features/clients/components/responsive-helper
 import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
+import { formatKanbanAssignee } from "./kanban-assignee";
 
 // ============================================
 // TYPES
@@ -983,9 +984,7 @@ const KanbanPage: React.FC = () => {
           priority: (task.priority || "MEDIUM").toLowerCase(),
           tags: task.tags || [],
           assigneeId: task.assignedTo?.id ? String(task.assignedTo.id) : "",
-          assignee: task.assignedTo
-            ? `${task.assignedTo.user?.firstName || ""} ${task.assignedTo.user?.lastName || ""}`.trim()
-            : "",
+          assignee: formatKanbanAssignee(task.assignedTo),
           dueDate: task.dueDate,
           createdAt: task.createdAt,
         }));
@@ -1046,7 +1045,7 @@ const KanbanPage: React.FC = () => {
           ? String(createdPayload.assignedTo.id)
           : task.assigneeId || "",
         assignee: createdPayload.assignedTo
-          ? `${createdPayload.assignedTo.user?.firstName || ""} ${createdPayload.assignedTo.user?.lastName || ""}`.trim()
+          ? formatKanbanAssignee(createdPayload.assignedTo)
           : task.assignee || "",
         dueDate: createdPayload.dueDate || task.dueDate,
         createdAt: createdPayload.createdAt || new Date().toISOString(),
@@ -1103,7 +1102,7 @@ const KanbanPage: React.FC = () => {
           ? String(updatedPayload.assignedTo.id)
           : task.assigneeId || "",
         assignee: updatedPayload.assignedTo
-          ? `${updatedPayload.assignedTo.user?.firstName || ""} ${updatedPayload.assignedTo.user?.lastName || ""}`.trim()
+          ? formatKanbanAssignee(updatedPayload.assignedTo)
           : task.assignee || "",
         dueDate: updatedPayload.dueDate || task.dueDate,
         createdAt: updatedPayload.createdAt || task.createdAt,

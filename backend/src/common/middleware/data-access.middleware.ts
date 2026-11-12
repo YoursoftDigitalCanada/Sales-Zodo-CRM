@@ -77,7 +77,7 @@ export async function loadDataAccess(
 
         (req as any).dataAccess = {
             hasFullAccess: false,
-            canAccessAllLeads: Boolean(req.permissions?.includes('leads.assign')),
+            canAccessAllLeads: false,
             allowedClientIds,
             allowedProjectIds,
             employeeId,
@@ -87,7 +87,7 @@ export async function loadDataAccess(
         logger.debug('Data access loaded', {
             employeeId,
             hasFullAccess: false,
-            canAccessAllLeads: Boolean(req.permissions?.includes('leads.assign')),
+            canAccessAllLeads: false,
             clientCount: allowedClientIds.length,
             projectCount: allowedProjectIds.length,
         });

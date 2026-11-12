@@ -96,37 +96,9 @@ export function buildLeadAccessWhere(dataAccess?: DataAccessContext): Prisma.Lea
     return {};
   }
 
-  const orConditions: Prisma.LeadWhereInput[] = [];
-
-  if (dataAccess.employeeId) {
-    orConditions.push({ assignedToId: dataAccess.employeeId });
-    orConditions.push({ createdById: dataAccess.employeeId });
-  }
-
-  if (dataAccess.allowedClientIds.length > 0) {
-    orConditions.push({ convertedToClientId: { in: dataAccess.allowedClientIds } });
-    orConditions.push({
-      projects: {
-        some: {
-          deletedAt: null,
-          clientId: { in: dataAccess.allowedClientIds },
-        },
-      },
-    });
-  }
-
-  if (dataAccess.allowedProjectIds.length > 0) {
-    orConditions.push({
-      projects: {
-        some: {
-          deletedAt: null,
-          id: { in: dataAccess.allowedProjectIds },
-        },
-      },
-    });
-  }
-
-  return buildOrWhere<Prisma.LeadWhereInput>(dataAccess.hasFullAccess, orConditions);
+  return dataAccess.employeeId
+    ? { assignedToId: dataAccess.employeeId }
+    : denyAll<Prisma.LeadWhereInput>();
 }
 
 export function buildContactAccessWhere(dataAccess?: DataAccessContext): Prisma.ContactWhereInput {

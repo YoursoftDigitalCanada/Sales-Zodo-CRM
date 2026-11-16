@@ -77,30 +77,30 @@ export default function PricingPlansPage() {
   }, [open]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <div className="border-b border-[#E2E8F0] bg-white">
+    <div className="min-h-screen bg-background">
+      <div className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
-          <div><h1 className="text-2xl font-semibold text-[#0F172A]">Pricing Plans</h1><p className="text-sm text-[#64748B]">Manage Sales CRM subscription packages and setup fees.</p></div>
-          {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-[#0F766E] hover:bg-[#115E59]"><Plus size={16} />New Plan</Button> : null}
+          <div><h1 className="text-2xl font-semibold text-foreground">Pricing Plans</h1><p className="text-sm text-muted-foreground">Manage Sales CRM subscription packages and setup fees.</p></div>
+          {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Plan</Button> : null}
         </div>
       </div>
       <main className="mx-auto grid max-w-7xl gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
         {plansQuery.isLoading ? (
-          <div className="rounded-lg border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B] md:col-span-3"><Loader2 className="mx-auto mb-3 animate-spin text-[#0F766E]" size={28} />Loading pricing plans...</div>
+          <div className="rounded-lg border border-border bg-card p-12 text-center text-sm text-muted-foreground md:col-span-3"><Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading pricing plans...</div>
         ) : plansQuery.isError ? (
-          <div className="rounded-lg border border-red-200 bg-white p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-[#0F172A]">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-[#64748B]">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
+          <div className="rounded-lg border border-red-200 bg-card p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-foreground">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-muted-foreground">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
         ) : (plansQuery.data || []).length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-[#94A3B8]" size={30} /><p className="font-medium text-[#0F172A]">No pricing plans yet</p><p className="mt-1 text-sm text-[#64748B]">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
+          <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
         ) : (plansQuery.data || []).map((plan) => (
-          <div key={plan.id} className="rounded-lg border border-[#E2E8F0] bg-white p-5">
-            <div className="flex items-start justify-between"><div><h2 className="text-lg font-semibold text-[#0F172A]">{plan.planName}</h2><Badge variant="outline" className={plan.isActive ? "mt-2 border-emerald-200 bg-emerald-50 text-emerald-700" : "mt-2"}>{plan.isActive ? "Active" : "Inactive"}</Badge></div>{canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}><Pencil size={16} /></Button> : null}</div>
+          <div key={plan.id} className="rounded-lg border border-border bg-card p-5">
+            <div className="flex items-start justify-between"><div><h2 className="text-lg font-semibold text-foreground">{plan.planName}</h2><Badge variant="outline" className={plan.isActive ? "mt-2 border-emerald-200 bg-emerald-50 text-emerald-700" : "mt-2"}>{plan.isActive ? "Active" : "Inactive"}</Badge></div>{canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}><Pencil size={16} /></Button> : null}</div>
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-[#F8FAFC] p-3"><p className="text-xs text-[#64748B]">Monthly</p><p className="font-semibold">{money(plan.monthlyPrice)}</p></div>
-              <div className="rounded-lg bg-[#F8FAFC] p-3"><p className="text-xs text-[#64748B]">Annual</p><p className="font-semibold">{money(plan.annualPrice)}</p></div>
-              <div className="rounded-lg bg-[#F8FAFC] p-3"><p className="text-xs text-[#64748B]">Setup Fee</p><p className="font-semibold">{money(plan.setupFee)}</p></div>
-              <div className="rounded-lg bg-[#F8FAFC] p-3"><p className="text-xs text-[#64748B]">Seats</p><p className="font-semibold">{plan.seatLimit || "Unlimited"}</p></div>
+              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Monthly</p><p className="font-semibold">{money(plan.monthlyPrice)}</p></div>
+              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Annual</p><p className="font-semibold">{money(plan.annualPrice)}</p></div>
+              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Setup Fee</p><p className="font-semibold">{money(plan.setupFee)}</p></div>
+              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Seats</p><p className="font-semibold">{plan.seatLimit || "Unlimited"}</p></div>
             </div>
-            <div className="mt-4 space-y-2">{(plan.includedFeatures || []).map((feature: string) => <p key={feature} className="flex items-center gap-2 text-sm text-[#475569]"><CheckCircle2 size={14} className="text-[#0F766E]" />{feature}</p>)}</div>
+            <div className="mt-4 space-y-2">{(plan.includedFeatures || []).map((feature: string) => <p key={feature} className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 size={14} className="text-brand-active" />{feature}</p>)}</div>
           </div>
         ))}
       </main>
@@ -116,7 +116,7 @@ export default function PricingPlansPage() {
             <div className="space-y-2 md:col-span-2"><Label>Included Features</Label><Textarea rows={5} value={form.includedFeatures} onChange={(e) => setForm((c: any) => ({ ...c, includedFeatures: e.target.value }))} placeholder="One feature per line" /></div>
             <label className="md:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.isActive)} onChange={(event) => setForm((current: any) => ({ ...current, isActive: event.target.checked }))} />Available for new subscriptions</label>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)} disabled={saveMutation.isPending}>Cancel</Button><Button onClick={handleSave} disabled={saveMutation.isPending || !String(form.planName || "").trim()} className="bg-[#0F766E] hover:bg-[#115E59]">{saveMutation.isPending ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}Save Plan</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)} disabled={saveMutation.isPending}>Cancel</Button><Button onClick={handleSave} disabled={saveMutation.isPending || !String(form.planName || "").trim()} className="bg-brand-active hover:bg-success">{saveMutation.isPending ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}Save Plan</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -8,12 +8,12 @@ interface AddressBlockProps {
 
 export default function AddressBlock({ title, prefix, register }: AddressBlockProps) {
   return (
-    <div className="bg-white/5 p-4 rounded-md border border-[rgba(15,23,42,0.06)]">
-      <h3 className="text-sm font-bold text-slate-200 mb-3 border-b border-[rgba(15,23,42,0.06)] pb-2 border-dashed">
+    <div className="bg-subtle p-4 rounded-md border border-border">
+      <h3 className="text-sm font-bold text-border mb-3 border-b border-border pb-2 border-dashed">
         {title}
       </h3>
       <div className="space-y-3">
-        <select {...register(`${prefix}.country`)} className="w-full p-2 border rounded text-sm bg-white">
+        <select {...register(`${prefix}.country`)} className="w-full p-2 border rounded text-sm bg-card">
           <option value="India">India</option>
           <option value="Canada">Canada</option>
           <option value="USA">USA</option>
@@ -26,7 +26,7 @@ export default function AddressBlock({ title, prefix, register }: AddressBlockPr
         />
         
         <div className="flex gap-2">
-          <select className="w-20 p-2 border rounded text-sm bg-white">
+          <select className="w-20 p-2 border rounded text-sm bg-card">
             <option>+91</option>
             <option>+1</option>
           </select>

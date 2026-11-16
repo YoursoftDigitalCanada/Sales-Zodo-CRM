@@ -24,14 +24,14 @@ const ICON_MAP: Record<string, React.ReactNode> = {
 };
 
 const COLOR_MAP: Record<string, { bg: string; text: string; ring: string; border: string }> = {
-    green: { bg: 'bg-emerald-50', text: 'text-emerald-600', ring: 'ring-emerald-100', border: 'border-emerald-100' },
-    blue: { bg: 'bg-blue-50', text: 'text-blue-600', ring: 'ring-blue-100', border: 'border-blue-100' },
-    red: { bg: 'bg-red-50', text: 'text-red-600', ring: 'ring-red-100', border: 'border-red-100' },
-    amber: { bg: 'bg-amber-50', text: 'text-amber-600', ring: 'ring-amber-100', border: 'border-amber-100' },
-    cyan: { bg: 'bg-cyan-50', text: 'text-cyan-600', ring: 'ring-cyan-100', border: 'border-cyan-100' },
-    gray: { bg: 'bg-gray-50', text: 'text-gray-500', ring: 'ring-gray-100', border: 'border-gray-100' },
-    violet: { bg: 'bg-violet-50', text: 'text-violet-600', ring: 'ring-violet-100', border: 'border-violet-100' },
-    orange: { bg: 'bg-orange-50', text: 'text-orange-600', ring: 'ring-orange-100', border: 'border-orange-100' },
+    green: { bg: 'bg-success', text: 'text-success', ring: 'ring-success', border: 'border-success' },
+    blue: { bg: 'bg-info', text: 'text-info', ring: 'ring-info', border: 'border-info' },
+    red: { bg: 'bg-destructive', text: 'text-destructive', ring: 'ring-destructive', border: 'border-destructive' },
+    amber: { bg: 'bg-warning', text: 'text-warning', ring: 'ring-warning', border: 'border-warning' },
+    cyan: { bg: 'bg-info', text: 'text-info', ring: 'ring-info', border: 'border-info' },
+    gray: { bg: 'bg-subtle', text: 'text-muted-foreground', ring: 'ring-sunken', border: 'border-sunken' },
+    violet: { bg: 'bg-primary', text: 'text-primary', ring: 'ring-primary', border: 'border-primary' },
+    orange: { bg: 'bg-warning', text: 'text-warning', ring: 'ring-warning', border: 'border-warning' },
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────────
@@ -128,8 +128,8 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
     if (loading) {
         return (
             <div className="flex items-center justify-center py-12">
-                <Loader2 className="animate-spin text-[#0891B2] mr-2" size={20} />
-                <span className="text-sm text-[#94A3B8]">Loading timeline…</span>
+                <Loader2 className="animate-spin text-primary mr-2" size={20} />
+                <span className="text-sm text-muted-foreground">Loading timeline…</span>
             </div>
         );
     }
@@ -137,10 +137,10 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
     if (error) {
         return (
             <div className="text-center py-8">
-                <p className="text-sm text-red-500 mb-2">{error}</p>
+                <p className="text-sm text-destructive mb-2">{error}</p>
                 <button
                     onClick={() => fetchTimeline(1, false)}
-                    className="text-sm text-[#0891B2] hover:underline"
+                    className="text-sm text-primary hover:underline"
                 >
                     Retry
                 </button>
@@ -152,21 +152,21 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
         <div className="space-y-4">
             {/* Filter Pills */}
             <div className="flex items-center gap-2 flex-wrap">
-                <Filter size={14} className="text-[#94A3B8]" />
+                <Filter size={14} className="text-muted-foreground" />
                 {FILTER_OPTIONS.map((opt) => (
                     <button
                         key={opt.value}
                         onClick={() => handleFilterChange(opt.value)}
                         className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${filter === opt.value
-                            ? 'bg-[#0891B2] text-white'
-                            : 'bg-gray-100 text-[#64748B] hover:bg-gray-200'
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-sunken text-muted-foreground hover:bg-border'
                             }`}
                     >
                         {opt.label}
                     </button>
                 ))}
                 {meta && (
-                    <span className="text-xs text-[#94A3B8] ml-auto">
+                    <span className="text-xs text-muted-foreground ml-auto">
                         {meta.total} event{meta.total !== 1 ? 's' : ''}
                     </span>
                 )}
@@ -175,16 +175,16 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
             {/* Timeline */}
             {events.length === 0 ? (
                 <div className="text-center py-10">
-                    <Activity size={32} className="mx-auto text-[#CBD5E1] mb-3" />
-                    <p className="text-sm text-[#94A3B8]">No timeline events yet.</p>
-                    <p className="text-xs text-[#CBD5E1] mt-1">
+                    <Activity size={32} className="mx-auto text-muted-foreground mb-3" />
+                    <p className="text-sm text-muted-foreground">No timeline events yet.</p>
+                    <p className="text-xs text-muted-foreground mt-1">
                         Events will appear here as actions are taken on this {entityType.toLowerCase()}.
                     </p>
                 </div>
             ) : (
                 <div className="relative">
                     {/* Vertical line */}
-                    <div className="absolute left-[15px] top-4 bottom-0 w-0.5 bg-gradient-to-b from-gray-200 to-transparent" />
+                    <div className="absolute left-[15px] top-4 bottom-0 w-0.5 bg-gradient-to-b from-border to-transparent" />
 
                     <div className="space-y-0">
                         {events.map((event, idx) => {
@@ -205,14 +205,14 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
 
                                     {/* Content */}
                                     <div className={`flex-1 ${isLast ? '' : 'pb-6'}`}>
-                                        <div className={`bg-white p-4 rounded-lg border ${colors.border} shadow-sm hover:shadow-md transition-shadow`}>
+                                        <div className={`bg-card p-4 rounded-lg border ${colors.border} shadow-sm hover:shadow-md transition-shadow`}>
                                             <div className="flex justify-between items-start mb-1">
-                                                <h4 className="font-medium text-[#0F172A] text-sm">{event.title}</h4>
-                                                <span className="text-xs text-[#94A3B8] whitespace-nowrap ml-3">{timeAgo(event.createdAt)}</span>
+                                                <h4 className="font-medium text-foreground text-sm">{event.title}</h4>
+                                                <span className="text-xs text-muted-foreground whitespace-nowrap ml-3">{timeAgo(event.createdAt)}</span>
                                             </div>
 
                                             {event.description && (
-                                                <p className="text-sm text-[#475569] mb-2">{event.description}</p>
+                                                <p className="text-sm text-muted-foreground mb-2">{event.description}</p>
                                             )}
 
                                             {/* Changes detail */}
@@ -221,7 +221,7 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
                                                     {event.metadata.changes.map((change, i) => (
                                                         <div
                                                             key={i}
-                                                            className="text-xs bg-gray-50 rounded px-2 py-1 font-mono text-[#64748B]"
+                                                            className="text-xs bg-subtle rounded px-2 py-1 font-mono text-muted-foreground"
                                                         >
                                                             {change}
                                                         </div>
@@ -232,7 +232,7 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
                                             {/* User + entity badge */}
                                             <div className="flex items-center gap-2 mt-2">
                                                 {event.user && (
-                                                    <span className="text-xs text-[#94A3B8]">
+                                                    <span className="text-xs text-muted-foreground">
                                                         by {event.user.name}
                                                     </span>
                                                 )}
@@ -255,7 +255,7 @@ export function ActivityTimeline({ entityType, entityId, includeRelated = false 
                             <button
                                 onClick={handleLoadMore}
                                 disabled={loadingMore}
-                                className="inline-flex items-center gap-2 px-4 py-2 text-sm text-[#0891B2] bg-[#0891B2]/5 rounded-lg hover:bg-[#0891B2]/10 transition-colors disabled:opacity-50"
+                                className="inline-flex items-center gap-2 px-4 py-2 text-sm text-primary bg-primary/5 rounded-lg hover:bg-primary/10 transition-colors disabled:opacity-50"
                             >
                                 {loadingMore ? (
                                     <>

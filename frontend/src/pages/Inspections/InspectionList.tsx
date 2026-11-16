@@ -113,12 +113,12 @@ interface EmailComposerState {
 // ============================================
 
 const statusConfig: Record<InspectionStatus, { label: string; color: string; bgColor: string; icon: LucideIcon }> = {
-    scheduled: { label: "Scheduled", color: "#3B82F6", bgColor: "#EFF6FF", icon: CalendarDays },
-    in_progress: { label: "In Progress", color: "#F59E0B", bgColor: "#FFFBEB", icon: Clock },
-    pending_report: { label: "Pending Report", color: "#F97316", bgColor: "#FFF7ED", icon: FileText },
-    completed: { label: "Completed", color: "#10B981", bgColor: "#ECFDF5", icon: CheckCircle2 },
-    follow_up: { label: "Follow Up", color: "#EF4444", bgColor: "#FEF2F2", icon: AlertCircle },
-    cancelled: { label: "Cancelled", color: "#6B7280", bgColor: "#F3F4F6", icon: X },
+    scheduled: { label: "Scheduled", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: CalendarDays },
+    in_progress: { label: "In Progress", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Clock },
+    pending_report: { label: "Pending Report", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: FileText },
+    completed: { label: "Completed", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
+    follow_up: { label: "Follow Up", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: AlertCircle },
+    cancelled: { label: "Cancelled", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: X },
 };
 
 function getInitials(name: string): string {
@@ -242,7 +242,7 @@ const StatCard = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay }}
         whileHover={{ y: -4 }}
-        className="relative min-w-[220px] sm:min-w-0 bg-white rounded-lg p-5 border border-gray-100 hover:border-cyan-200 hover:shadow-lg transition-all overflow-hidden group"
+        className="relative min-w-[220px] sm:min-w-0 bg-card rounded-lg p-5 border border-sunken hover:border-info hover:shadow-lg transition-all overflow-hidden group"
     >
         <div
             className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
@@ -250,16 +250,16 @@ const StatCard = ({
         />
         <div className="relative flex items-start justify-between">
             <div>
-                <p className="text-sm text-gray-400 mb-1">{title}</p>
-                <p className="text-2xl font-bold text-gray-900">{value}</p>
+                <p className="text-sm text-muted-foreground mb-1">{title}</p>
+                <p className="text-2xl font-bold text-foreground">{value}</p>
                 {change !== undefined && (
                     <div className="flex items-center gap-1 mt-2">
                         {change >= 0 ? (
-                            <ArrowUpRight size={14} className="text-green-500" />
+                            <ArrowUpRight size={14} className="text-success" />
                         ) : (
-                            <ArrowDownRight size={14} className="text-red-500" />
+                            <ArrowDownRight size={14} className="text-destructive" />
                         )}
-                        <span className={`text-xs font-semibold ${change >= 0 ? "text-green-600" : "text-red-600"}`}>
+                        <span className={`text-xs font-semibold ${change >= 0 ? "text-success" : "text-destructive"}`}>
                             {Math.abs(change)}%
                         </span>
                     </div>
@@ -608,7 +608,7 @@ const InspectionList = () => {
                             variant="ghost"
                             size="icon"
                             className={cn(
-                                "rounded-lg hover:bg-blue-50 hover:text-[#1E40AF]",
+                                "rounded-lg hover:bg-info hover:text-info",
                                 compact ? "h-8 w-8" : "h-7 w-7"
                             )}
                             onClick={() => void handlePreviewReport(inspection)}
@@ -631,7 +631,7 @@ const InspectionList = () => {
                             variant="ghost"
                             size="icon"
                             className={cn(
-                                "rounded-lg hover:bg-blue-50 hover:text-[#1E40AF]",
+                                "rounded-lg hover:bg-info hover:text-info",
                                 compact ? "h-8 w-8" : "h-7 w-7"
                             )}
                             onClick={() => navigate(`/inspections/${inspection.id}`)}
@@ -668,7 +668,7 @@ const InspectionList = () => {
                         )}
                         Email Report
                     </DropdownMenuItem>
-                    <DropdownMenuItem className="rounded-lg text-red-600">
+                    <DropdownMenuItem className="rounded-lg text-destructive">
                         <Trash2 size={14} className="mr-2" /> Delete
                     </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -677,14 +677,14 @@ const InspectionList = () => {
     );
 
     return (
-        <div className="min-h-screen bg-[#F9FAFB]">
+        <div className="min-h-full">
             {/* Header */}
-            <header className="crm-module-header bg-white border-b border-gray-100 sticky top-0 z-10">
+            <header className="crm-module-header bg-card border-b border-sunken sticky top-0 z-10">
                 <div className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
                     <div className="crm-toolbar-row">
                         <div className="crm-toolbar-meta">
-                            <h1 className="crm-toolbar-title flex items-center gap-2 text-gray-900">
-                                <ClipboardList size={24} className="text-[#1E40AF]" />
+                            <h1 className="crm-toolbar-title flex items-center gap-2 text-foreground">
+                                <ClipboardList size={24} className="text-info" />
                                 Inspections
                             </h1>
                             <p className="crm-toolbar-copy">Manage roof inspections and damage assessments</p>
@@ -694,7 +694,7 @@ const InspectionList = () => {
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button">
-                                            <Upload size={16} className="text-gray-500" />
+                                            <Upload size={16} className="text-muted-foreground" />
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>Import</TooltipContent>
@@ -704,7 +704,7 @@ const InspectionList = () => {
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button">
-                                            <Download size={16} className="text-gray-500" />
+                                            <Download size={16} className="text-muted-foreground" />
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>Export</TooltipContent>
@@ -723,7 +723,7 @@ const InspectionList = () => {
                 </div>
             </header>
 
-            <div className="p-4 sm:p-6 lg:p-8">
+            <div className="page-shell">
                 {/* Stats Cards */}
                 <div
                     className={cn(
@@ -733,35 +733,35 @@ const InspectionList = () => {
                             : "grid grid-cols-2 xl:grid-cols-5"
                     )}
                 >
-                    <StatCard title="Total Inspections" value={stats.total} icon={ClipboardList} color="#3B82F6" />
-                    <StatCard title="Today" value={stats.todayScheduled} icon={CalendarDays} color="#F59E0B" delay={0.1} />
-                    <StatCard title="Pending Report" value={stats.pendingReport} icon={FileText} color="#F97316" delay={0.2} />
-                    <StatCard title="Completed" value={stats.completed} icon={CheckCircle2} color="#10B981" delay={0.3} />
-                    <StatCard title="Follow Up" value={stats.followUp} icon={AlertCircle} color="#EF4444" delay={0.4} />
+                    <StatCard title="Total Inspections" value={stats.total} icon={ClipboardList} color="hsl(var(--info))" />
+                    <StatCard title="Today" value={stats.todayScheduled} icon={CalendarDays} color="hsl(var(--warning))" delay={0.1} />
+                    <StatCard title="Pending Report" value={stats.pendingReport} icon={FileText} color="hsl(var(--warning))" delay={0.2} />
+                    <StatCard title="Completed" value={stats.completed} icon={CheckCircle2} color="hsl(var(--success))" delay={0.3} />
+                    <StatCard title="Follow Up" value={stats.followUp} icon={AlertCircle} color="hsl(var(--destructive))" delay={0.4} />
                 </div>
 
                 {/* Main Content Card */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm"
+                    className="bg-card rounded-xl border border-sunken overflow-hidden shadow-sm"
                 >
                     {/* Tabs */}
-                    <div className="px-4 pt-4 border-b border-gray-100">
+                    <div className="px-4 pt-4 border-b border-sunken">
                         <div className="flex items-center gap-1 overflow-x-auto pb-0">
                             {tabs.map((tab) => (
                                 <button
                                     key={tab.id}
                                     onClick={() => setActiveTab(tab.id)}
                                     className={`px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap border-b-2 ${activeTab === tab.id
-                                            ? "text-[#1E40AF] border-[#1E40AF] bg-blue-50/50"
-                                            : "text-gray-500 border-transparent hover:text-gray-700 hover:bg-gray-50"
+                                            ? "text-info border-info bg-info/50"
+                                            : "text-muted-foreground border-transparent hover:text-body-text hover:bg-subtle"
                                         }`}
                                 >
                                     {tab.label}
                                     {tab.count !== null && (
                                         <span
-                                            className={`ml-1.5 px-1.5 py-0.5 rounded-full text-xs ${activeTab === tab.id ? "bg-[#1E40AF] text-white" : "bg-gray-100 text-gray-600"
+                                            className={`ml-1.5 px-1.5 py-0.5 rounded-full text-xs ${activeTab === tab.id ? "bg-info text-info-foreground" : "bg-sunken text-body-text"
                                                 }`}
                                         >
                                             {tab.count}
@@ -773,20 +773,20 @@ const InspectionList = () => {
                     </div>
 
                     {/* Search & Filters */}
-                    <div className="p-4 border-b border-gray-50">
+                    <div className="p-4 border-b border-subtle">
                         <div className={cn("gap-3", isMobile ? "space-y-3" : "flex flex-col xl:flex-row xl:items-center")}>
                             <div className={cn("relative", isMobile ? "w-full" : "flex-1 xl:max-w-md")}>
-                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                                 <Input
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search inspections..."
-                                    className="pl-9 h-10 rounded-lg border-gray-200"
+                                    className="pl-9 h-10 rounded-lg border-border"
                                 />
                             </div>
                             <div className={cn("gap-2", isMobile ? "grid grid-cols-1" : "flex flex-wrap items-center")}>
                                 <Select value={filterInspector} onValueChange={setFilterInspector}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-gray-200 text-sm", isMobile ? "w-full" : "w-[160px]")}>
+                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[160px]")}>
                                         <SelectValue placeholder="Inspector" />
                                     </SelectTrigger>
                                     <SelectContent className="rounded-lg">
@@ -797,7 +797,7 @@ const InspectionList = () => {
                                     </SelectContent>
                                 </Select>
                                 <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-gray-200 text-sm", isMobile ? "w-full" : "w-[150px]")}>
+                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[150px]")}>
                                         <SelectValue placeholder="Status" />
                                     </SelectTrigger>
                                     <SelectContent className="rounded-lg">
@@ -813,13 +813,13 @@ const InspectionList = () => {
                                     </SelectContent>
                                 </Select>
                                 <Select value={filterDamageType} onValueChange={setFilterDamageType}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-gray-200 text-sm", isMobile ? "w-full" : "w-[170px]")}>
+                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[170px]")}>
                                         <SelectValue placeholder="Damage Type" />
                                     </SelectTrigger>
                                     <SelectContent className="rounded-lg">
                                         <SelectItem value="all" className="rounded-lg">All Types</SelectItem>
                                         <SelectItem value="storm" className="rounded-lg">
-                                            <div className="flex items-center gap-2"><Flame size={14} className="text-red-500" /> Storm Damage</div>
+                                            <div className="flex items-center gap-2"><Flame size={14} className="text-destructive" /> Storm Damage</div>
                                         </SelectItem>
                                         <SelectItem value="hail" className="rounded-lg">High Damage</SelectItem>
                                         <SelectItem value="insurance" className="rounded-lg">Insurance Claims</SelectItem>
@@ -836,9 +836,9 @@ const InspectionList = () => {
                                 initial={{ height: 0, opacity: 0 }}
                                 animate={{ height: "auto", opacity: 1 }}
                                 exit={{ height: 0, opacity: 0 }}
-                                className="px-4 py-3 bg-blue-50 border-b border-blue-100 flex flex-wrap items-center gap-2 sm:gap-3"
+                                className="px-4 py-3 bg-info border-b border-info flex flex-wrap items-center gap-2 sm:gap-3"
                             >
-                                <span className="text-sm font-medium text-[#1E40AF]">
+                                <span className="text-sm font-medium text-info">
                                     {selectedRows.size} selected
                                 </span>
                                 <Button size="sm" variant="outline" className="rounded-lg text-xs h-7" onClick={() => setSelectedRows(new Set())}>
@@ -855,30 +855,30 @@ const InspectionList = () => {
                     {/* Mobile / Tablet Cards */}
                     {(isMobile || isTablet) && (
                         <div className="p-4 space-y-3 lg:hidden">
-                            <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 bg-gray-50/70 px-3 py-2">
-                                <div className="text-sm font-medium text-gray-600">
+                            <div className="flex items-center justify-between gap-3 rounded-lg border border-sunken bg-subtle/70 px-3 py-2">
+                                <div className="text-sm font-medium text-body-text">
                                     {filteredInspections.length} inspection{filteredInspections.length === 1 ? "" : "s"}
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Checkbox
                                         checked={selectedRows.size === filteredInspections.length && filteredInspections.length > 0}
                                         onCheckedChange={toggleSelectAll}
-                                        className="data-[state=checked]:bg-[#1E40AF] data-[state=checked]:border-[#1E40AF]"
+                                        className="data-[state=checked]:bg-info data-[state=checked]:border-info"
                                     />
-                                    <span className="text-xs text-gray-500">Select all</span>
+                                    <span className="text-xs text-muted-foreground">Select all</span>
                                 </div>
                             </div>
 
                             {loading ? (
-                                <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-200 px-4 py-16 text-center">
-                                    <div className="mb-3 h-8 w-8 animate-spin rounded-full border-2 border-[#1E40AF] border-t-transparent" />
-                                    <p className="text-gray-400">Loading inspections...</p>
+                                <div className="flex flex-col items-center rounded-xl border border-dashed border-border px-4 py-16 text-center">
+                                    <div className="mb-3 h-8 w-8 animate-spin rounded-full border-2 border-info border-t-transparent" />
+                                    <p className="text-muted-foreground">Loading inspections...</p>
                                 </div>
                             ) : filteredInspections.length === 0 ? (
-                                <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-200 px-4 py-16 text-center">
-                                    <ClipboardList size={48} className="mb-3 text-gray-300" />
-                                    <p className="font-medium text-gray-400">No inspections found</p>
-                                    <p className="text-sm text-gray-400">Try adjusting your filters</p>
+                                <div className="flex flex-col items-center rounded-xl border border-dashed border-border px-4 py-16 text-center">
+                                    <ClipboardList size={48} className="mb-3 text-border" />
+                                    <p className="font-medium text-muted-foreground">No inspections found</p>
+                                    <p className="text-sm text-muted-foreground">Try adjusting your filters</p>
                                 </div>
                             ) : (
                                 filteredInspections.map((inspection) => {
@@ -889,14 +889,14 @@ const InspectionList = () => {
                                         <motion.div
                                             key={inspection.id}
                                             whileHover={isMobile ? undefined : { y: -2 }}
-                                            className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+                                            className="rounded-xl border border-sunken bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
                                         >
                                             <div className="flex items-start gap-3">
                                                 <div onClick={(e) => e.stopPropagation()} className="pt-1">
                                                     <Checkbox
                                                         checked={selectedRows.has(inspection.id)}
                                                         onCheckedChange={() => toggleSelectRow(inspection.id)}
-                                                        className="data-[state=checked]:bg-[#1E40AF] data-[state=checked]:border-[#1E40AF]"
+                                                        className="data-[state=checked]:bg-info data-[state=checked]:border-info"
                                                     />
                                                 </div>
                                                 <button
@@ -908,15 +908,15 @@ const InspectionList = () => {
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center gap-3">
                                                                 <Avatar className="h-10 w-10">
-                                                                    <AvatarFallback className="bg-blue-50 text-[#1E40AF] font-medium text-xs">
+                                                                    <AvatarFallback className="bg-info text-info font-medium text-xs">
                                                                         {getInitials(inspection.customerName)}
                                                                     </AvatarFallback>
                                                                 </Avatar>
                                                                 <div className="min-w-0">
-                                                                    <p className="truncate font-medium text-gray-900">
+                                                                    <p className="truncate font-medium text-foreground">
                                                                         {inspection.customerName}
                                                                     </p>
-                                                                    <p className="truncate text-xs text-gray-400">
+                                                                    <p className="truncate text-xs text-muted-foreground">
                                                                         {inspection.customerPhone || inspection.customerEmail || "No contact info"}
                                                                     </p>
                                                                 </div>
@@ -933,34 +933,34 @@ const InspectionList = () => {
 
                                                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                                         <div className="flex items-start gap-2">
-                                                            <MapPin size={14} className="mt-0.5 flex-shrink-0 text-gray-400" />
-                                                            <span className="text-sm text-gray-600">{inspection.address || "No address added"}</span>
+                                                            <MapPin size={14} className="mt-0.5 flex-shrink-0 text-muted-foreground" />
+                                                            <span className="text-sm text-body-text">{inspection.address || "No address added"}</span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <UserCheck size={14} className="flex-shrink-0 text-gray-400" />
-                                                            <span className="text-sm text-gray-600">{inspection.inspectorName}</span>
+                                                            <UserCheck size={14} className="flex-shrink-0 text-muted-foreground" />
+                                                            <span className="text-sm text-body-text">{inspection.inspectorName}</span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <Calendar size={14} className="flex-shrink-0 text-gray-400" />
-                                                            <span className="text-sm text-gray-600">{formatDate(inspection.date)}</span>
+                                                            <Calendar size={14} className="flex-shrink-0 text-muted-foreground" />
+                                                            <span className="text-sm text-body-text">{formatDate(inspection.date)}</span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <Clock size={14} className="flex-shrink-0 text-gray-400" />
-                                                            <span className="text-sm text-gray-600">{formatTime(inspection.time) || "Time pending"}</span>
+                                                            <Clock size={14} className="flex-shrink-0 text-muted-foreground" />
+                                                            <span className="text-sm text-body-text">{formatTime(inspection.time) || "Time pending"}</span>
                                                         </div>
                                                     </div>
 
                                                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                                                        <Badge variant="secondary" className="rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-100">
+                                                        <Badge variant="secondary" className="rounded-lg bg-sunken text-body-text hover:bg-sunken">
                                                             {inspection.inspectionType}
                                                         </Badge>
                                                         {inspection.stormDamage && (
-                                                            <Badge variant="secondary" className="rounded-lg bg-red-50 text-red-600 hover:bg-red-50">
+                                                            <Badge variant="secondary" className="rounded-lg bg-destructive text-destructive hover:bg-destructive">
                                                                 Storm Damage
                                                             </Badge>
                                                         )}
                                                         {inspection.insuranceCompany && (
-                                                            <Badge variant="secondary" className="rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-50">
+                                                            <Badge variant="secondary" className="rounded-lg bg-warning text-warning hover:bg-warning">
                                                                 Insurance
                                                             </Badge>
                                                         )}
@@ -968,7 +968,7 @@ const InspectionList = () => {
                                                 </button>
                                             </div>
 
-                                            <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3">
+                                            <div className="mt-4 flex items-center justify-end border-t border-sunken pt-3">
                                                 <div onClick={(e) => e.stopPropagation()}>
                                                     {renderInspectionActions(inspection, true)}
                                                 </div>
@@ -984,20 +984,20 @@ const InspectionList = () => {
                     <div className={cn("overflow-x-auto", (isMobile || isTablet) && "hidden lg:block")}>
                         <Table>
                             <TableHeader>
-                                <TableRow className="hover:bg-transparent bg-gray-50/50">
+                                <TableRow className="hover:bg-transparent bg-subtle/50">
                                     <TableHead className="w-12">
                                         <Checkbox
                                             checked={selectedRows.size === filteredInspections.length && filteredInspections.length > 0}
                                             onCheckedChange={toggleSelectAll}
-                                            className="data-[state=checked]:bg-[#1E40AF] data-[state=checked]:border-[#1E40AF]"
+                                            className="data-[state=checked]:bg-info data-[state=checked]:border-info"
                                         />
                                     </TableHead>
-                                    <TableHead className="font-semibold text-gray-600">Customer</TableHead>
-                                    <TableHead className="font-semibold text-gray-600">Address</TableHead>
-                                    <TableHead className="font-semibold text-gray-600">Inspector</TableHead>
-                                    <TableHead className="font-semibold text-gray-600">Date / Time</TableHead>
-                                    <TableHead className="font-semibold text-gray-600">Status</TableHead>
-                                    <TableHead className="w-28 font-semibold text-gray-600">Actions</TableHead>
+                                    <TableHead className="font-semibold text-body-text">Customer</TableHead>
+                                    <TableHead className="font-semibold text-body-text">Address</TableHead>
+                                    <TableHead className="font-semibold text-body-text">Inspector</TableHead>
+                                    <TableHead className="font-semibold text-body-text">Date / Time</TableHead>
+                                    <TableHead className="font-semibold text-body-text">Status</TableHead>
+                                    <TableHead className="w-28 font-semibold text-body-text">Actions</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -1005,8 +1005,8 @@ const InspectionList = () => {
                                     <TableRow>
                                         <TableCell colSpan={7} className="text-center py-16">
                                             <div className="flex flex-col items-center">
-                                                <div className="w-8 h-8 border-2 border-[#1E40AF] border-t-transparent rounded-full animate-spin mb-3" />
-                                                <p className="text-gray-400">Loading inspections...</p>
+                                                <div className="w-8 h-8 border-2 border-info border-t-transparent rounded-full animate-spin mb-3" />
+                                                <p className="text-muted-foreground">Loading inspections...</p>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -1014,9 +1014,9 @@ const InspectionList = () => {
                                     <TableRow>
                                         <TableCell colSpan={7} className="text-center py-16">
                                             <div className="flex flex-col items-center">
-                                                <ClipboardList size={48} className="text-gray-300 mb-3" />
-                                                <p className="text-gray-400 font-medium">No inspections found</p>
-                                                <p className="text-gray-400 text-sm">Try adjusting your filters</p>
+                                                <ClipboardList size={48} className="text-border mb-3" />
+                                                <p className="text-muted-foreground font-medium">No inspections found</p>
+                                                <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -1027,51 +1027,51 @@ const InspectionList = () => {
                                         return (
                                             <TableRow
                                                 key={inspection.id}
-                                                className="group hover:bg-blue-50/30 transition-colors cursor-pointer border-l-2 border-l-transparent hover:border-l-[#1E40AF]"
+                                                className="group hover:bg-info/30 transition-colors cursor-pointer border-l-2 border-l-transparent hover:border-l-info"
                                                 onClick={() => navigate(`/inspections/${inspection.id}`)}
                                             >
                                                 <TableCell onClick={(e) => e.stopPropagation()}>
                                                     <Checkbox
                                                         checked={selectedRows.has(inspection.id)}
                                                         onCheckedChange={() => toggleSelectRow(inspection.id)}
-                                                        className="data-[state=checked]:bg-[#1E40AF] data-[state=checked]:border-[#1E40AF]"
+                                                        className="data-[state=checked]:bg-info data-[state=checked]:border-info"
                                                     />
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center gap-3">
                                                         <Avatar className="h-9 w-9">
-                                                            <AvatarFallback className="bg-blue-50 text-[#1E40AF] font-medium text-xs">
+                                                            <AvatarFallback className="bg-info text-info font-medium text-xs">
                                                                 {getInitials(inspection.customerName)}
                                                             </AvatarFallback>
                                                         </Avatar>
                                                         <div>
-                                                            <p className="font-medium text-gray-900 group-hover:text-[#1E40AF] transition-colors">
+                                                            <p className="font-medium text-foreground group-hover:text-info transition-colors">
                                                                 {inspection.customerName}
                                                             </p>
-                                                            <p className="text-xs text-gray-400">{inspection.customerPhone}</p>
+                                                            <p className="text-xs text-muted-foreground">{inspection.customerPhone}</p>
                                                         </div>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-start gap-1.5 max-w-[240px]">
-                                                        <MapPin size={14} className="text-gray-400 mt-0.5 flex-shrink-0" />
-                                                        <span className="text-sm text-gray-600 truncate">{inspection.address}</span>
+                                                        <MapPin size={14} className="text-muted-foreground mt-0.5 flex-shrink-0" />
+                                                        <span className="text-sm text-body-text truncate">{inspection.address}</span>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="flex items-center gap-2">
                                                         <Avatar className="h-6 w-6">
-                                                            <AvatarFallback className="bg-gray-100 text-gray-600 text-xs">
+                                                            <AvatarFallback className="bg-sunken text-body-text text-xs">
                                                                 {getInitials(inspection.inspectorName)}
                                                             </AvatarFallback>
                                                         </Avatar>
-                                                        <span className="text-sm text-gray-700">{inspection.inspectorName}</span>
+                                                        <span className="text-sm text-body-text">{inspection.inspectorName}</span>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <div>
-                                                        <p className="text-sm font-medium text-gray-700">{formatDate(inspection.date)}</p>
-                                                        <p className="text-xs text-gray-400">{formatTime(inspection.time)}</p>
+                                                        <p className="text-sm font-medium text-body-text">{formatDate(inspection.date)}</p>
+                                                        <p className="text-xs text-muted-foreground">{formatTime(inspection.time)}</p>
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>

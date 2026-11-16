@@ -62,7 +62,7 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="bg-cyan-500 text-[#0F172A] px-4 py-2 rounded-md"
+        className="bg-info text-foreground px-4 py-2 rounded-md"
       >
         + Add Invoice
       </button>
@@ -70,8 +70,8 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 backdrop-blur-sm">
-      <div className="bg-white w-[700px] rounded-md p-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/60 backdrop-blur-sm">
+      <div className="bg-card w-[700px] rounded-md p-6">
         <h2 className="text-lg font-semibold mb-4">Create Invoice</h2>
 
         {/* Client */}
@@ -113,14 +113,14 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
               />
               <input
                 disabled
-                className="border p-2 rounded bg-white/5"
+                className="border p-2 rounded bg-subtle"
                 value={item.total}
               />
             </div>
           ))}
         </div>
 
-        <button onClick={addRow} className="text-sm text-cyan-600 mt-2">
+        <button onClick={addRow} className="text-sm text-info mt-2">
           + Add Item
         </button>
 
@@ -136,7 +136,7 @@ export function AddInvoiceDialog({ onSuccess }: Props) {
             </button>
             <button
               onClick={submit}
-              className="px-4 py-2 bg-cyan-500 text-[#0F172A] rounded"
+              className="px-4 py-2 bg-info text-foreground rounded"
             >
               Save Invoice
             </button>

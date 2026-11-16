@@ -387,8 +387,8 @@ export default function OnboardingPage() {
 
   if (isLoading || !tenant || !payload) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,rgba(6,182,212,0.15),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(34,197,94,0.12),transparent_30%),#f8fafc]">
-        <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-white/85 px-5 py-3 text-sm font-medium text-slate-700 shadow-lg backdrop-blur">
+      <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,hsl(var(--primary) / 0.15),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(34,197,94,0.12),transparent_30%),hsl(var(--subtle))]">
+        <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-card/85 px-5 py-3 text-sm font-medium text-slate-700 shadow-lg backdrop-blur">
           <Loader2 className="h-3 w-3 animate-spin text-cyan-600" />
           Loading your workspace setup...
         </div>
@@ -401,21 +401,21 @@ export default function OnboardingPage() {
   const countryFlag = /canada/i.test(countryLabel) ? "🇨🇦" : "🌐";
 
   return (
-    <div className="min-h-screen bg-white text-[#10172A]">
-      <div className="grid min-h-screen overflow-hidden bg-white lg:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="min-h-screen bg-card text-foreground">
+      <div className="grid min-h-screen overflow-hidden bg-card lg:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="relative hidden min-h-screen overflow-hidden border-r border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fffd_56%,#edf9f6_100%)] lg:flex lg:flex-col lg:px-6 lg:py-5">
           <div className="flex items-center gap-2">
             <img src={logo} alt="Zodo CRM" className="h-7 w-auto" />
             <span className="text-lg font-semibold tracking-tight text-slate-500">Sales CRM</span>
           </div>
           <div className="mt-5">
-            <h1 className="text-[23px] font-semibold leading-[1.08] tracking-[-0.01em] text-[#111827]">Configure your workspace</h1>
+            <h1 className="text-[23px] font-semibold leading-[1.08] tracking-[-0.01em] text-foreground">Configure your workspace</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Badge className={cn("border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-medium", accent.tone)}>{accent.badge}</Badge>
               <span className="text-xs text-slate-500">Upgrade anytime</span>
             </div>
           </div>
-          <p className="mt-5 text-sm font-medium text-[#111827]">{stepCountLabel}</p>
+          <p className="mt-5 text-sm font-medium text-foreground">{stepCountLabel}</p>
           <div className="relative mt-3 flex-1">
             <div className="absolute bottom-6 left-[15px] top-6 w-px bg-slate-200" />
             <div className="relative space-y-2">
@@ -424,8 +424,8 @@ export default function OnboardingPage() {
                 const isActive = index === stepIndex;
                 const isPast = index < stepIndex;
                 return (
-                  <div key={step.id} className={cn("relative flex items-start gap-3 rounded-xl px-3 py-2 transition-all", isActive ? "bg-emerald-50 shadow-[0_14px_35px_rgba(16,185,129,0.10)] ring-1 ring-emerald-100" : isPast ? "bg-white" : "bg-transparent")}>
-                    <div className={cn("relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isPast ? "border-emerald-200 bg-emerald-500 text-white" : isActive ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-200 bg-white text-slate-400")}>
+                  <div key={step.id} className={cn("relative flex items-start gap-3 rounded-xl px-3 py-2 transition-all", isActive ? "bg-emerald-50 shadow-[0_14px_35px_rgba(16,185,129,0.10)] ring-1 ring-emerald-100" : isPast ? "bg-card" : "bg-transparent")}>
+                    <div className={cn("relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isPast ? "border-emerald-200 bg-emerald-500 text-white" : isActive ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-200 bg-card text-slate-400")}>
                       {isPast ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
                     </div>
                     <div className="min-w-0">
@@ -441,7 +441,7 @@ export default function OnboardingPage() {
           <div className="pointer-events-none -mx-6 mt-4 h-28 bg-[radial-gradient(circle_at_20%_100%,rgba(16,185,129,0.18),transparent_38%),radial-gradient(circle_at_90%_88%,rgba(59,130,246,0.12),transparent_34%)]" />
         </aside>
 
-        <section className="flex min-w-0 flex-col bg-white">
+        <section className="flex min-w-0 flex-col bg-card">
           <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center gap-4">
               <span className="text-sm font-medium text-slate-900">{payload.companyProfile?.workspaceName || tenant.name}</span>
@@ -453,7 +453,7 @@ export default function OnboardingPage() {
           </div>
 
           <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-            <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_12px_40px_rgba(15,23,42,0.04)]">
+            <div className="rounded-xl border border-slate-200/80 bg-card px-4 py-3 shadow-[0_12px_40px_rgba(15,23,42,0.04)]">
               <div className="grid gap-3 lg:grid-cols-[1fr_1.35fr_0.55fr_0.55fr] lg:items-center">
                 <div className="space-y-2 border-slate-100 lg:border-r lg:pr-10">
                   <p className="text-sm font-medium text-slate-700">Progress</p>
@@ -498,7 +498,7 @@ export default function OnboardingPage() {
                       const module = ONBOARDING_MODULES[moduleId];
                       const enabled = payload.modules.includes(moduleId);
                       return (
-                        <button key={moduleId} type="button" onClick={() => updatePayload((current) => ({ ...current, modules: enabled ? current.modules.filter((value) => value !== moduleId) : [...current.modules, moduleId] }))} className={cn("group relative min-h-[112px] rounded-xl border bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_45px_rgba(15,23,42,0.08)]", enabled ? "border-emerald-200 shadow-[0_12px_34px_rgba(15,23,42,0.05)]" : "border-slate-200")}>
+                        <button key={moduleId} type="button" onClick={() => updatePayload((current) => ({ ...current, modules: enabled ? current.modules.filter((value) => value !== moduleId) : [...current.modules, moduleId] }))} className={cn("group relative min-h-[112px] rounded-xl border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_45px_rgba(15,23,42,0.08)]", enabled ? "border-emerald-200 shadow-[0_12px_34px_rgba(15,23,42,0.05)]" : "border-slate-200")}>
                           <div className="flex items-start gap-4">
                             <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg", MODULE_CARD_TONES[moduleIndex % MODULE_CARD_TONES.length])}><Layers3 className="h-4 w-4" /></div>
                             <div className="min-w-0 pr-5"><p className="font-semibold text-slate-950">{module.label}</p><p className="mt-1 text-xs leading-4 text-slate-500">{module.description}</p></div>
@@ -588,7 +588,7 @@ export default function OnboardingPage() {
             {showValidation && currentStepError ? <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{currentStepError}</div> : null}
 
             {currentStep.id !== "complete" ? (
-              <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-white/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-card/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
                 <div className="flex items-center justify-between gap-3">
                   <Button type="button" variant="outline" className="h-10 rounded-xl border-slate-200" onClick={goBack} disabled={stepIndex === 0 || isSaving}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
                   <Button type="button" className="h-10 rounded-xl bg-emerald-600 px-5 text-white hover:bg-emerald-700" onClick={goNext} disabled={isSaving}>{isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{stepIndex === steps.length - 2 ? "Finish setup" : "Continue"}{!isSaving ? <ArrowRight className="ml-2 h-4 w-4" /> : null}</Button>
@@ -630,7 +630,7 @@ function OptionCards({ title, values, labels, selected, compact, onToggle }: { t
         {values.map((value) => {
           const active = selected.includes(value);
           return (
-            <button key={value} type="button" onClick={() => onToggle(value)} className={cn("rounded-xl border px-4 py-3 text-left text-sm font-medium transition-all", active ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300")}>
+            <button key={value} type="button" onClick={() => onToggle(value)} className={cn("rounded-xl border px-4 py-3 text-left text-sm font-medium transition-all", active ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 bg-card text-slate-700 hover:border-slate-300")}>
               {labels?.[value] || value}
             </button>
           );

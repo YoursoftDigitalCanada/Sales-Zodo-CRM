@@ -41,7 +41,7 @@ import {
   type SalesAnalyticsFilters,
 } from "@/features/analytics";
 
-const COLORS = ["#0891B2", "#0F766E", "#7C3AED", "#D97706", "#2563EB", "#DB2777", "#16A34A", "#DC2626"];
+const COLORS = ["hsl(var(--primary))", "hsl(var(--brand-active))", "hsl(var(--primary))", "hsl(var(--warning))", "hsl(var(--info))", "hsl(var(--info))", "hsl(var(--success))", "hsl(var(--destructive))"];
 const STAGES = ["Qualification", "Demo Scheduled", "Proposal Sent", "Negotiation", "Won", "Lost"];
 const PLANS = ["Starter", "Professional", "Enterprise", "Sales CRM"];
 const ACCOUNT_STATUSES = ["ACTIVE", "PROSPECT", "INACTIVE", "CHURNED"];
@@ -70,24 +70,24 @@ function pct(value: unknown) {
 }
 
 function EmptyState({ label }: { label: string }) {
-  return <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center text-sm text-[#64748B]">{label}</div>;
+  return <div className="rounded-lg border border-dashed border-border bg-background p-8 text-center text-sm text-muted-foreground">{label}</div>;
 }
 
-function KpiCard({ label, value, hint, tone = "#0891B2" }: { label: string; value: string; hint?: string; tone?: string }) {
+function KpiCard({ label, value, hint, tone = "hsl(var(--primary))" }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
-    <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-sm">
-      <p className="text-xs font-medium uppercase tracking-wide text-[#64748B]">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-[#0F172A]">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-[#64748B]">{hint}</p> : <span className="mt-2 block h-1 w-10 rounded-full" style={{ backgroundColor: tone }} />}
+    <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
+      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : <span className="mt-2 block h-1 w-10 rounded-full" style={{ backgroundColor: tone }} />}
     </div>
   );
 }
 
 function ChartCard({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-[#E2E8F0] bg-white p-5 shadow-sm">
+    <section className="rounded-card border border-border bg-card p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="font-semibold text-[#0F172A]">{title}</h2>
+        <h2 className="font-semibold text-foreground">{title}</h2>
         {action}
       </div>
       {children}
@@ -101,14 +101,14 @@ function SimpleTable({ columns, rows, empty }: { columns: string[]; rows: any[];
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-[#E2E8F0]">
-            {columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase text-[#64748B]">{column}</th>)}
+          <tr className="border-b border-border">
+            {columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase text-muted-foreground">{column}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={row.id || row.sourceId || row.repId || row.reason || index} className="border-b border-[#F1F5F9]">
-              {columns.map((column) => <td key={column} className="whitespace-nowrap px-3 py-3 text-[#334155]">{row[column]}</td>)}
+            <tr key={row.id || row.sourceId || row.repId || row.reason || index} className="border-b border-border">
+              {columns.map((column) => <td key={column} className="whitespace-nowrap px-3 py-3 text-muted-foreground">{row[column]}</td>)}
             </tr>
           ))}
         </tbody>
@@ -190,15 +190,15 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="border-b border-[#E2E8F0] bg-white">
+    <div className="min-h-full">
+      <header className="border-b border-border bg-card">
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0891B2]/10 text-[#0891B2]"><BarChart3 size={20} /></div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><BarChart3 size={20} /></div>
               <div>
-                <h1 className="text-2xl font-semibold text-[#0F172A]">{forecastOnly ? "Sales Forecast" : "Analytics & Forecast"}</h1>
-                <p className="text-sm text-[#64748B]">
+                <h1 className="crm-toolbar-title">{forecastOnly ? "Sales Forecast" : "Analytics & Forecast"}</h1>
+                <p className="text-sm text-muted-foreground">
                   {forecastOnly
                     ? "Weighted pipeline, expected revenue, and deals approaching their close date."
                     : "Lead volume, pipeline health, revenue, subscriptions, rep performance, and forecast."}
@@ -218,10 +218,10 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="page-shell max-w-[1400px]">
         {analytics.isLoading ? <EmptyState label="Loading sales analytics..." /> : analytics.isError ? <EmptyState label="Unable to load analytics. Please refresh or check API access." /> : (
           <Tabs defaultValue={initialTab} className="space-y-6">
-            <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-white p-1">
+            <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-card p-1">
               {(forecastOnly ? ["Forecast"] : ["Overview", "Leads", "Pipeline", "Revenue", "Subscriptions", "Reps", "Sources", "Forecast"]).map((tab) => (
                 <TabsTrigger key={tab} value={tab.toLowerCase()}>{tab}</TabsTrigger>
               ))}
@@ -230,20 +230,20 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <TabsContent value="overview" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Total Leads" value={String(summary.totalLeads || 0)} />
-                <KpiCard label="Total Deals" value={String(summary.totalDeals || 0)} tone="#7C3AED" />
-                <KpiCard label="Closed Won Revenue" value={money(summary.closedWonRevenue)} tone="#16A34A" />
-                <KpiCard label="Conversion Rate" value={pct(summary.conversionRate)} tone="#D97706" />
+                <KpiCard label="Total Deals" value={String(summary.totalDeals || 0)} tone="hsl(var(--primary))" />
+                <KpiCard label="Closed Won Revenue" value={money(summary.closedWonRevenue)} tone="hsl(var(--success))" />
+                <KpiCard label="Conversion Rate" value={pct(summary.conversionRate)} tone="hsl(var(--warning))" />
                 <KpiCard label="Open Pipeline" value={money(summary.openPipelineValue)} />
-                <KpiCard label="Win Rate" value={pct(summary.winRate)} tone="#16A34A" />
-                <KpiCard label="MRR" value={money(summary.mrr)} tone="#0F766E" />
-                <KpiCard label="ARR" value={money(summary.arr)} tone="#2563EB" />
+                <KpiCard label="Win Rate" value={pct(summary.winRate)} tone="hsl(var(--success))" />
+                <KpiCard label="MRR" value={money(summary.mrr)} tone="hsl(var(--brand-active))" />
+                <KpiCard label="ARR" value={money(summary.arr)} tone="hsl(var(--info))" />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="Pipeline Value by Stage">
-                  {(deals.byStage || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={deals.byStage}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="stage" tick={{ fontSize: 11 }} /><YAxis tickFormatter={(value) => `$${Number(value) / 1000}k`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="value" fill="#0891B2" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No deal pipeline data yet." />}
+                  {(deals.byStage || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={deals.byStage}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="stage" tick={{ fontSize: 11 }} /><YAxis tickFormatter={(value) => `$${Number(value) / 1000}k`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No deal pipeline data yet." />}
                 </ChartCard>
                 <ChartCard title="AI Forecast/Risk Insights">
-                  {insights.length ? <div className="space-y-3">{insights.map((item, index) => <div key={index} className="flex items-start gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3"><AlertTriangle className={item.tone === "warning" ? "text-[#D97706]" : "text-[#0891B2]"} size={18} /><p className="text-sm text-[#334155]">{item.label}</p></div>)}</div> : <EmptyState label="No urgent sales insights for this filter." />}
+                  {insights.length ? <div className="space-y-3">{insights.map((item, index) => <div key={index} className="flex items-start gap-3 rounded-lg border border-border bg-background p-3"><AlertTriangle className={item.tone === "warning" ? "text-warning" : "text-primary"} size={18} /><p className="text-sm text-muted-foreground">{item.label}</p></div>)}</div> : <EmptyState label="No urgent sales insights for this filter." />}
                 </ChartCard>
               </div>
             </TabsContent>
@@ -251,12 +251,12 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <TabsContent value="leads" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-3">
                 <KpiCard label="New Leads" value={String(leads.newVsQualified?.new || 0)} />
-                <KpiCard label="Qualified Leads" value={String(leads.newVsQualified?.qualified || 0)} tone="#16A34A" />
-                <KpiCard label="Lead to Qualified" value={pct(leads.leadToQualifiedConversionRate)} tone="#7C3AED" />
+                <KpiCard label="Qualified Leads" value={String(leads.newVsQualified?.qualified || 0)} tone="hsl(var(--success))" />
+                <KpiCard label="Lead to Qualified" value={pct(leads.leadToQualifiedConversionRate)} tone="hsl(var(--primary))" />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="Leads by Status" action={<Button variant="ghost" size="sm" onClick={() => window.location.assign("/leads?temperature=HOT")}>Hot leads</Button>}>
-                  {(leads.byStatus || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={leads.byStatus}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="status" /><YAxis /><Tooltip /><Bar dataKey="count" fill="#0891B2" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No lead status data yet." />}
+                  {(leads.byStatus || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={leads.byStatus}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="status" /><YAxis /><Tooltip /><Bar dataKey="count" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No lead status data yet." />}
                 </ChartCard>
                 <ChartCard title="Lead Source Breakdown">
                   {(leads.bySource || []).length ? <ResponsiveContainer width="100%" height={260}><PieChart><Pie data={leads.bySource} dataKey="count" nameKey="sourceName" outerRadius={90} label>{leads.bySource.map((_: any, index: number) => <Cell key={index} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer> : <EmptyState label="No lead source data yet." />}
@@ -267,12 +267,12 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <TabsContent value="pipeline" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-4">
                 <KpiCard label="Average Probability" value={pct(deals.averageProbability)} />
-                <KpiCard label="Closing This Week" value={String(deals.closingThisWeek?.length || 0)} tone="#D97706" />
-                <KpiCard label="Won Deals" value={String(deals.wonCount || 0)} tone="#16A34A" />
-                <KpiCard label="Lost Deals" value={String(deals.lostCount || 0)} tone="#DC2626" />
+                <KpiCard label="Closing This Week" value={String(deals.closingThisWeek?.length || 0)} tone="hsl(var(--warning))" />
+                <KpiCard label="Won Deals" value={String(deals.wonCount || 0)} tone="hsl(var(--success))" />
+                <KpiCard label="Lost Deals" value={String(deals.lostCount || 0)} tone="hsl(var(--destructive))" />
               </div>
               <ChartCard title="Deals by Stage" action={<Button variant="ghost" size="sm" onClick={() => window.location.assign("/deals?closing=week")}>Deals closing this week</Button>}>
-                {(deals.byStage || []).length ? <ResponsiveContainer width="100%" height={280}><BarChart data={deals.byStage}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="stage" /><YAxis /><Tooltip /><Legend /><Bar dataKey="count" fill="#0891B2" name="Deals" /><Bar dataKey="averageProbability" fill="#7C3AED" name="Avg probability" /></BarChart></ResponsiveContainer> : <EmptyState label="No deal stage data yet." />}
+                {(deals.byStage || []).length ? <ResponsiveContainer width="100%" height={280}><BarChart data={deals.byStage}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="stage" /><YAxis /><Tooltip /><Legend /><Bar dataKey="count" fill="hsl(var(--primary))" name="Deals" /><Bar dataKey="averageProbability" fill="hsl(var(--primary))" name="Avg probability" /></BarChart></ResponsiveContainer> : <EmptyState label="No deal stage data yet." />}
               </ChartCard>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="Stale Deals">
@@ -287,9 +287,9 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <TabsContent value="revenue" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-4">
                 <KpiCard label="Closed Won" value={money(revenue.closedWonRevenue)} />
-                <KpiCard label="Invoiced" value={money(revenue.invoicedRevenue)} tone="#7C3AED" />
-                <KpiCard label="Paid" value={money(revenue.paidRevenue)} tone="#16A34A" />
-                <KpiCard label="Outstanding" value={money(revenue.outstandingBalance)} tone="#D97706" />
+                <KpiCard label="Invoiced" value={money(revenue.invoicedRevenue)} tone="hsl(var(--primary))" />
+                <KpiCard label="Paid" value={money(revenue.paidRevenue)} tone="hsl(var(--success))" />
+                <KpiCard label="Outstanding" value={money(revenue.outstandingBalance)} tone="hsl(var(--warning))" />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="Revenue by Rep"><SimpleTable columns={["Rep", "Revenue"]} rows={(revenue.revenueByRep || []).map((item: any) => ({ Rep: item.repName, Revenue: money(item.revenue) }))} empty="No rep revenue yet." /></ChartCard>
@@ -300,9 +300,9 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             <TabsContent value="subscriptions" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-4">
                 <KpiCard label="Active Subscriptions" value={String(subscriptions.activeSubscriptions || 0)} />
-                <KpiCard label="MRR" value={money(subscriptions.mrr)} tone="#0F766E" />
-                <KpiCard label="ARR" value={money(subscriptions.arr)} tone="#2563EB" />
-                <KpiCard label="Past Due" value={String(subscriptions.pastDueSubscriptions || 0)} tone="#DC2626" />
+                <KpiCard label="MRR" value={money(subscriptions.mrr)} tone="hsl(var(--brand-active))" />
+                <KpiCard label="ARR" value={money(subscriptions.arr)} tone="hsl(var(--info))" />
+                <KpiCard label="Past Due" value={String(subscriptions.pastDueSubscriptions || 0)} tone="hsl(var(--destructive))" />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="MRR / ARR by Plan"><SimpleTable columns={["Plan", "Subscriptions", "MRR", "ARR"]} rows={(subscriptions.byPlan || []).map((item: any) => ({ Plan: item.planName, Subscriptions: item.count, MRR: money(item.mrr), ARR: money(item.arr) }))} empty="No subscription plan data yet." /></ChartCard>
@@ -312,7 +312,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
 
             <TabsContent value="reps" className="space-y-6">
               <ChartCard title="Rep Leaderboard">
-                <SimpleTable columns={["Rep", "Leads", "Qualified", "Won", "Lost", "Revenue", "Win Rate", "Overdue"]} rows={reps.map((item: any) => ({ Rep: <button className="font-medium text-[#0891B2]" onClick={() => setRep(item.id)}>{item.name}</button>, Leads: item.leadsAssigned, Qualified: item.qualifiedLeads, Won: item.dealsWon, Lost: item.dealsLost, Revenue: money(item.revenueClosed), "Win Rate": pct(item.winRate), Overdue: item.overdueTasks }))} empty="No rep performance data yet." />
+                <SimpleTable columns={["Rep", "Leads", "Qualified", "Won", "Lost", "Revenue", "Win Rate", "Overdue"]} rows={reps.map((item: any) => ({ Rep: <button className="font-medium text-primary" onClick={() => setRep(item.id)}>{item.name}</button>, Leads: item.leadsAssigned, Qualified: item.qualifiedLeads, Won: item.dealsWon, Lost: item.dealsLost, Revenue: money(item.revenueClosed), "Win Rate": pct(item.winRate), Overdue: item.overdueTasks }))} empty="No rep performance data yet." />
               </ChartCard>
               <ChartCard title="Sales Activities by Rep">
                 <SimpleTable columns={["Rep", "Calls", "Emails", "Meetings", "Tasks Completed"]} rows={reps.map((item: any) => ({ Rep: item.name, Calls: item.calls, Emails: item.emails, Meetings: item.meetings, "Tasks Completed": item.tasksCompleted }))} empty="No activity data yet." />
@@ -321,19 +321,19 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
 
             <TabsContent value="sources" className="space-y-6">
               <ChartCard title="Lead Source Performance">
-                <SimpleTable columns={["Source", "Leads", "Qualified", "Conversion", "Revenue", "Insight"]} rows={sources.map((item: any) => ({ Source: item.sourceName, Leads: item.leads, Qualified: item.qualified, Conversion: pct(item.conversionRate), Revenue: money(item.revenue), Insight: item.lowConversion ? <Badge variant="outline" className="border-[#F59E0B] text-[#B45309]">Low conversion</Badge> : <Badge variant="outline" className="border-[#16A34A] text-[#15803D]">Healthy</Badge> }))} empty="No source performance data yet." />
+                <SimpleTable columns={["Source", "Leads", "Qualified", "Conversion", "Revenue", "Insight"]} rows={sources.map((item: any) => ({ Source: item.sourceName, Leads: item.leads, Qualified: item.qualified, Conversion: pct(item.conversionRate), Revenue: money(item.revenue), Insight: item.lowConversion ? <Badge variant="outline" className="border-warning text-warning">Low conversion</Badge> : <Badge variant="outline" className="border-success text-success">Healthy</Badge> }))} empty="No source performance data yet." />
               </ChartCard>
             </TabsContent>
 
             <TabsContent value="forecast" className="space-y-6">
               <div className="grid gap-4 md:grid-cols-3">
                 <KpiCard label="Weighted Forecast" value={money(forecast.weightedForecast)} />
-                <KpiCard label="Closing Next 7 Days" value={String(forecast.dealsClosingNext7Days?.length || 0)} tone="#D97706" />
-                <KpiCard label="Renewal Risk" value={money(summary.renewalRevenueAtRisk)} tone="#DC2626" />
+                <KpiCard label="Closing Next 7 Days" value={String(forecast.dealsClosingNext7Days?.length || 0)} tone="hsl(var(--warning))" />
+                <KpiCard label="Renewal Risk" value={money(summary.renewalRevenueAtRisk)} tone="hsl(var(--destructive))" />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <ChartCard title="Forecast by Month">
-                  {(forecast.byMonth || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={forecast.byMonth}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" /><YAxis tickFormatter={(value) => `$${Number(value) / 1000}k`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="value" fill="#0891B2" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No forecast data yet." />}
+                  {(forecast.byMonth || []).length ? <ResponsiveContainer width="100%" height={260}><BarChart data={forecast.byMonth}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" /><YAxis tickFormatter={(value) => `$${Number(value) / 1000}k`} /><Tooltip formatter={(value) => money(value)} /><Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} /></BarChart></ResponsiveContainer> : <EmptyState label="No forecast data yet." />}
                 </ChartCard>
                 <ChartCard title="Forecast by Stage"><SimpleTable columns={["Stage", "Forecast"]} rows={(forecast.byStage || []).map((item: any) => ({ Stage: item.stage, Forecast: money(item.value) }))} empty="No stage forecast yet." /></ChartCard>
               </div>

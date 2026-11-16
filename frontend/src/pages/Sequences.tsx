@@ -148,10 +148,10 @@ export default function SequencesPage() {
   }, [contextKey, requestedTargetId, requestedTargetType, searchParams, setSearchParams, targetRecordsQuery.data, targetRecordsQuery.isError, targetRecordsQuery.isLoading, toast]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-screen bg-background">
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Follow-up" accent="Sequences" description="Schedule repeatable task and call follow-ups for CRM records." icon={GitBranch} actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />New Sequence</Button> : undefined} />
-        {targetContext ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-[#ECFEFF] px-4 py-3 text-sm text-[#155E75]"><span>Starting a sequence for <strong>{targetContext.label}</strong> ({targetContext.type}).</span><Button variant="outline" size="sm" onClick={() => { setTargetContext(null); const next = new URLSearchParams(searchParams); ["targetType", "targetId", "contactId"].forEach((key) => next.delete(key)); setSearchParams(next, { replace: true }); }}>Clear context</Button></div> : null}
+        <WorkspaceHero eyebrow="Sales Engagement" title="Follow-up" accent="Sequences" description="Schedule repeatable task and call follow-ups for CRM records." icon={GitBranch} actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Sequence</Button> : undefined} />
+        {targetContext ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-brand-hover px-4 py-3 text-sm text-[#155E75]"><span>Starting a sequence for <strong>{targetContext.label}</strong> ({targetContext.type}).</span><Button variant="outline" size="sm" onClick={() => { setTargetContext(null); const next = new URLSearchParams(searchParams); ["targetType", "targetId", "contactId"].forEach((key) => next.delete(key)); setSearchParams(next, { replace: true }); }}>Clear context</Button></div> : null}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Sequences" value={sequences.length} icon={GitBranch} />
           <WorkspaceMetric title="Active" value={sequences.filter((item) => item.status === "ACTIVE").length} icon={CheckCircle2} tone="green" delay={0.04} />
@@ -160,17 +160,17 @@ export default function SequencesPage() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           {contextualSequences.map((sequence) => (
-            <div key={sequence.id} className="rounded-md border border-[#E2E8F0] bg-white p-5">
+            <div key={sequence.id} className="rounded-md border border-border bg-card p-5">
               <div className="flex items-start justify-between gap-3">
-                <div><h2 className="font-semibold text-[#0F172A]">{sequence.sequenceName}</h2><p className="mt-1 text-sm text-[#64748B]">{sequence.targetType} · {(sequence.enrollments || []).filter((enrollment: any) => enrollment.status === "ACTIVE").length} active enrollments</p></div>
+                <div><h2 className="font-semibold text-foreground">{sequence.sequenceName}</h2><p className="mt-1 text-sm text-muted-foreground">{sequence.targetType} · {(sequence.enrollments || []).filter((enrollment: any) => enrollment.status === "ACTIVE").length} active enrollments</p></div>
                 <Badge variant="outline">{sequence.status}</Badge>
               </div>
-              <div className="mt-4 space-y-2">{(sequence.steps || []).map((step: any, index: number) => <div key={index} className="rounded-md bg-[#F8FAFC] px-3 py-2 text-sm text-[#475569]">{index + 1}. {step.type} · {step.title || step.subject || "Step"} {step.delayDays ? `· wait ${step.delayDays}d` : ""}</div>)}</div>
+              <div className="mt-4 space-y-2">{(sequence.steps || []).map((step: any, index: number) => <div key={index} className="rounded-md bg-background px-3 py-2 text-sm text-muted-foreground">{index + 1}. {step.type} · {step.title || step.subject || "Step"} {step.delayDays ? `· wait ${step.delayDays}d` : ""}</div>)}</div>
               {!hasRunnableSteps(sequence.steps || []) && <p className="mt-3 flex items-center gap-2 text-sm text-amber-700"><AlertCircle size={15} />Update unsupported steps or invalid delays before enrolling records.</p>}
-              {canUpdateSequences && <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => { setForm(sequence); setOpen(true); }}>Edit</Button><Button variant="outline" size="sm" disabled={actionMutation.isPending || (sequence.status !== "ACTIVE" && !hasRunnableSteps(sequence.steps || []))} onClick={() => actionMutation.mutate({ id: sequence.id, status: sequence.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })} aria-label={`${sequence.status === "ACTIVE" ? "Pause" : "Activate"} ${sequence.sequenceName}`} title={sequence.status === "ACTIVE" ? "Pause and cancel open follow-up tasks" : "Activate for new enrollments"}>{sequence.status === "ACTIVE" ? <Pause size={14} /> : <Play size={14} />}</Button>{sequence.status === "ACTIVE" && hasRunnableSteps(sequence.steps || []) ? <Button size="sm" onClick={() => { setEnrollSequence(sequence); setTargetSearch(""); setSelectedTargetId(targetContext?.type === sequence.targetType ? targetContext.id : ""); }} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Play size={14} />Enroll {targetContext?.type === sequence.targetType ? targetContext.label : "record"}</Button> : null}</div>}
+              {canUpdateSequences && <div className="mt-4 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => { setForm(sequence); setOpen(true); }}>Edit</Button><Button variant="outline" size="sm" disabled={actionMutation.isPending || (sequence.status !== "ACTIVE" && !hasRunnableSteps(sequence.steps || []))} onClick={() => actionMutation.mutate({ id: sequence.id, status: sequence.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })} aria-label={`${sequence.status === "ACTIVE" ? "Pause" : "Activate"} ${sequence.sequenceName}`} title={sequence.status === "ACTIVE" ? "Pause and cancel open follow-up tasks" : "Activate for new enrollments"}>{sequence.status === "ACTIVE" ? <Pause size={14} /> : <Play size={14} />}</Button>{sequence.status === "ACTIVE" && hasRunnableSteps(sequence.steps || []) ? <Button size="sm" onClick={() => { setEnrollSequence(sequence); setTargetSearch(""); setSelectedTargetId(targetContext?.type === sequence.targetType ? targetContext.id : ""); }} className="gap-2 bg-primary hover:bg-brand-active"><Play size={14} />Enroll {targetContext?.type === sequence.targetType ? targetContext.label : "record"}</Button> : null}</div>}
             </div>
           ))}
-          {!contextualSequences.length && <div className="rounded-md border border-dashed border-[#CBD5E1] bg-white p-8 text-center text-sm text-[#64748B] md:col-span-2"><TimerReset className="mx-auto mb-3 text-[#0891B2]" />{targetContext ? `No ${targetContext.type.toLowerCase()} sequences are available for this record.` : "Create a sequence to automate your sales follow-up."}</div>}
+          {!contextualSequences.length && <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground md:col-span-2"><TimerReset className="mx-auto mb-3 text-primary" />{targetContext ? `No ${targetContext.type.toLowerCase()} sequences are available for this record.` : "Create a sequence to automate your sales follow-up."}</div>}
         </div>
       </main>
       <Dialog open={open && (form.id ? canUpdateSequences : canCreateSequences)} onOpenChange={(nextOpen) => {
@@ -188,7 +188,7 @@ export default function SequencesPage() {
             <div className="md:col-span-2 space-y-3">
               <div className="flex items-center justify-between"><Label>Steps</Label><Button type="button" variant="outline" size="sm" onClick={() => setForm((c: any) => ({ ...c, steps: [...(c.steps || []), { type: "task", title: "Follow up", delayDays: 1 }] }))}>Add Step</Button></div>
               {(form.steps || []).map((step: any, index: number) => (
-                <div key={index} className="grid gap-2 rounded-lg border border-[#E2E8F0] p-3 md:grid-cols-4">
+                <div key={index} className="grid gap-2 rounded-lg border border-border p-3 md:grid-cols-4">
                   <Select value={step.type} onValueChange={(value) => setStep(index, "type", value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["task", "call"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
                   <Input className="md:col-span-2" value={step.title || ""} onChange={(e) => setStep(index, "title", e.target.value)} placeholder="Step title" />
                   <div className="flex gap-1"><Input type="number" min={0} max={365} value={step.delayDays ?? 0} onChange={(e) => setStep(index, "delayDays", Number(e.target.value))} aria-label={`Delay days for step ${index + 1}`} /><Button type="button" variant="ghost" size="sm" disabled={form.steps.length === 1} onClick={() => setForm((current: any) => ({ ...current, steps: current.steps.filter((_: any, i: number) => i !== index) }))} aria-label={`Remove step ${index + 1}`}>Remove</Button></div>
@@ -196,7 +196,7 @@ export default function SequencesPage() {
               ))}
             </div>
           </div>
-          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#0891B2] hover:bg-[#0E7490]">{saveMutation.isPending ? "Saving..." : "Save Sequence"}</Button></DialogFooter>
+          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : "Save Sequence"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(enrollSequence)} onOpenChange={(nextOpen) => { if (!nextOpen) { setEnrollSequence(null); setSelectedTargetId(""); } }}>

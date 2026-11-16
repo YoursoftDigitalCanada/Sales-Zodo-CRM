@@ -144,9 +144,9 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
             <span>{preview.aiUsed ? "AI-assisted" : "Rule-based mapping"}</span>
             {companyOnlyCount > 0 && <span>{companyOnlyCount} company-only</span>}
             {preview.scannedPages > 0 && <span>{preview.scannedPages} scanned page{preview.scannedPages === 1 ? "" : "s"}</span>}
-            {invalidCount > 0 ? <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => { const index = reviews.findIndex((row) => row.errors.length); setPage(Math.floor(index / PAGE_SIZE)); setSelectedRow(index); }}><AlertCircle className="h-4 w-4 mr-1" />{invalidCount} need attention</Button> : <span className="text-green-700 flex items-center gap-1"><Check className="h-4 w-4" />All rows valid</span>}
+            {invalidCount > 0 ? <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => { const index = reviews.findIndex((row) => row.errors.length); setPage(Math.floor(index / PAGE_SIZE)); setSelectedRow(index); }}><AlertCircle className="h-4 w-4 mr-1" />{invalidCount} need attention</Button> : <span className="text-success flex items-center gap-1"><Check className="h-4 w-4" />All rows valid</span>}
           </div>
-          {preview.warning && <p className="text-sm text-amber-700">{preview.warning}</p>}
+          {preview.warning && <p className="text-sm text-warning">{preview.warning}</p>}
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Column mapping</h3>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -20,23 +20,23 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+      className="bg-card rounded-card border border-border p-6"
     >
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-[#0F172A]">Weekly Overview</h3>
-          <p className="text-sm text-[#475569]">
+          <h3 className="text-lg font-semibold text-foreground">Weekly Overview</h3>
+          <p className="text-sm text-muted-foreground">
             {totalHours.toFixed(1)}h total • {totalBillable.toFixed(1)}h billable
           </p>
         </div>
         <div className="flex items-center gap-4 text-sm">
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-[#0891B2]" />
-            <span className="text-[#475569]">Billable</span>
+            <div className="w-3 h-3 rounded-full bg-primary" />
+            <span className="text-muted-foreground">Billable</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-gray-300" />
-            <span className="text-[#475569]">Non-billable</span>
+            <div className="w-3 h-3 rounded-full bg-border" />
+            <span className="text-muted-foreground">Non-billable</span>
           </div>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                 {/* Target Line */}
                 {isToday && (
                   <div
-                    className="absolute w-full border-t-2 border-dashed border-[#FBBF24]/50"
+                    className="absolute w-full border-t-2 border-dashed border-warning/50"
                     style={{ bottom: `${(targetHours / maxHours) * 100}%` }}
                   />
                 )}
@@ -68,7 +68,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                       transition={{ duration: 0.5, delay: index * 0.1 }}
                       className={cn(
                         "w-full rounded-t-lg transition-all cursor-pointer hover:opacity-80",
-                        isToday ? "bg-[#0891B2]" : "bg-[#0891B2]/70"
+                        isToday ? "bg-primary" : "bg-primary/70"
                       )}
                       title={`${day.billable}h billable`}
                     />
@@ -80,7 +80,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                       transition={{ duration: 0.5, delay: index * 0.1 + 0.1 }}
                       className={cn(
                         "w-full transition-all cursor-pointer hover:opacity-80",
-                        isToday ? "bg-gray-400" : "bg-gray-300",
+                        isToday ? "bg-muted-foreground" : "bg-border",
                         day.billable === 0 && "rounded-t-lg"
                       )}
                       title={`${day.nonBillable}h non-billable`}
@@ -90,7 +90,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
 
                 {/* Hours Label */}
                 {day.hours > 0 && (
-                  <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs font-medium text-[#475569]">
+                  <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs font-medium text-muted-foreground">
                     {day.hours.toFixed(1)}h
                   </span>
                 )}
@@ -101,12 +101,12 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                 <p
                   className={cn(
                     "text-sm font-medium",
-                    isToday ? "text-[#0891B2]" : "text-[#0F172A]"
+                    isToday ? "text-primary" : "text-foreground"
                   )}
                 >
                   {day.day}
                 </p>
-                <p className="text-xs text-[#94A3B8]">{day.date}</p>
+                <p className="text-xs text-muted-foreground">{day.date}</p>
               </div>
 
               {/* Today Indicator */}
@@ -114,7 +114,7 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
-                  className="w-2 h-2 bg-[#0891B2] rounded-full mt-1"
+                  className="w-2 h-2 bg-primary rounded-full mt-1"
                 />
               )}
             </div>

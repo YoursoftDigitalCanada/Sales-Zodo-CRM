@@ -57,9 +57,9 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
 
   if (records.length === 0) {
     return (
-      <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-10 text-center">
-        <h3 className="text-base font-semibold text-[#0F172A]">No attendance records found</h3>
-        <p className="mt-2 text-sm text-[#475569]">
+      <div className="bg-card rounded-card border border-border p-10 text-center">
+        <h3 className="text-base font-semibold text-foreground">No attendance records found</h3>
+        <p className="mt-2 text-sm text-muted-foreground">
           Try a different employee or date filter to see attendance data from the database.
         </p>
       </div>
@@ -67,10 +67,10 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
   }
 
   return (
-    <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white shadow-sm">
+    <div className="overflow-hidden rounded-card border border-border bg-card shadow-sm">
       <Table>
         <TableHeader>
-          <TableRow className="bg-[#F8FAFC] hover:bg-[#F8FAFC]">
+          <TableRow className="bg-background hover:bg-background">
             <TableHead>Employee</TableHead>
             <TableHead>Date</TableHead>
             <TableHead>Check In</TableHead>
@@ -98,63 +98,63 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
             const dayTotals = dailyTotals.get(getAttendanceDayKey(record.employeeId, record.date));
 
             return (
-              <TableRow key={record.id} className="hover:bg-[#F8FAFC]/80">
+              <TableRow key={record.id} className="hover:bg-background/80">
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <Avatar className="h-9 w-9">
                       <AvatarImage src={record.employeeAvatar} />
-                      <AvatarFallback className="bg-[#0891B2]/10 text-[#0891B2] text-sm">
+                      <AvatarFallback className="bg-primary/10 text-primary text-sm">
                         {getInitials(nameParts[0], nameParts[1] || '')}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="font-medium text-[#0F172A]">
+                    <span className="font-medium text-foreground">
                       {record.employeeName}
                     </span>
                   </div>
                 </TableCell>
-                <TableCell className="text-[#475569]">
+                <TableCell className="text-muted-foreground">
                   {format(record.date, 'MMM d, yyyy')}
                 </TableCell>
                 <TableCell>
                   {record.checkIn ? (
-                    <div className="flex items-center gap-1.5 text-[#0F172A]">
-                      <Clock className="w-4 h-4 text-emerald-500" />
+                    <div className="flex items-center gap-1.5 text-foreground">
+                      <Clock className="w-4 h-4 text-success" />
                       {format(record.checkIn, 'h:mm a')}
                     </div>
                   ) : (
-                    <span className="text-[#94A3B8]">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell>
                   {record.checkOut ? (
-                    <div className="flex items-center gap-1.5 text-[#0F172A]">
-                      <Clock className="w-4 h-4 text-red-500" />
+                    <div className="flex items-center gap-1.5 text-foreground">
+                      <Clock className="w-4 h-4 text-destructive" />
                       {format(record.checkOut, 'h:mm a')}
                     </div>
                   ) : (
-                    <span className="text-[#94A3B8]">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell>
                   {sessionMinutes > 0 || (!isLeaveRecord && Boolean(record.checkIn)) ? (
                     <div className="space-y-1">
-                      <p className="font-medium text-[#0F172A]">
+                      <p className="font-medium text-foreground">
                         Session: {formatMinutesAsDuration(sessionMinutes)}
                       </p>
                       {dayTotals && (
-                        <p className="text-xs text-[#64748B]">
+                        <p className="text-xs text-muted-foreground">
                           Day total: {formatMinutesAsDuration(dayTotals.workMinutes)}
                         </p>
                       )}
-                      <p className="text-xs text-[#64748B]">
+                      <p className="text-xs text-muted-foreground">
                         Break: {formatMinutesAsDuration(record.breakMinutes || 0)}
                       </p>
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <span className="text-[#94A3B8]">—</span>
+                      <span className="text-muted-foreground">—</span>
                       {!isLeaveRecord && (
-                        <p className="text-xs text-[#64748B]">
+                        <p className="text-xs text-muted-foreground">
                           Break: {formatMinutesAsDuration(record.breakMinutes || 0)}
                         </p>
                       )}
@@ -163,11 +163,11 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                 </TableCell>
                 <TableCell>
                   {overtimeMinutes > 0 ? (
-                    <Badge className="bg-purple-100 text-purple-700 border-0">
+                    <Badge className="bg-primary text-primary border-0">
                       +{formatMinutesAsDuration(overtimeMinutes)}
                     </Badge>
                   ) : (
-                    <span className="text-[#94A3B8]">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -180,17 +180,17 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                     <Tooltip>
                       <TooltipTrigger>
                         {isLeaveRecord ? (
-                          <div className="flex items-center gap-1.5 text-blue-600">
+                          <div className="flex items-center gap-1.5 text-info">
                             <FileText className="w-4 h-4" />
                             <span className="text-sm">{locationLabel}</span>
                           </div>
                         ) : record.isRemote ? (
-                          <div className="flex items-center gap-1.5 text-blue-600">
+                          <div className="flex items-center gap-1.5 text-info">
                             <Home className="w-4 h-4" />
                             <span className="text-sm">Remote</span>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1.5 text-[#475569]">
+                          <div className="flex items-center gap-1.5 text-muted-foreground">
                             <Building2 className="w-4 h-4" />
                             <span className="text-sm">Office</span>
                           </div>
@@ -220,11 +220,11 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                   </TooltipProvider>
                   {!isLeaveRecord && (
                     <div className="mt-1 space-y-1">
-                      <p className="text-xs text-[#64748B]">
+                      <p className="text-xs text-muted-foreground">
                         {typeof gpsAccuracy === 'number' ? `GPS ${Math.round(gpsAccuracy)}m` : 'GPS not available'}
                       </p>
                       {gpsUpdatedAt && (
-                        <p className="text-xs text-[#94A3B8]">
+                        <p className="text-xs text-muted-foreground">
                           Updated {formatDistanceToNow(gpsUpdatedAt, { addSuffix: true })}
                         </p>
                       )}

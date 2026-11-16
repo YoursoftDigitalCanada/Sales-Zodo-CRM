@@ -245,7 +245,7 @@ const mapDepartmentData = (data: ApiDepartment[]): Department[] =>
     headAvatar: department.headAvatar || undefined,
     employeeCount: Number(department.employeeCount || 0),
     budget: Number(department.budget || 0),
-    color: department.color || '#22D3EE',
+    color: department.color || 'hsl(var(--primary))',
     createdAt: new Date(department.createdAt || Date.now()),
     isActive: department.isActive !== false,
   }));
@@ -703,7 +703,7 @@ const AllEmployeesPage: React.FC = () => {
   });
 
   return (
-    <div className="min-h-screen space-y-6 bg-[#F8FAFC] p-4 sm:p-6" {...pullHandlers}>
+    <div className="page-shell" {...pullHandlers}>
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
       <div className="crm-module-header sticky top-0 z-20 -mx-4 rounded-xl px-4 py-4 sm:-mx-6 sm:px-6">
         <div className="crm-toolbar-row">
@@ -761,18 +761,18 @@ const AllEmployeesPage: React.FC = () => {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
-          className="rounded-md border border-[#22D3EE]/20 bg-[#0891B2]/10 p-4"
+          className="rounded-md border border-primary/20 bg-primary/10 p-4"
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-[#0891B2]/20">
-              <Users className="w-5 h-5 text-[#0891B2]" />
+            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/20">
+              <Users className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <p className="font-medium text-[#0F172A]">
+              <p className="font-medium text-foreground">
                 {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''} selected
               </p>
-              <p className="text-sm text-[#475569]">
+              <p className="text-sm text-muted-foreground">
                 Select actions to perform on selected employees
               </p>
             </div>
@@ -812,7 +812,7 @@ const AllEmployeesPage: React.FC = () => {
                   onView={() => handleViewEmployee(employee)}
                   onDelete={() => handleDeleteEmployee(employee)}
                   onLongPress={() => handleSelectOne(employee.id, !selectedIds.includes(employee.id))}
-                  className={selectedIds.includes(employee.id) ? 'rounded-2xl ring-2 ring-[#22D3EE]/30' : undefined}
+                  className={selectedIds.includes(employee.id) ? 'rounded-2xl ring-2 ring-primary/30' : undefined}
                   primaryLabel="View"
                   secondaryLabel="Delete"
                 >
@@ -851,15 +851,15 @@ const AllEmployeesPage: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center py-16 bg-white rounded-md border border-[rgba(15,23,42,0.06)]"
+          className="text-center py-16 bg-card rounded-card border border-border"
         >
-          <div className="w-20 h-20 bg-[#F8FAFC] rounded-full flex items-center justify-center mx-auto mb-4">
-            <Users className="w-10 h-10 text-[#94A3B8]" />
+          <div className="w-20 h-20 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
+            <Users className="w-10 h-10 text-muted-foreground" />
           </div>
-          <h3 className="text-xl font-semibold text-[#0F172A] mb-2">
+          <h3 className="text-xl font-semibold text-foreground mb-2">
             No employees found
           </h3>
-          <p className="text-[#475569] mb-6 max-w-md mx-auto">
+          <p className="text-muted-foreground mb-6 max-w-md mx-auto">
             {searchQuery
             || filters.departments.length > 0
             || filters.statuses.length > 0
@@ -874,7 +874,7 @@ const AllEmployeesPage: React.FC = () => {
           && canInviteEmployees && (
             <Button
               onClick={() => setIsAddDialogOpen(true)}
-              className="gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+              className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground"
             >
               <UserPlus className="w-4 h-4" />
               Add Your First Employee
@@ -900,7 +900,7 @@ const AllEmployeesPage: React.FC = () => {
       ) : null}
 
       {!isLoading && filteredEmployees.length > 0 && (
-        <div className="flex items-center justify-between text-sm text-[#475569]">
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
           <p>
             Showing {filteredEmployees.length} of {employees.length} employees
           </p>
@@ -922,7 +922,7 @@ const AllEmployeesPage: React.FC = () => {
         <Button
           onClick={() => setIsAddDialogOpen(true)}
           size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-[#0891B2] text-white shadow-lg hover:bg-[#0891B2]/90 sm:hidden"
+          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
           aria-label="Add Employee"
         >
           <Plus className="h-5 w-5" />
@@ -967,7 +967,7 @@ const AllEmployeesPage: React.FC = () => {
             <AlertDialogTitle>Are you sure?</AlertDialogTitle>
             <AlertDialogDescription>
               This will permanently delete{' '}
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-foreground">
                 {employeeToDelete?.firstName} {employeeToDelete?.lastName}
               </span>
               's profile and all associated data. This action cannot be undone.
@@ -977,7 +977,7 @@ const AllEmployeesPage: React.FC = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDeleteEmployee}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive hover:bg-destructive"
             >
               Delete Employee
             </AlertDialogAction>
@@ -991,7 +991,7 @@ const AllEmployeesPage: React.FC = () => {
             <AlertDialogTitle>Delete {selectedIds.length} employees?</AlertDialogTitle>
             <AlertDialogDescription>
               This will permanently delete{' '}
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-foreground">
                 {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''}
               </span>{' '}
               and all their associated data. This action cannot be undone.
@@ -1001,7 +1001,7 @@ const AllEmployeesPage: React.FC = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmBulkDelete}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive hover:bg-destructive"
             >
               Delete {selectedIds.length} Employee{selectedIds.length !== 1 ? 's' : ''}
             </AlertDialogAction>

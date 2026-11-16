@@ -251,11 +251,11 @@ const getRelativeTime = (dateString: string) => {
 
 const getStatusConfig = (status: string) => {
   const configs: Record<string, { bg: string; text: string; dot: string; icon: LucideIcon }> = {
-    confirmed: { bg: "bg-green-100", text: "text-green-600", dot: "bg-green-500", icon: CheckCircle2 },
-    pending: { bg: "bg-amber-100", text: "text-amber-600", dot: "bg-amber-500", icon: Clock },
-    cancelled: { bg: "bg-red-100", text: "text-red-600", dot: "bg-red-500", icon: XCircle },
-    completed: { bg: "bg-blue-100", text: "text-[#0891B2]", dot: "bg-[#0891B2]", icon: BadgeCheck },
-    no_show: { bg: "bg-white/5", text: "text-[#475569]", dot: "bg-[#F8FAFC]0", icon: UserX },
+    confirmed: { bg: "bg-success", text: "text-success", dot: "bg-success", icon: CheckCircle2 },
+    pending: { bg: "bg-warning", text: "text-warning", dot: "bg-warning", icon: Clock },
+    cancelled: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive", icon: XCircle },
+    completed: { bg: "bg-info", text: "text-primary", dot: "bg-primary", icon: BadgeCheck },
+    no_show: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-background0", icon: UserX },
   };
   return configs[status?.toLowerCase().replace(" ", "_")] || configs.pending;
 };
@@ -301,13 +301,13 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    navy: { bg: "bg-[#F8FAFC]", light: "bg-[#F8FAFC]/10", text: "text-[#0F172A]" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
-    blue: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-blue-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
+    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
+    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
   };
 
   const colors = colorClasses[color];
@@ -318,26 +318,26 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
           <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{value}</p>
+            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
             {trend && (
               <span className={cn(
                 "flex items-center text-xs font-semibold",
-                trend.positive ? "text-green-600" : "text-red-600"
+                trend.positive ? "text-success" : "text-destructive"
               )}>
                 {trend.positive ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
                 {trend.value}%
               </span>
             )}
           </div>
-          <p className="text-xs text-[#475569] mt-1">{subtitle}</p>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
         </div>
         <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
           <Icon size={18} className={colors.text} />
@@ -381,8 +381,8 @@ const BookingRow = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className={cn(
-        "group hover:bg-[#F8FAFC]/80 transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-        isSelected && "bg-[#0891B2]/5"
+        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
+        isSelected && "bg-primary/5"
       )}
       onClick={onView}
     >
@@ -391,21 +391,21 @@ const BookingRow = ({
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
-          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </td>
 
       {/* Client */}
       <td className="py-4 px-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+          <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
             {getInitials(booking.clientName)}
           </div>
           <div>
-            <p className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+            <p className="font-semibold text-foreground group-hover:text-primary transition-colors">
               {booking.clientName}
             </p>
-            <p className="text-xs text-[#475569]">{booking.clientEmail}</p>
+            <p className="text-xs text-muted-foreground">{booking.clientEmail}</p>
           </div>
         </div>
       </td>
@@ -413,13 +413,13 @@ const BookingRow = ({
       {/* Service */}
       <td className="py-4 px-4">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-            <Briefcase size={14} className="text-[#0891B2]" />
+          <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center">
+            <Briefcase size={14} className="text-primary" />
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-200">{booking.serviceName}</p>
+            <p className="text-sm font-medium text-border">{booking.serviceName}</p>
             {booking.duration && (
-              <p className="text-xs text-[#475569]">{booking.duration} min</p>
+              <p className="text-xs text-muted-foreground">{booking.duration} min</p>
             )}
           </div>
         </div>
@@ -430,23 +430,23 @@ const BookingRow = ({
         <div className="flex items-center gap-2">
           <div className={cn(
             "w-8 h-8 rounded-md flex items-center justify-center",
-            today ? "bg-[#0891B2]/10" : "bg-white/5"
+            today ? "bg-primary/10" : "bg-subtle"
           )}>
-            <CalendarDays size={14} className={today ? "text-[#0891B2]" : "text-[#94A3B8]"} />
+            <CalendarDays size={14} className={today ? "text-primary" : "text-muted-foreground"} />
           </div>
           <div>
             <p className={cn(
               "text-sm font-medium",
-              today ? "text-[#0891B2]" : "text-slate-200"
+              today ? "text-primary" : "text-border"
             )}>
               {formatDate(booking.startTime)}
               {today && (
-                <span className="ml-2 px-1.5 py-0.5 rounded bg-[#0891B2]/10 text-[#0891B2] text-[10px] font-semibold">
+                <span className="ml-2 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
                   TODAY
                 </span>
               )}
             </p>
-            <p className="text-xs text-[#475569]">{formatTime(booking.startTime)}</p>
+            <p className="text-xs text-muted-foreground">{formatTime(booking.startTime)}</p>
           </div>
         </div>
       </td>
@@ -454,10 +454,10 @@ const BookingRow = ({
       {/* Provider */}
       <td className="py-4 px-4">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-md bg-white/5 flex items-center justify-center text-[#475569] text-xs font-semibold">
+          <div className="w-7 h-7 rounded-md bg-subtle flex items-center justify-center text-muted-foreground text-xs font-semibold">
             {getInitials(booking.providerName)}
           </div>
-          <span className="text-sm text-[#475569]">{booking.providerName}</span>
+          <span className="text-sm text-muted-foreground">{booking.providerName}</span>
         </div>
       </td>
 
@@ -475,7 +475,7 @@ const BookingRow = ({
 
       {/* Price */}
       <td className="py-4 px-4">
-        <span className="text-sm font-semibold text-[#0F172A]">
+        <span className="text-sm font-semibold text-foreground">
           {formatCurrency(booking.price)}
         </span>
       </td>
@@ -489,7 +489,7 @@ const BookingRow = ({
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onMarkComplete}
-                className="p-2 rounded-md hover:bg-green-100 text-green-600 transition-colors"
+                className="p-2 rounded-md hover:bg-success text-success transition-colors"
                 title="Mark Complete"
               >
                 <CheckCircle2 size={16} />
@@ -498,7 +498,7 @@ const BookingRow = ({
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onReschedule}
-                className="p-2 rounded-md hover:bg-blue-100 text-[#0891B2] transition-colors"
+                className="p-2 rounded-md hover:bg-info text-primary transition-colors"
                 title="Reschedule"
               >
                 <CalendarClock size={16} />
@@ -508,7 +508,7 @@ const BookingRow = ({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors">
+              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
                 <MoreVertical size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -539,7 +539,7 @@ const BookingRow = ({
               <DropdownMenuSeparator />
               {booking.status !== "Cancelled" && (
                 <DropdownMenuItem
-                  className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+                  className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
                   onClick={onCancel}
                 >
                   <XCircle size={14} className="mr-2" />
@@ -584,27 +584,27 @@ const BookingCard = ({
       exit={{ opacity: 0, scale: 0.9 }}
       whileHover={{ y: -4 }}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden cursor-pointer group",
-        "hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all",
-        isSelected && "border-[#22D3EE] bg-[#0891B2]/5"
+        "bg-card rounded-card border border-border overflow-hidden cursor-pointer group",
+        "hover:border-primary/30 hover:shadow-lg  transition-all",
+        isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
     >
       {/* Time Banner */}
       <div className={cn(
         "px-4 py-2 flex items-center justify-between",
-        today ? "bg-[#0891B2]/10" : "bg-[#F8FAFC]"
+        today ? "bg-primary/10" : "bg-background"
       )}>
         <div className="flex items-center gap-2">
-          <Clock size={14} className={today ? "text-[#0891B2]" : "text-[#94A3B8]"} />
+          <Clock size={14} className={today ? "text-primary" : "text-muted-foreground"} />
           <span className={cn(
             "text-sm font-semibold",
-            today ? "text-[#0891B2]" : "text-[#475569]"
+            today ? "text-primary" : "text-muted-foreground"
           )}>
             {formatTime(booking.startTime)}
           </span>
           {today && (
-            <span className="px-1.5 py-0.5 rounded bg-[#0891B2] text-white text-[10px] font-semibold">
+            <span className="px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-semibold">
               TODAY
             </span>
           )}
@@ -627,16 +627,16 @@ const BookingCard = ({
               checked={isSelected}
               onCheckedChange={onSelect}
               onClick={(e) => e.stopPropagation()}
-              className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
             />
-            <div className="w-11 h-11 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-bold text-sm">
+            <div className="w-11 h-11 rounded-md bg-subtle flex items-center justify-center text-foreground font-bold text-sm">
               {getInitials(booking.clientName)}
             </div>
           </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-              <button className="p-1.5 rounded-md hover:bg-white/10 text-[#475569] opacity-0 group-hover:opacity-100 transition-all">
+              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground opacity-0 group-hover:opacity-100 transition-all">
                 <MoreHorizontal size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -651,7 +651,7 @@ const BookingCard = ({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                className="rounded-md text-red-600"
+                className="rounded-md text-destructive"
                 onClick={onCancel}
               >
                 <XCircle size={14} className="mr-2" />
@@ -663,30 +663,30 @@ const BookingCard = ({
 
         {/* Client Info */}
         <div className="mb-3">
-          <h3 className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors mb-0.5">
+          <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-0.5">
             {booking.clientName}
           </h3>
-          <p className="text-xs text-[#475569]">{booking.clientEmail}</p>
+          <p className="text-xs text-muted-foreground">{booking.clientEmail}</p>
         </div>
 
         {/* Service & Provider */}
         <div className="space-y-2 mb-3">
           <div className="flex items-center gap-2 text-sm">
-            <Briefcase size={14} className="text-[#0891B2]" />
-            <span className="text-[#475569]">{booking.serviceName}</span>
+            <Briefcase size={14} className="text-primary" />
+            <span className="text-muted-foreground">{booking.serviceName}</span>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <User size={14} className="text-[#D97706]" />
-            <span className="text-[#475569]">{booking.providerName}</span>
+            <User size={14} className="text-warning" />
+            <span className="text-muted-foreground">{booking.providerName}</span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-[rgba(15,23,42,0.06)]">
-          <span className="text-sm font-bold text-[#0F172A]">
+        <div className="flex items-center justify-between pt-3 border-t border-border">
+          <span className="text-sm font-bold text-foreground">
             {formatCurrency(booking.price)}
           </span>
-          <span className="text-xs text-[#475569]">
+          <span className="text-xs text-muted-foreground">
             {formatDate(booking.startTime)}
           </span>
         </div>
@@ -712,34 +712,34 @@ const UpcomingBookingMini = ({
     <motion.div
       whileHover={{ x: 4 }}
       onClick={onClick}
-      className="flex items-center gap-3 p-3 rounded-md hover:bg-[#F8FAFC] cursor-pointer transition-colors group"
+      className="flex items-center gap-3 p-3 rounded-md hover:bg-background cursor-pointer transition-colors group"
     >
       <div className={cn(
         "w-12 h-12 rounded-md flex flex-col items-center justify-center text-center",
-        today ? "bg-[#0891B2]/10" : "bg-white/5"
+        today ? "bg-primary/10" : "bg-subtle"
       )}>
         <span className={cn(
           "text-xs font-semibold",
-          today ? "text-[#0891B2]" : "text-[#94A3B8]"
+          today ? "text-primary" : "text-muted-foreground"
         )}>
           {new Date(booking.startTime).toLocaleDateString("en-US", { month: "short" })}
         </span>
         <span className={cn(
           "text-lg font-bold -mt-1",
-          today ? "text-[#0891B2]" : "text-slate-200"
+          today ? "text-primary" : "text-border"
         )}>
           {new Date(booking.startTime).getDate()}
         </span>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="font-medium text-[#0F172A] truncate group-hover:text-[#0891B2] transition-colors">
+        <p className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
           {booking.clientName}
         </p>
-        <p className="text-xs text-[#94A3B8]">
+        <p className="text-xs text-muted-foreground">
           {formatTime(booking.startTime)} • {booking.serviceName}
         </p>
       </div>
-      <ChevronRight size={16} className="text-[#475569] group-hover:text-[#0891B2] transition-colors" />
+      <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary transition-colors" />
     </motion.div>
   );
 };
@@ -843,12 +843,12 @@ const CreateBookingWizard = ({
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden">
         {/* Header */}
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F1F5F9]">
+        <div className="p-6 border-b border-border bg-subtle">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               New Booking
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Schedule a new appointment in 4 easy steps
             </DialogDescription>
           </DialogHeader>
@@ -867,14 +867,14 @@ const CreateBookingWizard = ({
                       animate={{
                         scale: isActive ? 1.1 : 1,
                         backgroundColor: isCompleted
-                          ? "#22D3EE"
+                          ? "hsl(var(--primary))"
                           : isActive
-                            ? "#22D3EE"
-                            : "#f1f5f9",
+                            ? "hsl(var(--primary))"
+                            : "hsl(var(--sunken))",
                       }}
                       className={cn(
                         "w-10 h-10 rounded-md flex items-center justify-center transition-all",
-                        (isActive || isCompleted) ? "text-[#0F172A]" : "text-[#475569]"
+                        (isActive || isCompleted) ? "text-foreground" : "text-muted-foreground"
                       )}
                     >
                       {isCompleted ? (
@@ -885,7 +885,7 @@ const CreateBookingWizard = ({
                     </motion.div>
                     <span className={cn(
                       "text-xs mt-1 font-medium",
-                      isActive ? "text-[#0891B2]" : "text-[#475569]"
+                      isActive ? "text-primary" : "text-muted-foreground"
                     )}>
                       {s.title}
                     </span>
@@ -893,7 +893,7 @@ const CreateBookingWizard = ({
                   {index < steps.length - 1 && (
                     <div className={cn(
                       "w-12 h-0.5 mx-2 rounded transition-colors",
-                      step > s.num ? "bg-[#0891B2]" : "bg-slate-200"
+                      step > s.num ? "bg-primary" : "bg-border"
                     )} />
                   )}
                 </div>
@@ -916,8 +916,8 @@ const CreateBookingWizard = ({
               >
                 {/* Service Selection */}
                 <div className="space-y-3">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Select Service <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Select Service <span className="text-destructive">*</span>
                   </Label>
                   <div className="grid grid-cols-2 gap-3">
                     {services.map((service) => (
@@ -930,29 +930,29 @@ const CreateBookingWizard = ({
                         className={cn(
                           "relative p-4 rounded-md border-2 text-left transition-all",
                           selectedService?.id === service.id
-                            ? "border-[#22D3EE] bg-[#0891B2]/5"
-                            : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:border-border"
                         )}
                       >
                         <div className="flex items-start justify-between mb-2">
-                          <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                            <Briefcase size={16} className="text-[#0891B2]" />
+                          <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center">
+                            <Briefcase size={16} className="text-primary" />
                           </div>
-                          <span className="text-lg font-bold text-[#0891B2]">
+                          <span className="text-lg font-bold text-primary">
                             ${service.price}
                           </span>
                         </div>
-                        <p className="font-semibold text-[#0F172A] mb-1">{service.name}</p>
+                        <p className="font-semibold text-foreground mb-1">{service.name}</p>
                         {service.duration && (
-                          <p className="text-xs text-[#475569]">{service.duration} minutes</p>
+                          <p className="text-xs text-muted-foreground">{service.duration} minutes</p>
                         )}
                         {selectedService?.id === service.id && (
                           <motion.div
                             initial={{ scale: 0 }}
                             animate={{ scale: 1 }}
-                            className="absolute -top-2 -right-2 w-6 h-6 bg-[#0891B2] rounded-full flex items-center justify-center"
+                            className="absolute -top-2 -right-2 w-6 h-6 bg-primary rounded-full flex items-center justify-center"
                           >
-                            <CheckCircle2 size={14} className="text-[#0F172A]" />
+                            <CheckCircle2 size={14} className="text-foreground" />
                           </motion.div>
                         )}
                       </motion.button>
@@ -962,8 +962,8 @@ const CreateBookingWizard = ({
 
                 {/* Provider Selection */}
                 <div className="space-y-3">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Select Provider <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Select Provider <span className="text-destructive">*</span>
                   </Label>
                   <div className="space-y-2">
                     {providers.map((provider) => (
@@ -975,26 +975,26 @@ const CreateBookingWizard = ({
                         className={cn(
                           "w-full flex items-center gap-3 p-3 rounded-md border-2 text-left transition-all",
                           selectedProvider?.id === provider.id
-                            ? "border-[#22D3EE] bg-[#0891B2]/5"
-                            : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:border-border"
                         )}
                       >
-                        <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+                        <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                           {getInitials(provider.name)}
                         </div>
                         <div className="flex-1">
-                          <p className="font-medium text-[#0F172A]">{provider.name}</p>
+                          <p className="font-medium text-foreground">{provider.name}</p>
                           {provider.specialty && (
-                            <p className="text-xs text-[#475569]">{provider.specialty}</p>
+                            <p className="text-xs text-muted-foreground">{provider.specialty}</p>
                           )}
                         </div>
                         {provider.available && (
-                          <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-600 text-xs font-medium">
+                          <span className="px-2 py-0.5 rounded-full bg-success text-success text-xs font-medium">
                             Available
                           </span>
                         )}
                         {selectedProvider?.id === provider.id && (
-                          <CheckCircle2 size={18} className="text-[#0891B2]" />
+                          <CheckCircle2 size={18} className="text-primary" />
                         )}
                       </motion.button>
                     ))}
@@ -1014,25 +1014,25 @@ const CreateBookingWizard = ({
               >
                 {/* Date Picker */}
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Select Date <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Select Date <span className="text-destructive">*</span>
                   </Label>
                   <div className="relative">
-                    <CalendarDays size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <CalendarDays size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       type="date"
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
                       min={new Date().toISOString().split("T")[0]}
-                      className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                      className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
                 </div>
 
                 {/* Time Slots */}
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Select Time <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Select Time <span className="text-destructive">*</span>
                   </Label>
                   <div className="grid grid-cols-4 gap-2">
                     {timeSlots.map((slot) => (
@@ -1046,10 +1046,10 @@ const CreateBookingWizard = ({
                         className={cn(
                           "p-3 rounded-md text-sm font-medium transition-all",
                           time === slot.time
-                            ? "bg-[#0891B2] text-white "
+                            ? "bg-primary text-primary-foreground "
                             : slot.available
-                              ? "bg-white/5 text-slate-200 hover:bg-slate-200"
-                              : "bg-[#F8FAFC] text-[#475569] cursor-not-allowed"
+                              ? "bg-subtle text-border hover:bg-border"
+                              : "bg-background text-muted-foreground cursor-not-allowed"
                         )}
                       >
                         {slot.time}
@@ -1059,20 +1059,20 @@ const CreateBookingWizard = ({
                 </div>
 
                 {/* Meeting Type */}
-                <div className="flex items-center justify-between p-4 bg-[#F8FAFC] rounded-md">
+                <div className="flex items-center justify-between p-4 bg-background rounded-md">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                      <Video size={18} className="text-[#0891B2]" />
+                    <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                      <Video size={18} className="text-primary" />
                     </div>
                     <div>
-                      <p className="font-medium text-[#0F172A]">Online Meeting</p>
-                      <p className="text-xs text-[#94A3B8]">Generate video call link</p>
+                      <p className="font-medium text-foreground">Online Meeting</p>
+                      <p className="text-xs text-muted-foreground">Generate video call link</p>
                     </div>
                   </div>
                   <Checkbox
                     checked={isOnline}
                     onCheckedChange={(checked) => setIsOnline(checked as boolean)}
-                    className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                    className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                   />
                 </div>
               </motion.div>
@@ -1088,75 +1088,75 @@ const CreateBookingWizard = ({
                 className="space-y-4"
               >
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Client Name <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Client Name <span className="text-destructive">*</span>
                   </Label>
                   <div className="relative">
-                    <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={clientDetails.name}
                       onChange={(e) => setClientDetails({ ...clientDetails, name: e.target.value })}
                       placeholder="John Doe"
-                      className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                      className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Email <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Email <span className="text-destructive">*</span>
                   </Label>
                   <div className="relative">
-                    <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       type="email"
                       value={clientDetails.email}
                       onChange={(e) => setClientDetails({ ...clientDetails, email: e.target.value })}
                       placeholder="john@example.com"
-                      className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                      className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Phone</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Phone</Label>
                   <div className="relative">
-                    <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={clientDetails.phone}
                       onChange={(e) => setClientDetails({ ...clientDetails, phone: e.target.value })}
                       placeholder="+1 (555) 000-0000"
-                      className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                      className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Notes</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Notes</Label>
                   <Textarea
                     value={clientDetails.notes}
                     onChange={(e) => setClientDetails({ ...clientDetails, notes: e.target.value })}
                     placeholder="Any special requests or notes..."
                     rows={3}
-                    className="rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 resize-none"
+                    className="rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
                   />
                 </div>
 
                 {/* Send Reminder */}
-                <div className="flex items-center justify-between p-4 bg-[#F8FAFC] rounded-md">
+                <div className="flex items-center justify-between p-4 bg-background rounded-md">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-md bg-[#D97706]/10 flex items-center justify-center">
-                      <Bell size={18} className="text-[#D97706]" />
+                    <div className="w-10 h-10 rounded-md bg-warning/10 flex items-center justify-center">
+                      <Bell size={18} className="text-warning" />
                     </div>
                     <div>
-                      <p className="font-medium text-[#0F172A]">Send Reminder</p>
-                      <p className="text-xs text-[#94A3B8]">Email reminder 24h before</p>
+                      <p className="font-medium text-foreground">Send Reminder</p>
+                      <p className="text-xs text-muted-foreground">Email reminder 24h before</p>
                     </div>
                   </div>
                   <Checkbox
                     checked={sendReminder}
                     onCheckedChange={(checked) => setSendReminder(checked as boolean)}
-                    className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                    className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                   />
                 </div>
               </motion.div>
@@ -1172,45 +1172,45 @@ const CreateBookingWizard = ({
                 className="space-y-4"
               >
                 <div className="text-center mb-6">
-                  <div className="w-16 h-16 rounded-md bg-[#0891B2]/10 flex items-center justify-center mx-auto mb-4">
-                    <CalendarCheck size={32} className="text-[#0891B2]" />
+                  <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                    <CalendarCheck size={32} className="text-primary" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#0F172A]">Review Booking</h3>
-                  <p className="text-sm text-[#94A3B8]">Please confirm the details below</p>
+                  <h3 className="text-lg font-bold text-foreground">Review Booking</h3>
+                  <p className="text-sm text-muted-foreground">Please confirm the details below</p>
                 </div>
 
-                <div className="bg-[#F8FAFC] rounded-md p-4 space-y-4">
+                <div className="bg-background rounded-md p-4 space-y-4">
                   {/* Service */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                        <Briefcase size={14} className="text-[#0891B2]" />
+                      <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center">
+                        <Briefcase size={14} className="text-primary" />
                       </div>
-                      <span className="text-sm text-[#94A3B8]">Service</span>
+                      <span className="text-sm text-muted-foreground">Service</span>
                     </div>
-                    <span className="font-medium text-[#0F172A]">{selectedService?.name}</span>
+                    <span className="font-medium text-foreground">{selectedService?.name}</span>
                   </div>
 
                   {/* Provider */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-[#D97706]/10 flex items-center justify-center">
-                        <User size={14} className="text-[#D97706]" />
+                      <div className="w-8 h-8 rounded-md bg-warning/10 flex items-center justify-center">
+                        <User size={14} className="text-warning" />
                       </div>
-                      <span className="text-sm text-[#94A3B8]">Provider</span>
+                      <span className="text-sm text-muted-foreground">Provider</span>
                     </div>
-                    <span className="font-medium text-[#0F172A]">{selectedProvider?.name}</span>
+                    <span className="font-medium text-foreground">{selectedProvider?.name}</span>
                   </div>
 
                   {/* Date & Time */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-blue-100 flex items-center justify-center">
-                        <CalendarDays size={14} className="text-[#0891B2]" />
+                      <div className="w-8 h-8 rounded-md bg-info flex items-center justify-center">
+                        <CalendarDays size={14} className="text-primary" />
                       </div>
-                      <span className="text-sm text-[#94A3B8]">Date & Time</span>
+                      <span className="text-sm text-muted-foreground">Date & Time</span>
                     </div>
-                    <span className="font-medium text-[#0F172A]">
+                    <span className="font-medium text-foreground">
                       {date && new Date(date).toLocaleDateString()} at {time}
                     </span>
                   </div>
@@ -1218,32 +1218,32 @@ const CreateBookingWizard = ({
                   {/* Client */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-purple-100 flex items-center justify-center">
-                        <UserCheck size={14} className="text-purple-600" />
+                      <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center">
+                        <UserCheck size={14} className="text-primary" />
                       </div>
-                      <span className="text-sm text-[#94A3B8]">Client</span>
+                      <span className="text-sm text-muted-foreground">Client</span>
                     </div>
-                    <span className="font-medium text-[#0F172A]">{clientDetails.name}</span>
+                    <span className="font-medium text-foreground">{clientDetails.name}</span>
                   </div>
 
                   {/* Meeting Type */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-green-100 flex items-center justify-center">
-                        {isOnline ? <Video size={14} className="text-green-600" /> : <MapPin size={14} className="text-green-600" />}
+                      <div className="w-8 h-8 rounded-md bg-success flex items-center justify-center">
+                        {isOnline ? <Video size={14} className="text-success" /> : <MapPin size={14} className="text-success" />}
                       </div>
-                      <span className="text-sm text-[#94A3B8]">Location</span>
+                      <span className="text-sm text-muted-foreground">Location</span>
                     </div>
-                    <span className="font-medium text-[#0F172A]">
+                    <span className="font-medium text-foreground">
                       {isOnline ? "Online Meeting" : "In Person"}
                     </span>
                   </div>
                 </div>
 
                 {/* Price Summary */}
-                <div className="flex items-center justify-between p-4 bg-[#0891B2]/10 rounded-md">
-                  <span className="font-medium text-[#0F172A]">Total Amount</span>
-                  <span className="text-xl sm:text-2xl font-bold text-[#0891B2]">
+                <div className="flex items-center justify-between p-4 bg-primary/10 rounded-md">
+                  <span className="font-medium text-foreground">Total Amount</span>
+                  <span className="text-xl sm:text-2xl font-bold text-primary">
                     ${selectedService?.price || 0}
                   </span>
                 </div>
@@ -1270,7 +1270,7 @@ const CreateBookingWizard = ({
               type="button"
               onClick={() => setStep(step + 1)}
               disabled={!canProceed()}
-              className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md flex-1"
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md flex-1"
             >
               Continue
               <ChevronRight size={16} className="ml-1" />
@@ -1280,7 +1280,7 @@ const CreateBookingWizard = ({
               type="button"
               onClick={handleSubmit}
               disabled={isSubmitting}
-              className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md  flex-1"
+              className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md flex-1"
             >
               {isSubmitting ? (
                 <>
@@ -1311,16 +1311,16 @@ const EmptyState = ({ onAdd }: { onAdd: () => void }) => (
     animate={{ opacity: 1, y: 0 }}
     className="flex flex-col items-center justify-center py-16 px-4"
   >
-    <div className="w-20 h-20 rounded-md bg-[#F1F5F9] flex items-center justify-center mb-6">
-      <CalendarDays size={40} className="text-[#0891B2]" />
+    <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-6">
+      <CalendarDays size={40} className="text-primary" />
     </div>
-    <h3 className="text-xl font-semibold text-[#0F172A] mb-2">No bookings yet</h3>
-    <p className="text-[#94A3B8] text-center max-w-sm mb-6">
+    <h3 className="text-xl font-semibold text-foreground mb-2">No bookings yet</h3>
+    <p className="text-muted-foreground text-center max-w-sm mb-6">
       Start scheduling appointments by creating your first booking.
     </p>
     <Button
       onClick={onAdd}
-      className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md "
+      className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md "
     >
       <Plus size={18} className="mr-2" />
       Create Your First Booking
@@ -1735,7 +1735,7 @@ const BookingsPage = () => {
   // ============================================
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
 <main
         className={cn(
           "flex-1 transition-all duration-300"
@@ -1744,23 +1744,23 @@ const BookingsPage = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
           <div className="flex h-16 items-center justify-between px-6">
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-[#475569]">Dashboard</span>
-              <ChevronRight size={16} className="text-[#475569]" />
-              <span className="font-medium text-[#0F172A]">Bookings</span>
+              <span className="text-muted-foreground">Dashboard</span>
+              <ChevronRight size={16} className="text-muted-foreground" />
+              <span className="font-medium text-foreground">Bookings</span>
             </div>
 
             <div className="flex items-center gap-3">
               <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-[#475569] hover:bg-white/10"
-                iconClassName="text-[#475569]"
+                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
+                iconClassName="text-muted-foreground"
                 iconSize={20}
               />
 
-              <div className="flex items-center gap-3 pl-3 border-l border-[rgba(15,23,42,0.06)]">
-                <div className="w-9 h-9 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+              <div className="flex items-center gap-3 pl-3 border-l border-border">
+                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                   {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
                 </div>
               </div>
@@ -1771,7 +1771,7 @@ const BookingsPage = () => {
         {/* ============================================ */}
         {/* CONTENT */}
         {/* ============================================ */}
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell">
           {/* Page Title */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -1779,12 +1779,12 @@ const BookingsPage = () => {
             className="flex items-center justify-between"
           >
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-[#F1F5F9] flex items-center justify-center ">
-                <CalendarDays size={24} className="text-[#0F172A]" />
+              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
+                <CalendarDays size={24} className="text-foreground" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Bookings</h1>
-                <p className="text-[#94A3B8]">Manage appointments and schedules</p>
+                <h1 className="crm-toolbar-title">Bookings</h1>
+                <p className="text-muted-foreground">Manage appointments and schedules</p>
               </div>
             </div>
 
@@ -1793,7 +1793,7 @@ const BookingsPage = () => {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={loadData}
-                className="p-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
               >
                 <RefreshCw size={18} />
               </motion.button>
@@ -1802,7 +1802,7 @@ const BookingsPage = () => {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={handleExport}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
               >
                 <Download size={18} />
                 <span className="font-medium">Export</span>
@@ -1810,7 +1810,7 @@ const BookingsPage = () => {
 
               <Button
                 onClick={() => setIsModalOpen(true)}
-                className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md  px-5"
+                className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
               >
                 <Plus size={18} className="mr-2" />
                 New Booking
@@ -1871,7 +1871,7 @@ const BookingsPage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4"
+                className="bg-card rounded-card border border-border p-4"
               >
                 <div className="flex items-center justify-between gap-4">
                   {/* Left Side - Search & Filters */}
@@ -1880,18 +1880,18 @@ const BookingsPage = () => {
                     <div className="relative max-w-sm flex-1">
                       <Search
                         size={18}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                       />
                       <Input
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search bookings..."
-                        className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                        className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
                       {searchTerm && (
                         <button
                           onClick={() => setSearchTerm("")}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#475569]"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                         >
                           <X size={16} />
                         </button>
@@ -1900,7 +1900,7 @@ const BookingsPage = () => {
 
                     {/* Status Filter */}
                     <Select value={filterStatus} onValueChange={setFilterStatus}>
-                      <SelectTrigger className="h-11 w-[150px] rounded-md border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 w-[150px] rounded-md border-border">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -1918,7 +1918,7 @@ const BookingsPage = () => {
 
                     {/* Date Filter */}
                     <Select value={filterDate} onValueChange={setFilterDate}>
-                      <SelectTrigger className="h-11 w-[150px] rounded-md border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 w-[150px] rounded-md border-border">
                         <SelectValue placeholder="Date" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -1941,7 +1941,7 @@ const BookingsPage = () => {
                           setFilterStatus("all");
                           setFilterDate("all");
                         }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-[#94A3B8] hover:text-[#0891B2] hover:bg-[#0891B2]/5 transition-colors"
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                       >
                         <X size={14} />
                         Clear
@@ -1958,16 +1958,16 @@ const BookingsPage = () => {
                           initial={{ opacity: 0, x: 20 }}
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: 20 }}
-                          className="flex items-center gap-2 pr-3 mr-3 border-r border-[rgba(15,23,42,0.06)]"
+                          className="flex items-center gap-2 pr-3 mr-3 border-r border-border"
                         >
-                          <span className="text-sm text-[#94A3B8]">
+                          <span className="text-sm text-muted-foreground">
                             {selectedBookings.length} selected
                           </span>
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={handleBulkCancel}
-                            className="h-9 rounded-md border-red-200 text-red-600 hover:bg-red-50"
+                            className="h-9 rounded-md border-destructive text-destructive hover:bg-destructive"
                           >
                             <XCircle size={14} className="mr-1" />
                             Cancel
@@ -1977,14 +1977,14 @@ const BookingsPage = () => {
                     </AnimatePresence>
 
                     {/* View Toggle */}
-                    <div className="flex items-center p-1 bg-white/5 rounded-md">
+                    <div className="flex items-center p-1 bg-subtle rounded-md">
                       <button
                         onClick={() => setViewMode("table")}
                         className={cn(
                           "p-2 rounded-md transition-all",
                           viewMode === "table"
-                            ? "bg-white text-[#0891B2] shadow-sm"
-                            : "text-[#94A3B8] hover:text-slate-200"
+                            ? "bg-card text-primary shadow-sm"
+                            : "text-muted-foreground hover:text-border"
                         )}
                       >
                         <List size={18} />
@@ -1994,8 +1994,8 @@ const BookingsPage = () => {
                         className={cn(
                           "p-2 rounded-md transition-all",
                           viewMode === "grid"
-                            ? "bg-white text-[#0891B2] shadow-sm"
-                            : "text-[#94A3B8] hover:text-slate-200"
+                            ? "bg-card text-primary shadow-sm"
+                            : "text-muted-foreground hover:text-border"
                         )}
                       >
                         <LayoutGrid size={18} />
@@ -2010,12 +2010,12 @@ const BookingsPage = () => {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.3 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+                className="bg-card rounded-card border border-border overflow-hidden"
               >
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-20">
-                    <Loader2 size={40} className="animate-spin text-[#0891B2] mb-4" />
-                    <p className="text-[#94A3B8]">Loading bookings...</p>
+                    <Loader2 size={40} className="animate-spin text-primary mb-4" />
+                    <p className="text-muted-foreground">Loading bookings...</p>
                   </div>
                 ) : filteredBookings.length === 0 ? (
                   <EmptyState onAdd={() => setIsModalOpen(true)} />
@@ -2025,7 +2025,7 @@ const BookingsPage = () => {
                     <div className="responsive-table">
                       <table className="w-full">
                         <thead>
-                          <tr className="border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/50">
+                          <tr className="border-b border-border bg-background/50">
                             <th className="py-4 px-4 text-left">
                               <Checkbox
                                 checked={
@@ -2033,28 +2033,28 @@ const BookingsPage = () => {
                                   paginatedBookings.length > 0
                                 }
                                 onCheckedChange={handleSelectAll}
-                                className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                                className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                               />
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Client
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Service
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Date & Time
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Provider
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Status
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Price
                             </th>
-                            <th className="py-4 px-4 text-right text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Actions
                             </th>
                           </tr>
@@ -2083,8 +2083,8 @@ const BookingsPage = () => {
                     </div>
 
                     {/* Pagination */}
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-[rgba(15,23,42,0.06)]">
-                      <div className="flex items-center gap-2 text-sm text-[#94A3B8]">
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-border">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <span>
                           Showing {((currentPage - 1) * pageSize) + 1} to{" "}
                           {Math.min(currentPage * pageSize, filteredBookings.length)} of{" "}
@@ -2151,8 +2151,8 @@ const BookingsPage = () => {
                                 className={cn(
                                   "h-9 w-9 rounded-md text-sm font-medium transition-all",
                                   currentPage === pageNum
-                                    ? "bg-[#0891B2] text-white "
-                                    : "text-[#475569] hover:bg-white/10"
+                                    ? "bg-primary text-primary-foreground "
+                                    : "text-muted-foreground hover:bg-brand-hover"
                                 )}
                               >
                                 {pageNum}
@@ -2243,8 +2243,8 @@ const BookingsPage = () => {
                                 className={cn(
                                   "h-9 w-9 rounded-md text-sm font-medium transition-all",
                                   currentPage === pageNum
-                                    ? "bg-[#0891B2] text-white "
-                                    : "text-[#475569] hover:bg-white/10"
+                                    ? "bg-primary text-primary-foreground "
+                                    : "text-muted-foreground hover:bg-brand-hover"
                                 )}
                               >
                                 {pageNum}
@@ -2277,11 +2277,11 @@ const BookingsPage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.4 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-[#0F172A]">Upcoming</h3>
-                  <span className="text-xs text-[#475569]">{upcomingBookings.length} bookings</span>
+                  <h3 className="font-semibold text-foreground">Upcoming</h3>
+                  <span className="text-xs text-muted-foreground">{upcomingBookings.length} bookings</span>
                 </div>
 
                 <div className="space-y-1">
@@ -2301,8 +2301,8 @@ const BookingsPage = () => {
                     ))
                   ) : (
                     <div className="text-center py-6">
-                      <CalendarX size={32} className="mx-auto text-[#475569] mb-2" />
-                      <p className="text-sm text-[#475569]">No upcoming bookings</p>
+                      <CalendarX size={32} className="mx-auto text-muted-foreground mb-2" />
+                      <p className="text-sm text-muted-foreground">No upcoming bookings</p>
                     </div>
                   )}
                 </div>
@@ -2310,7 +2310,7 @@ const BookingsPage = () => {
                 {upcomingBookings.length > 0 && (
                   <Button
                     variant="ghost"
-                    className="w-full mt-3 text-[#0891B2] hover:text-[#0891B2]/80 hover:bg-[#0891B2]/5"
+                    className="w-full mt-3 text-primary hover:text-primary/80 hover:bg-primary/5"
                     onClick={() => setFilterDate("upcoming")}
                   >
                     View All Upcoming
@@ -2324,9 +2324,9 @@ const BookingsPage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.5 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
-                <h3 className="font-semibold text-[#0F172A] mb-4">Quick Actions</h3>
+                <h3 className="font-semibold text-foreground mb-4">Quick Actions</h3>
 
                 <div className="space-y-2">
                   {[
@@ -2336,10 +2336,10 @@ const BookingsPage = () => {
                     { icon: Settings, label: "Settings", color: "slate", action: () => navigate("/settings/booking") },
                   ].map((action, index) => {
                     const colorClasses: Record<string, string> = {
-                      teal: "bg-[#0891B2]/10 text-[#0891B2]",
-                      blue: "bg-[#0891B2]/10 text-blue-500",
-                      purple: "bg-purple-500/10 text-purple-500",
-                      slate: "bg-white/5 text-[#475569]",
+                      teal: "bg-primary/10 text-primary",
+                      blue: "bg-primary/10 text-info",
+                      purple: "bg-primary/10 text-primary",
+                      slate: "bg-subtle text-muted-foreground",
                     };
 
                     return (
@@ -2347,15 +2347,15 @@ const BookingsPage = () => {
                         key={index}
                         whileHover={{ x: 4 }}
                         onClick={action.action}
-                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-[#F8FAFC] transition-colors text-left group"
+                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-background transition-colors text-left group"
                       >
                         <div className={cn("w-9 h-9 rounded-md flex items-center justify-center", colorClasses[action.color])}>
                           <action.icon size={18} />
                         </div>
-                        <span className="font-medium text-[#475569] group-hover:text-[#0F172A] transition-colors">
+                        <span className="font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                           {action.label}
                         </span>
-                        <ChevronRight size={16} className="ml-auto text-[#475569] group-hover:text-[#475569] transition-colors" />
+                        <ChevronRight size={16} className="ml-auto text-muted-foreground group-hover:text-muted-foreground transition-colors" />
                       </motion.button>
                     );
                   })}
@@ -2367,9 +2367,9 @@ const BookingsPage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.6 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
-                <h3 className="font-semibold text-[#0F172A] mb-4">Status Summary</h3>
+                <h3 className="font-semibold text-foreground mb-4">Status Summary</h3>
 
                 <div className="space-y-3">
                   {[
@@ -2380,18 +2380,18 @@ const BookingsPage = () => {
                     const total = bookings.length || 1;
                     const percentage = (status.count / total) * 100;
                     const colorClasses: Record<string, string> = {
-                      green: "bg-green-500",
-                      blue: "bg-[#0891B2]",
-                      red: "bg-red-500",
+                      green: "bg-success",
+                      blue: "bg-primary",
+                      red: "bg-destructive",
                     };
 
                     return (
                       <div key={index}>
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-sm text-[#475569]">{status.label}</span>
-                          <span className="text-sm font-semibold text-[#0F172A]">{status.count}</span>
+                          <span className="text-sm text-muted-foreground">{status.label}</span>
+                          <span className="text-sm font-semibold text-foreground">{status.count}</span>
                         </div>
-                        <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+                        <div className="h-2 bg-subtle rounded-full overflow-hidden">
                           <motion.div
                             initial={{ width: 0 }}
                             animate={{ width: `${percentage}%` }}
@@ -2410,18 +2410,18 @@ const BookingsPage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.7 }}
-                className="p-4 bg-[#F1F5F9] rounded-md border border-[#22D3EE]/20"
+                className="p-4 bg-subtle rounded-md border border-primary/20"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center flex-shrink-0">
-                    <Sparkles size={16} className="text-[#0891B2]" />
+                  <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <Sparkles size={16} className="text-primary" />
                   </div>
                   <div>
-                    <p className="font-medium text-[#0F172A] text-sm mb-1">Pro Tip</p>
-                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    <p className="font-medium text-foreground text-sm mb-1">Pro Tip</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
                       Send automated reminders 24 hours before appointments to reduce no-shows by up to 50%.
                     </p>
-                    <button className="mt-2 text-xs font-medium text-[#0891B2] hover:underline">
+                    <button className="mt-2 text-xs font-medium text-primary hover:underline">
                       Enable Reminders →
                     </button>
                   </div>
@@ -2448,15 +2448,15 @@ const BookingsPage = () => {
         <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
-                <XCircle size={24} className="text-red-600" />
+              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+                <XCircle size={24} className="text-destructive" />
               </div>
-              <AlertDialogTitle className="text-center text-[#0F172A]">
+              <AlertDialogTitle className="text-center text-foreground">
                 Cancel Booking
               </AlertDialogTitle>
               <AlertDialogDescription className="text-center">
                 Are you sure you want to cancel the booking with{" "}
-                <span className="font-semibold text-[#0F172A]">
+                <span className="font-semibold text-foreground">
                   {bookingToCancel?.clientName}
                 </span>
                 ? They will be notified about this cancellation.
@@ -2467,7 +2467,7 @@ const BookingsPage = () => {
               <AlertDialogAction
                 onClick={handleCancelBooking}
                 disabled={isCancelling}
-                className="bg-red-600 hover:bg-red-700 rounded-md"
+                className="bg-destructive hover:bg-destructive rounded-md"
               >
                 {isCancelling ? (
                   <>

@@ -67,14 +67,14 @@ export function AiAccountantChat() {
   };
 
   return (
-    <div className="flex flex-col h-[600px] bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] shadow-sm overflow-hidden">
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0891B2]/10 text-[#0891B2]">
+    <div className="flex flex-col h-[600px] bg-card rounded-2xl border border-border shadow-sm overflow-hidden">
+      <div className="p-4 border-b border-border bg-background flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Bot className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="font-semibold text-[#0F172A]">AI Accounting Brain</h2>
-          <p className="text-xs text-[#64748B]">Real-time intelligence from your ledger</p>
+          <h2 className="font-semibold text-foreground">AI Accounting Brain</h2>
+          <p className="text-xs text-muted-foreground">Real-time intelligence from your ledger</p>
         </div>
       </div>
 
@@ -83,7 +83,7 @@ export function AiAccountantChat() {
           {messages.map((msg) => (
             <div key={msg.id} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               {msg.role === "assistant" && (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0891B2]/10 text-[#0891B2]">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Sparkles className="h-4 w-4" />
                 </div>
               )}
@@ -91,17 +91,17 @@ export function AiAccountantChat() {
               <div
                 className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${
                   msg.role === "user"
-                    ? "bg-[#0891B2] text-white"
-                    : "bg-[#F8FAFC] text-[#0F172A] border border-[rgba(15,23,42,0.06)] prose prose-sm max-w-none"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-background text-foreground border border-border prose prose-sm max-w-none"
                 }`}
               >
                 {msg.role === "assistant" ? (
                   <ReactMarkdown
                     components={{
-                      table: ({node, ...props}) => <div className="overflow-x-auto my-4"><table className="min-w-full divide-y divide-slate-200" {...props} /></div>,
-                      thead: ({node, ...props}) => <thead className="bg-slate-50" {...props} />,
-                      th: ({node, ...props}) => <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 uppercase tracking-wider" {...props} />,
-                      td: ({node, ...props}) => <td className="px-3 py-2 whitespace-nowrap text-sm text-slate-700 border-b border-slate-100" {...props} />,
+                      table: ({node, ...props}) => <div className="overflow-x-auto my-4"><table className="min-w-full divide-y divide-border" {...props} /></div>,
+                      thead: ({node, ...props}) => <thead className="bg-subtle" {...props} />,
+                      th: ({node, ...props}) => <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider" {...props} />,
+                      td: ({node, ...props}) => <td className="px-3 py-2 whitespace-nowrap text-sm text-body-text border-b border-sunken" {...props} />,
                     }}
                   >
                     {msg.content}
@@ -112,7 +112,7 @@ export function AiAccountantChat() {
               </div>
 
               {msg.role === "user" && (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sunken text-body-text">
                   <User className="h-4 w-4" />
                 </div>
               )}
@@ -121,18 +121,18 @@ export function AiAccountantChat() {
           
           {isLoading && (
             <div className="flex gap-3 justify-start">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0891B2]/10 text-[#0891B2]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <Bot className="h-4 w-4" />
               </div>
-              <div className="rounded-2xl px-4 py-3 bg-[#F8FAFC] border border-[rgba(15,23,42,0.06)]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#0891B2]" />
+              <div className="rounded-2xl px-4 py-3 bg-background border border-border">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
               </div>
             </div>
           )}
         </div>
       </ScrollArea>
 
-      <div className="p-4 bg-white border-t border-[rgba(15,23,42,0.06)]">
+      <div className="p-4 bg-card border-t border-border">
         {messages.length === 1 && (
           <div className="mb-4 flex flex-wrap gap-2">
             {PREDEFINED_PROMPTS.map((prompt, i) => (
@@ -140,7 +140,7 @@ export function AiAccountantChat() {
                 key={i}
                 variant="outline"
                 size="sm"
-                className="rounded-full text-xs bg-[#F8FAFC] text-[#64748B] hover:text-[#0891B2] hover:border-[#0891B2]/30"
+                className="rounded-full text-xs bg-background text-muted-foreground hover:text-primary hover:border-primary/30"
                 onClick={() => sendMessage(prompt)}
                 disabled={isLoading}
               >
@@ -161,14 +161,14 @@ export function AiAccountantChat() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask your AI Accountant anything..."
-            className="rounded-xl h-12 border-[rgba(15,23,42,0.06)] focus-visible:ring-[#0891B2]/20"
+            className="rounded-xl h-12 border-border focus-visible:ring-primary/20"
             disabled={isLoading}
           />
           <Button
             type="submit"
             size="icon"
             disabled={!input.trim() || isLoading}
-            className="h-12 w-12 rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white shrink-0"
+            className="h-12 w-12 rounded-xl bg-primary hover:bg-brand-active text-primary-foreground shrink-0"
           >
             <Send className="h-5 w-5" />
           </Button>

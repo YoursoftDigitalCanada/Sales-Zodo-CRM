@@ -85,23 +85,23 @@ export default function PublicFormPage() {
     }
   }
 
-  if (loading) return <Shell><p className="text-sm text-slate-500">Loading form...</p></Shell>;
-  if (!form) return <Shell><p className="text-sm text-slate-500">{loadError || "Form unavailable."}</p></Shell>;
-  if (successMessage) return <Shell><div className="rounded-2xl border bg-white p-8 text-center"><h1 className="text-2xl font-bold text-slate-900">{successMessage}</h1></div></Shell>;
+  if (loading) return <Shell><p className="text-sm text-muted-foreground">Loading form...</p></Shell>;
+  if (!form) return <Shell><p className="text-sm text-muted-foreground">{loadError || "Form unavailable."}</p></Shell>;
+  if (successMessage) return <Shell><div className="rounded-2xl border bg-card p-8 text-center"><h1 className="text-2xl font-bold text-foreground">{successMessage}</h1></div></Shell>;
 
   return (
     <Shell>
-      <form onSubmit={submit} className="rounded-2xl border bg-white p-5 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold text-slate-950">{form.name}</h1>
-        {form.description && <p className="mt-2 text-sm text-slate-600">{form.description}</p>}
+      <form onSubmit={submit} className="rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
+        <h1 className="text-2xl font-bold text-foreground">{form.name}</h1>
+        {form.description && <p className="mt-2 text-sm text-body-text">{form.description}</p>}
         <input tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} className="hidden" aria-hidden="true" name="company_website" />
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {(form.fields || []).map((field: FormBuilderField) => (
             <PublicField key={field.id} field={field} value={values[field.internalName]} onChange={(value) => setValues((current) => ({ ...current, [field.internalName]: value }))} />
           ))}
         </div>
-        {submitError && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{submitError}</p>}
-        <Button disabled={submitting} className="mt-6 rounded-xl bg-[#6637F4] px-6 text-white hover:bg-[#5630cc]">
+        {submitError && <p className="mt-4 rounded-xl bg-destructive p-3 text-sm text-destructive">{submitError}</p>}
+        <Button disabled={submitting} className="mt-6 rounded-xl bg-primary px-6 text-white hover:bg-brand-active">
           {submitting ? "Submitting..." : "Submit"}
         </Button>
       </form>
@@ -110,11 +110,11 @@ export default function PublicFormPage() {
 }
 
 function PublicField({ field, value, onChange }: { field: FormBuilderField; value?: PublicFormValue; onChange: (value: PublicFormValue) => void }) {
-  if (field.type === "section_heading") return <h2 className="sm:col-span-2 text-lg font-semibold text-slate-900">{field.label}</h2>;
+  if (field.type === "section_heading") return <h2 className="sm:col-span-2 text-lg font-semibold text-foreground">{field.label}</h2>;
   if (field.type === "divider") return <hr className="sm:col-span-2" />;
   if (field.type === "hidden") return null;
   if (field.type === "file_upload") {
-    return <p className="sm:col-span-2 text-sm text-red-700">{field.label}: file upload is not available for this form.</p>;
+    return <p className="sm:col-span-2 text-sm text-destructive">{field.label}: file upload is not available for this form.</p>;
   }
   const className = field.width === "HALF" ? "" : "sm:col-span-2";
   const required = Boolean(field.required);
@@ -122,7 +122,7 @@ function PublicField({ field, value, onChange }: { field: FormBuilderField; valu
 
   return (
     <div className={className}>
-      <Label>{field.label}{required && <span className="text-red-500"> *</span>}</Label>
+      <Label>{field.label}{required && <span className="text-destructive"> *</span>}</Label>
       {field.type === "textarea" ? (
         <Textarea required={required} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
       ) : ["dropdown", "radio"].includes(field.type) ? (
@@ -140,11 +140,11 @@ function PublicField({ field, value, onChange }: { field: FormBuilderField; valu
       ) : (
         <Input required={required} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
       )}
-      {field.helpText && <p className="mt-1 text-xs text-slate-500">{field.helpText}</p>}
+      {field.helpText && <p className="mt-1 text-xs text-muted-foreground">{field.helpText}</p>}
     </div>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <main className="min-h-screen bg-[#F8FAFC] px-4 py-8"><div className="mx-auto max-w-3xl">{children}</div></main>;
+  return <main className="page-shell"><div className="mx-auto max-w-3xl">{children}</div></main>;
 }

@@ -84,15 +84,15 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
 
   const getColorForLeaveType = (leaveType: string): string => {
     const colors: Record<string, string> = {
-      annual: '#22D3EE',
-      sick: '#EF4444',
-      personal: '#8B5CF6',
+      annual: 'hsl(var(--primary))',
+      sick: 'hsl(var(--destructive))',
+      personal: 'hsl(var(--primary))',
       maternity: '#EC4899',
-      paternity: '#3B82F6',
-      unpaid: '#6B7280',
-      bereavement: '#475569',
+      paternity: 'hsl(var(--info))',
+      unpaid: 'hsl(var(--muted-foreground))',
+      bereavement: 'hsl(var(--body-text))',
     };
-    return colors[leaveType] || '#22D3EE';
+    return colors[leaveType] || 'hsl(var(--primary))';
   };
 
   const getDayState = (date: Date) => {
@@ -131,11 +131,11 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+      className="bg-card rounded-card border border-border p-6"
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-[#0F172A]">
+        <h3 className="text-lg font-semibold text-foreground">
           {format(currentMonth, 'MMMM yyyy')}
         </h3>
         <div className="flex items-center gap-2">
@@ -168,7 +168,7 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
         {weekDays.map((day) => (
           <div
             key={day}
-            className="text-center text-sm font-medium text-[#475569] py-2"
+            className="text-center text-sm font-medium text-muted-foreground py-2"
           >
             {day}
           </div>
@@ -195,16 +195,16 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                   onClick={() => onDateClick?.(day, requests)}
                   className={`
                     relative min-h-[80px] p-2 rounded-md text-left transition-colors
-                    ${!isCurrentMonth ? 'bg-slate-50 text-gray-300' : 'hover:bg-slate-50'}
-                    ${isCurrentDay ? 'ring-2 ring-[#22D3EE] ring-offset-1' : ''}
-                    ${isMarkedDay && isCurrentMonth ? 'bg-slate-50' : ''}
+                    ${!isCurrentMonth ? 'bg-subtle text-border' : 'hover:bg-subtle'}
+                    ${isCurrentDay ? 'ring-2 ring-primary ring-offset-1' : ''}
+                    ${isMarkedDay && isCurrentMonth ? 'bg-subtle' : ''}
                   `}
                 >
                   <span
                     className={`
                       text-sm font-medium
-                      ${isCurrentDay ? 'text-[#0891B2] font-bold' : ''}
-                      ${!isCurrentMonth ? 'text-gray-300' : 'text-[#0F172A]'}
+                      ${isCurrentDay ? 'text-primary font-bold' : ''}
+                      ${!isCurrentMonth ? 'text-border' : 'text-foreground'}
                     `}
                   >
                     {format(day, 'd')}
@@ -215,14 +215,14 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                       <div
                         className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium ${
                           hasLeave
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-slate-200 text-slate-700'
+                            ? 'bg-destructive text-destructive'
+                            : 'bg-border text-body-text'
                         }`}
                       >
                         <span className="truncate">{dayState.label}</span>
                       </div>
                       {hasLeave && requests.length > 1 && (
-                        <div className="text-[11px] text-[#64748B] pl-1">
+                        <div className="text-[11px] text-muted-foreground pl-1">
                           +{requests.length - 1} more
                         </div>
                       )}
@@ -233,18 +233,18 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
 
               {isMarkedDay && isCurrentMonth && (
                 <PopoverContent className="w-80 p-0" align="start">
-                  <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-                    <h4 className="font-semibold text-[#0F172A]">
+                  <div className="p-4 border-b border-border">
+                    <h4 className="font-semibold text-foreground">
                       {format(day, 'EEEE, MMMM d, yyyy')}
                     </h4>
                     {hasLeave ? (
-                      <p className="text-sm text-[#475569]">
+                      <p className="text-sm text-muted-foreground">
                         {requests.length > 0
                           ? `${requests.length} employee${requests.length !== 1 ? 's' : ''} on leave`
                           : 'Approved leave'}
                       </p>
                     ) : (
-                      <p className="text-sm text-[#475569]">
+                      <p className="text-sm text-muted-foreground">
                         No approved leave or attendance was found for this working day, so it is marked absent.
                       </p>
                     )}
@@ -259,7 +259,7 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                         return (
                           <div
                             key={request.id}
-                            className="p-3 hover:bg-white/5 cursor-pointer border-b border-gray-50 last:border-0"
+                            className="p-3 hover:bg-subtle cursor-pointer border-b border-subtle last:border-0"
                             onClick={() => onRequestClick?.(request)}
                           >
                             <div className="flex items-center gap-3">
@@ -275,7 +275,7 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                                 </AvatarFallback>
                               </Avatar>
                               <div className="flex-1 min-w-0">
-                                <p className="font-medium text-[#0F172A] truncate">
+                                <p className="font-medium text-foreground truncate">
                                   {request.employeeName}
                                 </p>
                                 <div className="flex items-center gap-2 mt-1">
@@ -293,7 +293,7 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                                 </div>
                               </div>
                             </div>
-                            <div className="mt-2 text-xs text-[#475569]">
+                            <div className="mt-2 text-xs text-muted-foreground">
                               {format(new Date(request.startDate), 'MMM d')} -{' '}
                               {format(new Date(request.endDate), 'MMM d')} ({request.totalDays} days)
                             </div>
@@ -303,7 +303,7 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
                     </div>
                   ) : (
                     <div className="p-4">
-                      <Badge className="bg-slate-200 text-slate-700 border-0">Absent</Badge>
+                      <Badge className="bg-border text-body-text border-0">Absent</Badge>
                     </div>
                   )}
                 </PopoverContent>
@@ -314,15 +314,15 @@ export const LeaveCalendar: React.FC<LeaveCalendarProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-border">
         <div className="flex items-center gap-2">
-          <span className="w-3 h-3 rounded-full bg-red-500" />
-          <span className="text-sm text-[#475569]">Leave</span>
+          <span className="w-3 h-3 rounded-full bg-destructive" />
+          <span className="text-sm text-muted-foreground">Leave</span>
         </div>
         {showAbsences && (
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-slate-500" />
-            <span className="text-sm text-[#475569]">Absent</span>
+            <span className="w-3 h-3 rounded-full bg-muted-foreground" />
+            <span className="text-sm text-muted-foreground">Absent</span>
           </div>
         )}
       </div>

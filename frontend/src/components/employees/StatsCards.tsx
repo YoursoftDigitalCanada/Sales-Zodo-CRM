@@ -39,18 +39,18 @@ const StatCard: React.FC<StatCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay }}
       whileHover={{ y: -2 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6 shadow-sm"
+      className="bg-card rounded-card border border-border p-6 shadow-sm"
     >
       <div className="flex items-start justify-between">
         <div className="space-y-2">
-          <p className="text-sm font-medium text-[#475569]">{title}</p>
-          <p className="text-3xl font-bold text-[#0F172A]">{value}</p>
+          <p className="text-sm font-medium text-muted-foreground">{title}</p>
+          <p className="text-3xl font-bold text-foreground">{value}</p>
           {subtitle && (
-            <p className="text-sm text-[#475569]">{subtitle}</p>
+            <p className="text-sm text-muted-foreground">{subtitle}</p>
           )}
           {trend && (
             <div className={`flex items-center gap-1 text-sm ${
-              trend.isPositive ? 'text-emerald-600' : 'text-red-600'
+              trend.isPositive ? 'text-success' : 'text-destructive'
             }`}>
               <TrendingUp className={`w-4 h-4 ${!trend.isPositive && 'rotate-180'}`} />
               <span>{trend.value}% from last month</span>
@@ -86,28 +86,28 @@ export const EmployeeStats: React.FC<EmployeeStatsProps> = ({
     {
       title: 'Total Employees',
       value: totalEmployees,
-      icon: <Users className="w-6 h-6 text-[#0891B2]" />,
-      color: 'bg-[#0891B2]/10',
+      icon: <Users className="w-6 h-6 text-primary" />,
+      color: 'bg-primary/10',
       trend: { value: 12, isPositive: true },
     },
     {
       title: 'Active Employees',
       value: activeEmployees,
       subtitle: `${activePercentage}% of total`,
-      icon: <UserCheck className="w-6 h-6 text-emerald-600" />,
-      color: 'bg-emerald-100',
+      icon: <UserCheck className="w-6 h-6 text-success" />,
+      color: 'bg-success',
     },
     {
       title: 'On Leave',
       value: onLeave,
-      icon: <Calendar className="w-6 h-6 text-amber-600" />,
-      color: 'bg-amber-100',
+      icon: <Calendar className="w-6 h-6 text-warning" />,
+      color: 'bg-warning',
     },
     {
       title: 'New Hires (This Month)',
       value: newHires,
-      icon: <TrendingUp className="w-6 h-6 text-blue-600" />,
-      color: 'bg-blue-100',
+      icon: <TrendingUp className="w-6 h-6 text-info" />,
+      color: 'bg-info',
       trend: { value: 25, isPositive: true },
     },
   ];
@@ -138,26 +138,26 @@ export const DepartmentStats: React.FC<DepartmentStatsProps> = ({
     {
       title: 'Total Departments',
       value: totalDepartments,
-      icon: <Building2 className="w-6 h-6 text-[#0891B2]" />,
-      color: 'bg-[#0891B2]/10',
+      icon: <Building2 className="w-6 h-6 text-primary" />,
+      color: 'bg-primary/10',
     },
     {
       title: 'Total Employees',
       value: totalEmployees,
-      icon: <Users className="w-6 h-6 text-blue-600" />,
-      color: 'bg-blue-100',
+      icon: <Users className="w-6 h-6 text-info" />,
+      color: 'bg-info',
     },
     {
       title: 'Total Budget',
       value: `$${(totalBudget / 1000000).toFixed(1)}M`,
-      icon: <TrendingUp className="w-6 h-6 text-emerald-600" />,
-      color: 'bg-emerald-100',
+      icon: <TrendingUp className="w-6 h-6 text-success" />,
+      color: 'bg-success',
     },
     {
       title: 'Department Heads',
       value: activeManagers,
-      icon: <UserCheck className="w-6 h-6 text-purple-600" />,
-      color: 'bg-purple-100',
+      icon: <UserCheck className="w-6 h-6 text-primary" />,
+      color: 'bg-primary',
     },
   ];
 
@@ -192,26 +192,26 @@ export const AttendanceStats: React.FC<AttendanceStatsProps> = ({
       title: 'Present Today',
       value: presentToday,
       subtitle: `${attendanceRate}% attendance rate`,
-      icon: <UserCheck className="w-6 h-6 text-emerald-600" />,
-      color: 'bg-emerald-100',
+      icon: <UserCheck className="w-6 h-6 text-success" />,
+      color: 'bg-success',
     },
     {
       title: 'Absent Today',
       value: absentToday,
-      icon: <UserX className="w-6 h-6 text-red-600" />,
-      color: 'bg-red-100',
+      icon: <UserX className="w-6 h-6 text-destructive" />,
+      color: 'bg-destructive',
     },
     {
       title: 'Late Arrivals',
       value: lateToday,
-      icon: <Clock className="w-6 h-6 text-amber-600" />,
-      color: 'bg-amber-100',
+      icon: <Clock className="w-6 h-6 text-warning" />,
+      color: 'bg-warning',
     },
     {
       title: 'On Leave',
       value: onLeaveToday,
-      icon: <Calendar className="w-6 h-6 text-blue-600" />,
-      color: 'bg-blue-100',
+      icon: <Calendar className="w-6 h-6 text-info" />,
+      color: 'bg-info',
     },
   ];
 
@@ -241,26 +241,26 @@ export const LeaveStats: React.FC<LeaveStatsProps> = ({
     {
       title: 'Pending Requests',
       value: pendingRequests,
-      icon: <AlertCircle className="w-6 h-6 text-amber-600" />,
-      color: 'bg-amber-100',
+      icon: <AlertCircle className="w-6 h-6 text-warning" />,
+      color: 'bg-warning',
     },
     {
       title: 'Approved This Month',
       value: approvedThisMonth,
-      icon: <UserCheck className="w-6 h-6 text-emerald-600" />,
-      color: 'bg-emerald-100',
+      icon: <UserCheck className="w-6 h-6 text-success" />,
+      color: 'bg-success',
     },
     {
       title: 'Rejected This Month',
       value: rejectedThisMonth,
-      icon: <UserX className="w-6 h-6 text-red-600" />,
-      color: 'bg-red-100',
+      icon: <UserX className="w-6 h-6 text-destructive" />,
+      color: 'bg-destructive',
     },
     {
       title: 'Currently On Leave',
       value: employeesOnLeave,
-      icon: <Calendar className="w-6 h-6 text-[#0891B2]" />,
-      color: 'bg-[#0891B2]/10',
+      icon: <Calendar className="w-6 h-6 text-primary" />,
+      color: 'bg-primary/10',
     },
   ];
 

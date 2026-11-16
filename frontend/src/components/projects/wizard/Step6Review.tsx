@@ -42,7 +42,7 @@ interface Step6ReviewProps {
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p className="mt-1 flex items-center gap-1 text-xs text-rose-600">
+    <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
       <AlertCircle className="h-3.5 w-3.5" />
       {message}
     </p>
@@ -51,9 +51,9 @@ function FieldError({ message }: { message?: string }) {
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between border-b border-[rgba(15,23,42,0.06)] py-2 text-sm">
-      <span className="text-[#64748B]">{label}</span>
-      <span className="max-w-[60%] truncate text-right font-medium text-[#0F172A]">{value || "-"}</span>
+    <div className="flex items-center justify-between border-b border-border py-2 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="max-w-[60%] truncate text-right font-medium text-foreground">{value || "-"}</span>
     </div>
   );
 }
@@ -84,10 +84,10 @@ export function Step6Review({
 
   return (
     <div className="space-y-4">
-      <Card className="border-[rgba(15,23,42,0.08)]">
+      <Card className="border-border">
         <CardHeader className="pb-3">
-          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-            <Users className="h-4 w-4 text-[#0891B2]" />
+          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Users className="h-4 w-4 text-primary" />
             Step 6: Assignment & Review
           </CardTitle>
         </CardHeader>
@@ -127,10 +127,10 @@ export function Step6Review({
             </div>
           </div>
 
-          <div className="rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+          <div className="rounded-md border border-border p-3">
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-[#0F172A]">Crew Assignment</h4>
-              <label className="inline-flex items-center gap-2 text-xs text-[#475569]">
+              <h4 className="text-sm font-semibold text-foreground">Crew Assignment</h4>
+              <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                 <Checkbox checked={values.assignCrewLater} onCheckedChange={(checked) => setValue("assignCrewLater", Boolean(checked), { shouldValidate: true })} />
                 Assign crew later
               </label>
@@ -153,12 +153,12 @@ export function Step6Review({
                 <FieldError message={errors.crewId?.message} />
 
                 {selectedCrew ? (
-                  <div className="rounded-md bg-slate-50 p-3 text-xs text-[#475569]">
-                    <p className="font-medium text-[#0F172A]">{selectedCrew.name}</p>
+                  <div className="rounded-md bg-subtle p-3 text-xs text-muted-foreground">
+                    <p className="font-medium text-foreground">{selectedCrew.name}</p>
                     {typeof selectedCrew.memberCount === "number" ? <p>Members: {selectedCrew.memberCount}</p> : null}
                     <p>
                       Availability:{" "}
-                      <span className={selectedCrew.isAvailable === false ? "font-semibold text-rose-600" : "font-semibold text-emerald-600"}>
+                      <span className={selectedCrew.isAvailable === false ? "font-semibold text-destructive" : "font-semibold text-success"}>
                         {selectedCrew.isAvailable === false ? "Limited" : "Available"}
                       </span>
                     </p>
@@ -167,42 +167,42 @@ export function Step6Review({
                 ) : null}
               </div>
             ) : (
-              <p className="text-xs text-[#64748B]">Crew assignment can be completed later from the project detail page.</p>
+              <p className="text-xs text-muted-foreground">Crew assignment can be completed later from the project detail page.</p>
             )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <h4 className="text-sm font-semibold text-[#0F172A]">Notifications</h4>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <h4 className="text-sm font-semibold text-foreground">Notifications</h4>
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.notifyClient} onCheckedChange={(checked) => setValue("notifyClient", Boolean(checked))} />
                 Notify client after creation
               </label>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.notifyTeam} onCheckedChange={(checked) => setValue("notifyTeam", Boolean(checked))} />
                 Notify team and project manager
               </label>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.createTasksFromTemplate} onCheckedChange={(checked) => setValue("createTasksFromTemplate", Boolean(checked))} />
                 Auto-create standard task checklist
               </label>
             </div>
 
             <div className="space-y-2">
-              <h4 className="text-sm font-semibold text-[#0F172A]">Post Creation Actions</h4>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <h4 className="text-sm font-semibold text-foreground">Post Creation Actions</h4>
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.postCreateOpenProject} onCheckedChange={(checked) => setValue("postCreateOpenProject", Boolean(checked))} />
                 Open project detail after submit
               </label>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.postCreateGenerateInvoice} onCheckedChange={(checked) => setValue("postCreateGenerateInvoice", Boolean(checked))} />
                 Generate invoice draft
               </label>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.postCreateScheduleInspection} onCheckedChange={(checked) => setValue("postCreateScheduleInspection", Boolean(checked))} />
                 Schedule initial inspection
               </label>
-              <label className="inline-flex items-center gap-2 text-sm text-[#0F172A]">
+              <label className="inline-flex items-center gap-2 text-sm text-foreground">
                 <Checkbox checked={values.postCreateUploadDocuments} onCheckedChange={(checked) => setValue("postCreateUploadDocuments", Boolean(checked))} />
                 Open document upload workflow
               </label>
@@ -222,17 +222,17 @@ export function Step6Review({
         </CardContent>
       </Card>
 
-      <Card className="border-[rgba(15,23,42,0.08)]">
+      <Card className="border-border">
         <CardHeader className="pb-3">
-          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-            <ClipboardCheck className="h-4 w-4 text-[#0891B2]" />
+          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+            <ClipboardCheck className="h-4 w-4 text-primary" />
             Full Summary Review
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-md border border-[rgba(15,23,42,0.08)] p-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#64748B]">Project</h4>
+            <div className="rounded-md border border-border p-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Project</h4>
               <SummaryRow label="Project Name" value={values.projectName} />
               <SummaryRow label="Type" value={values.projectType} />
               <SummaryRow label="Property" value={values.propertyType} />
@@ -240,8 +240,8 @@ export function Step6Review({
               <SummaryRow label="Stage" value={selectedStageName} />
             </div>
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.08)] p-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#64748B]">Client & Site</h4>
+            <div className="rounded-md border border-border p-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Client & Site</h4>
               <SummaryRow label="Client Mode" value={values.clientSelection === "existing" ? "Existing Client" : "New Client"} />
               <SummaryRow label="Client" value={values.clientSelection === "existing" ? values.clientId : `${values.newClientFirstName || ""} ${values.newClientLastName || ""}`.trim()} />
               <SummaryRow label="Address" value={values.jobSiteAddress || "(From client)"} />
@@ -249,8 +249,8 @@ export function Step6Review({
               <SummaryRow label="ZIP" value={values.jobSiteZip || ""} />
             </div>
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.08)] p-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#64748B]">Scope</h4>
+            <div className="rounded-md border border-border p-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Scope</h4>
               <SummaryRow label="Roof Type" value={values.roofType} />
               <SummaryRow label="Squares" value={String(values.roofSquares || "")} />
               <SummaryRow label="Stories" value={String(values.stories || "")} />
@@ -258,8 +258,8 @@ export function Step6Review({
               <SummaryRow label="Permit" value={values.permitRequired ? `Yes (${values.permitStatus || "Pending"})` : "No"} />
             </div>
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.08)] p-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#64748B]">Financial & Assignment</h4>
+            <div className="rounded-md border border-border p-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Financial & Assignment</h4>
               <SummaryRow label="Contract Value" value={values.contractValue ? `$${Number(values.contractValue).toLocaleString()}` : ""} />
               <SummaryRow label="Start Date" value={values.estimatedStartDate || ""} />
               <SummaryRow label="End Date" value={values.estimatedEndDate || ""} />
@@ -268,20 +268,20 @@ export function Step6Review({
             </div>
           </div>
 
-          <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+          <div className="mt-4 rounded-md border border-success bg-success p-3 text-sm text-success">
             <span className="inline-flex items-center gap-1 font-medium">
               <CheckCircle2 className="h-4 w-4" />
               Ready to Create
             </span>
-            <p className="mt-1 text-xs text-emerald-700/90">
+            <p className="mt-1 text-xs text-success/90">
               Review the summary above. You can still go back to any step to adjust details before submitting.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {values.isInsuranceJob || values.projectType === "INSURANCE_CLAIM" ? (
-                <Badge className="bg-violet-100 text-violet-700">Insurance Workflow Enabled</Badge>
+                <Badge className="bg-primary text-primary">Insurance Workflow Enabled</Badge>
               ) : null}
-              {values.permitRequired ? <Badge className="bg-amber-100 text-amber-700">Permit Required</Badge> : null}
-              {values.assignCrewLater ? <Badge className="bg-slate-100 text-slate-700">Crew Assignment Pending</Badge> : null}
+              {values.permitRequired ? <Badge className="bg-warning text-warning">Permit Required</Badge> : null}
+              {values.assignCrewLater ? <Badge className="bg-sunken text-body-text">Crew Assignment Pending</Badge> : null}
             </div>
           </div>
         </CardContent>

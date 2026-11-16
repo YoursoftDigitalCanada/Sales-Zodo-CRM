@@ -29,24 +29,24 @@ export function RoofingStageRail({
             <div
               className={cn(
                 "inline-flex items-center gap-2 border px-2.5 py-1 font-medium",
-                compact ? "rounded-[5px] text-[10px]" : "rounded-[5px] text-xs",
+                compact ? "rounded-card text-[10px]" : "rounded-card text-xs",
                 isCurrent
                   ? `${meta.border} ${meta.softBg} ${meta.accentText}`
                   : isCompleted
-                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
-                    : "border-[#E2E8F0] bg-white text-[#64748B]",
+                    ? "border-success/10 bg-success/10 text-success"
+                    : "border-border bg-card text-muted-foreground",
               )}
             >
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
-                  isCurrent ? meta.dot : isCompleted ? "bg-[#16A34A]" : "bg-[#CBD5E1]",
+                  isCurrent ? meta.dot : isCompleted ? "bg-success" : "bg-border",
                 )}
               />
               <span>{compact ? meta.shortLabel : meta.label}</span>
             </div>
             {index < ROOFING_STAGE_ORDER.length - 1 ? (
-              <div className={cn("h-px w-5", isCompleted ? "bg-[#86EFAC]" : "bg-[#E2E8F0]")} />
+              <div className={cn("h-px w-5", isCompleted ? "bg-success" : "bg-sunken")} />
             ) : null}
           </div>
         );

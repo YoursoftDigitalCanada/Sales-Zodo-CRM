@@ -25,8 +25,8 @@ export function ContractContinuousEditor({ design, onChange }: {
           {fieldTokens.map((field) => <button key={field.token} type="button" onClick={() => {
             editorRef.current?.chain().focus().insertContent(field.token).run();
             setFieldsOpen(false);
-          }} className="flex w-full flex-col rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 focus:bg-slate-100">
-            <span>{field.label}</span><span className="text-xs text-slate-500">{field.token}</span>
+          }} className="flex w-full flex-col rounded px-2 py-1.5 text-left text-sm hover:bg-sunken focus:bg-sunken">
+            <span>{field.label}</span><span className="text-xs text-muted-foreground">{field.token}</span>
           </button>)}
         </PopoverContent>
       </Popover>

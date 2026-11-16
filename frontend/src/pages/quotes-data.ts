@@ -178,14 +178,14 @@ export const countRejectedOperations = (results: PromiseSettledResult<unknown>[]
 
 export const getStatusConfig = (status: string) => {
     const configs: Record<string, { bg: string; text: string; dot: string; icon: LucideIcon }> = {
-        draft: { bg: "bg-white/5", text: "text-[#475569]", dot: "bg-slate-400", icon: FileText },
-        sent: { bg: "bg-blue-100", text: "text-[#0891B2]", dot: "bg-[#0891B2]", icon: Send },
-        viewed: { bg: "bg-purple-100", text: "text-purple-600", dot: "bg-purple-500", icon: Eye },
-        signed: { bg: "bg-green-100", text: "text-green-600", dot: "bg-green-500", icon: CheckCircle2 },
-        accepted: { bg: "bg-green-100", text: "text-green-600", dot: "bg-green-500", icon: CheckCircle2 },
-        rejected: { bg: "bg-red-100", text: "text-red-600", dot: "bg-red-500", icon: XCircle },
-        declined: { bg: "bg-red-100", text: "text-red-600", dot: "bg-red-500", icon: XCircle },
-        expired: { bg: "bg-amber-100", text: "text-amber-600", dot: "bg-amber-500", icon: AlertTriangle },
+        draft: { bg: "bg-white/5", text: "text-muted-foreground", dot: "bg-muted-foreground", icon: FileText },
+        sent: { bg: "bg-info", text: "text-primary", dot: "bg-primary", icon: Send },
+        viewed: { bg: "bg-primary", text: "text-primary", dot: "bg-primary", icon: Eye },
+        signed: { bg: "bg-success", text: "text-success", dot: "bg-success", icon: CheckCircle2 },
+        accepted: { bg: "bg-success", text: "text-success", dot: "bg-success", icon: CheckCircle2 },
+        rejected: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive", icon: XCircle },
+        declined: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive", icon: XCircle },
+        expired: { bg: "bg-warning", text: "text-warning", dot: "bg-warning", icon: AlertTriangle },
     };
     return configs[status?.toLowerCase()] || configs.draft;
 };

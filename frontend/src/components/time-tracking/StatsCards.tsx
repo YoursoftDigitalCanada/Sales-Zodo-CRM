@@ -32,8 +32,8 @@ export function StatsCards({
       subtitle: "Hours tracked",
       icon: Clock,
       color: "teal",
-      bgColor: "bg-[#0891B2]/10",
-      iconColor: "text-[#0891B2]",
+      bgColor: "bg-primary/10",
+      iconColor: "text-primary",
     },
     {
       title: "This Week",
@@ -41,8 +41,8 @@ export function StatsCards({
       subtitle: `${targetProgress.toFixed(0)}% of ${targetHours}h target`,
       icon: Calendar,
       color: "blue",
-      bgColor: "bg-blue-500/10",
-      iconColor: "text-blue-500",
+      bgColor: "bg-info/10",
+      iconColor: "text-info",
       progress: targetProgress,
     },
     {
@@ -51,8 +51,8 @@ export function StatsCards({
       subtitle: "Total hours",
       icon: CalendarDays,
       color: "purple",
-      bgColor: "bg-purple-500/10",
-      iconColor: "text-purple-500",
+      bgColor: "bg-primary/10",
+      iconColor: "text-primary",
     },
     {
       title: "Billable",
@@ -60,8 +60,8 @@ export function StatsCards({
       subtitle: `${((billableSeconds / weekSeconds) * 100 || 0).toFixed(0)}% of week`,
       icon: Target,
       color: "green",
-      bgColor: "bg-green-500/10",
-      iconColor: "text-green-500",
+      bgColor: "bg-success/10",
+      iconColor: "text-success",
     },
     {
       title: "Earnings",
@@ -69,8 +69,8 @@ export function StatsCards({
       subtitle: "This week",
       icon: DollarSign,
       color: "gold",
-      bgColor: "bg-[#D97706]/10",
-      iconColor: "text-[#D97706]",
+      bgColor: "bg-warning/10",
+      iconColor: "text-warning",
     },
   ];
 
@@ -82,36 +82,36 @@ export function StatsCards({
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: index * 0.1 }}
-          className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 hover:shadow-lg transition-shadow"
+          className="bg-card rounded-card border border-border p-5 hover:shadow-lg transition-shadow"
         >
           <div className="flex items-start justify-between mb-3">
             <div className={cn("p-2.5 rounded-md", stat.bgColor)}>
               <stat.icon size={20} className={stat.iconColor} />
             </div>
             {stat.progress !== undefined && (
-              <span className="text-xs font-medium text-[#475569]">
+              <span className="text-xs font-medium text-muted-foreground">
                 {stat.progress.toFixed(0)}%
               </span>
             )}
           </div>
           
-          <h3 className="text-2xl font-bold text-[#0F172A] mb-1">{stat.value}</h3>
-          <p className="text-sm text-[#475569]">{stat.title}</p>
+          <h3 className="text-2xl font-bold text-foreground mb-1">{stat.value}</h3>
+          <p className="text-sm text-muted-foreground">{stat.title}</p>
           
           {stat.progress !== undefined && (
             <div className="mt-3">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${stat.progress}%` }}
                   transition={{ duration: 1, ease: "easeOut" }}
-                  className="h-full bg-blue-500 rounded-full"
+                  className="h-full bg-info rounded-full"
                 />
               </div>
             </div>
           )}
           
-          <p className="text-xs text-[#94A3B8] mt-2">{stat.subtitle}</p>
+          <p className="text-xs text-muted-foreground mt-2">{stat.subtitle}</p>
         </motion.div>
       ))}
     </div>

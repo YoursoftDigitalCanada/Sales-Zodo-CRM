@@ -21,7 +21,7 @@ import {
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p className="mt-1 flex items-center gap-1 text-xs text-rose-600">
+    <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
       <AlertCircle className="h-3.5 w-3.5" />
       {message}
     </p>
@@ -40,24 +40,24 @@ export function Step4Insurance() {
 
   return (
     <div className="space-y-4">
-      <Card className="border-[rgba(15,23,42,0.08)]">
+      <Card className="border-border">
         <CardHeader className="pb-3">
-          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-            <Shield className="h-4 w-4 text-[#0891B2]" />
+          <CardTitle className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Shield className="h-4 w-4 text-primary" />
             Step 4: Insurance
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex items-center justify-between rounded-md border border-[rgba(15,23,42,0.08)] px-3 py-2">
+          <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
             <div>
-              <p className="text-sm font-medium text-[#0F172A]">Is this an insurance job?</p>
-              <p className="text-xs text-[#64748B]">Enable to track claim and adjuster details.</p>
+              <p className="text-sm font-medium text-foreground">Is this an insurance job?</p>
+              <p className="text-xs text-muted-foreground">Enable to track claim and adjuster details.</p>
             </div>
             <Switch checked={isInsuranceJob} onCheckedChange={(checked) => setValue("isInsuranceJob", checked, { shouldValidate: true })} />
           </div>
 
           {!isInsuranceJob ? (
-            <p className="rounded-md border border-dashed border-[rgba(15,23,42,0.14)] p-4 text-sm text-[#64748B]">
+            <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
               Insurance step is optional. Turn on "Is this an insurance job" to capture claim details.
             </p>
           ) : (

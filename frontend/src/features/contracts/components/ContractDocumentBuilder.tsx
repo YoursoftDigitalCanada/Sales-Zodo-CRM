@@ -18,7 +18,7 @@ const sectionOptions: { type: ContractSectionType; label: string }[] = [
   { type: "CLAUSE", label: "Clause" }, { type: "BULLETS", label: "Bullets" },
   { type: "PAGE_BREAK", label: "Page break" },
 ];
-const accentColors = ["#0f766e", "#1d4ed8", "#a21caf", "#b45309", "#334155"];
+const accentColors = ["hsl(var(--brand-active))", "hsl(var(--info))", "hsl(var(--brand-active))", "hsl(var(--warning))", "hsl(var(--foreground))"];
 
 function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDropSection }: {
   section: ContractDesignSection; index: number; count: number;
@@ -66,20 +66,20 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
     }, 0);
   };
 
-  return <div ref={rootRef} data-section-id={section.id} className="border-b border-slate-200 py-4"
+  return <div ref={rootRef} data-section-id={section.id} className="border-b border-border py-4"
     onDragOver={(event) => event.preventDefault()}
     onDrop={(event: DragEvent<HTMLDivElement>) => { event.preventDefault(); onDropSection(event.dataTransfer.getData("text/plain")); }}>
     <div className="flex flex-wrap items-center gap-2">
-      <span draggable aria-label={`Drag section ${index + 1}`} className="hidden cursor-grab sm:block" onDragStart={(event) => { event.dataTransfer.setData("text/plain", section.id); event.dataTransfer.effectAllowed = "move"; }}><GripVertical aria-hidden="true" className="h-4 w-4 text-slate-400" /></span>
-      <span className="w-6 text-xs font-semibold tabular-nums text-slate-500">{String(index + 1).padStart(2, "0")}</span>
+      <span draggable aria-label={`Drag section ${index + 1}`} className="hidden cursor-grab sm:block" onDragStart={(event) => { event.dataTransfer.setData("text/plain", section.id); event.dataTransfer.effectAllowed = "move"; }}><GripVertical aria-hidden="true" className="h-4 w-4 text-muted-foreground" /></span>
+      <span className="w-6 text-xs font-semibold tabular-nums text-muted-foreground">{String(index + 1).padStart(2, "0")}</span>
       <Select value={section.type} onValueChange={changeSectionType}>
-        <SelectTrigger aria-label={`Section ${index + 1} type`} className="h-9 w-40 bg-white"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label={`Section ${index + 1} type`} className="h-9 w-40 bg-card"><SelectValue /></SelectTrigger>
         <SelectContent>{sectionOptions.map((item) => <SelectItem key={item.type} value={item.type}>{item.label}</SelectItem>)}</SelectContent>
       </Select>
-      <span className="flex-1 text-xs text-slate-500">{isBreak ? "Starts a new page" : option?.label}</span>
+      <span className="flex-1 text-xs text-muted-foreground">{isBreak ? "Starts a new page" : option?.label}</span>
       <Button type="button" variant="ghost" size="icon" title="Move up" aria-label={`Move section ${index + 1} up`} disabled={index === 0} onClick={() => onMove(-1)} className="h-8 w-8"><ArrowUp /></Button>
       <Button type="button" variant="ghost" size="icon" title="Move down" aria-label={`Move section ${index + 1} down`} disabled={index === count - 1} onClick={() => onMove(1)} className="h-8 w-8"><ArrowDown /></Button>
-      <Button type="button" variant="ghost" size="icon" title="Remove section" aria-label={`Remove section ${index + 1}`} onClick={onRemove} className="h-8 w-8 text-slate-500 hover:text-red-700"><Trash2 /></Button>
+      <Button type="button" variant="ghost" size="icon" title="Remove section" aria-label={`Remove section ${index + 1}`} onClick={onRemove} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 /></Button>
     </div>
     {!isBreak && <div className="mt-3 space-y-3 sm:pl-10">
       <div className="flex flex-wrap items-end gap-3">
@@ -90,8 +90,8 @@ function SectionEditor({ section, index, count, onChange, onMove, onRemove, onDr
         <Popover open={fieldOpen} onOpenChange={setFieldOpen}>
           <PopoverTrigger asChild><Button type="button" variant="outline" size="sm" className="mb-0.5" aria-label={`Insert field in section ${index + 1}`}><Plus />Insert field</Button></PopoverTrigger>
           <PopoverContent align="end" className="w-56 p-1">
-            {fieldTokens.map((field) => <button key={field.token} type="button" onClick={() => insertField(field.token)} className="flex w-full flex-col rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100 focus:bg-slate-100">
-              <span>{field.label}</span><span className="text-xs text-slate-500">{field.token}</span>
+            {fieldTokens.map((field) => <button key={field.token} type="button" onClick={() => insertField(field.token)} className="flex w-full flex-col rounded px-2 py-1.5 text-left text-sm hover:bg-sunken focus:bg-sunken">
+              <span>{field.label}</span><span className="text-xs text-muted-foreground">{field.token}</span>
             </button>)}
           </PopoverContent>
         </Popover>
@@ -140,54 +140,54 @@ export function ContractDocumentBuilder({ design, onChange, templates, templates
 
   return <div className="space-y-7">
     <section aria-labelledby="template-heading" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="template-heading" className="text-sm font-semibold text-slate-900">Templates</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="template-heading" className="text-sm font-semibold text-foreground">Templates</h3>
         {canCreateTemplate && <Button type="button" variant="outline" size="sm" onClick={() => { setTemplateName(""); setDialog("save"); }}><Save />Save as template</Button>}
       </div>
       <select aria-label="Document template" value={templateChoice} onChange={(event) => onApplyTemplate(event.target.value)}
-        className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600">
+        className="h-10 w-full rounded-card border border-border bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-success">
         <option value="">Choose a template or starter preset</option>
         <optgroup label="Starter presets">{starterPresets.map((preset) => <option key={preset.id} value={`preset:${preset.id}`}>{preset.name}</option>)}</optgroup>
         {templates.length > 0 && <optgroup label="Your templates">{templates.map((template) => <option key={template.id} value={`tenant:${template.id}`}>{template.name}</option>)}</optgroup>}
       </select>
-      {templatesError && <p role="alert" className="text-xs text-amber-800">{templatesError}</p>}
-      {selectedTemplate && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600"><span className="mr-auto truncate">{selectedTemplate.name}</span>
+      {templatesError && <p role="alert" className="text-xs text-warning">{templatesError}</p>}
+      {selectedTemplate && <div className="flex flex-wrap items-center gap-2 text-xs text-body-text"><span className="mr-auto truncate">{selectedTemplate.name}</span>
         {canUpdateTemplate && <Button type="button" variant="ghost" size="sm" onClick={() => { setTemplateName(selectedTemplate.name); setDialog("update"); }}>Update template</Button>}
-        {canDeleteTemplate && <Button type="button" variant="ghost" size="sm" className="text-red-700 hover:text-red-800" onClick={() => setDialog("delete")}>Delete template</Button>}
+        {canDeleteTemplate && <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDialog("delete")}>Delete template</Button>}
       </div>}
     </section>
 
-    <section aria-labelledby="appearance-heading" className="border-t border-slate-200 pt-5">
-      <h3 id="appearance-heading" className="mb-4 text-sm font-semibold text-slate-900">Appearance</h3>
+    <section aria-labelledby="appearance-heading" className="border-t border-border pt-5">
+      <h3 id="appearance-heading" className="mb-4 text-sm font-semibold text-foreground">Appearance</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2"><Label htmlFor="contract-accent">Accent color</Label><div className="flex items-center gap-2">
           {accentColors.map((color) => <button key={color} type="button" aria-label={`Accent ${color}`} aria-pressed={design.theme.accentColor.toLowerCase() === color} title={color}
             onClick={() => onChange({ ...design, theme: { ...design.theme, accentColor: color } })} style={{ backgroundColor: color }}
-            className={`h-7 w-7 shrink-0 rounded-full border-2 ${design.theme.accentColor.toLowerCase() === color ? "ring-2 ring-slate-500 ring-offset-2" : "border-white"}`} />)}
-          <input id="contract-accent" type="color" aria-label="Custom accent color" value={design.theme.accentColor} onChange={(event) => onChange({ ...design, theme: { ...design.theme, accentColor: event.target.value } })} className="h-8 w-10 cursor-pointer rounded border border-slate-200 bg-white p-0.5" />
+            className={`h-7 w-7 shrink-0 rounded-full border-2 ${design.theme.accentColor.toLowerCase() === color ? "ring-2 ring-muted-foreground ring-offset-2" : "border-card"}`} />)}
+          <input id="contract-accent" type="color" aria-label="Custom accent color" value={design.theme.accentColor} onChange={(event) => onChange({ ...design, theme: { ...design.theme, accentColor: event.target.value } })} className="h-8 w-10 cursor-pointer rounded border border-border bg-card p-0.5" />
         </div></div>
         <div className="space-y-2"><Label>Font</Label><Select value={design.theme.fontFamily} onValueChange={(fontFamily: ContractDesign["theme"]["fontFamily"]) => onChange({ ...design, theme: { ...design.theme, fontFamily } })}>
-          <SelectTrigger aria-label="Document font" className="bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="helvetica">Helvetica</SelectItem><SelectItem value="times">Times</SelectItem><SelectItem value="courier">Courier</SelectItem></SelectContent>
+          <SelectTrigger aria-label="Document font" className="bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="helvetica">Helvetica</SelectItem><SelectItem value="times">Times</SelectItem><SelectItem value="courier">Courier</SelectItem></SelectContent>
         </Select></div>
         <div className="space-y-2"><Label>Page size</Label><Select value={design.theme.pageSize} onValueChange={(pageSize: ContractDesign["theme"]["pageSize"]) => onChange({ ...design, theme: { ...design.theme, pageSize } })}>
-          <SelectTrigger aria-label="Page size" className="bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="A4">A4</SelectItem><SelectItem value="LETTER">Letter</SelectItem></SelectContent>
+          <SelectTrigger aria-label="Page size" className="bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="A4">A4</SelectItem><SelectItem value="LETTER">Letter</SelectItem></SelectContent>
         </Select></div>
-        <div className="flex items-center justify-between gap-4 sm:pl-2"><Label htmlFor="contract-show-logo">Show company logo</Label><Switch id="contract-show-logo" checked={design.theme.showLogo} onCheckedChange={(showLogo) => onChange({ ...design, theme: { ...design.theme, showLogo } })} className="data-[state=checked]:bg-teal-700" /></div>
+        <div className="flex items-center justify-between gap-4 sm:pl-2"><Label htmlFor="contract-show-logo">Show company logo</Label><Switch id="contract-show-logo" checked={design.theme.showLogo} onCheckedChange={(showLogo) => onChange({ ...design, theme: { ...design.theme, showLogo } })} className="data-[state=checked]:bg-success" /></div>
       </div>
     </section>
 
-    <section aria-labelledby="sections-heading" className="border-t border-slate-200 pt-5">
-      <div className="flex items-center justify-between gap-3"><h3 id="sections-heading" className="text-sm font-semibold text-slate-900">Document sections</h3>
+    <section aria-labelledby="sections-heading" className="border-t border-border pt-5">
+      <div className="flex items-center justify-between gap-3"><h3 id="sections-heading" className="text-sm font-semibold text-foreground">Document sections</h3>
         <div className="relative"><Plus aria-hidden="true" className="pointer-events-none absolute left-2 top-2.5 h-4 w-4" />
-          <select aria-label="Add section" value="" onChange={(event) => addSection(event.target.value as ContractSectionType)} className="h-9 max-w-40 cursor-pointer rounded-md border border-slate-200 bg-white pl-8 pr-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-600">
+          <select aria-label="Add section" value="" onChange={(event) => addSection(event.target.value as ContractSectionType)} className="h-9 max-w-40 cursor-pointer rounded-card border border-border bg-card pl-8 pr-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-success">
             <option value="" disabled>Add section</option>{sectionOptions.map((item) => <option key={item.type} value={item.type}>{item.label}</option>)}
           </select>
         </div>
       </div>
-      <div className="mt-3 border-t border-slate-200">{design.sections.map((section, index) => <SectionEditor key={section.id} section={section} index={index} count={design.sections.length}
+      <div className="mt-3 border-t border-border">{design.sections.map((section, index) => <SectionEditor key={section.id} section={section} index={index} count={design.sections.length}
         onChange={(next) => updateSection(section.id, next)} onMove={(direction) => moveSection(section.id, index + direction)}
         onRemove={() => onChange({ ...design, sections: design.sections.filter((item) => item.id !== section.id) })}
         onDropSection={(sourceId) => moveSection(sourceId, index)} />)}</div>
-      {design.sections.length === 0 && <p className="py-5 text-sm text-slate-500">No sections yet.</p>}
+      {design.sections.length === 0 && <p className="py-5 text-sm text-muted-foreground">No sections yet.</p>}
     </section>
 
     <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open && !templateBusy) setDialog(null); }}>
@@ -195,7 +195,7 @@ export function ContractDocumentBuilder({ design, onChange, templates, templates
         <DialogDescription>{dialog === "delete" ? `Delete ${selectedTemplate?.name || "this template"}? Existing contracts will keep their document design.` : "The current document sections and appearance will be saved for your workspace."}</DialogDescription></DialogHeader>
         {dialog !== "delete" && <div className="space-y-2"><Label htmlFor="contract-template-name">Template name</Label><Input id="contract-template-name" value={templateName} maxLength={120} onChange={(event) => setTemplateName(event.target.value)} /></div>}
         <DialogFooter><Button type="button" variant="outline" disabled={templateBusy} onClick={() => setDialog(null)}>Cancel</Button>
-          <Button type="button" disabled={templateBusy || (dialog !== "delete" && !templateName.trim())} onClick={() => void submitTemplateAction()} className={dialog === "delete" ? "bg-red-700 hover:bg-red-800" : "bg-teal-700 hover:bg-teal-800"}>{dialog === "delete" ? "Delete template" : dialog === "update" ? "Update template" : "Save template"}</Button>
+          <Button type="button" disabled={templateBusy || (dialog !== "delete" && !templateName.trim())} onClick={() => void submitTemplateAction()} className={dialog === "delete" ? "bg-destructive hover:bg-destructive" : "bg-success hover:bg-success"}>{dialog === "delete" ? "Delete template" : dialog === "update" ? "Update template" : "Save template"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

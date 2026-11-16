@@ -183,25 +183,25 @@ interface EventCategory {
 // ============================================
 
 const eventCategories: EventCategory[] = [
-  { id: "work", name: "Work", color: "#3B82F6", icon: Briefcase },
-  { id: "meeting", name: "Meeting", color: "#8B5CF6", icon: Users },
-  { id: "personal", name: "Personal", color: "#10B981", icon: User },
-  { id: "client", name: "Client", color: "#F59E0B", icon: Building2 },
-  { id: "deadline", name: "Deadline", color: "#EF4444", icon: Target },
+  { id: "work", name: "Work", color: "hsl(var(--info))", icon: Briefcase },
+  { id: "meeting", name: "Meeting", color: "hsl(var(--primary))", icon: Users },
+  { id: "personal", name: "Personal", color: "hsl(var(--success))", icon: User },
+  { id: "client", name: "Client", color: "hsl(var(--warning))", icon: Building2 },
+  { id: "deadline", name: "Deadline", color: "hsl(var(--destructive))", icon: Target },
   { id: "holiday", name: "Holiday", color: "#EC4899", icon: PartyPopper },
-  { id: "travel", name: "Travel", color: "#06B6D4", icon: Plane },
-  { id: "training", name: "Training", color: "#84CC16", icon: GraduationCap },
+  { id: "travel", name: "Travel", color: "hsl(var(--info))", icon: Plane },
+  { id: "training", name: "Training", color: "hsl(var(--success))", icon: GraduationCap },
 ];
 
 const eventColors = [
-  { id: "blue", color: "#3B82F6", name: "Blue" },
-  { id: "purple", color: "#8B5CF6", name: "Purple" },
-  { id: "green", color: "#10B981", name: "Green" },
-  { id: "yellow", color: "#F59E0B", name: "Yellow" },
-  { id: "red", color: "#EF4444", name: "Red" },
+  { id: "blue", color: "hsl(var(--info))", name: "Blue" },
+  { id: "purple", color: "hsl(var(--primary))", name: "Purple" },
+  { id: "green", color: "hsl(var(--success))", name: "Green" },
+  { id: "yellow", color: "hsl(var(--warning))", name: "Yellow" },
+  { id: "red", color: "hsl(var(--destructive))", name: "Red" },
   { id: "pink", color: "#EC4899", name: "Pink" },
-  { id: "teal", color: "#6637F4", name: "Teal" },
-  { id: "orange", color: "#F97316", name: "Orange" },
+  { id: "teal", color: "hsl(var(--primary))", name: "Teal" },
+  { id: "orange", color: "hsl(var(--warning))", name: "Orange" },
 ];
 
 const toBackendEventType = (event: Partial<CalendarEvent>) => {
@@ -361,17 +361,17 @@ const MiniCalendar = ({
   };
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
+    <div className="bg-card rounded-card border border-border p-4 shadow-card">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-[#0F172A]">
+        <h3 className="font-semibold text-foreground">
           {viewDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
         </h3>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
+            className="h-7 w-7 rounded-full hover:bg-sunken transition-colors duration-150"
             onClick={() => setViewDate(new Date(year, month - 1, 1))}
           >
             <ChevronLeft size={16} />
@@ -379,7 +379,7 @@ const MiniCalendar = ({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
+            className="h-7 w-7 rounded-full hover:bg-sunken transition-colors duration-150"
             onClick={() => setViewDate(new Date(year, month + 1, 1))}
           >
             <ChevronRight size={16} />
@@ -392,7 +392,7 @@ const MiniCalendar = ({
         {dayNames.map((day) => (
           <div
             key={day}
-            className="text-center text-xs font-semibold text-[#475569] py-1"
+            className="text-center text-xs font-semibold text-muted-foreground py-1"
           >
             {day}
           </div>
@@ -412,19 +412,19 @@ const MiniCalendar = ({
               onClick={() => onDateSelect(date)}
               className={cn(
                 "relative h-8 w-8 rounded-full text-sm font-medium transition-all duration-150",
-                !isCurrentMonth && "text-[#CBD5E1]",
-                isCurrentMonth && !isSelected && !isTodayDate && "text-[#475569] hover:bg-gray-100",
-                isTodayDate && !isSelected && "bg-[#6637F4] text-white font-bold",
-                isSelected && !isTodayDate && "bg-[#6637F4]/15 text-[#6637F4] font-bold",
-                isSelected && isTodayDate && "bg-[#6637F4] text-white font-bold ring-2 ring-[#6637F4]/30 ring-offset-1"
+                !isCurrentMonth && "text-muted-foreground",
+                isCurrentMonth && !isSelected && !isTodayDate && "text-muted-foreground hover:bg-sunken",
+                isTodayDate && !isSelected && "bg-primary text-primary-foreground font-bold",
+                isSelected && !isTodayDate && "bg-primary/15 text-primary font-bold",
+                isSelected && isTodayDate && "bg-primary text-primary-foreground font-bold ring-2 ring-primary/30 ring-offset-1"
               )}
             >
               {day}
               {hasEvent && !isSelected && !isTodayDate && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#6637F4]" />
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-primary" />
               )}
               {hasEvent && isTodayDate && !isSelected && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-white" />
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-card" />
               )}
             </button>
           );
@@ -432,10 +432,10 @@ const MiniCalendar = ({
       </div>
 
       {/* Quick Actions */}
-      <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="mt-4 pt-4 border-t border-border">
         <Button
           variant="ghost"
-          className="w-full justify-start text-sm text-[#475569] hover:text-[#6637F4] rounded-md transition-colors duration-150"
+          className="w-full justify-start text-sm text-muted-foreground hover:text-primary rounded-md transition-colors duration-150"
           onClick={() => onDateSelect(new Date())}
         >
           <CalendarIcon size={14} className="mr-2" />
@@ -467,20 +467,20 @@ const UpcomingEvents = ({
     .slice(0, 5);
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-      <h3 className="font-semibold text-[#0F172A] mb-4">Upcoming {entityLabel}s</h3>
+    <div className="bg-card rounded-card border border-border p-4 shadow-card">
+      <h3 className="font-semibold text-foreground mb-4">Upcoming {entityLabel}s</h3>
 
       {upcomingEvents.length === 0 ? (
-        <div className="text-center py-8 px-4 bg-gradient-to-b from-[#F0EEFF] to-white rounded-xl">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#6637F4]/10 flex items-center justify-center">
-            <CalendarIcon size={32} className="text-[#6637F4]" />
+        <div className="text-center py-8 px-4 bg-gradient-to-b from-brand-surface to-card rounded-xl">
+          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-primary/10 flex items-center justify-center">
+            <CalendarIcon size={32} className="text-primary" />
           </div>
-          <p className="text-sm font-semibold text-[#0F172A] mb-1">No upcoming {entityLabel.toLowerCase()}s</p>
-          <p className="text-xs text-[#94A3B8] mb-4">Your schedule is clear!</p>
+          <p className="text-sm font-semibold text-foreground mb-1">No upcoming {entityLabel.toLowerCase()}s</p>
+          <p className="text-xs text-muted-foreground mb-4">Your schedule is clear!</p>
           {onCreateEvent && (
             <button
               onClick={onCreateEvent}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#6637F4] hover:bg-[#6637F4]/90 text-white text-sm font-medium rounded-lg transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-brand-active text-primary-foreground text-sm font-medium rounded-lg transition-colors duration-150"
             >
               <Plus size={14} />
               Schedule {entityLabel}
@@ -498,7 +498,7 @@ const UpcomingEvents = ({
                 key={event.id}
                 whileHover={{ x: 4 }}
                 onClick={() => onEventClick(event)}
-                className="flex items-start gap-3 p-3 rounded-md hover:bg-[#F7F7FB] cursor-pointer transition-colors"
+                className="flex items-start gap-3 p-3 rounded-md hover:bg-background cursor-pointer transition-colors"
               >
                 <div
                   className="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0"
@@ -507,8 +507,8 @@ const UpcomingEvents = ({
                   <CategoryIcon size={18} style={{ color: event.color }} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-[#0F172A] truncate">{event.title}</p>
-                  <div className="flex items-center gap-2 text-xs text-[#94A3B8] mt-1">
+                  <p className="font-medium text-foreground truncate">{event.title}</p>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
                     <Clock size={12} />
                     <span>
                       {isToday(event.start) ? "Today" : formatShortDate(event.start)}
@@ -516,14 +516,14 @@ const UpcomingEvents = ({
                     </span>
                   </div>
                   {event.location && (
-                    <div className="flex items-center gap-2 text-xs text-[#475569] mt-1">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
                       <MapPin size={12} />
                       <span className="truncate">{event.location}</span>
                     </div>
                   )}
                 </div>
                 {event.priority === "high" && (
-                  <span className="px-2 py-0.5 bg-red-100 text-red-600 text-xs font-medium rounded">
+                  <span className="px-2 py-0.5 bg-destructive text-destructive text-xs font-medium rounded">
                     High
                   </span>
                 )}
@@ -548,8 +548,8 @@ const CategoryFilter = ({
   onToggleCategory: (categoryId: string) => void;
 }) => {
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-      <h3 className="font-semibold text-[#0F172A] mb-4">Categories</h3>
+    <div className="bg-card rounded-card border border-border p-4 shadow-card">
+      <h3 className="font-semibold text-foreground mb-4">Categories</h3>
       <div className="space-y-2">
         {eventCategories.map((category) => {
           const CategoryIcon = category.icon;
@@ -562,8 +562,8 @@ const CategoryFilter = ({
               className={cn(
                 "w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all duration-150",
                 isSelected
-                  ? "bg-white/5"
-                  : "hover:bg-[#F7F7FB] opacity-60 hover:opacity-100"
+                  ? "bg-subtle"
+                  : "hover:bg-background opacity-60 hover:opacity-100"
               )}
             >
               <div
@@ -571,10 +571,10 @@ const CategoryFilter = ({
                 style={{ backgroundColor: category.color }}
               />
               <CategoryIcon size={16} style={{ color: category.color }} />
-              <span className="text-sm font-medium text-[#0F172A] flex-1 text-left">
+              <span className="text-sm font-medium text-foreground flex-1 text-left">
                 {category.name}
               </span>
-              {isSelected && <Check size={14} className="text-[#6637F4]" />}
+              {isSelected && <Check size={14} className="text-primary" />}
             </button>
           );
         })}
@@ -624,14 +624,14 @@ const EventCard = ({
       <div className="flex items-start gap-2">
         <CategoryIcon size={14} style={{ color: event.color }} className="mt-0.5 flex-shrink-0" />
         <div className="flex-1 min-w-0">
-          <p className="font-medium text-[#0F172A] text-sm truncate">{event.title}</p>
+          <p className="font-medium text-foreground text-sm truncate">{event.title}</p>
           {!event.allDay && (
-            <p className="text-xs text-[#94A3B8] mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               {formatTime(event.start)} - {formatTime(event.end)}
             </p>
           )}
           {event.location && (
-            <div className="flex items-center gap-1 text-xs text-[#475569] mt-1">
+            <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
               <MapPin size={10} />
               <span className="truncate">{event.location}</span>
             </div>
@@ -642,16 +642,16 @@ const EventCard = ({
         <div className="flex items-center gap-1 mt-2">
           <div className="flex -space-x-2">
             {event.attendees.slice(0, 3).map((attendee) => (
-              <Avatar key={attendee.id} className="h-5 w-5 border border-white">
+              <Avatar key={attendee.id} className="h-5 w-5 border border-card">
                 <AvatarImage src={attendee.avatar} />
-                <AvatarFallback className="text-[8px] bg-slate-200">
+                <AvatarFallback className="text-[8px] bg-border">
                   {getInitials(attendee.name)}
                 </AvatarFallback>
               </Avatar>
             ))}
           </div>
           {event.attendees.length > 3 && (
-            <span className="text-xs text-[#475569]">+{event.attendees.length - 3}</span>
+            <span className="text-xs text-muted-foreground">+{event.attendees.length - 3}</span>
           )}
         </div>
       )}
@@ -726,15 +726,15 @@ const MonthView = ({
   };
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
       {/* Day Headers */}
-      <div className="grid grid-cols-7 border-b border-[rgba(15,23,42,0.06)]">
+      <div className="grid grid-cols-7 border-b border-border">
         {dayNames.map((day, idx) => (
           <div
             key={day}
             className={cn(
-              "px-4 py-3 text-sm font-semibold text-[#475569] text-center bg-[#F7F7FB]",
-              (idx === 0 || idx === 6) && "bg-gray-100/80"
+              "px-4 py-3 text-sm font-semibold text-muted-foreground text-center bg-background",
+              (idx === 0 || idx === 6) && "bg-sunken/80"
             )}
           >
             {day}
@@ -755,11 +755,11 @@ const MonthView = ({
               key={index}
               onClick={() => onDateClick(date)}
               className={cn(
-                "group min-h-[120px] p-2 border-b border-r border-[rgba(15,23,42,0.06)] cursor-pointer transition-all duration-150",
-                !isCurrentMonth && "bg-[#F7F7FB]/50",
-                isCurrentMonth && "hover:bg-gray-50",
-                isWeekend && isCurrentMonth && "bg-gray-50/50",
-                isTodayDate && "border-l-2 border-l-[#6637F4]/40 bg-[#6637F4]/[0.03]",
+                "group min-h-[120px] p-2 border-b border-r border-border cursor-pointer transition-all duration-150",
+                !isCurrentMonth && "bg-background/50",
+                isCurrentMonth && "hover:bg-subtle",
+                isWeekend && isCurrentMonth && "bg-subtle/50",
+                isTodayDate && "border-l-2 border-l-primary/40 bg-primary/[0.03]",
                 isPast && "opacity-60"
               )}
             >
@@ -768,23 +768,23 @@ const MonthView = ({
                 <span
                   className={cn(
                     "w-7 h-7 flex items-center justify-center rounded-full text-sm font-medium transition-colors duration-150",
-                    !isCurrentMonth && "text-[#CBD5E1]",
-                    isCurrentMonth && "text-[#0F172A]",
-                    isTodayDate && "bg-[#6637F4] text-white"
+                    !isCurrentMonth && "text-muted-foreground",
+                    isCurrentMonth && "text-foreground",
+                    isTodayDate && "bg-primary text-primary-foreground"
                   )}
                 >
                   {day}
                 </span>
                 <div className="flex items-center gap-1">
                   {dayEvents.length > 2 && (
-                    <span className="text-xs text-[#475569]">
+                    <span className="text-xs text-muted-foreground">
                       +{dayEvents.length - 2} more
                     </span>
                   )}
                   {isCurrentMonth && onAddEvent && (
                     <button
                       onClick={(e) => { e.stopPropagation(); onAddEvent(date); }}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 w-6 h-6 rounded-md bg-[#6637F4]/10 hover:bg-[#6637F4]/20 flex items-center justify-center text-[#6637F4]"
+                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 w-6 h-6 rounded-md bg-primary/10 hover:bg-primary/20 flex items-center justify-center text-primary"
                       aria-label={`Add event on ${date.toDateString()}`}
                     >
                       <Plus size={12} />
@@ -859,25 +859,25 @@ const WeekView = ({
   };
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
       {/* Header */}
-      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="p-3 bg-[#F7F7FB]" />
+      <div className="grid grid-cols-8 border-b border-border">
+        <div className="p-3 bg-background" />
         {weekDays.map((date, index) => (
           <div
             key={index}
             className={cn(
-              "p-3 text-center border-l border-[rgba(15,23,42,0.06)]",
-              isToday(date) && "bg-[#6637F4]/5"
+              "p-3 text-center border-l border-border",
+              isToday(date) && "bg-primary/5"
             )}
           >
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-muted-foreground">
               {date.toLocaleDateString("en-US", { weekday: "short" })}
             </p>
             <p
               className={cn(
                 "text-lg font-semibold",
-                isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
+                isToday(date) ? "text-primary" : "text-foreground"
               )}
             >
               {date.getDate()}
@@ -887,8 +887,8 @@ const WeekView = ({
       </div>
 
       {/* All Day Events Row */}
-      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-center">
+      <div className="grid grid-cols-8 border-b border-border">
+        <div className="p-2 bg-background text-xs text-muted-foreground text-center">
           All Day
         </div>
         {weekDays.map((date, index) => {
@@ -896,7 +896,7 @@ const WeekView = ({
           return (
             <div
               key={index}
-              className="p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[40px]"
+              className="p-1 border-l border-border min-h-[40px]"
             >
               {allDayEvents.map((event) => (
                 <div
@@ -916,8 +916,8 @@ const WeekView = ({
       {/* Time Grid */}
       <div className="max-h-[600px] overflow-y-auto">
         {hours.map((hour) => (
-          <div key={hour} className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-            <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-right pr-3">
+          <div key={hour} className="grid grid-cols-8 border-b border-border">
+            <div className="p-2 bg-background text-xs text-muted-foreground text-right pr-3">
               {hour === 0
                 ? "12 AM"
                 : hour < 12
@@ -932,8 +932,8 @@ const WeekView = ({
                 <div
                   key={index}
                   className={cn(
-                    "p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[50px]",
-                    isToday(date) && "bg-[#6637F4]/5"
+                    "p-1 border-l border-border min-h-[50px]",
+                    isToday(date) && "bg-primary/5"
                   )}
                 >
                   {hourEvents.map((event) => (
@@ -986,25 +986,25 @@ const DayView = ({
   };
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
       {/* Header */}
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
+      <div className="p-4 border-b border-border bg-background">
         <div className="flex items-center justify-center gap-3">
           <span
             className={cn(
               "w-12 h-12 flex items-center justify-center rounded-md text-xl sm:text-2xl font-bold",
               isToday(currentDate)
-                ? "bg-[#6637F4] text-white"
-                : "bg-slate-200 text-[#0F172A]"
+                ? "bg-primary text-primary-foreground"
+                : "bg-border text-foreground"
             )}
           >
             {currentDate.getDate()}
           </span>
           <div>
-            <p className="font-semibold text-[#0F172A]">
+            <p className="font-semibold text-foreground">
               {currentDate.toLocaleDateString("en-US", { weekday: "long" })}
             </p>
-            <p className="text-sm text-[#94A3B8]">
+            <p className="text-sm text-muted-foreground">
               {currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
             </p>
           </div>
@@ -1013,8 +1013,8 @@ const DayView = ({
 
       {/* All Day Events */}
       {allDayEvents.length > 0 && (
-        <div className="p-3 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]/50">
-          <p className="text-xs text-[#94A3B8] mb-2">All Day</p>
+        <div className="p-3 border-b border-border bg-background/50">
+          <p className="text-xs text-muted-foreground mb-2">All Day</p>
           <div className="space-y-2">
             {allDayEvents.map((event) => (
               <EventCard
@@ -1035,9 +1035,9 @@ const DayView = ({
           return (
             <div
               key={hour}
-              className="flex border-b border-[rgba(15,23,42,0.06)] min-h-[60px]"
+              className="flex border-b border-border min-h-[60px]"
             >
-              <div className="w-20 p-3 bg-[#F7F7FB] text-sm text-[#94A3B8] text-right flex-shrink-0">
+              <div className="w-20 p-3 bg-background text-sm text-muted-foreground text-right flex-shrink-0">
                 {hour === 0
                   ? "12 AM"
                   : hour < 12
@@ -1098,13 +1098,13 @@ const AgendaView = ({
   );
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
       <div className="max-h-[700px] overflow-y-auto">
         {dateKeys.length === 0 ? (
           <div className="p-12 text-center">
-            <CalendarIcon size={48} className="text-[#475569] mx-auto mb-3" />
-            <p className="text-[#94A3B8] font-medium">No events to display</p>
-            <p className="text-[#475569] text-sm">Try adjusting your filters</p>
+            <CalendarIcon size={48} className="text-muted-foreground mx-auto mb-3" />
+            <p className="text-muted-foreground font-medium">No events to display</p>
+            <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
           </div>
         ) : (
           dateKeys.map((dateKey) => {
@@ -1112,12 +1112,12 @@ const AgendaView = ({
             const dayEvents = groupedEvents[dateKey];
 
             return (
-              <div key={dateKey} className="border-b border-[rgba(15,23,42,0.06)] last:border-0">
+              <div key={dateKey} className="border-b border-border last:border-0">
                 {/* Date Header */}
                 <div
                   className={cn(
-                    "sticky top-0 px-4 py-3 bg-[#F7F7FB] border-b border-[rgba(15,23,42,0.06)]",
-                    isToday(date) && "bg-[#6637F4]/10"
+                    "sticky top-0 px-4 py-3 bg-background border-b border-border",
+                    isToday(date) && "bg-primary/10"
                   )}
                 >
                   <div className="flex items-center gap-3">
@@ -1125,8 +1125,8 @@ const AgendaView = ({
                       className={cn(
                         "w-10 h-10 flex items-center justify-center rounded-md font-bold",
                         isToday(date)
-                          ? "bg-[#6637F4] text-white"
-                          : "bg-white text-[#0F172A] border border-[rgba(15,23,42,0.06)]"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-card text-foreground border border-border"
                       )}
                     >
                       {date.getDate()}
@@ -1135,14 +1135,14 @@ const AgendaView = ({
                       <p
                         className={cn(
                           "font-semibold",
-                          isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
+                          isToday(date) ? "text-primary" : "text-foreground"
                         )}
                       >
                         {isToday(date)
                           ? "Today"
                           : date.toLocaleDateString("en-US", { weekday: "long" })}
                       </p>
-                      <p className="text-sm text-[#94A3B8]">
+                      <p className="text-sm text-muted-foreground">
                         {date.toLocaleDateString("en-US", {
                           month: "long",
                           day: "numeric",
@@ -1150,7 +1150,7 @@ const AgendaView = ({
                         })}
                       </p>
                     </div>
-                    <span className="ml-auto text-sm text-[#475569]">
+                    <span className="ml-auto text-sm text-muted-foreground">
                       {dayEvents.length} event{dayEvents.length !== 1 && "s"}
                     </span>
                   </div>
@@ -1167,18 +1167,18 @@ const AgendaView = ({
                         key={event.id}
                         whileHover={{ x: 4 }}
                         onClick={() => onEventClick(event)}
-                        className="flex items-start gap-4 p-4 rounded-md hover:bg-[#F7F7FB] cursor-pointer transition-colors group"
+                        className="flex items-start gap-4 p-4 rounded-md hover:bg-background cursor-pointer transition-colors group"
                       >
                         {/* Time */}
                         <div className="w-20 flex-shrink-0 text-right">
                           {event.allDay ? (
-                            <span className="text-sm text-[#475569]">All Day</span>
+                            <span className="text-sm text-muted-foreground">All Day</span>
                           ) : (
                             <>
-                              <p className="text-sm font-medium text-[#0F172A]">
+                              <p className="text-sm font-medium text-foreground">
                                 {formatTime(event.start)}
                               </p>
-                              <p className="text-xs text-[#475569]">
+                              <p className="text-xs text-muted-foreground">
                                 {formatTime(event.end)}
                               </p>
                             </>
@@ -1195,17 +1195,17 @@ const AgendaView = ({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between">
                             <div>
-                              <h4 className="font-semibold text-[#0F172A] group-hover:text-[#6637F4] transition-colors">
+                              <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors">
                                 {event.title}
                               </h4>
                               {event.description && (
-                                <p className="text-sm text-[#94A3B8] mt-1 line-clamp-2">
+                                <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
                                   {event.description}
                                 </p>
                               )}
                             </div>
                             {event.priority === "high" && (
-                              <span className="px-2 py-1 bg-red-100 text-red-600 text-xs font-medium rounded-md">
+                              <span className="px-2 py-1 bg-destructive text-destructive text-xs font-medium rounded-md">
                                 High Priority
                               </span>
                             )}
@@ -1214,19 +1214,19 @@ const AgendaView = ({
                           {/* Meta */}
                           <div className="flex items-center flex-wrap gap-3 mt-3">
                             {event.location && (
-                              <div className="flex items-center gap-1 text-sm text-[#94A3B8]">
+                              <div className="flex items-center gap-1 text-sm text-muted-foreground">
                                 <MapPin size={14} />
                                 <span>{event.location}</span>
                               </div>
                             )}
                             {event.meetingLink && (
-                              <div className="flex items-center gap-1 text-sm text-blue-500">
+                              <div className="flex items-center gap-1 text-sm text-info">
                                 <Video size={14} />
                                 <span>Video Call</span>
                               </div>
                             )}
                             {!event.allDay && (
-                              <div className="flex items-center gap-1 text-sm text-[#475569]">
+                              <div className="flex items-center gap-1 text-sm text-muted-foreground">
                                 <Clock size={14} />
                                 <span>{getEventDuration(event.start, event.end)}</span>
                               </div>
@@ -1240,17 +1240,17 @@ const AgendaView = ({
                                 {event.attendees.slice(0, 5).map((attendee) => (
                                   <Avatar
                                     key={attendee.id}
-                                    className="h-6 w-6 border-2 border-white"
+                                    className="h-6 w-6 border-2 border-card"
                                   >
                                     <AvatarImage src={attendee.avatar} />
-                                    <AvatarFallback className="text-xs bg-slate-200">
+                                    <AvatarFallback className="text-xs bg-border">
                                       {getInitials(attendee.name)}
                                     </AvatarFallback>
                                   </Avatar>
                                 ))}
                               </div>
                               {event.attendees.length > 5 && (
-                                <span className="text-xs text-[#475569]">
+                                <span className="text-xs text-muted-foreground">
                                   +{event.attendees.length - 5} more
                                 </span>
                               )}
@@ -1306,7 +1306,7 @@ const EventFormDialog = ({
     endTime: "10:00",
     allDay: false,
     category: meetingOnly ? "meeting" : "work",
-    color: meetingOnly ? "#8B5CF6" : "#3B82F6",
+    color: meetingOnly ? "hsl(var(--primary))" : "hsl(var(--info))",
     location: "",
     meetingLink: "",
     attending: "Yes" as CalendarEvent["attending"],
@@ -1372,7 +1372,7 @@ const EventFormDialog = ({
         endTime: "10:00",
         allDay: false,
         category: meetingOnly ? "meeting" : "work",
-        color: meetingOnly ? "#8B5CF6" : "#3B82F6",
+        color: meetingOnly ? "hsl(var(--primary))" : "hsl(var(--info))",
         location: "",
         meetingLink: "",
         attending: "Yes",
@@ -1427,12 +1427,12 @@ const EventFormDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0EEFF] sticky top-0 bg-white z-10">
+        <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {event ? `Edit ${meetingOnly ? "Meeting" : "Event"}` : `Create ${meetingOnly ? "Meeting" : "Event"}`}
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               {event
                 ? `Update ${meetingOnly ? "meeting" : "event"} details`
                 : `Add a new ${meetingOnly ? "meeting" : "event"} to your schedule`}
@@ -1443,8 +1443,8 @@ const EventFormDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Title */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              {meetingOnly ? "Meeting" : "Event"} Title <span className="text-red-500">*</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              {meetingOnly ? "Meeting" : "Event"} Title <span className="text-destructive">*</span>
             </Label>
             <Input
               value={formData.title}
@@ -1457,7 +1457,7 @@ const EventFormDialog = ({
 
           {/* Description */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Description</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
             <Textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -1468,22 +1468,22 @@ const EventFormDialog = ({
           </div>
 
           {/* All Day Toggle */}
-          <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-md">
+          <div className="flex items-center justify-between p-3 bg-background rounded-md">
             <div className="flex items-center gap-3">
-              <CalendarDays size={18} className="text-[#94A3B8]" />
-              <span className="font-medium text-[#0F172A]">All Day Event</span>
+              <CalendarDays size={18} className="text-muted-foreground" />
+              <span className="font-medium text-foreground">All Day Event</span>
             </div>
             <Switch
               checked={formData.allDay}
               onCheckedChange={(checked) => setFormData({ ...formData, allDay: checked })}
-              className="data-[state=checked]:bg-[#6637F4]"
+              className="data-[state=checked]:bg-primary"
             />
           </div>
 
           {/* Date & Time */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Start Date</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Start Date</Label>
               <Input
                 type="date"
                 value={formData.startDate}
@@ -1493,7 +1493,7 @@ const EventFormDialog = ({
             </div>
             {!formData.allDay && (
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Start Time</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Start Time</Label>
                 <Input
                   type="time"
                   value={formData.startTime}
@@ -1506,7 +1506,7 @@ const EventFormDialog = ({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">End Date</Label>
+              <Label className="text-sm font-medium text-muted-foreground">End Date</Label>
               <Input
                 type="date"
                 value={formData.endDate}
@@ -1516,7 +1516,7 @@ const EventFormDialog = ({
             </div>
             {!formData.allDay && (
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">End Time</Label>
+                <Label className="text-sm font-medium text-muted-foreground">End Time</Label>
                 <Input
                   type="time"
                   value={formData.endTime}
@@ -1530,7 +1530,7 @@ const EventFormDialog = ({
           {/* Category & Color */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Category</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Category</Label>
               <Select
                 value={formData.category}
                 onValueChange={(val) => {
@@ -1558,7 +1558,7 @@ const EventFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Color</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Color</Label>
               <div className="flex items-center gap-2 h-11">
                 {eventColors.map((c) => (
                   <button
@@ -1567,7 +1567,7 @@ const EventFormDialog = ({
                     onClick={() => setFormData({ ...formData, color: c.color })}
                     className={cn(
                       "w-7 h-7 rounded-md transition-all",
-                      formData.color === c.color && "ring-2 ring-offset-2 ring-[#6637F4]"
+                      formData.color === c.color && "ring-2 ring-offset-2 ring-primary"
                     )}
                     style={{ backgroundColor: c.color }}
                   />
@@ -1578,7 +1578,7 @@ const EventFormDialog = ({
 
           {/* Location */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Location</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Location</Label>
             <AddressAutocompleteInput
               value={formData.location}
               onValueChange={(value) => setFormData({ ...formData, location: value })}
@@ -1590,15 +1590,15 @@ const EventFormDialog = ({
               }
               placeholder="Add location"
               className="h-11 rounded-md"
-              iconClassName="text-[#475569]"
+              iconClassName="text-muted-foreground"
             />
           </div>
 
           {/* Meeting Link */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Meeting Link</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Meeting Link</Label>
             <div className="relative">
-              <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={formData.meetingLink}
                 onChange={(e) => setFormData({ ...formData, meetingLink: e.target.value })}
@@ -1611,7 +1611,7 @@ const EventFormDialog = ({
           {/* CRM Event Fields */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Attending</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Attending</Label>
               <Select
                 value={formData.attending || "Yes"}
                 onValueChange={(val) => setFormData({ ...formData, attending: val as CalendarEvent["attending"] })}
@@ -1627,7 +1627,7 @@ const EventFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Reference Type</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
               <Select
                 value={formData.referenceDoctype || "none"}
                 onValueChange={(val) => setFormData({ ...formData, referenceDoctype: val === "none" ? "" : val as CalendarEvent["referenceDoctype"] })}
@@ -1645,7 +1645,7 @@ const EventFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2 col-span-2">
-              <Label className="text-sm font-medium text-[#475569]">Reference ID / Name</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Reference ID / Name</Label>
               <Input
                 value={formData.referenceDocname}
                 onChange={(e) => setFormData({ ...formData, referenceDocname: e.target.value })}
@@ -1657,7 +1657,7 @@ const EventFormDialog = ({
 
           {/* Priority */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Priority</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
             <Select
               value={formData.priority}
               onValueChange={(val) => setFormData({ ...formData, priority: val as CalendarEvent["priority"] })}
@@ -1668,19 +1668,19 @@ const EventFormDialog = ({
               <SelectContent className="rounded-md">
                 <SelectItem value="low" className="rounded-md">
                   <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-green-500 fill-green-500" />
+                    <Circle size={12} className="text-success fill-success" />
                     Low
                   </div>
                 </SelectItem>
                 <SelectItem value="medium" className="rounded-md">
                   <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-yellow-500 fill-yellow-500" />
+                    <Circle size={12} className="text-warning fill-warning" />
                     Medium
                   </div>
                 </SelectItem>
                 <SelectItem value="high" className="rounded-md">
                   <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-red-500 fill-red-500" />
+                    <Circle size={12} className="text-destructive fill-destructive" />
                     High
                   </div>
                 </SelectItem>
@@ -1690,15 +1690,15 @@ const EventFormDialog = ({
 
           {/* Attendees */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Attendees</Label>
-            <div className="border border-[rgba(15,23,42,0.06)] rounded-md p-3">
+            <Label className="text-sm font-medium text-muted-foreground">Attendees</Label>
+            <div className="border border-border rounded-md p-3">
               {/* Selected Attendees */}
               {selectedAttendees.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-3">
                   {selectedAttendees.map((attendee) => (
                     <div
                       key={attendee.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-[#6637F4]/10 rounded-md"
+                      className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-md"
                     >
                       <Avatar className="h-5 w-5">
                         <AvatarImage src={attendee.avatar} />
@@ -1706,11 +1706,11 @@ const EventFormDialog = ({
                           {getInitials(attendee.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="text-sm text-[#0F172A]">{attendee.name}</span>
+                      <span className="text-sm text-foreground">{attendee.name}</span>
                       <button
                         type="button"
                         onClick={() => toggleAttendee(attendee)}
-                        className="text-[#475569] hover:text-red-500"
+                        className="text-muted-foreground hover:text-destructive"
                       >
                         <X size={14} />
                       </button>
@@ -1737,7 +1737,7 @@ const EventFormDialog = ({
                       key={member.id}
                       type="button"
                       onClick={() => toggleAttendee(member)}
-                      className="w-full flex items-center gap-3 p-2 rounded-md hover:bg-[#F7F7FB] transition-colors"
+                      className="w-full flex items-center gap-3 p-2 rounded-md hover:bg-background transition-colors"
                     >
                       <Avatar className="h-8 w-8">
                         <AvatarImage src={member.avatar} />
@@ -1746,38 +1746,38 @@ const EventFormDialog = ({
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 text-left">
-                        <p className="text-sm font-medium text-[#0F172A]">{member.name}</p>
-                        <p className="text-xs text-[#94A3B8]">{member.email}</p>
+                        <p className="text-sm font-medium text-foreground">{member.name}</p>
+                        <p className="text-xs text-muted-foreground">{member.email}</p>
                       </div>
-                      <Plus size={16} className="text-[#475569]" />
+                      <Plus size={16} className="text-muted-foreground" />
                     </button>
                   ))}
                 {teamMembers.filter((m) => !selectedAttendees.find((a) => a.id === m.id)).length === 0 && (
-                  <p className="text-xs text-[#94A3B8] text-center py-3">No more team members to add</p>
+                  <p className="text-xs text-muted-foreground text-center py-3">No more team members to add</p>
                 )}
               </div>
             </div>
           </div>
 
           {/* Private Event */}
-          <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-md">
+          <div className="flex items-center justify-between p-3 bg-background rounded-md">
             <div className="flex items-center gap-3">
-              <Bell size={18} className="text-[#94A3B8]" />
+              <Bell size={18} className="text-muted-foreground" />
               <div>
-                <span className="font-medium text-[#0F172A]">Private Event</span>
-                <p className="text-xs text-[#94A3B8]">Only you can see this event</p>
+                <span className="font-medium text-foreground">Private Event</span>
+                <p className="text-xs text-muted-foreground">Only you can see this event</p>
               </div>
             </div>
             <Switch
               checked={formData.isPrivate}
               onCheckedChange={(checked) => setFormData({ ...formData, isPrivate: checked })}
-              className="data-[state=checked]:bg-[#6637F4]"
+              className="data-[state=checked]:bg-primary"
             />
           </div>
 
           {/* Notes */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Notes</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Notes</Label>
             <Textarea
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -1794,7 +1794,7 @@ const EventFormDialog = ({
             <Button
               type="submit"
               disabled={!formData.title}
-              className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
               {event ? (
                 <>
@@ -1846,17 +1846,17 @@ const EventDetailsDialog = ({
       <DialogContent className="sm:max-w-[500px] p-0 rounded-md overflow-hidden">
         {/* Header with Color */}
         <div
-          className="p-6 text-[#0F172A]"
+          className="p-6 text-foreground"
           style={{ backgroundColor: event.color }}
         >
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-md bg-white/20 flex items-center justify-center">
-                <CategoryIcon size={24} className="text-[#0F172A]" />
+                <CategoryIcon size={24} className="text-foreground" />
               </div>
               <div>
                 <h2 className="text-xl font-bold">{event.title}</h2>
-                <p className="text-[#0F172A]/80 capitalize">{event.category}</p>
+                <p className="text-foreground/80 capitalize">{event.category}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1877,22 +1877,22 @@ const EventDetailsDialog = ({
         <div className="p-6 space-y-5">
           {/* Date & Time */}
           <div className="flex items-start gap-4">
-            <div className="w-10 h-10 rounded-md bg-white/5 flex items-center justify-center">
-              <Clock size={18} className="text-[#94A3B8]" />
+            <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+              <Clock size={18} className="text-muted-foreground" />
             </div>
             <div>
-              <p className="font-medium text-[#0F172A]">
+              <p className="font-medium text-foreground">
                 {formatDate(event.start)}
               </p>
               {event.allDay ? (
-                <p className="text-sm text-[#94A3B8]">All Day</p>
+                <p className="text-sm text-muted-foreground">All Day</p>
               ) : (
-                <p className="text-sm text-[#94A3B8]">
+                <p className="text-sm text-muted-foreground">
                   {formatTime(event.start)} - {formatTime(event.end)} ({getEventDuration(event.start, event.end)})
                 </p>
               )}
               {event.recurrence && (
-                <div className="flex items-center gap-1 text-sm text-[#6637F4] mt-1">
+                <div className="flex items-center gap-1 text-sm text-primary mt-1">
                   <Repeat size={14} />
                   <span className="capitalize">
                     Repeats {event.recurrence.frequency}
@@ -1905,12 +1905,12 @@ const EventDetailsDialog = ({
           {/* Location */}
           {event.location && (
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-white/5 flex items-center justify-center">
-                <MapPin size={18} className="text-[#94A3B8]" />
+              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+                <MapPin size={18} className="text-muted-foreground" />
               </div>
               <div>
-                <p className="font-medium text-[#0F172A]">Location</p>
-                <p className="text-sm text-[#94A3B8]">{event.location}</p>
+                <p className="font-medium text-foreground">Location</p>
+                <p className="text-sm text-muted-foreground">{event.location}</p>
               </div>
             </div>
           )}
@@ -1918,23 +1918,23 @@ const EventDetailsDialog = ({
           {/* Meeting Link */}
           {event.meetingLink && (
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-blue-100 flex items-center justify-center">
-                <Video size={18} className="text-blue-500" />
+              <div className="w-10 h-10 rounded-md bg-info flex items-center justify-center">
+                <Video size={18} className="text-info" />
               </div>
               <div className="flex-1">
-                <p className="font-medium text-[#0F172A]">Meeting Link</p>
+                <p className="font-medium text-foreground">Meeting Link</p>
                 <a
                   href={event.meetingLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm text-blue-500 hover:underline flex items-center gap-1"
+                  className="text-sm text-info hover:underline flex items-center gap-1"
                 >
                   Join Meeting <ExternalLink size={12} />
                 </a>
               </div>
               <Button
                 size="sm"
-                className="bg-[#6637F4] hover:bg-[#6637F4] text-white rounded-md"
+                className="bg-primary hover:bg-primary text-primary-foreground rounded-md"
               >
                 <Video size={14} className="mr-1" />
                 Join
@@ -1945,12 +1945,12 @@ const EventDetailsDialog = ({
           {/* Description */}
           {event.description && (
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-white/5 flex items-center justify-center">
-                <AlertCircle size={18} className="text-[#94A3B8]" />
+              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+                <AlertCircle size={18} className="text-muted-foreground" />
               </div>
               <div>
-                <p className="font-medium text-[#0F172A]">Description</p>
-                <p className="text-sm text-[#94A3B8]">{event.description}</p>
+                <p className="font-medium text-foreground">Description</p>
+                <p className="text-sm text-muted-foreground">{event.description}</p>
               </div>
             </div>
           )}
@@ -1958,11 +1958,11 @@ const EventDetailsDialog = ({
           {/* Attendees */}
           {event.attendees && event.attendees.length > 0 && (
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-white/5 flex items-center justify-center">
-                <Users size={18} className="text-[#94A3B8]" />
+              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+                <Users size={18} className="text-muted-foreground" />
               </div>
               <div className="flex-1">
-                <p className="font-medium text-[#0F172A] mb-2">
+                <p className="font-medium text-foreground mb-2">
                   Attendees ({event.attendees.length})
                 </p>
                 <div className="space-y-2">
@@ -1970,23 +1970,23 @@ const EventDetailsDialog = ({
                     <div key={attendee.id} className="flex items-center gap-3">
                       <Avatar className="h-8 w-8">
                         <AvatarImage src={attendee.avatar} />
-                        <AvatarFallback className="text-xs bg-slate-200">
+                        <AvatarFallback className="text-xs bg-border">
                           {getInitials(attendee.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1">
-                        <p className="text-sm font-medium text-[#0F172A]">
+                        <p className="text-sm font-medium text-foreground">
                           {attendee.name}
                         </p>
-                        <p className="text-xs text-[#94A3B8]">{attendee.email}</p>
+                        <p className="text-xs text-muted-foreground">{attendee.email}</p>
                       </div>
                       <span
                         className={cn(
                           "px-2 py-0.5 rounded-full text-xs font-medium capitalize",
-                          attendee.status === "accepted" && "bg-green-100 text-green-600",
-                          attendee.status === "pending" && "bg-yellow-100 text-yellow-600",
-                          attendee.status === "declined" && "bg-red-100 text-red-600",
-                          attendee.status === "tentative" && "bg-blue-100 text-[#6637F4]"
+                          attendee.status === "accepted" && "bg-success text-success",
+                          attendee.status === "pending" && "bg-warning text-warning",
+                          attendee.status === "declined" && "bg-destructive text-destructive",
+                          attendee.status === "tentative" && "bg-info text-primary"
                         )}
                       >
                         {attendee.status}
@@ -2000,27 +2000,27 @@ const EventDetailsDialog = ({
 
           {/* Notes */}
           {event.notes && (
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-1">Notes</p>
-              <p className="text-sm text-[#475569]">{event.notes}</p>
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-1">Notes</p>
+              <p className="text-sm text-muted-foreground">{event.notes}</p>
             </div>
           )}
 
           {/* Created By */}
-          <div className="pt-4 border-t border-[rgba(15,23,42,0.06)]">
-            <p className="text-xs text-[#475569]">
+          <div className="pt-4 border-t border-border">
+            <p className="text-xs text-muted-foreground">
               Created by {event.createdBy}
             </p>
           </div>
         </div>
 
         {(canEdit || canDelete) && (
-          <DialogFooter className="p-6 pt-0 gap-3 border-t border-[rgba(15,23,42,0.06)]">
+          <DialogFooter className="p-6 pt-0 gap-3 border-t border-border">
             {canDelete && (
               <Button
                 variant="outline"
                 onClick={onDelete}
-                className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
+                className="rounded-md text-destructive border-destructive hover:bg-destructive"
               >
                 <Trash2 size={16} className="mr-2" />
                 Delete
@@ -2029,7 +2029,7 @@ const EventDetailsDialog = ({
             {canEdit && (
               <Button
                 onClick={onEdit}
-                className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+                className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
               >
                 <Pencil size={16} className="mr-2" />
                 Edit {entityLabel}
@@ -2049,55 +2049,55 @@ const EventDetailsDialog = ({
 const CalendarSkeleton = () => (
   <div className="animate-pulse space-y-5">
     {/* AI Bar Skeleton */}
-    <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-5">
-      <div className="h-4 w-40 bg-gray-200 rounded mb-4" />
+    <div className="bg-card rounded-card border border-border p-5">
+      <div className="h-4 w-40 bg-border rounded mb-4" />
       <div className="grid grid-cols-6 gap-4">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="space-y-2">
-            <div className="h-3 w-16 bg-gray-100 rounded" />
-            <div className="h-6 w-10 bg-gray-200 rounded" />
+            <div className="h-3 w-16 bg-sunken rounded" />
+            <div className="h-6 w-10 bg-border rounded" />
           </div>
         ))}
       </div>
     </div>
     {/* Grid Skeleton */}
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      <div className="lg:col-span-3 bg-white rounded-lg border border-[rgba(15,23,42,0.06)] overflow-hidden">
+      <div className="lg:col-span-3 bg-card rounded-card border border-border overflow-hidden shadow-card">
         {/* Day headers */}
-        <div className="grid grid-cols-7 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
+        <div className="grid grid-cols-7 border-b border-border bg-background">
           {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-4 py-3 flex justify-center"><div className="h-4 w-16 bg-gray-200 rounded" /></div>
+            <div key={i} className="px-4 py-3 flex justify-center"><div className="h-4 w-16 bg-border rounded" /></div>
           ))}
         </div>
         {/* Calendar cells */}
         <div className="grid grid-cols-7">
           {Array.from({ length: 35 }).map((_, i) => (
-            <div key={i} className="min-h-[100px] p-3 border-b border-r border-[rgba(15,23,42,0.06)]">
-              <div className="h-5 w-5 bg-gray-200 rounded-full mb-2" />
-              {i % 4 === 0 && <div className="h-3 w-full bg-gray-100 rounded mb-1" />}
-              {i % 7 === 2 && <div className="h-3 w-3/4 bg-gray-100 rounded" />}
+            <div key={i} className="min-h-[100px] p-3 border-b border-r border-border">
+              <div className="h-5 w-5 bg-border rounded-full mb-2" />
+              {i % 4 === 0 && <div className="h-3 w-full bg-sunken rounded mb-1" />}
+              {i % 7 === 2 && <div className="h-3 w-3/4 bg-sunken rounded" />}
             </div>
           ))}
         </div>
       </div>
       {/* Sidebar skeleton */}
       <div className="space-y-5">
-        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
-          <div className="h-4 w-20 bg-gray-200 rounded mb-3" />
+        <div className="bg-card rounded-card border border-border p-4 shadow-card">
+          <div className="h-4 w-20 bg-border rounded mb-3" />
           <div className="grid grid-cols-2 gap-2.5">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="p-3 bg-gray-50 rounded-lg">
-                <div className="h-6 w-8 bg-gray-200 rounded mx-auto mb-1" />
-                <div className="h-3 w-12 bg-gray-100 rounded mx-auto" />
+              <div key={i} className="p-3 bg-subtle rounded-lg">
+                <div className="h-6 w-8 bg-border rounded mx-auto mb-1" />
+                <div className="h-3 w-12 bg-sunken rounded mx-auto" />
               </div>
             ))}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
-          <div className="h-4 w-32 bg-gray-200 rounded mb-3" />
+        <div className="bg-card rounded-card border border-border p-4 shadow-card">
+          <div className="h-4 w-32 bg-border rounded mb-3" />
           <div className="grid grid-cols-7 gap-1">
             {Array.from({ length: 35 }).map((_, i) => (
-              <div key={i} className="h-8 w-8 bg-gray-50 rounded-full" />
+              <div key={i} className="h-8 w-8 bg-subtle rounded-full" />
             ))}
           </div>
         </div>
@@ -2151,7 +2151,7 @@ const CalendarPage = () => {
     allDay: e.isAllDay || false,
     type: fromBackendEventType(e.eventType, e.category),
     category: e.category || 'work',
-    color: e.color || '#3B82F6',
+    color: e.color || 'hsl(var(--info))',
     location: e.location || undefined,
     meetingLink: e.meetingLink || undefined,
     attending: e.attending || "Yes",
@@ -2343,7 +2343,7 @@ const CalendarPage = () => {
         isAllDay: data.allDay || false,
         eventType: isMeetingsPage ? "MEETING" : toBackendEventType(data),
         category: data.category || 'work',
-        color: data.color || '#3B82F6',
+        color: data.color || 'hsl(var(--info))',
         location: data.location || null,
         meetingLink: data.meetingLink || null,
         priority: (data.priority || 'medium').toUpperCase(),
@@ -2481,11 +2481,11 @@ const CalendarPage = () => {
   if (aiSuggestions.length === 0) aiSuggestions.push({ icon: CheckCircle2, text: "Schedule looks balanced. No action needed.", action: "" });
 
   return (
-    <div className="min-h-screen bg-[#F7F7FB]">
+    <div className="min-h-full">
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="flex items-center gap-6 flex-wrap">
@@ -2531,45 +2531,45 @@ const CalendarPage = () => {
         <div className="p-6 space-y-5 page-enter">
 
           {/* ===== AI SCHEDULING INTELLIGENCE BAR ===== */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-lg border-l-[3px] border-l-[#6637F4] overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 20px rgba(15,23,42,0.05)' }}>
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card rounded-lg border-l-[3px] border-l-primary overflow-hidden shadow-card">
             <div className="flex items-center justify-between px-5 pt-3.5 pb-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-md bg-[#6637F4]/8 flex items-center justify-center"><Sparkles size={14} className="text-[#6637F4]" /></div>
-                <span className="text-xs font-semibold text-[#0F172A]">AI Schedule Intelligence</span>
+                <div className="w-7 h-7 rounded-md bg-primary/8 flex items-center justify-center"><Sparkles size={14} className="text-primary" /></div>
+                <span className="text-xs font-semibold text-foreground">AI Schedule Intelligence</span>
                 <span className="ai-tag">AI</span>
               </div>
-              <span className="text-[10px] text-[#94A3B8]">Updated just now</span>
+              <span className="text-[10px] text-muted-foreground">Updated just now</span>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 divide-x divide-[rgba(15,23,42,0.06)]">
-              <div className="px-4 py-3 border-l-[3px] border-l-[#3B82F6] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><CalendarDays size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">Today</span></div>
-                <span className="text-lg font-bold text-[#0F172A]" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</span>
-                <span className="text-[10px] text-[#94A3B8] ml-1">events</span>
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 divide-x divide-border">
+              <div className="px-4 py-3 border-l-[3px] border-l-info cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><CalendarDays size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Today</span></div>
+                <span className="text-lg font-bold text-foreground" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</span>
+                <span className="text-[10px] text-muted-foreground ml-1">events</span>
               </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-[#8B5CF6] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Users size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">Meetings</span></div>
-                <span className="text-lg font-bold text-[#8B5CF6]" style={{ fontVariantNumeric: 'tabular-nums' }}>{meetingCount}</span>
-                <span className="text-[10px] text-[#94A3B8] ml-1">({totalMeetingHours.toFixed(1)}h)</span>
+              <div className="px-4 py-3 border-l-[3px] border-l-primary cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><Users size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Meetings</span></div>
+                <span className="text-lg font-bold text-primary" style={{ fontVariantNumeric: 'tabular-nums' }}>{meetingCount}</span>
+                <span className="text-[10px] text-muted-foreground ml-1">({totalMeetingHours.toFixed(1)}h)</span>
               </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-[#01C44A] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Target size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">Focus Time</span></div>
-                <span className={cn("text-lg font-bold", focusHours >= 3 ? "text-[#01C44A]" : focusHours >= 1 ? "text-[#D97706]" : "text-[#FF2E2D]")} style={{ fontVariantNumeric: 'tabular-nums' }}>{focusHours.toFixed(1)}h</span>
-                <span className="text-[10px] text-[#94A3B8] ml-1">available</span>
-                <div className="mt-1.5 w-full h-1.5 bg-gray-100 rounded-full overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (focusHours / 8) * 100)}%`, backgroundColor: focusHours >= 3 ? '#01C44A' : focusHours >= 1 ? '#D97706' : '#FF2E2D' }} /></div>
+              <div className="px-4 py-3 border-l-[3px] border-l-success cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><Target size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Focus Time</span></div>
+                <span className={cn("text-lg font-bold", focusHours >= 3 ? "text-success" : focusHours >= 1 ? "text-warning" : "text-destructive")} style={{ fontVariantNumeric: 'tabular-nums' }}>{focusHours.toFixed(1)}h</span>
+                <span className="text-[10px] text-muted-foreground ml-1">available</span>
+                <div className="mt-1.5 w-full h-1.5 bg-sunken rounded-full overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (focusHours / 8) * 100)}%`, backgroundColor: focusHours >= 3 ? 'hsl(var(--success))' : focusHours >= 1 ? 'hsl(var(--warning))' : 'hsl(var(--destructive))' }} /></div>
               </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-[#F97316] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><CalendarRange size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">This Week</span></div>
-                <span className="text-lg font-bold text-[#0F172A]" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</span>
-                <span className="text-[10px] text-[#94A3B8] ml-1">events</span>
+              <div className="px-4 py-3 border-l-[3px] border-l-warning cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><CalendarRange size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">This Week</span></div>
+                <span className="text-lg font-bold text-foreground" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</span>
+                <span className="text-[10px] text-muted-foreground ml-1">events</span>
               </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-[#FF2E2D] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><AlertCircle size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">High Priority</span></div>
-                <span className={cn("text-lg font-bold", highPriorityCount > 0 ? "text-[#FF2E2D]" : "text-[#01C44A]")} style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</span>
-                <span className="text-[10px] text-[#94A3B8] ml-1">upcoming</span>
+              <div className="px-4 py-3 border-l-[3px] border-l-destructive cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><AlertCircle size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">High Priority</span></div>
+                <span className={cn("text-lg font-bold", highPriorityCount > 0 ? "text-destructive" : "text-success")} style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</span>
+                <span className="text-[10px] text-muted-foreground ml-1">upcoming</span>
               </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-[#6637F4] cursor-pointer hover:bg-[#F7F7FB] transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Clock size={11} className="text-[#94A3B8]" /><span className="text-[10px] text-[#94A3B8] uppercase tracking-wider font-medium">Next Free</span></div>
-                <span className="text-sm font-bold text-[#6637F4]">{getNextFreeSlot()}</span>
+              <div className="px-4 py-3 border-l-[3px] border-l-primary cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
+                <div className="flex items-center gap-1 mb-1"><Clock size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Next Free</span></div>
+                <span className="text-sm font-bold text-primary">{getNextFreeSlot()}</span>
               </div>
             </div>
           </motion.div>
@@ -2578,11 +2578,11 @@ const CalendarPage = () => {
           {visibleAlerts.length > 0 && (
             <div className="space-y-2">
               {visibleAlerts.map((alert) => (
-                <motion.div key={alert.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className={cn("flex items-center gap-3 px-4 py-2 rounded-lg border", alert.type === "danger" ? "bg-[#FF2E2D]/5 border-[#FF2E2D]/15" : alert.type === "warning" ? "bg-[#D97706]/5 border-[#D97706]/15" : "bg-[#6637F4]/5 border-[#6637F4]/15")}>
-                  <AlertCircle size={14} className={alert.type === "danger" ? "text-[#FF2E2D]" : alert.type === "warning" ? "text-[#D97706]" : "text-[#6637F4]"} />
-                  <span className="text-xs font-semibold text-[#0F172A]">{alert.title}</span>
-                  <span className="text-xs text-[#475569] flex-1">{alert.message}</span>
-                  <button onClick={() => setDismissedAlerts((p) => [...p, alert.id])} className="text-[#94A3B8] hover:text-[#475569]"><X size={14} /></button>
+                <motion.div key={alert.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className={cn("flex items-center gap-3 px-4 py-2 rounded-lg border", alert.type === "danger" ? "bg-destructive/5 border-destructive/15" : alert.type === "warning" ? "bg-warning/5 border-warning/15" : "bg-primary/5 border-primary/15")}>
+                  <AlertCircle size={14} className={alert.type === "danger" ? "text-destructive" : alert.type === "warning" ? "text-warning" : "text-primary"} />
+                  <span className="text-xs font-semibold text-foreground">{alert.title}</span>
+                  <span className="text-xs text-muted-foreground flex-1">{alert.message}</span>
+                  <button onClick={() => setDismissedAlerts((p) => [...p, alert.id])} className="text-muted-foreground hover:text-muted-foreground"><X size={14} /></button>
                 </motion.div>
               ))}
             </div>
@@ -2623,7 +2623,7 @@ const CalendarPage = () => {
               <div className="xl:hidden fixed bottom-6 right-6 z-40">
                 <button
                   onClick={() => setSidebarOpen(!sidebarOpen)}
-                  className="w-12 h-12 rounded-full bg-[#6637F4] text-white shadow-lg hover:bg-[#6637F4]/90 flex items-center justify-center transition-all duration-200 hover:scale-105"
+                  className="w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active flex items-center justify-center transition-all duration-200 hover:scale-105"
                   aria-label="Toggle sidebar"
                 >
                   <PanelRight size={20} />
@@ -2637,7 +2637,7 @@ const CalendarPage = () => {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="xl:hidden fixed inset-0 bg-black/30 z-40"
+                    className="xl:hidden fixed inset-0 bg-foreground/30 z-40"
                     onClick={() => setSidebarOpen(false)}
                   />
                 )}
@@ -2646,68 +2646,68 @@ const CalendarPage = () => {
               {/* Right Sidebar */}
               <div className={cn(
                 "col-span-full xl:col-span-1 space-y-5",
-                "max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:w-80 max-xl:z-50 max-xl:bg-[#F7F7FB] max-xl:p-5 max-xl:overflow-y-auto max-xl:shadow-2xl",
+                "max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:w-80 max-xl:z-50 max-xl:bg-background max-xl:p-5 max-xl:overflow-y-auto max-xl:shadow-panel",
                 "max-xl:transition-transform max-xl:duration-300 max-xl:ease-in-out",
                 sidebarOpen ? "max-xl:translate-x-0" : "max-xl:translate-x-full"
               )}>
 
                 {/* Close button (mobile sidebar) */}
                 <div className="xl:hidden flex items-center justify-between mb-2">
-                  <h3 className="font-semibold text-[#0F172A]">Sidebar</h3>
-                  <button onClick={() => setSidebarOpen(false)} className="p-1.5 rounded-lg hover:bg-gray-200 transition-colors"><X size={18} /></button>
+                  <h3 className="font-semibold text-foreground">Sidebar</h3>
+                  <button onClick={() => setSidebarOpen(false)} className="p-1.5 rounded-lg hover:bg-border transition-colors"><X size={18} /></button>
                 </div>
 
                 {/* Quick Stats - Enhanced */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-card rounded-card border border-border p-4 shadow-card">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-semibold text-sm text-[#0F172A]">Overview</h3>
-                    <button onClick={fetchCalendarEvents} className="p-1 rounded hover:bg-[#F1F5F9] text-[#94A3B8] hover:text-[#475569] transition-colors"><RefreshCw size={13} /></button>
+                    <h3 className="font-semibold text-sm text-foreground">Overview</h3>
+                    <button onClick={fetchCalendarEvents} className="p-1 rounded hover:bg-subtle text-muted-foreground hover:text-muted-foreground transition-colors"><RefreshCw size={13} /></button>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <div className="p-3 bg-[#3B82F6]/8 rounded-lg text-center border-l-4 border-l-[#3B82F6] hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-[#3B82F6] cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</p>
-                      <p className="text-[10px] text-[#94A3B8] font-medium">Today</p>
+                    <div className="p-3 bg-info/8 rounded-lg text-center border-l-4 border-l-info hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
+                      <p className="text-xl font-bold text-info cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">Today</p>
                     </div>
-                    <div className="p-3 bg-[#6637F4]/8 rounded-lg text-center border-l-4 border-l-[#6637F4] hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-[#6637F4] cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</p>
-                      <p className="text-[10px] text-[#94A3B8] font-medium">This Week</p>
+                    <div className="p-3 bg-primary/8 rounded-lg text-center border-l-4 border-l-primary hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
+                      <p className="text-xl font-bold text-primary cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">This Week</p>
                     </div>
-                    <div className="p-3 bg-[#D97706]/8 rounded-lg text-center border-l-4 border-l-[#F97316] hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-[#D97706] cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{upcomingCount}</p>
-                      <p className="text-[10px] text-[#94A3B8] font-medium">Upcoming</p>
+                    <div className="p-3 bg-warning/8 rounded-lg text-center border-l-4 border-l-warning hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
+                      <p className="text-xl font-bold text-warning cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{upcomingCount}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">Upcoming</p>
                     </div>
-                    <div className="p-3 bg-[#FF2E2D]/8 rounded-lg text-center border-l-4 border-l-[#FF2E2D] hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-[#FF2E2D] cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</p>
-                      <p className="text-[10px] text-[#94A3B8] font-medium">High Priority</p>
+                    <div className="p-3 bg-destructive/8 rounded-lg text-center border-l-4 border-l-destructive hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
+                      <p className="text-xl font-bold text-destructive cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">High Priority</p>
                     </div>
                   </div>
                 </motion.div>
 
                 {/* AI Scheduling Suggestions */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] overflow-hidden" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-                  <div className="px-4 py-3 border-b border-[rgba(15,23,42,0.06)]">
-                    <div className="flex items-center gap-2"><Sparkles size={13} className="text-[#6637F4]" /><span className="text-xs font-semibold text-[#0F172A]">AI Suggestions</span><span className="ai-tag">AI</span></div>
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="bg-card rounded-card border border-border overflow-hidden shadow-card">
+                  <div className="px-4 py-3 border-b border-border">
+                    <div className="flex items-center gap-2"><Sparkles size={13} className="text-primary" /><span className="text-xs font-semibold text-foreground">AI Suggestions</span><span className="ai-tag">AI</span></div>
                   </div>
-                  <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                  <div className="divide-y divide-border">
                     {aiSuggestions.slice(0, 3).map((suggestion, i) => (
-                      <div key={i} className="px-4 py-2.5 flex items-start gap-2.5 hover:bg-[#F7F7FB] transition-all duration-150 border-l-[3px] border-l-[#6637F4]">
-                        <suggestion.icon size={13} className="text-[#6637F4] mt-0.5 flex-shrink-0" />
+                      <div key={i} className="px-4 py-2.5 flex items-start gap-2.5 hover:bg-background transition-all duration-150 border-l-[3px] border-l-primary">
+                        <suggestion.icon size={13} className="text-primary mt-0.5 flex-shrink-0" />
                         <div className="flex-1 min-w-0">
-                          <p className="text-[11px] text-[#475569] leading-relaxed">{suggestion.text}</p>
+                          <p className="text-[11px] text-muted-foreground leading-relaxed">{suggestion.text}</p>
                           {suggestion.action && canCreate && (
                             <div className="flex items-center gap-2 mt-1.5">
-                              <button onClick={() => { openCreateEvent(); toast({ title: "Accepted", description: suggestion.text }); }} className="text-[10px] font-medium text-white bg-[#6637F4] hover:bg-[#6637F4]/90 px-2.5 py-1 rounded-md transition-colors duration-150">Accept</button>
-                              <button onClick={() => { toast({ title: "Reschedule", description: "Opening reschedule options..." }); }} className="text-[10px] font-medium text-[#475569] hover:text-[#0F172A] bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded-md transition-colors duration-150">Reschedule</button>
+                              <button onClick={() => { openCreateEvent(); toast({ title: "Accepted", description: suggestion.text }); }} className="text-[10px] font-medium text-primary-foreground bg-primary hover:bg-brand-active px-2.5 py-1 rounded-md transition-colors duration-150">Accept</button>
+                              <button onClick={() => { toast({ title: "Reschedule", description: "Opening reschedule options..." }); }} className="text-[10px] font-medium text-muted-foreground hover:text-foreground bg-sunken hover:bg-border px-2.5 py-1 rounded-md transition-colors duration-150">Reschedule</button>
                             </div>
                           )}
                         </div>
-                        <button className="text-[#94A3B8] hover:text-[#475569] transition-colors duration-150 mt-0.5 flex-shrink-0" aria-label="Dismiss suggestion"><X size={12} /></button>
+                        <button className="text-muted-foreground hover:text-muted-foreground transition-colors duration-150 mt-0.5 flex-shrink-0" aria-label="Dismiss suggestion"><X size={12} /></button>
                       </div>
                     ))}
                   </div>
                   {aiSuggestions.length > 3 && (
-                    <div className="px-4 py-2.5 border-t border-[rgba(15,23,42,0.06)]">
-                      <button className="text-[11px] font-medium text-[#6637F4] hover:underline">See {aiSuggestions.length - 3} more suggestions →</button>
+                    <div className="px-4 py-2.5 border-t border-border">
+                      <button className="text-[11px] font-medium text-primary hover:underline">See {aiSuggestions.length - 3} more suggestions →</button>
                     </div>
                   )}
                 </motion.div>
@@ -2759,7 +2759,7 @@ const CalendarPage = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteEvent} className="bg-red-500 hover:bg-red-600 rounded-md">Delete</AlertDialogAction>
+            <AlertDialogAction onClick={handleDeleteEvent} className="bg-destructive hover:bg-destructive rounded-md">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -37,7 +37,7 @@ interface Step2ClientSiteProps {
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p className="mt-1 flex items-center gap-1 text-xs text-rose-600">
+    <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
       <AlertCircle className="h-3.5 w-3.5" />
       {message}
     </p>
@@ -87,9 +87,9 @@ export function Step2ClientSite({
 
   return (
     <div className="space-y-4">
-      <Card className="border-[rgba(15,23,42,0.08)]">
+      <Card className="border-border">
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold text-[#0F172A]">Step 1: Client & Job Site</CardTitle>
+          <CardTitle className="text-sm font-semibold text-foreground">Step 1: Client & Job Site</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-3">
@@ -99,22 +99,22 @@ export function Step2ClientSite({
               onValueChange={(value) => setValue("clientSelection", value as "existing" | "new", { shouldValidate: true })}
               className="grid grid-cols-1 gap-2 sm:grid-cols-2"
             >
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-3">
                 <RadioGroupItem value="existing" id="client-existing" />
-                <span className="text-sm text-[#0F172A]">Use Existing Client</span>
+                <span className="text-sm text-foreground">Use Existing Client</span>
               </label>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border p-3">
                 <RadioGroupItem value="new" id="client-new" />
-                <span className="text-sm text-[#0F172A]">Create New Client</span>
+                <span className="text-sm text-foreground">Create New Client</span>
               </label>
             </RadioGroup>
           </div>
 
           {clientSelection === "existing" ? (
-            <div className="space-y-3 rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+            <div className="space-y-3 rounded-md border border-border p-3">
               <Label>Find Client *</Label>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={clientSearch}
                   onChange={(event) => setClientSearch(event.target.value)}
@@ -138,8 +138,8 @@ export function Step2ClientSite({
               <FieldError message={errors.clientId?.message} />
 
               {selectedClient && (
-                <div className="rounded-md bg-slate-50 p-3 text-xs text-[#475569]">
-                  <p className="font-medium text-[#0F172A]">{selectedClient.name}</p>
+                <div className="rounded-md bg-subtle p-3 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground">{selectedClient.name}</p>
                   {selectedClient.email ? <p>{selectedClient.email}</p> : null}
                   {selectedClient.phone ? <p>{selectedClient.phone}</p> : null}
                   {[selectedClient.address, selectedClient.city, selectedClient.state, selectedClient.zip]
@@ -151,7 +151,7 @@ export function Step2ClientSite({
               )}
             </div>
           ) : (
-            <div className="space-y-3 rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+            <div className="space-y-3 rounded-md border border-border p-3">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <Label>First Name *</Label>
@@ -185,7 +185,7 @@ export function Step2ClientSite({
             </div>
           )}
 
-          <div className="space-y-3 rounded-md border border-[rgba(15,23,42,0.08)] p-3">
+          <div className="space-y-3 rounded-md border border-border p-3">
             <div className="flex items-center gap-2">
               <Checkbox
                 checked={watch("sameAsClientAddress")}
@@ -264,12 +264,12 @@ export function Step2ClientSite({
 
           <div className="space-y-2">
             <Label className="inline-flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-[#0891B2]" />
+              <MapPin className="h-4 w-4 text-primary" />
               Job Site Map Preview
             </Label>
 
             {mapsQuery ? (
-              <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.08)]">
+              <div className="overflow-hidden rounded-md border border-border">
                 <iframe
                   title="Job site map preview"
                   src={`https://maps.google.com/maps?q=${mapsQuery}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
@@ -281,7 +281,7 @@ export function Step2ClientSite({
                 />
               </div>
             ) : (
-              <p className="rounded-md border border-dashed border-[rgba(15,23,42,0.14)] p-4 text-sm text-[#64748B]">
+              <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
                 Enter a valid site address to preview map.
               </p>
             )}

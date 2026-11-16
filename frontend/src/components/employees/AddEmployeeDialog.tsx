@@ -345,7 +345,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
         }
       >
         <DialogHeader>
-          <DialogTitle className="text-xl font-semibold text-[#0F172A]">
+          <DialogTitle className="text-xl font-semibold text-foreground">
             {editingEmployee ? 'Edit Employee' : 'Add New Employee'}
           </DialogTitle>
         </DialogHeader>
@@ -381,9 +381,9 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                 {/* Avatar Upload */}
                 <div className="flex justify-center">
                   <div className="relative">
-                    <Avatar className="w-24 h-24 border-4 border-[rgba(15,23,42,0.06)]">
+                    <Avatar className="w-24 h-24 border-4 border-border">
                       <AvatarImage src={avatarPreview || editingEmployee?.avatar || ''} />
-                      <AvatarFallback className="bg-[#0891B2]/10 text-[#0891B2] text-2xl">
+                      <AvatarFallback className="bg-primary/10 text-primary text-2xl">
                         {form.getValues('firstName') || form.getValues('lastName')
                           ? `${(form.getValues('firstName') || '').charAt(0)}${(form.getValues('lastName') || '').charAt(0)}`.toUpperCase()
                           : <User className="w-10 h-10" />}
@@ -410,7 +410,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     ) : null}
                   </div>
                 </div>
-                <p className="text-center text-xs text-[#64748B]">
+                <p className="text-center text-xs text-muted-foreground">
                   {editingEmployee ? 'PNG, JPG, WEBP, or SVG. Maximum 2MB.' : 'Employee photo can be uploaded after the employee record is created.'}
                 </p>
 
@@ -423,7 +423,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                         <FormLabel>First Name</FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                            <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                             <Input {...field} className="pl-10" placeholder="Mike" />
                           </div>
                         </FormControl>
@@ -455,7 +455,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormLabel>Email</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                           <Input {...field} className="pl-10" placeholder="alex.manager@company.com" />
                         </div>
                       </FormControl>
@@ -472,7 +472,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormLabel>Phone</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                           <Input {...field} className="pl-10" placeholder="+1 (555) 123-4567" />
                         </div>
                       </FormControl>
@@ -510,7 +510,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormLabel>Position</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                          <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                           <Input {...field} className="pl-10" placeholder="Sales Team Lead" />
                         </div>
                       </FormControl>
@@ -528,7 +528,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <Building2 className="w-4 h-4 text-[#94A3B8] mr-2" />
+                            <Building2 className="w-4 h-4 text-muted-foreground mr-2" />
                             <SelectValue placeholder="Select department" />
                           </SelectTrigger>
                         </FormControl>
@@ -608,7 +608,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                         <FormLabel>Join Date</FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                             <Input {...field} type="date" className="pl-10" />
                           </div>
                         </FormControl>
@@ -625,7 +625,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                         <FormLabel>Annual Salary</FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                            <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                             <Input {...field} type="number" className="pl-10" placeholder="75000" />
                           </div>
                         </FormControl>
@@ -727,8 +727,8 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
               </TabsContent>
 
               <TabsContent value="emergency" className="space-y-4 mt-4">
-                <div className="bg-amber-50 border border-amber-200 rounded-md p-4 mb-4">
-                  <p className="text-sm text-amber-800">
+                <div className="bg-warning border border-warning rounded-md p-4 mb-4">
+                  <p className="text-sm text-warning">
                     Emergency contact information is important for workplace safety.
                     Please provide accurate details.
                   </p>
@@ -770,7 +770,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormLabel>Phone Number</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                           <Input {...field} className="pl-10" placeholder="+1 (555) 987-6543" />
                         </div>
                       </FormControl>
@@ -782,12 +782,12 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
               {!editingEmployee ? (
                 <TabsContent value="portal" className="space-y-4 mt-4">
-                  <div className="bg-cyan-50 border border-cyan-200 rounded-md p-4 mb-4">
+                  <div className="bg-info border border-info rounded-md p-4 mb-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <Globe className="w-4 h-4 text-cyan-700" />
-                      <p className="text-sm font-semibold text-cyan-800">CRM Access</p>
+                      <Globe className="w-4 h-4 text-info" />
+                      <p className="text-sm font-semibold text-info">CRM Access</p>
                     </div>
-                    <p className="text-sm text-cyan-700">
+                    <p className="text-sm text-info">
                       The employee will receive a secure email invitation to set their own password and access this CRM workspace.
                     </p>
                   </div>
@@ -800,7 +800,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                         <FormLabel>Invitation Email (optional)</FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                             <Input
                               {...field}
                               className="pl-10"
@@ -819,8 +819,8 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     )}
                   />
 
-                  <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
-                    <p className="text-xs text-blue-700">
+                  <div className="bg-info border border-info rounded-md p-4">
+                    <p className="text-xs text-info">
                       The invitation link lets the employee choose a private password. Access remains limited by the role and permissions configured for this tenant.
                     </p>
                   </div>
@@ -848,7 +848,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
               {isLastStep ? (
                 <Button
                   type="submit"
-                  className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                  className="bg-primary hover:bg-brand-active text-primary-foreground"
                   onClick={() => {
                     submitIntentRef.current = true;
                   }}
@@ -858,7 +858,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
               ) : (
                 <Button
                   type="button"
-                  className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                  className="bg-primary hover:bg-brand-active text-primary-foreground"
                   onClick={() => { void handleNextStep(); }}
                 >
                   Next

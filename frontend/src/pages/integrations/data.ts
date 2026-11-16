@@ -88,14 +88,14 @@ export const integrations: Integration[] = [
 
     // Productivity
     { id: "google-cal", name: "Google Calendar", description: "Bidirectional calendar sync", icon: Calendar, category: "Productivity", status: "connected", color: "text-[#4285F4]", bgColor: "bg-[#4285F4]/10", popular: true, lastSync: "just now", syncStatus: "syncing", connectedAt: "Jan 5, 2026", eventsToday: 8 },
-    { id: "notion", name: "Notion", description: "Sync projects and docs with Notion workspace", icon: FileText, category: "Productivity", status: "available", color: "text-[#000000]", bgColor: "bg-[#000000]/10" },
+    { id: "notion", name: "Notion", description: "Sync projects and docs with Notion workspace", icon: FileText, category: "Productivity", status: "available", color: "text-foreground", bgColor: "bg-[#000000]/10" },
     { id: "zapier", name: "Zapier", description: "Connect with 5,000+ apps via automated workflows", icon: Zap, category: "Productivity", status: "connected", color: "text-[#FF4F00]", bgColor: "bg-[#FF4F00]/10", popular: true, lastSync: "3 min ago", syncStatus: "synced", connectedAt: "Jan 8, 2026", eventsToday: 156 },
     { id: "clockify", name: "Clockify", description: "Sync time tracking and timesheets", icon: Clock, category: "Productivity", status: "coming_soon", color: "text-[#03A9F4]", bgColor: "bg-[#03A9F4]/10" },
 
     // Developer
     { id: "github", name: "GitHub", description: "Link repositories, track issues and PRs", icon: Github, category: "Developer", status: "connected", color: "text-[#333333]", bgColor: "bg-[#333333]/10", lastSync: "10 min ago", syncStatus: "synced", connectedAt: "Jan 12, 2026", eventsToday: 22 },
     { id: "jira", name: "Jira", description: "Sync tasks and sprints with Jira projects", icon: FolderKanban, category: "Developer", status: "available", color: "text-[#0052CC]", bgColor: "bg-[#0052CC]/10" },
-    { id: "webhooks", name: "Custom Webhooks", description: "Send real-time event data to any endpoint", icon: Webhook, category: "Developer", status: "connected", color: "text-[#0891B2]", bgColor: "bg-[#0891B2]/10", lastSync: "1 min ago", syncStatus: "synced", connectedAt: "Dec 1, 2025", eventsToday: 512 },
+    { id: "webhooks", name: "Custom Webhooks", description: "Send real-time event data to any endpoint", icon: Webhook, category: "Developer", status: "connected", color: "text-primary", bgColor: "bg-primary/10", lastSync: "1 min ago", syncStatus: "synced", connectedAt: "Dec 1, 2025", eventsToday: 512 },
 
     // AI & Analytics
     { id: "openai", name: "OpenAI", description: "Power AI features with GPT models", icon: Sparkles, category: "AI & Analytics", status: "connected", color: "text-[#10A37F]", bgColor: "bg-[#10A37F]/10", popular: true, lastSync: "just now", syncStatus: "synced", connectedAt: "Nov 20, 2025", eventsToday: 340 },

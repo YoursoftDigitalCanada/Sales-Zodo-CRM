@@ -12,10 +12,10 @@ import {
 
 export const getEmployeeStatusConfig = (status: EmployeeStatus) => {
   const configs = {
-    active: { label: 'Active', color: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500' },
-    inactive: { label: 'Inactive', color: 'bg-gray-100 text-gray-700', dot: 'bg-gray-500' },
-    'on-leave': { label: 'On Leave', color: 'bg-amber-100 text-amber-700', dot: 'bg-amber-500' },
-    probation: { label: 'Probation', color: 'bg-blue-100 text-blue-700', dot: 'bg-blue-500' },
+    active: { label: 'Active', color: 'bg-success text-success', dot: 'bg-success' },
+    inactive: { label: 'Inactive', color: 'bg-sunken text-body-text', dot: 'bg-muted-foreground' },
+    'on-leave': { label: 'On Leave', color: 'bg-warning text-warning', dot: 'bg-warning' },
+    probation: { label: 'Probation', color: 'bg-info text-info', dot: 'bg-info' },
   };
   return configs[status];
 };
@@ -23,22 +23,22 @@ export const getEmployeeStatusConfig = (status: EmployeeStatus) => {
 export const getEmploymentTypeConfig = (type: EmploymentType) => {
   const configs = {
     'full-time': { label: 'Full Time', color: 'bg-[#23D3EE]/10 text-[#23D3EE]' },
-    'part-time': { label: 'Part Time', color: 'bg-purple-100 text-purple-700' },
-    contract: { label: 'Contract', color: 'bg-orange-100 text-orange-700' },
-    intern: { label: 'Intern', color: 'bg-pink-100 text-pink-700' },
+    'part-time': { label: 'Part Time', color: 'bg-primary text-primary' },
+    contract: { label: 'Contract', color: 'bg-warning text-warning' },
+    intern: { label: 'Intern', color: 'bg-primary text-primary' },
   };
   return configs[type];
 };
 
 export const getAttendanceStatusConfig = (status: AttendanceStatus) => {
   const configs = {
-    present: { label: 'Present', color: 'bg-emerald-100 text-emerald-700', icon: '✓' },
-    absent: { label: 'Absent', color: 'bg-red-100 text-red-700', icon: '✗' },
-    late: { label: 'Late', color: 'bg-amber-100 text-amber-700', icon: '!' },
-    'half-day': { label: 'Half Day', color: 'bg-orange-100 text-orange-700', icon: '½' },
-    'on-leave': { label: 'On Leave', color: 'bg-blue-100 text-blue-700', icon: '☾' },
-    holiday: { label: 'Holiday', color: 'bg-blue-100 text-blue-700', icon: '★' },
-    weekend: { label: 'Weekend', color: 'bg-gray-100 text-gray-700', icon: '—' },
+    present: { label: 'Present', color: 'bg-success text-success', icon: '✓' },
+    absent: { label: 'Absent', color: 'bg-destructive text-destructive', icon: '✗' },
+    late: { label: 'Late', color: 'bg-warning text-warning', icon: '!' },
+    'half-day': { label: 'Half Day', color: 'bg-warning text-warning', icon: '½' },
+    'on-leave': { label: 'On Leave', color: 'bg-info text-info', icon: '☾' },
+    holiday: { label: 'Holiday', color: 'bg-info text-info', icon: '★' },
+    weekend: { label: 'Weekend', color: 'bg-sunken text-body-text', icon: '—' },
   };
   return configs[status];
 };
@@ -46,22 +46,22 @@ export const getAttendanceStatusConfig = (status: AttendanceStatus) => {
 export const getLeaveTypeConfig = (type: LeaveType) => {
   const configs = {
     annual: { label: 'Annual Leave', color: 'bg-[#23D3EE]/10 text-[#23D3EE]', icon: '🌴' },
-    sick: { label: 'Sick Leave', color: 'bg-red-100 text-red-700', icon: '🏥' },
-    personal: { label: 'Personal Leave', color: 'bg-purple-100 text-purple-700', icon: '👤' },
-    maternity: { label: 'Maternity Leave', color: 'bg-pink-100 text-pink-700', icon: '👶' },
-    paternity: { label: 'Paternity Leave', color: 'bg-blue-100 text-blue-700', icon: '👨‍👧' },
-    unpaid: { label: 'Unpaid Leave', color: 'bg-gray-100 text-gray-700', icon: '📝' },
-    bereavement: { label: 'Bereavement', color: 'bg-slate-100 text-slate-700', icon: '🕯️' },
+    sick: { label: 'Sick Leave', color: 'bg-destructive text-destructive', icon: '🏥' },
+    personal: { label: 'Personal Leave', color: 'bg-primary text-primary', icon: '👤' },
+    maternity: { label: 'Maternity Leave', color: 'bg-primary text-primary', icon: '👶' },
+    paternity: { label: 'Paternity Leave', color: 'bg-info text-info', icon: '👨‍👧' },
+    unpaid: { label: 'Unpaid Leave', color: 'bg-sunken text-body-text', icon: '📝' },
+    bereavement: { label: 'Bereavement', color: 'bg-sunken text-body-text', icon: '🕯️' },
   };
   return configs[type];
 };
 
 export const getLeaveStatusConfig = (status: LeaveStatus) => {
   const configs = {
-    pending: { label: 'Pending', color: 'bg-amber-100 text-amber-700' },
-    approved: { label: 'Approved', color: 'bg-emerald-100 text-emerald-700' },
-    rejected: { label: 'Rejected', color: 'bg-red-100 text-red-700' },
-    cancelled: { label: 'Cancelled', color: 'bg-gray-100 text-gray-700' },
+    pending: { label: 'Pending', color: 'bg-warning text-warning' },
+    approved: { label: 'Approved', color: 'bg-success text-success' },
+    rejected: { label: 'Rejected', color: 'bg-destructive text-destructive' },
+    cancelled: { label: 'Cancelled', color: 'bg-sunken text-body-text' },
   };
   return configs[status];
 };

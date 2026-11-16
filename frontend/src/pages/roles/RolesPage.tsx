@@ -42,16 +42,16 @@ function groupByModule(permissions: ApiPermission[]): Record<string, ApiPermissi
 
 /** Get module icon color based on module name */
 const MODULE_COLORS: Record<string, string> = {
-    leads: "#0891B2", clients: "#16A34A", projects: "#7C3AED", invoices: "#D97706",
-    employees: "#DC2626", roles: "#0891B2", calendar: "#16A34A", tasks: "#7C3AED",
-    emails: "#D97706", analytics: "#0891B2", settings: "#94A3B8", bookkeeping: "#16A34A",
-    dashboard: "#0891B2", quotes: "#7C3AED", contracts: "#D97706", files: "#16A34A",
-    folders: "#16A34A", automation: "#7C3AED", notifications: "#D97706", support: "#64748B",
-    chat: "#0891B2", audit: "#64748B", tags: "#94A3B8", tenants: "#DC2626",
-    task_pipeline: "#7C3AED", meetings: "#16A34A", calls: "#0891B2", payments: "#D97706",
-    email_templates: "#D97706", sequences: "#7C3AED", reports: "#0891B2", forecast: "#16A34A",
-    website_analytics: "#0891B2", sales_assistant: "#7C3AED", email_generator: "#D97706",
-    lead_scoring: "#16A34A", deal_insights: "#7C3AED", subscriptions: "#D97706", pricing_plans: "#D97706",
+    leads: "hsl(var(--primary))", clients: "hsl(var(--success))", projects: "hsl(var(--primary))", invoices: "hsl(var(--warning))",
+    employees: "hsl(var(--destructive))", roles: "hsl(var(--primary))", calendar: "hsl(var(--success))", tasks: "hsl(var(--primary))",
+    emails: "hsl(var(--warning))", analytics: "hsl(var(--primary))", settings: "hsl(var(--muted-foreground))", bookkeeping: "hsl(var(--success))",
+    dashboard: "hsl(var(--primary))", quotes: "hsl(var(--primary))", contracts: "hsl(var(--warning))", files: "hsl(var(--success))",
+    folders: "hsl(var(--success))", automation: "hsl(var(--primary))", notifications: "hsl(var(--warning))", support: "hsl(var(--muted-foreground))",
+    chat: "hsl(var(--primary))", audit: "hsl(var(--muted-foreground))", tags: "hsl(var(--muted-foreground))", tenants: "hsl(var(--destructive))",
+    task_pipeline: "hsl(var(--primary))", meetings: "hsl(var(--success))", calls: "hsl(var(--primary))", payments: "hsl(var(--warning))",
+    email_templates: "hsl(var(--warning))", sequences: "hsl(var(--primary))", reports: "hsl(var(--primary))", forecast: "hsl(var(--success))",
+    website_analytics: "hsl(var(--primary))", sales_assistant: "hsl(var(--primary))", email_generator: "hsl(var(--warning))",
+    lead_scoring: "hsl(var(--success))", deal_insights: "hsl(var(--primary))", subscriptions: "hsl(var(--warning))", pricing_plans: "hsl(var(--warning))",
 };
 
 type PermissionMatrixRow = {
@@ -165,7 +165,7 @@ const ACTION_ORDER = [
 ];
 
 const ROLE_COLORS: Record<string, string> = {
-    Owner: "#DC2626", Admin: "#D97706", Manager: "#0891B2", Staff: "#16A34A", Viewer: "#94A3B8",
+    Owner: "hsl(var(--destructive))", Admin: "hsl(var(--warning))", Manager: "hsl(var(--primary))", Staff: "hsl(var(--success))", Viewer: "hsl(var(--muted-foreground))",
 };
 
 function getRowPermissions(row: PermissionMatrixRow, moduleGroups: Record<string, ApiPermission[]>): ApiPermission[] {
@@ -726,8 +726,8 @@ export default function RolesPage() {
 
     if (loading) {
         return (
-            <div className="flex min-h-screen bg-[#F8FAFC] items-center justify-center">
-                <div className="flex items-center gap-3 text-[#94A3B8]">
+            <div className="flex min-h-full items-center justify-center">
+                <div className="flex items-center gap-3 text-muted-foreground">
                     <Loader2 size={24} className="animate-spin" />
                     <span className="text-sm font-medium">Loading roles…</span>
                 </div>
@@ -737,12 +737,12 @@ export default function RolesPage() {
 
     if (loadError) {
         return (
-            <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
+            <main className="flex min-h-screen items-center justify-center bg-background p-6">
                 <div className="max-w-sm text-center">
-                    <Shield size={28} className="mx-auto mb-3 text-[#DC2626]" />
-                    <h1 className="text-base font-semibold text-[#0F172A]">Roles unavailable</h1>
-                    <p className="mt-2 text-sm text-[#475569]">{loadError}</p>
-                    <button onClick={() => void loadData()} className="mt-4 inline-flex items-center gap-2 rounded-md bg-[#0891B2] px-4 py-2 text-sm font-medium text-white">
+                    <Shield size={28} className="mx-auto mb-3 text-destructive" />
+                    <h1 className="text-base font-semibold text-foreground">Roles unavailable</h1>
+                    <p className="mt-2 text-sm text-muted-foreground">{loadError}</p>
+                    <button onClick={() => void loadData()} className="mt-4 inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
                         <RotateCcw size={14} /> Try Again
                     </button>
                 </div>
@@ -751,14 +751,14 @@ export default function RolesPage() {
     }
 
     return (
-        <div className="flex min-h-screen bg-[#F8FAFC]">
-            <div className="flex-1 flex flex-col min-h-screen overflow-hidden">
+        <div className="flex min-h-full">
+            <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-module-header bg-white border-b border-[rgba(15,23,42,0.06)] px-6 py-4 flex-shrink-0">
+                <header className="crm-module-header bg-card border-b border-border px-6 py-4 flex-shrink-0">
                     <div className="crm-toolbar-row">
                         <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-[#0891B2]/10 flex items-center justify-center">
-                                <Shield size={20} className="text-[#0891B2]" />
+                            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                                <Shield size={20} className="text-primary" />
                             </div>
                             <div className="crm-toolbar-meta">
                                 <h1 className="crm-toolbar-title">Roles & Permissions</h1>
@@ -781,7 +781,7 @@ export default function RolesPage() {
                     </div>
 
                     {/* Tabs */}
-                    <div className="mt-4 flex items-center gap-1 overflow-x-auto border-b border-[rgba(15,23,42,0.06)] -mb-4 -mx-6 px-6">
+                    <div className="mt-4 flex items-center gap-1 overflow-x-auto border-b border-border -mb-4 -mx-6 px-6">
                         {rolesTabs.map((tab) => (
                             <button
                                 key={tab.id}
@@ -789,8 +789,8 @@ export default function RolesPage() {
                                 className={cn(
                                     "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
                                     activeTab === tab.id
-                                        ? "border-[#0891B2] text-[#0891B2]"
-                                        : "border-transparent text-[#475569] hover:text-[#0F172A]"
+                                        ? "border-primary text-primary"
+                                        : "border-transparent text-muted-foreground hover:text-foreground"
                                 )}
                             >
                                 <tab.icon size={16} />
@@ -809,27 +809,27 @@ export default function RolesPage() {
                             <>
                                 {/* Create Role Form */}
                                 {showRoleForm && (
-                                    <div className="bg-white rounded-lg card-shadow p-6">
-                                        <h3 className="font-semibold text-[#0F172A] mb-4">Create New Role</h3>
+                                    <div className="bg-card rounded-lg shadow-card p-6">
+                                        <h3 className="font-semibold text-foreground mb-4">Create New Role</h3>
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                             <div>
-                                                <label className="text-xs font-medium text-[#475569] mb-1 block">Role Name *</label>
-                                                <input className="w-full h-9 px-3 rounded-lg border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" placeholder="e.g. Account Executive" value={newRoleName} onChange={(e) => setNewRoleName(e.target.value)} />
+                                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Role Name *</label>
+                                                <input className="w-full h-9 px-3 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder="e.g. Account Executive" value={newRoleName} onChange={(e) => setNewRoleName(e.target.value)} />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-medium text-[#475569] mb-1 block">Description</label>
-                                                <input className="w-full h-9 px-3 rounded-lg border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" placeholder="Brief role description" value={newRoleDesc} onChange={(e) => setNewRoleDesc(e.target.value)} />
+                                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Description</label>
+                                                <input className="w-full h-9 px-3 rounded-lg border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20" placeholder="Brief role description" value={newRoleDesc} onChange={(e) => setNewRoleDesc(e.target.value)} />
                                             </div>
                                         </div>
                                         <div className="flex gap-2 mt-4">
-                                            <button onClick={handleCreateRole} disabled={!canCreateRoles} className="flex items-center gap-2 px-4 py-2 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 disabled:cursor-not-allowed disabled:opacity-50">
+                                            <button onClick={handleCreateRole} disabled={!canCreateRoles} className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-brand-active disabled:cursor-not-allowed disabled:opacity-50">
                                                 <Plus size={14} /> Create Role
                                             </button>
-                                            <button onClick={() => setShowRoleForm(false)} className="px-4 py-2 border border-[rgba(15,23,42,0.12)] text-[#475569] rounded-lg text-sm font-medium hover:bg-[#F8FAFC]">
+                                            <button onClick={() => setShowRoleForm(false)} className="px-4 py-2 border border-border text-muted-foreground rounded-lg text-sm font-medium hover:bg-background">
                                                 Cancel
                                             </button>
                                         </div>
-                                        <p className="mt-3 flex items-center gap-1.5 text-[10px] text-[#64748B]">
+                                        <p className="mt-3 flex items-center gap-1.5 text-[10px] text-muted-foreground">
                                             <Info size={11} />
                                             {canAssignRolePermissions && allPermissions.some((permission) => permission.module === "dashboard" && permission.action === "view" && canGrantCode(permission.code))
                                                 ? "New roles start with dashboard access; configure the rest in Permission Matrix."
@@ -844,22 +844,22 @@ export default function RolesPage() {
                                         const permCount = (role.permissions || []).filter((permission) => catalogPermissionIds.has(permission.id)).length;
                                         const outsideCatalogCount = (role.permissions || []).length - permCount;
                                         const maxPerms = allPermissions.length;
-                                        const color = ROLE_COLORS[role.name] || "#0891B2";
+                                        const color = ROLE_COLORS[role.name] || "hsl(var(--primary))";
                                         const usersCount = role.employeesCount || 0;
                                         const canDuplicate = canCreateRoles && canAssignRolePermissions && role.permissions.every((permission) => catalogPermissionIds.has(permission.id) && canGrantCode(permission.code));
                                         return (
-                                            <div key={role.id} className="bg-white rounded-lg card-shadow p-5 hover:shadow-md transition-shadow">
+                                            <div key={role.id} className="bg-card rounded-lg shadow-card p-5 hover:shadow-md transition-shadow">
                                                 <div className="flex items-start justify-between mb-3">
                                                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                                                         <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
-                                                        <h4 className="min-w-0 break-words font-semibold text-sm text-[#0F172A]">{role.name}</h4>
-                                                        {role.isSystemRole && <span title="Built-in roles are read-only" className="px-1.5 py-0.5 rounded bg-[#0891B2]/10 text-[#0891B2] text-[9px] font-bold uppercase">System</span>}
-                                                        {role.isDefault && <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#475569]">Default</span>}
+                                                        <h4 className="min-w-0 break-words font-semibold text-sm text-foreground">{role.name}</h4>
+                                                        {role.isSystemRole && <span title="Built-in roles are read-only" className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[9px] font-bold uppercase">System</span>}
+                                                        {role.isDefault && <span className="rounded bg-subtle px-1.5 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">Default</span>}
                                                     </div>
                                                 </div>
-                                                <p className="text-xs text-[#94A3B8] mb-3">{role.description || "No description"}</p>
+                                                <p className="text-xs text-muted-foreground mb-3">{role.description || "No description"}</p>
                                                 {role.isSystemRole && (
-                                                    <p className="mb-3 flex items-center gap-1.5 text-[10px] text-[#64748B]">
+                                                    <p className="mb-3 flex items-center gap-1.5 text-[10px] text-muted-foreground">
                                                         <Lock size={11} /> Built-in role; permissions and deletion are read-only.
                                                     </p>
                                                 )}
@@ -867,34 +867,34 @@ export default function RolesPage() {
                                                 {/* Permission count bar */}
                                                 <div className="mb-3">
                                                     <div className="flex justify-between text-[10px] mb-1">
-                                                        <span className="text-[#94A3B8]">Catalog assignments</span>
-                                                        <span className="text-[#0F172A] font-medium">{permCount}/{maxPerms}</span>
+                                                        <span className="text-muted-foreground">Catalog assignments</span>
+                                                        <span className="text-foreground font-medium">{permCount}/{maxPerms}</span>
                                                     </div>
-                                                    <div className="w-full h-1.5 bg-[#F1F5F9] rounded-full overflow-hidden">
+                                                    <div className="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
                                                         <div className="h-full rounded-full" style={{ width: `${maxPerms > 0 ? (permCount / maxPerms) * 100 : 0}%`, backgroundColor: color }} />
                                                     </div>
                                                 </div>
-                                                {outsideCatalogCount > 0 && <p className="mb-3 text-[10px] text-[#64748B]">{outsideCatalogCount} assignments outside the current catalog</p>}
+                                                {outsideCatalogCount > 0 && <p className="mb-3 text-[10px] text-muted-foreground">{outsideCatalogCount} assignments outside the current catalog</p>}
 
-                                                <div className="flex items-center justify-between text-[10px] text-[#94A3B8] mb-3">
+                                                <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-3">
                                                     <span>{usersCount} user{usersCount !== 1 ? "s" : ""} assigned</span>
                                                     <span>Created {new Date(role.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
                                                 </div>
 
-                                                <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-[rgba(15,23,42,0.06)]">
-                                                    <button onClick={() => navigateMatrix({ tab: "permissions", roleId: role.id })} className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#0891B2] bg-[#0891B2]/10 rounded-lg hover:bg-[#0891B2]/20">
+                                                <div className="flex flex-wrap items-center gap-1.5 pt-3 border-t border-border">
+                                                    <button onClick={() => navigateMatrix({ tab: "permissions", roleId: role.id })} className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-primary bg-primary/10 rounded-lg hover:bg-primary/20">
                                                         <Lock size={11} /> {hasProtectedPermissions(role) || !canAssignRolePermissions ? "View Access" : "Permissions"}
                                                     </button>
                                                     <button
                                                         onClick={() => handleDuplicateRole(role)}
                                                         disabled={!canDuplicate}
                                                         title={canDuplicate ? "Duplicate this role and its permissions" : "Copy requires available permissions you hold"}
-                                                        className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#475569] border border-[rgba(15,23,42,0.12)] rounded-lg hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-40"
+                                                        className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground border border-border rounded-lg hover:bg-background disabled:cursor-not-allowed disabled:opacity-40"
                                                     >
                                                         <Copy size={11} /> Duplicate
                                                     </button>
                                                     {role.isSystemRole ? (
-                                                        <span title="System roles cannot be deleted" className="ml-auto flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#94A3B8]">
+                                                        <span title="System roles cannot be deleted" className="ml-auto flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
                                                             <Lock size={11} /> Protected
                                                         </span>
                                                     ) : (
@@ -902,7 +902,7 @@ export default function RolesPage() {
                                                             onClick={() => setRoleToDelete(role)}
                                                             disabled={!canDeleteRoles || role.isDefault || usersCount > 0}
                                                             title={!canDeleteRoles ? "Requires roles.delete permission" : role.isDefault ? "Choose another default role before deleting" : usersCount > 0 ? "Reassign this role's users before deleting" : "Delete this custom role"}
-                                                            className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#DC2626] border border-[#DC2626]/20 rounded-lg hover:bg-[#DC2626]/5 ml-auto disabled:cursor-not-allowed disabled:opacity-40"
+                                                            className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-destructive border border-destructive/20 rounded-lg hover:bg-destructive/5 ml-auto disabled:cursor-not-allowed disabled:opacity-40"
                                                         >
                                                             <Trash2 size={11} /> Delete
                                                         </button>
@@ -918,80 +918,80 @@ export default function RolesPage() {
                         {/* ====================== PERMISSION MATRIX ====================== */}
                         {activeTab === "permissions" && (
                             <>
-                                <div className="flex flex-col gap-4 border-b border-[rgba(15,23,42,0.08)] pb-4 md:flex-row md:items-end md:justify-between">
+                                <div className="flex flex-col gap-4 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
                                     <div>
-                                        <h2 className="font-semibold text-[#0F172A]">Role Permissions</h2>
-                                        <p className="mt-1 text-xs text-[#64748B]">Direct assignments from the workspace permission catalog</p>
+                                        <h2 className="font-semibold text-foreground">Role Permissions</h2>
+                                        <p className="mt-1 text-xs text-muted-foreground">Direct assignments from the workspace permission catalog</p>
                                     </div>
                                     <div className="w-full md:w-72">
-                                        <label htmlFor="matrix-role" className="mb-1 block text-xs font-medium text-[#475569]">Selected role</label>
-                                        <select id="matrix-role" className="h-10 w-full rounded-md border border-[rgba(15,23,42,0.16)] bg-white px-3 text-sm font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" value={matrixRole} disabled={savingMatrix || refreshingRole} onChange={(event) => navigateMatrix({ tab: "permissions", roleId: event.target.value })}>
+                                        <label htmlFor="matrix-role" className="mb-1 block text-xs font-medium text-muted-foreground">Selected role</label>
+                                        <select id="matrix-role" className="h-10 w-full rounded-card border border-border bg-card px-3 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20" value={matrixRole} disabled={savingMatrix || refreshingRole} onChange={(event) => navigateMatrix({ tab: "permissions", roleId: event.target.value })}>
                                             {roles.map((role) => <option key={role.id} value={role.id}>{role.name}{role.isSystemRole ? " (System)" : ""}</option>)}
                                         </select>
                                     </div>
                                 </div>
 
-                                {roles.length === 0 && <p className="py-10 text-center text-sm text-[#64748B]">No roles are available in this workspace.</p>}
+                                {roles.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No roles are available in this workspace.</p>}
 
                                 {currentMatrixRole && (
                                     <>
-                                        <div className="flex flex-col gap-2 border-b border-[rgba(15,23,42,0.08)] bg-white px-4 py-4 sm:px-5">
+                                        <div className="flex flex-col gap-2 border-b border-border bg-card px-4 py-4 sm:px-5">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <h3 className="text-sm font-semibold text-[#0F172A]">{currentMatrixRole.name}</h3>
-                                                {currentMatrixRole.isSystemRole && <span className="rounded bg-[#E0F2FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#0369A1]">System</span>}
-                                                {currentMatrixRole.isDefault && <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-semibold text-[#475569]">Default</span>}
+                                                <h3 className="text-sm font-semibold text-foreground">{currentMatrixRole.name}</h3>
+                                                {currentMatrixRole.isSystemRole && <span className="rounded bg-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-info">System</span>}
+                                                {currentMatrixRole.isDefault && <span className="rounded bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Default</span>}
                                             </div>
-                                            {currentMatrixRole.description && <p className="text-xs text-[#475569]">{currentMatrixRole.description}</p>}
-                                            <p className="text-xs text-[#64748B]">
+                                            {currentMatrixRole.description && <p className="text-xs text-muted-foreground">{currentMatrixRole.description}</p>}
+                                            <p className="text-xs text-muted-foreground">
                                                 {currentMatrixRole.employeesCount} assigned users · {directVisibleCount} directly assigned · {effectiveVisibleCount} effective in {permissionRows.length} visible modules
                                             </p>
-                                            {hiddenAssignedCount > 0 && <p className="text-xs text-[#64748B]">{hiddenAssignedCount} additional assigned permissions are outside the visible module list and will be preserved on save.</p>}
-                                            {isSystemBypass(currentMatrixRole) && <p className="text-xs text-[#92400E]">This system role passes backend permission checks even where no direct assignment appears. Other role-specific checks may still apply.</p>}
-                                            {matrixReadOnly && <p className="flex items-center gap-1.5 text-xs text-[#92400E]"><Lock size={13} />{matrixPermissionsProtected ? "System role assignments are managed by the backend and cannot be edited." : "Editing requires Assign Permissions access."}</p>}
+                                            {hiddenAssignedCount > 0 && <p className="text-xs text-muted-foreground">{hiddenAssignedCount} additional assigned permissions are outside the visible module list and will be preserved on save.</p>}
+                                            {isSystemBypass(currentMatrixRole) && <p className="text-xs text-warning">This system role passes backend permission checks even where no direct assignment appears. Other role-specific checks may still apply.</p>}
+                                            {matrixReadOnly && <p className="flex items-center gap-1.5 text-xs text-warning"><Lock size={13} />{matrixPermissionsProtected ? "System role assignments are managed by the backend and cannot be edited." : "Editing requires Assign Permissions access."}</p>}
                                         </div>
 
-                                        <div className="sticky top-0 z-20 flex flex-col gap-3 border-b border-[rgba(15,23,42,0.08)] bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                                            <div role="status" aria-live="polite" className={cn("text-xs font-medium", hasUnsavedChanges ? "text-[#92400E]" : "text-[#475569]")}>
+                                        <div className="sticky top-0 z-20 flex flex-col gap-3 border-b border-border bg-card px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                                            <div role="status" aria-live="polite" className={cn("text-xs font-medium", hasUnsavedChanges ? "text-warning" : "text-muted-foreground")}>
                                                 {savingMatrix ? "Saving permission changes…" : hasUnsavedChanges ? (
                                                     <>{addedPermissions.length} grants and {removedPermissions.length} revocations not saved</>
                                                 ) : "No unsaved changes"}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2">
-                                                {hasUnsavedChanges && <button onClick={() => discardMatrixChanges()} disabled={savingMatrix || saveNeedsRefresh} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[rgba(15,23,42,0.16)] px-3 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50"><RotateCcw size={13} /> Discard Changes</button>}
-                                                {saveNeedsRefresh && <button onClick={() => void handleRefreshRole()} disabled={refreshingRole} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[rgba(15,23,42,0.16)] px-3 text-xs font-medium text-[#475569] hover:bg-[#F8FAFC] disabled:opacity-50">{refreshingRole ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Refresh Saved Role</button>}
-                                                <button onClick={() => setConfirmMatrixSave(true)} disabled={!hasUnsavedChanges || matrixReadOnly || savingMatrix || saveNeedsRefresh} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#0891B2] px-3 text-xs font-medium text-white hover:bg-[#0E7490] disabled:cursor-not-allowed disabled:opacity-50"><Check size={14} /> Review & Save</button>
+                                                {hasUnsavedChanges && <button onClick={() => discardMatrixChanges()} disabled={savingMatrix || saveNeedsRefresh} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-background disabled:opacity-50"><RotateCcw size={13} /> Discard Changes</button>}
+                                                {saveNeedsRefresh && <button onClick={() => void handleRefreshRole()} disabled={refreshingRole} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-muted-foreground hover:bg-background disabled:opacity-50">{refreshingRole ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Refresh Saved Role</button>}
+                                                <button onClick={() => setConfirmMatrixSave(true)} disabled={!hasUnsavedChanges || matrixReadOnly || savingMatrix || saveNeedsRefresh} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-brand-active disabled:cursor-not-allowed disabled:opacity-50"><Check size={14} /> Review & Save</button>
                                             </div>
                                         </div>
 
-                                        {matrixError && <div role="alert" className="flex items-start gap-2 border-b border-[#DC2626]/20 bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B] sm:px-5"><Info size={14} className="shrink-0" /><span>{matrixError}</span></div>}
+                                        {matrixError && <div role="alert" className="flex items-start gap-2 border-b border-destructive/20 bg-destructive/10 px-4 py-3 text-xs text-destructive sm:px-5"><Info size={14} className="shrink-0" /><span>{matrixError}</span></div>}
 
                                         <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-end sm:justify-between">
                                             <div className="w-full sm:max-w-xs">
-                                                <label htmlFor="module-search" className="mb-1 block text-xs font-medium text-[#475569]">Find module</label>
+                                                <label htmlFor="module-search" className="mb-1 block text-xs font-medium text-muted-foreground">Find module</label>
                                                 <div className="relative">
-                                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                                                    <input id="module-search" value={moduleSearch} onChange={(event) => setModuleSearch(event.target.value)} placeholder="Search modules" className="h-9 w-full rounded-md border border-[rgba(15,23,42,0.16)] bg-white pl-9 pr-3 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20" />
+                                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                                    <input id="module-search" value={moduleSearch} onChange={(event) => setModuleSearch(event.target.value)} placeholder="Search modules" className="h-9 w-full rounded-card border border-border bg-card pl-9 pr-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20" />
                                                 </div>
                                             </div>
-                                            <p className="text-xs leading-5 text-[#64748B]">Directly assigned · System access · Not granted</p>
+                                            <p className="text-xs leading-5 text-muted-foreground">Directly assigned · System access · Not granted</p>
                                         </div>
 
-                                        <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.1)] bg-white">
+                                        <div className="overflow-hidden rounded-card border border-border bg-card">
                                             {filteredPermissionRows.length === 0 ? (
-                                                <p className="px-4 py-8 text-center text-sm text-[#64748B]">{permissionRows.length === 0 ? "No permissions are available in the catalog." : "No modules match your search."}</p>
+                                                <p className="px-4 py-8 text-center text-sm text-muted-foreground">{permissionRows.length === 0 ? "No permissions are available in the catalog." : "No modules match your search."}</p>
                                             ) : filteredPermissionRows.map((row) => {
                                                 const rowPermissions = getRowPermissions(row, moduleGroups);
                                                 const orderedPermissions = getVisibleActions(rowPermissions).flatMap((action) => rowPermissions.filter((permission) => permission.action === action));
                                                 const moduleAssignedCount = rowPermissions.filter((permission) => selectedPermissionIds.has(permission.id)).length;
                                                 const primaryModule = getPrimaryModule(row, moduleGroups);
                                                 return (
-                                                    <div key={row.id} className="grid gap-3 border-b border-[rgba(15,23,42,0.07)] p-4 last:border-b-0 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)] lg:gap-5">
+                                                    <div key={row.id} className="grid gap-3 border-b border-border p-4 last:border-b-0 lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)] lg:gap-5">
                                                         <div className="min-w-0">
                                                             <div className="flex items-center gap-2">
-                                                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: MODULE_COLORS[primaryModule] || "#94A3B8" }} />
-                                                                <h4 className="min-w-0 break-words text-sm font-semibold text-[#0F172A]">{row.label}</h4>
+                                                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: MODULE_COLORS[primaryModule] || "hsl(var(--muted-foreground))" }} />
+                                                                <h4 className="min-w-0 break-words text-sm font-semibold text-foreground">{row.label}</h4>
                                                             </div>
-                                                            <p className="mt-1 pl-4 text-xs text-[#64748B]">{moduleAssignedCount} of {rowPermissions.length} directly assigned</p>
+                                                            <p className="mt-1 pl-4 text-xs text-muted-foreground">{moduleAssignedCount} of {rowPermissions.length} directly assigned</p>
                                                         </div>
                                                         <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                                                             {orderedPermissions.map((permission) => {
@@ -1014,16 +1014,16 @@ export default function RolesPage() {
                                                                             aria-label={(directlyAssigned ? "Revoke direct " : "Grant direct ") + getActionLabel(permission.action) + " for " + row.label}
                                                                             title={!directlyAssigned && !grantAllowed ? "You can only grant permissions you hold" : permission.description || permission.name}
                                                                             className={cn(
-                                                                                "flex min-h-10 w-full min-w-0 items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0891B2]",
-                                                                                directlyAssigned ? "border-[#0891B2] bg-[#E0F2FE] text-[#075985]" : state === "system" ? "border-[#D97706]/40 bg-[#FFFBEB] text-[#92400E]" : "border-[rgba(15,23,42,0.12)] bg-white text-[#475569]",
-                                                                                !matrixReadOnly && !saveNeedsRefresh && "hover:border-[#0891B2]",
+                                                                                "flex min-h-10 w-full min-w-0 items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                                                                                directlyAssigned ? "border-primary bg-info/10 text-info" : state === "system" ? "border-warning/40 bg-warning/10 text-warning" : "border-border bg-card text-muted-foreground",
+                                                                                !matrixReadOnly && !saveNeedsRefresh && "hover:border-primary",
                                                                                 (matrixReadOnly || savingMatrix || saveNeedsRefresh || (!directlyAssigned && !grantAllowed)) && "cursor-not-allowed opacity-75"
                                                                             )}
                                                                         >
                                                                             {directlyAssigned || state === "system" ? <Check size={14} className="shrink-0" /> : <Plus size={14} className="shrink-0" />}
                                                                             <span className="min-w-0 break-words">{getActionLabel(permission.action)}</span>
                                                                         </button>
-                                                                        <p className={cn("mt-1 min-h-4 break-words text-[10px] leading-4", pendingGrant || pendingRevoke ? "font-semibold text-[#92400E]" : "text-[#64748B]")}>{stateLabel}</p>
+                                                                        <p className={cn("mt-1 min-h-4 break-words text-[10px] leading-4", pendingGrant || pendingRevoke ? "font-semibold text-warning" : "text-muted-foreground")}>{stateLabel}</p>
                                                                     </div>
                                                                 );
                                                             })}
@@ -1032,7 +1032,7 @@ export default function RolesPage() {
                                                 );
                                             })}
                                         </div>
-                                        <p className="pb-2 text-xs text-[#64748B]">{directVisibleCount} of {visiblePermissions.length} visible permissions directly assigned. Saving replaces the role's full assignment set, including permissions outside this list.</p>
+                                        <p className="pb-2 text-xs text-muted-foreground">{directVisibleCount} of {visiblePermissions.length} visible permissions directly assigned. Saving replaces the role's full assignment set, including permissions outside this list.</p>
                                     </>
                                 )}
                             </>
@@ -1043,15 +1043,15 @@ export default function RolesPage() {
                             <>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
-                                        <h3 className="font-semibold text-[#0F172A]">User Assignments</h3>
-                                        <p className="text-xs text-[#94A3B8] mt-0.5">Manage role assignments and user access</p>
+                                        <h3 className="font-semibold text-foreground">User Assignments</h3>
+                                        <p className="text-xs text-muted-foreground mt-0.5">Manage role assignments and user access</p>
                                     </div>
                                     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                                         <div className="relative w-full sm:w-auto">
-                                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                                            <input className="h-9 w-full pl-9 pr-3 rounded-lg border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20 sm:w-52" placeholder="Search users…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
+                                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                            <input className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 sm:w-52" placeholder="Search users…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
                                         </div>
-                                        <select className="h-9 w-full px-3 rounded-lg border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-xs text-[#475569] focus:outline-none sm:w-auto" value={userRoleFilter} onChange={(e) => setUserRoleFilter(e.target.value)}>
+                                        <select className="h-9 w-full px-3 rounded-lg border border-border bg-background text-xs text-muted-foreground focus:outline-none sm:w-auto" value={userRoleFilter} onChange={(e) => setUserRoleFilter(e.target.value)}>
                                             <option value="all">All Roles</option>
                                             {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
                                         </select>
@@ -1059,7 +1059,7 @@ export default function RolesPage() {
                                 </div>
 
                                 {(!canAssignUserRoles || !canManageUserStatus) && (
-                                    <div className="flex items-start gap-2 rounded-lg border border-[#D97706]/20 bg-[#D97706]/5 px-4 py-3 text-xs text-[#92400E]">
+                                    <div className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/5 px-4 py-3 text-xs text-warning">
                                         <Info size={14} className="mt-0.5 shrink-0" />
                                         <span>
                                             {!canAssignUserRoles && !canManageUserStatus
@@ -1070,16 +1070,16 @@ export default function RolesPage() {
                                         </span>
                                     </div>
                                 )}
-                                {!isSystemOwner && <p className="text-xs text-[#64748B]">Only the workspace Owner can assign or modify Owner and Admin accounts.</p>}
+                                {!isSystemOwner && <p className="text-xs text-muted-foreground">Only the workspace Owner can assign or modify Owner and Admin accounts.</p>}
 
                                 {employeesError && (
-                                    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#DC2626]/20 bg-[#FEF2F2] px-4 py-3 text-xs text-[#991B1B]">
+                                    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/20 bg-destructive/10 px-4 py-3 text-xs text-destructive">
                                         <span>{employeesError}</span>
                                         <button onClick={() => void loadData()} className="inline-flex items-center gap-1.5 font-semibold"><RotateCcw size={13} /> Try Again</button>
                                     </div>
                                 )}
 
-                                <div className="bg-white rounded-lg card-shadow overflow-hidden">
+                                <div className="bg-card rounded-lg shadow-card overflow-hidden">
                                     {isMobile ? (
                                         <div className="space-y-3 p-4">
                                             {filteredEmployees.map((emp) => {
@@ -1087,35 +1087,35 @@ export default function RolesPage() {
                                                 const status = emp.isActive ? "active" : "suspended";
                                                 const ownerOnlyAccount = !isSystemOwner && isSystemBypass(roles.find((role) => role.id === emp.role?.id));
                                                 return (
-                                                    <div key={emp.id} className="rounded-2xl border border-[rgba(15,23,42,0.06)] p-4">
+                                                    <div key={emp.id} className="rounded-2xl border border-border p-4">
                                                         <div className="flex items-start justify-between gap-3">
                                                             <div className="flex items-center gap-3">
-                                                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#0891B2]/10 text-[10px] font-bold text-[#0891B2]">{initials}</div>
+                                                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">{initials}</div>
                                                                 <div>
-                                                                    <p className="font-medium text-[#0F172A]">{emp.user?.firstName} {emp.user?.lastName}</p>
-                                                                    <p className="text-xs text-[#94A3B8]">{emp.user?.email}</p>
+                                                                    <p className="font-medium text-foreground">{emp.user?.firstName} {emp.user?.lastName}</p>
+                                                                    <p className="text-xs text-muted-foreground">{emp.user?.email}</p>
                                                                 </div>
                                                             </div>
                                                             <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold",
-                                                                status === "active" ? "bg-[#16A34A]/10 text-[#16A34A]" : "bg-[#DC2626]/10 text-[#DC2626]"
+                                                                status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                                                             )}>
                                                                 {status === "active" ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
                                                                 {status.charAt(0).toUpperCase() + status.slice(1)}
                                                             </span>
                                                         </div>
                                                         <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                                                            <div className="rounded-xl bg-[#F8FAFC] p-3">
-                                                                <p className="text-[#94A3B8]">Department</p>
-                                                                <p className="mt-1 font-medium text-[#0F172A]">{emp.department || emp.position || "—"}</p>
+                                                            <div className="rounded-xl bg-background p-3">
+                                                                <p className="text-muted-foreground">Department</p>
+                                                                <p className="mt-1 font-medium text-foreground">{emp.department || emp.position || "—"}</p>
                                                             </div>
-                                                            <div className="rounded-xl bg-[#F8FAFC] p-3">
-                                                                <p className="text-[#94A3B8]">Last Login</p>
-                                                                <p className="mt-1 font-medium text-[#0F172A]">{emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt).toLocaleDateString() : "Never"}</p>
+                                                            <div className="rounded-xl bg-background p-3">
+                                                                <p className="text-muted-foreground">Last Login</p>
+                                                                <p className="mt-1 font-medium text-foreground">{emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt).toLocaleDateString() : "Never"}</p>
                                                             </div>
                                                         </div>
                                                         <div className="mt-3 space-y-2">
                                                             <select
-                                                                className="h-10 w-full rounded-xl border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] px-3 text-sm text-[#475569] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                                                                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                                                                 value={emp.role?.id || ""}
                                                                 disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount}
                                                                 title={ownerOnlyAccount ? "Only the Owner can change this account" : canAssignUserRoles ? "Assign a role to this user" : "Requires users.update and roles.assign-permissions permissions"}
@@ -1124,7 +1124,7 @@ export default function RolesPage() {
                                                                 {roles.map((r) => <option key={r.id} value={r.id} disabled={!isSystemOwner && isSystemBypass(r)}>{r.name}</option>)}
                                                             </select>
                                                             <button disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => handleToggleUserStatus(emp.id)} className={cn("w-full rounded-xl px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
-                                                                emp.isActive ? "text-[#DC2626] border border-[#DC2626]/20 hover:bg-[#DC2626]/5" : "text-[#16A34A] border border-[#16A34A]/20 hover:bg-[#16A34A]/5"
+                                                                emp.isActive ? "text-destructive border border-destructive/20 hover:bg-destructive/5" : "text-success border border-success/20 hover:bg-success/5"
                                                             )}>
                                                                 {emp.isActive ? "Suspend" : "Activate"}
                                                             </button>
@@ -1137,13 +1137,13 @@ export default function RolesPage() {
                                     <div className="responsive-table overflow-x-auto">
                                         <table className="w-full text-xs">
                                             <thead>
-                                                <tr className="bg-[#F8FAFC] border-b border-[rgba(15,23,42,0.08)]">
-                                                    <th className="text-left py-3 px-4 text-[#94A3B8] font-medium">User</th>
-                                                    <th className="text-left py-3 px-4 text-[#94A3B8] font-medium">Department</th>
-                                                    <th className="text-center py-3 px-4 text-[#94A3B8] font-medium">Role</th>
-                                                    <th className="text-center py-3 px-4 text-[#94A3B8] font-medium">Status</th>
-                                                    <th className="text-left py-3 px-4 text-[#94A3B8] font-medium">Last Login</th>
-                                                    <th className="text-center py-3 px-4 text-[#94A3B8] font-medium">Actions</th>
+                                                <tr className="bg-background border-b border-border">
+                                                    <th className="text-left py-3 px-4 text-muted-foreground font-medium">User</th>
+                                                    <th className="text-left py-3 px-4 text-muted-foreground font-medium">Department</th>
+                                                    <th className="text-center py-3 px-4 text-muted-foreground font-medium">Role</th>
+                                                    <th className="text-center py-3 px-4 text-muted-foreground font-medium">Status</th>
+                                                    <th className="text-left py-3 px-4 text-muted-foreground font-medium">Last Login</th>
+                                                    <th className="text-center py-3 px-4 text-muted-foreground font-medium">Actions</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -1152,20 +1152,20 @@ export default function RolesPage() {
                                                     const status = emp.isActive ? "active" : "suspended";
                                                     const ownerOnlyAccount = !isSystemOwner && isSystemBypass(roles.find((role) => role.id === emp.role?.id));
                                                     return (
-                                                        <tr key={emp.id} className="border-b border-[rgba(15,23,42,0.04)] hover:bg-[#F8FAFC]">
+                                                        <tr key={emp.id} className="border-b border-border hover:bg-background">
                                                             <td className="py-3 px-4">
                                                                 <div className="flex items-center gap-2">
-                                                                    <div className="w-8 h-8 rounded-full bg-[#0891B2]/10 flex items-center justify-center text-[10px] font-bold text-[#0891B2]">{initials}</div>
+                                                                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">{initials}</div>
                                                                     <div>
-                                                                        <p className="font-medium text-[#0F172A]">{emp.user?.firstName} {emp.user?.lastName}</p>
-                                                                        <p className="text-[10px] text-[#94A3B8]">{emp.user?.email}</p>
+                                                                        <p className="font-medium text-foreground">{emp.user?.firstName} {emp.user?.lastName}</p>
+                                                                        <p className="text-[10px] text-muted-foreground">{emp.user?.email}</p>
                                                                     </div>
                                                                 </div>
                                                             </td>
-                                                            <td className="py-3 px-4 text-[#475569]">{emp.department || emp.position || "—"}</td>
+                                                            <td className="py-3 px-4 text-muted-foreground">{emp.department || emp.position || "—"}</td>
                                                             <td className="py-3 px-4 text-center">
                                                                 <select
-                                                                    className="h-7 px-2 rounded border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-[10px] text-[#475569] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                                                                    className="h-7 px-2 rounded border border-border bg-background text-[10px] text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                                                                     value={emp.role?.id || ""}
                                                                     disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount}
                                                                     title={ownerOnlyAccount ? "Only the Owner can change this account" : canAssignUserRoles ? "Assign a role to this user" : "Requires users.update and roles.assign-permissions permissions"}
@@ -1176,18 +1176,18 @@ export default function RolesPage() {
                                                             </td>
                                                             <td className="py-3 px-4 text-center">
                                                                 <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold",
-                                                                    status === "active" ? "bg-[#16A34A]/10 text-[#16A34A]" : "bg-[#DC2626]/10 text-[#DC2626]"
+                                                                    status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                                                                 )}>
                                                                     {status === "active" ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
                                                                     {status.charAt(0).toUpperCase() + status.slice(1)}
                                                                 </span>
                                                             </td>
-                                                            <td className="py-3 px-4 text-[#94A3B8]">
+                                                            <td className="py-3 px-4 text-muted-foreground">
                                                                 {emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt).toLocaleDateString() : "Never"}
                                                             </td>
                                                             <td className="py-3 px-4 text-center">
                                                                 <button disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => handleToggleUserStatus(emp.id)} className={cn("px-2.5 py-1 rounded-lg text-[10px] font-medium disabled:cursor-not-allowed disabled:opacity-50",
-                                                                    emp.isActive ? "text-[#DC2626] border border-[#DC2626]/20 hover:bg-[#DC2626]/5" : "text-[#16A34A] border border-[#16A34A]/20 hover:bg-[#16A34A]/5"
+                                                                    emp.isActive ? "text-destructive border border-destructive/20 hover:bg-destructive/5" : "text-success border border-success/20 hover:bg-success/5"
                                                                 )}>
                                                                     {emp.isActive ? "Suspend" : "Activate"}
                                                                 </button>
@@ -1200,7 +1200,7 @@ export default function RolesPage() {
                                     </div>
                                     )}
                                     {!employeesError && filteredEmployees.length === 0 && (
-                                        <p className="text-center text-sm text-[#94A3B8] py-8">No users match your search criteria.</p>
+                                        <p className="text-center text-sm text-muted-foreground py-8">No users match your search criteria.</p>
                                     )}
                                 </div>
                             </>
@@ -1211,58 +1211,58 @@ export default function RolesPage() {
                             <>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div>
-                                        <h3 className="font-semibold text-[#0F172A]">Permission Audit Log</h3>
-                                        <p className="text-xs text-[#94A3B8] mt-0.5">Recent role, permission, employee, and user-access events</p>
+                                        <h3 className="font-semibold text-foreground">Permission Audit Log</h3>
+                                        <p className="text-xs text-muted-foreground mt-0.5">Recent role, permission, employee, and user-access events</p>
                                     </div>
                                     <button
                                         onClick={handleExportAudit}
                                         disabled={!canExportAudit || exportingAudit}
                                         title={canExportAudit ? "Download the complete workspace audit log" : "Requires audit.export permission"}
-                                        className="flex h-9 items-center justify-center gap-2 rounded-lg border border-[rgba(15,23,42,0.12)] bg-white px-4 text-sm font-medium text-[#475569] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50"
+                                        className="flex h-9 items-center justify-center gap-2 rounded-card border border-border bg-card px-4 text-sm font-medium text-muted-foreground hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                         {exportingAudit ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export Workspace Audit
                                     </button>
                                 </div>
 
                                 {!canViewAudit ? (
-                                    <div className="bg-white rounded-lg card-shadow p-8 text-center">
-                                        <Lock size={32} className="mx-auto text-[#94A3B8] mb-3" />
-                                        <h4 className="text-sm font-semibold text-[#0F172A] mb-1">Audit access required</h4>
-                                        <p className="text-xs text-[#94A3B8]">You need the Audit View permission to review access history.</p>
+                                    <div className="bg-card rounded-lg shadow-card p-8 text-center">
+                                        <Lock size={32} className="mx-auto text-muted-foreground mb-3" />
+                                        <h4 className="text-sm font-semibold text-foreground mb-1">Audit access required</h4>
+                                        <p className="text-xs text-muted-foreground">You need the Audit View permission to review access history.</p>
                                     </div>
                                 ) : auditLoading ? (
-                                    <div className="flex items-center justify-center gap-3 rounded-lg bg-white p-8 text-sm text-[#64748B] card-shadow">
+                                    <div className="flex items-center justify-center gap-3 rounded-lg bg-card p-8 text-sm text-muted-foreground shadow-card">
                                         <Loader2 size={18} className="animate-spin" /> Loading access history…
                                     </div>
                                 ) : auditError ? (
-                                    <div className="bg-white rounded-lg card-shadow p-8 text-center">
-                                        <Info size={32} className="mx-auto text-[#DC2626] mb-3" />
-                                        <h4 className="text-sm font-semibold text-[#0F172A] mb-1">Audit log unavailable</h4>
-                                        <p className="mb-4 text-xs text-[#94A3B8]">{auditError}</p>
-                                        <button onClick={() => void loadAuditData()} className="rounded-lg bg-[#0891B2] px-4 py-2 text-xs font-medium text-white hover:bg-[#0891B2]/90">Try Again</button>
+                                    <div className="bg-card rounded-lg shadow-card p-8 text-center">
+                                        <Info size={32} className="mx-auto text-destructive mb-3" />
+                                        <h4 className="text-sm font-semibold text-foreground mb-1">Audit log unavailable</h4>
+                                        <p className="mb-4 text-xs text-muted-foreground">{auditError}</p>
+                                        <button onClick={() => void loadAuditData()} className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-brand-active">Try Again</button>
                                     </div>
                                 ) : auditLogs.length === 0 ? (
-                                    <div className="bg-white rounded-lg card-shadow p-8 text-center">
-                                        <Clock size={32} className="mx-auto text-[#94A3B8] mb-3" />
-                                        <h4 className="text-sm font-semibold text-[#0F172A] mb-1">No access events recorded</h4>
-                                        <p className="text-xs text-[#94A3B8]">Role and user-access events will appear here when the backend records them.</p>
+                                    <div className="bg-card rounded-lg shadow-card p-8 text-center">
+                                        <Clock size={32} className="mx-auto text-muted-foreground mb-3" />
+                                        <h4 className="text-sm font-semibold text-foreground mb-1">No access events recorded</h4>
+                                        <p className="text-xs text-muted-foreground">Role and user-access events will appear here when the backend records them.</p>
                                     </div>
                                 ) : isMobile ? (
                                     <div className="space-y-3">
                                         {auditLogs.map((log) => {
                                             const actor = log.user ? `${log.user.firstName} ${log.user.lastName}`.trim() || log.user.email : "System";
                                             return (
-                                                <div key={log.id} className="rounded-lg bg-white p-4 card-shadow">
+                                                <div key={log.id} className="rounded-lg bg-card p-4 shadow-card">
                                                     <div className="flex items-start justify-between gap-3">
                                                         <div className="min-w-0">
-                                                            <p className="truncate text-sm font-medium text-[#0F172A]">{log.description}</p>
-                                                            <p className="mt-1 text-xs text-[#64748B]">{actor}</p>
+                                                            <p className="truncate text-sm font-medium text-foreground">{log.description}</p>
+                                                            <p className="mt-1 text-xs text-muted-foreground">{actor}</p>
                                                         </div>
-                                                        <span className="shrink-0 rounded-full bg-[#0891B2]/10 px-2 py-1 text-[10px] font-semibold text-[#0891B2]">
+                                                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">
                                                             {humanizePermissionValue(log.action)}
                                                         </span>
                                                     </div>
-                                                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.06)] pt-3 text-[10px] text-[#94A3B8]">
+                                                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-[10px] text-muted-foreground">
                                                         <span>{MODULE_LABELS[log.module] || humanizePermissionValue(log.module)}</span>
                                                         <span>{new Date(log.createdAt).toLocaleString()}</span>
                                                     </div>
@@ -1271,32 +1271,32 @@ export default function RolesPage() {
                                         })}
                                     </div>
                                 ) : (
-                                    <div className="responsive-table overflow-x-auto rounded-lg bg-white card-shadow">
+                                    <div className="responsive-table overflow-x-auto rounded-lg bg-card shadow-card">
                                         <table className="w-full min-w-[780px] text-xs">
                                             <thead>
-                                                <tr className="border-b border-[rgba(15,23,42,0.08)] bg-[#F8FAFC]">
-                                                    <th className="px-4 py-3 text-left font-medium text-[#94A3B8]">Time</th>
-                                                    <th className="px-4 py-3 text-left font-medium text-[#94A3B8]">Actor</th>
-                                                    <th className="px-4 py-3 text-left font-medium text-[#94A3B8]">Action</th>
-                                                    <th className="px-4 py-3 text-left font-medium text-[#94A3B8]">Area</th>
-                                                    <th className="px-4 py-3 text-left font-medium text-[#94A3B8]">Details</th>
+                                                <tr className="border-b border-border bg-background">
+                                                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Time</th>
+                                                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Actor</th>
+                                                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Action</th>
+                                                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Area</th>
+                                                    <th className="px-4 py-3 text-left font-medium text-muted-foreground">Details</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 {auditLogs.map((log) => {
                                                     const actor = log.user ? `${log.user.firstName} ${log.user.lastName}`.trim() || log.user.email : "System";
                                                     return (
-                                                        <tr key={log.id} className="border-b border-[rgba(15,23,42,0.04)] last:border-b-0 hover:bg-[#F8FAFC]">
-                                                            <td className="whitespace-nowrap px-4 py-3 text-[#64748B]">{new Date(log.createdAt).toLocaleString()}</td>
+                                                        <tr key={log.id} className="border-b border-border last:border-b-0 hover:bg-background">
+                                                            <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</td>
                                                             <td className="px-4 py-3">
-                                                                <p className="font-medium text-[#0F172A]">{actor}</p>
-                                                                {log.user?.email && <p className="text-[10px] text-[#94A3B8]">{log.user.email}</p>}
+                                                                <p className="font-medium text-foreground">{actor}</p>
+                                                                {log.user?.email && <p className="text-[10px] text-muted-foreground">{log.user.email}</p>}
                                                             </td>
                                                             <td className="px-4 py-3">
-                                                                <span className="rounded-full bg-[#0891B2]/10 px-2 py-1 text-[10px] font-semibold text-[#0891B2]">{humanizePermissionValue(log.action)}</span>
+                                                                <span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">{humanizePermissionValue(log.action)}</span>
                                                             </td>
-                                                            <td className="px-4 py-3 text-[#475569]">{MODULE_LABELS[log.module] || humanizePermissionValue(log.module)}</td>
-                                                            <td className="max-w-sm px-4 py-3 text-[#475569]">{log.description}</td>
+                                                            <td className="px-4 py-3 text-muted-foreground">{MODULE_LABELS[log.module] || humanizePermissionValue(log.module)}</td>
+                                                            <td className="max-w-sm px-4 py-3 text-muted-foreground">{log.description}</td>
                                                         </tr>
                                                     );
                                                 })}
@@ -1321,7 +1321,7 @@ export default function RolesPage() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Keep Editing</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => discardMatrixChanges(pendingMatrixDestination || undefined)} className="bg-[#DC2626] text-white hover:bg-[#B91C1C]">Discard & Continue</AlertDialogAction>
+                        <AlertDialogAction onClick={() => discardMatrixChanges(pendingMatrixDestination || undefined)} className="bg-destructive text-destructive-foreground hover:bg-destructive">Discard & Continue</AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
@@ -1334,14 +1334,14 @@ export default function RolesPage() {
                             This replaces the role's direct permission assignments. {currentMatrixRole?.employeesCount || 0} assigned users may be affected.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    <div className="max-h-52 space-y-1 overflow-y-auto border-y border-[rgba(15,23,42,0.08)] py-3 text-xs">
-                        {addedPermissions.map((permission) => <p key={permission.id} className="text-[#075985]">+ Grant {MODULE_LABELS[permission.module] || humanizePermissionValue(permission.module)} · {getActionLabel(permission.action)}</p>)}
-                        {removedPermissions.map((permission) => <p key={permission.id} className="text-[#991B1B]">− Revoke {MODULE_LABELS[permission.module] || humanizePermissionValue(permission.module)} · {getActionLabel(permission.action)}</p>)}
+                    <div className="max-h-52 space-y-1 overflow-y-auto border-y border-border py-3 text-xs">
+                        {addedPermissions.map((permission) => <p key={permission.id} className="text-info">+ Grant {MODULE_LABELS[permission.module] || humanizePermissionValue(permission.module)} · {getActionLabel(permission.action)}</p>)}
+                        {removedPermissions.map((permission) => <p key={permission.id} className="text-destructive">− Revoke {MODULE_LABELS[permission.module] || humanizePermissionValue(permission.module)} · {getActionLabel(permission.action)}</p>)}
                     </div>
-                    {hiddenAssignedCount > 0 && <p className="text-xs text-[#64748B]">{hiddenAssignedCount} assignments outside the visible module list will be preserved.</p>}
+                    {hiddenAssignedCount > 0 && <p className="text-xs text-muted-foreground">{hiddenAssignedCount} assignments outside the visible module list will be preserved.</p>}
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={savingMatrix}>Cancel</AlertDialogCancel>
-                        <button onClick={() => void handleSaveMatrix()} disabled={savingMatrix} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#0891B2] px-4 text-sm font-medium text-white hover:bg-[#0E7490] disabled:opacity-50">
+                        <button onClick={() => void handleSaveMatrix()} disabled={savingMatrix} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-brand-active disabled:opacity-50">
                             {savingMatrix ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Confirm Save
                         </button>
                     </AlertDialogFooter>
@@ -1356,7 +1356,7 @@ export default function RolesPage() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={deletingRole}>Cancel</AlertDialogCancel>
-                        <button onClick={() => { if (roleToDelete) void handleDeleteRole(roleToDelete); }} disabled={deletingRole} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#DC2626] px-4 text-sm font-medium text-white hover:bg-[#B91C1C] disabled:opacity-50">
+                        <button onClick={() => { if (roleToDelete) void handleDeleteRole(roleToDelete); }} disabled={deletingRole} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive disabled:opacity-50">
                             {deletingRole ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete Role
                         </button>
                     </AlertDialogFooter>

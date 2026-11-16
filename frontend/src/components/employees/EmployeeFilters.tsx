@@ -110,13 +110,13 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
   const filterPanel = (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="font-medium text-[#0F172A]">Filters</h4>
+        <h4 className="font-medium text-foreground">Filters</h4>
         {activeFiltersCount > 0 && (
           <Button
             variant="ghost"
             size="sm"
             onClick={clearFilters}
-            className="h-8 text-[#475569] hover:text-slate-200"
+            className="h-8 text-muted-foreground hover:text-border"
           >
             Clear all
           </Button>
@@ -137,7 +137,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               />
               <label
                 htmlFor={`dept-${dept.id}`}
-                className="cursor-pointer text-sm text-slate-200"
+                className="cursor-pointer text-sm text-border"
               >
                 {dept.name}
               </label>
@@ -160,7 +160,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               />
               <label
                 htmlFor={`status-${option.value}`}
-                className="cursor-pointer text-sm text-slate-200"
+                className="cursor-pointer text-sm text-border"
               >
                 {option.label}
               </label>
@@ -183,7 +183,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               />
               <label
                 htmlFor={`type-${option.value}`}
-                className="cursor-pointer text-sm text-slate-200"
+                className="cursor-pointer text-sm text-border"
               >
                 {option.label}
               </label>
@@ -199,18 +199,18 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
       <div className="flex flex-col gap-4 sm:flex-row">
         {/* Search Input */}
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Search employees by name, email, or ID..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10 bg-white"
+            className="pl-10 bg-card"
           />
         </div>
 
         {/* Sort Select */}
         <Select value={sortBy} onValueChange={onSortChange}>
-          <SelectTrigger className="w-full bg-white sm:w-[180px]">
+          <SelectTrigger className="w-full bg-card sm:w-[180px]">
             <SelectValue placeholder="Sort by" />
           </SelectTrigger>
           <SelectContent>
@@ -229,7 +229,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
                 <SlidersHorizontal className="w-4 h-4" />
                 Filters
                 {activeFiltersCount > 0 && (
-                  <Badge className="ml-1 bg-[#0891B2] hover:bg-[#0891B2]">
+                  <Badge className="ml-1 bg-primary hover:bg-primary">
                     {activeFiltersCount}
                   </Badge>
                 )}
@@ -237,7 +237,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
             </SheetTrigger>
             <SheetContent
               side="bottom"
-              className="max-h-[85vh] rounded-t-3xl border-[rgba(15,23,42,0.06)] px-5 pb-8 pt-10"
+              className="max-h-[85vh] rounded-t-3xl border-border px-5 pb-8 pt-10"
             >
               <SheetHeader className="mb-4 text-left">
                 <SheetTitle>Employee Filters</SheetTitle>
@@ -257,7 +257,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
                 <SlidersHorizontal className="w-4 h-4" />
                 Filters
                 {activeFiltersCount > 0 && (
-                  <Badge className="ml-1 bg-[#0891B2] hover:bg-[#0891B2]">
+                  <Badge className="ml-1 bg-primary hover:bg-primary">
                     {activeFiltersCount}
                   </Badge>
                 )}
@@ -270,11 +270,11 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
         )}
 
         {/* View Mode Toggle */}
-        <div className="flex rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-1">
+        <div className="flex rounded-card border border-border bg-card p-1">
           <Button
             variant={viewMode === 'grid' ? 'default' : 'ghost'}
             size="icon"
-            className={`h-8 w-8 ${viewMode === 'grid' ? 'bg-[#0891B2] hover:bg-[#0891B2]/90' : ''}`}
+            className={`h-8 w-8 ${viewMode === 'grid' ? 'bg-primary hover:bg-brand-active' : ''}`}
             onClick={() => onViewModeChange('grid')}
           >
             <LayoutGrid className="w-4 h-4" />
@@ -282,7 +282,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
           <Button
             variant={viewMode === 'table' ? 'default' : 'ghost'}
             size="icon"
-            className={`h-8 w-8 ${viewMode === 'table' ? 'bg-[#0891B2] hover:bg-[#0891B2]/90' : ''}`}
+            className={`h-8 w-8 ${viewMode === 'table' ? 'bg-primary hover:bg-brand-active' : ''}`}
             onClick={() => onViewModeChange('table')}
           >
             <List className="w-4 h-4" />
@@ -299,7 +299,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               <Badge
                 key={deptId}
                 variant="secondary"
-                className="gap-1 bg-blue-100 text-blue-700 hover:bg-blue-200"
+                className="gap-1 bg-info text-info hover:bg-info"
               >
                 {dept.name}
                 <X
@@ -315,7 +315,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               <Badge
                 key={status}
                 variant="secondary"
-                className="gap-1 bg-purple-100 text-purple-700 hover:bg-purple-200"
+                className="gap-1 bg-primary text-primary hover:bg-primary"
               >
                 {option.label}
                 <X
@@ -331,7 +331,7 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
               <Badge
                 key={type}
                 variant="secondary"
-                className="gap-1 bg-amber-100 text-amber-700 hover:bg-amber-200"
+                className="gap-1 bg-warning text-warning hover:bg-warning"
               >
                 {option.label}
                 <X

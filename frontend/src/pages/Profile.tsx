@@ -149,7 +149,7 @@ const buildFallbackDepartment = (name: string): Department => {
     description: `${label} department`,
     employeeCount: 0,
     budget: 0,
-    color: '#22D3EE',
+    color: 'hsl(var(--primary))',
     createdAt: new Date(),
     isActive: true,
   };
@@ -166,7 +166,7 @@ const mapDepartmentData = (data: DepartmentEntity[]): Department[] =>
     headAvatar: department.headAvatar || undefined,
     employeeCount: Number(department.employeeCount || 0),
     budget: Number(department.budget || 0),
-    color: department.color || '#22D3EE',
+    color: department.color || 'hsl(var(--primary))',
     createdAt: new Date(department.createdAt || Date.now()),
     isActive: department.isActive !== false,
   }));
@@ -421,10 +421,10 @@ const ProfilePage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] p-6">
-        <div className="flex min-h-[60vh] items-center justify-center rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
-          <div className="flex items-center gap-3 text-[#0F172A]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#0891B2]" />
+      <div className="page-shell">
+        <div className="flex min-h-[60vh] items-center justify-center rounded-card border border-border bg-card">
+          <div className="flex items-center gap-3 text-foreground">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
             <span className="text-sm font-medium">Loading profile...</span>
           </div>
         </div>
@@ -434,15 +434,15 @@ const ProfilePage: React.FC = () => {
 
   if (!profile || !editableEmployee) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] p-6">
-        <Card className="mx-auto max-w-3xl rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+      <div className="page-shell">
+        <Card className="mx-auto max-w-3xl rounded-md border border-border shadow-sm">
           <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive text-destructive">
               <AlertTriangle className="h-8 w-8" />
             </div>
             <div className="space-y-2">
-              <h1 className="text-2xl font-semibold text-[#0F172A]">Profile unavailable</h1>
-              <p className="max-w-xl text-sm text-[#64748B]">
+              <h1 className="crm-toolbar-title">Profile unavailable</h1>
+              <p className="max-w-xl text-sm text-muted-foreground">
                 We couldn&apos;t load the employee profile linked to this account. Please contact your administrator if this user is missing an employee record.
               </p>
             </div>
@@ -460,25 +460,25 @@ const ProfilePage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-6">
+    <div className="page-shell">
       <div className="mx-auto max-w-7xl space-y-6">
-        <Card className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
-          <div className="h-40 bg-[linear-gradient(135deg,#22D3EE_0%,#0F172A_100%)]" />
+        <Card className="overflow-hidden rounded-md border border-border shadow-sm">
+          <div className="h-40 bg-[linear-gradient(135deg,hsl(var(--primary))_0%,#0F172A_100%)]" />
           <CardContent className="relative -mt-16 px-6 pb-6 pt-0">
             <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                <Avatar className="h-28 w-28 border-4 border-white shadow-lg">
+                <Avatar className="h-28 w-28 border-4 border-card shadow-lg">
                   <AvatarImage src={editableEmployee.avatar} alt={`${editableEmployee.firstName} ${editableEmployee.lastName}`} />
-                  <AvatarFallback className="bg-[#0891B2] text-2xl text-white">
+                  <AvatarFallback className="bg-primary text-2xl text-primary-foreground">
                     {getInitials(editableEmployee.firstName, editableEmployee.lastName)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="space-y-2">
                   <div>
-                    <h1 className="text-3xl font-bold text-[#0F172A]">
+                    <h1 className="crm-toolbar-title">
                       {editableEmployee.firstName} {editableEmployee.lastName}
                     </h1>
-                    <p className="mt-1 text-sm text-[#475569]">
+                    <p className="mt-1 text-sm text-muted-foreground">
                       {editableEmployee.position || 'Team Member'}{editableEmployee.departmentName ? ` • ${editableEmployee.departmentName}` : ''}
                     </p>
                   </div>
@@ -490,10 +490,10 @@ const ProfilePage: React.FC = () => {
                     <Badge className={`${employmentConfig.color} border-0`}>
                       {employmentConfig.label}
                     </Badge>
-                    <Badge variant="outline" className="border-[rgba(15,23,42,0.08)] bg-white text-[#0F172A]">
+                    <Badge variant="outline" className="border-border bg-card text-foreground">
                       {roleLabel}
                     </Badge>
-                    <Badge variant="outline" className="border-[rgba(15,23,42,0.08)] bg-white text-[#475569]">
+                    <Badge variant="outline" className="border-border bg-card text-muted-foreground">
                       {editableEmployee.employeeId}
                     </Badge>
                   </div>
@@ -512,7 +512,7 @@ const ProfilePage: React.FC = () => {
                 </Button>
                 <Button
                   type="button"
-                  className="gap-2 bg-[#0891B2] text-white hover:bg-[#0E7490]"
+                  className="gap-2 bg-primary text-primary-foreground hover:bg-brand-active"
                   onClick={() => setIsEditDialogOpen(true)}
                 >
                   <Edit className="h-4 w-4" />
@@ -522,35 +522,35 @@ const ProfilePage: React.FC = () => {
             </div>
 
             <div className="mt-6 grid gap-3 md:grid-cols-3 xl:grid-cols-4">
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                  <Mail className="h-4 w-4 text-[#0891B2]" />
+              <div className="rounded-md border border-border bg-background p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Mail className="h-4 w-4 text-primary" />
                   Email
                 </div>
-                <p className="mt-2 text-sm font-medium text-[#0F172A]">{editableEmployee.email || 'Not added yet'}</p>
+                <p className="mt-2 text-sm font-medium text-foreground">{editableEmployee.email || 'Not added yet'}</p>
               </div>
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                  <Phone className="h-4 w-4 text-[#0891B2]" />
+              <div className="rounded-md border border-border bg-background p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Phone className="h-4 w-4 text-primary" />
                   Phone
                 </div>
-                <p className="mt-2 text-sm font-medium text-[#0F172A]">{editableEmployee.phone || 'Not added yet'}</p>
+                <p className="mt-2 text-sm font-medium text-foreground">{editableEmployee.phone || 'Not added yet'}</p>
               </div>
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                  <CalendarDays className="h-4 w-4 text-[#0891B2]" />
+              <div className="rounded-md border border-border bg-background p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CalendarDays className="h-4 w-4 text-primary" />
                   Hire Date
                 </div>
-                <p className="mt-2 text-sm font-medium text-[#0F172A]">
+                <p className="mt-2 text-sm font-medium text-foreground">
                   {formatMaybeDate(profile.hireDate)}
                 </p>
               </div>
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                  <MapPin className="h-4 w-4 text-[#0891B2]" />
+              <div className="rounded-md border border-border bg-background p-4">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <MapPin className="h-4 w-4 text-primary" />
                   Address
                 </div>
-                <p className="mt-2 text-sm font-medium text-[#0F172A]">
+                <p className="mt-2 text-sm font-medium text-foreground">
                   {[editableEmployee.address.city, editableEmployee.address.state].filter(Boolean).join(', ') || 'Not added yet'}
                 </p>
               </div>
@@ -559,69 +559,69 @@ const ProfilePage: React.FC = () => {
         </Card>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+          <Card className="rounded-md border border-border shadow-sm">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-[#64748B]">Days Worked This Year</p>
-                  <p className="mt-2 text-3xl font-bold text-[#0F172A]">{daysWorked}</p>
+                  <p className="text-sm text-muted-foreground">Days Worked This Year</p>
+                  <p className="mt-2 text-3xl font-bold text-foreground">{daysWorked}</p>
                 </div>
-                <div className="rounded-full bg-[#0891B2]/10 p-3 text-[#0891B2]">
+                <div className="rounded-full bg-primary/10 p-3 text-primary">
                   <BadgeCheck className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-xs text-[#64748B]">
+              <p className="mt-3 text-xs text-muted-foreground">
                 {attendanceSummary.totalWorkingDays} scheduled work days tracked this year
               </p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+          <Card className="rounded-md border border-border shadow-sm">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-[#64748B]">Approved Leave Requests</p>
-                  <p className="mt-2 text-3xl font-bold text-[#0F172A]">{approvedLeaveRequests.length}</p>
+                  <p className="text-sm text-muted-foreground">Approved Leave Requests</p>
+                  <p className="mt-2 text-3xl font-bold text-foreground">{approvedLeaveRequests.length}</p>
                 </div>
-                <div className="rounded-full bg-amber-100 p-3 text-amber-700">
+                <div className="rounded-full bg-warning p-3 text-warning">
                   <CalendarDays className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-xs text-[#64748B]">
+              <p className="mt-3 text-xs text-muted-foreground">
                 Pending requests: {pendingLeaveRequests.length}
               </p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+          <Card className="rounded-md border border-border shadow-sm">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-[#64748B]">Leave Days Taken</p>
-                  <p className="mt-2 text-3xl font-bold text-[#0F172A]">{leaveDaysTaken}</p>
+                  <p className="text-sm text-muted-foreground">Leave Days Taken</p>
+                  <p className="mt-2 text-3xl font-bold text-foreground">{leaveDaysTaken}</p>
                 </div>
-                <div className="rounded-full bg-red-50 p-3 text-red-600">
+                <div className="rounded-full bg-destructive p-3 text-destructive">
                   <HeartHandshake className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-xs text-[#64748B]">
+              <p className="mt-3 text-xs text-muted-foreground">
                 Based on approved leave requests
               </p>
             </CardContent>
           </Card>
 
-          <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+          <Card className="rounded-md border border-border shadow-sm">
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-[#64748B]">Attendance Rate</p>
-                  <p className="mt-2 text-3xl font-bold text-[#0F172A]">{attendanceRate}%</p>
+                  <p className="text-sm text-muted-foreground">Attendance Rate</p>
+                  <p className="mt-2 text-3xl font-bold text-foreground">{attendanceRate}%</p>
                 </div>
-                <div className="rounded-full bg-emerald-50 p-3 text-emerald-600">
+                <div className="rounded-full bg-success p-3 text-success">
                   <Clock3 className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-xs text-[#64748B]">
+              <p className="mt-3 text-xs text-muted-foreground">
                 Avg. work hours: {attendanceSummary.averageWorkHours.toFixed(1)} per day
               </p>
             </CardContent>
@@ -630,11 +630,11 @@ const ProfilePage: React.FC = () => {
 
         <div className="grid gap-6 xl:grid-cols-[1.45fr_0.95fr]">
           <div className="space-y-6">
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader className="flex flex-row items-start justify-between gap-4">
                 <div>
-                  <CardTitle className="text-lg text-[#0F172A]">Work Profile</CardTitle>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                  <CardTitle className="text-lg text-foreground">Work Profile</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Your role, compensation, reporting line, and employment setup.
                   </p>
                 </div>
@@ -644,58 +644,58 @@ const ProfilePage: React.FC = () => {
                 </Button>
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <UserCircle2 className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <UserCircle2 className="h-4 w-4 text-primary" />
                     Role
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">{roleLabel}</p>
+                  <p className="mt-2 font-medium text-foreground">{roleLabel}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <Briefcase className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Briefcase className="h-4 w-4 text-primary" />
                     Position
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.position || 'Not added yet'}</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.position || 'Not added yet'}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <Building2 className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Building2 className="h-4 w-4 text-primary" />
                     Department
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.departmentName || 'Not added yet'}</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.departmentName || 'Not added yet'}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <Wallet className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Wallet className="h-4 w-4 text-primary" />
                     Annual Salary
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">
+                  <p className="mt-2 font-medium text-foreground">
                     {editableEmployee.salary > 0 ? formatCurrency(editableEmployee.salary) : 'Not added yet'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <Shield className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Shield className="h-4 w-4 text-primary" />
                     Manager
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.managerName || 'Not assigned'}</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.managerName || 'Not assigned'}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <div className="flex items-center gap-2 text-sm text-[#64748B]">
-                    <Clock3 className="h-4 w-4 text-[#0891B2]" />
+                <div className="rounded-md border border-border bg-background p-4">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Clock3 className="h-4 w-4 text-primary" />
                     Average Check-In
                   </div>
-                  <p className="mt-2 font-medium text-[#0F172A]">{attendanceSummary.averageCheckIn || 'No attendance yet'}</p>
+                  <p className="mt-2 font-medium text-foreground">{attendanceSummary.averageCheckIn || 'No attendance yet'}</p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader className="flex flex-row items-start justify-between gap-4">
                 <div>
-                  <CardTitle className="text-lg text-[#0F172A]">Contact And Address</CardTitle>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                  <CardTitle className="text-lg text-foreground">Contact And Address</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Primary contact details and the address stored for this employee record.
                   </p>
                 </div>
@@ -707,18 +707,18 @@ const ProfilePage: React.FC = () => {
               <CardContent className="space-y-5">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
-                    <p className="text-sm text-[#64748B]">Email Address</p>
-                    <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.email || 'Not added yet'}</p>
+                    <p className="text-sm text-muted-foreground">Email Address</p>
+                    <p className="mt-2 font-medium text-foreground">{editableEmployee.email || 'Not added yet'}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-[#64748B]">Phone Number</p>
-                    <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.phone || 'Not added yet'}</p>
+                    <p className="text-sm text-muted-foreground">Phone Number</p>
+                    <p className="mt-2 font-medium text-foreground">{editableEmployee.phone || 'Not added yet'}</p>
                   </div>
                 </div>
                 <Separator />
                 <div>
-                  <p className="text-sm text-[#64748B]">Street Address</p>
-                  <div className="mt-2 space-y-1 text-sm text-[#0F172A]">
+                  <p className="text-sm text-muted-foreground">Street Address</p>
+                  <div className="mt-2 space-y-1 text-sm text-foreground">
                     <p>{editableEmployee.address.street || 'Not added yet'}</p>
                     <p>
                       {[editableEmployee.address.city, editableEmployee.address.state, editableEmployee.address.zipCode].filter(Boolean).join(', ') || 'City, state, and postal code not added yet'}
@@ -729,11 +729,11 @@ const ProfilePage: React.FC = () => {
               </CardContent>
             </Card>
 
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader className="flex flex-row items-start justify-between gap-4">
                 <div>
-                  <CardTitle className="text-lg text-[#0F172A]">Emergency Contact</CardTitle>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                  <CardTitle className="text-lg text-foreground">Emergency Contact</CardTitle>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Safety information used if someone needs to be reached urgently.
                   </p>
                 </div>
@@ -744,25 +744,25 @@ const ProfilePage: React.FC = () => {
               </CardHeader>
               <CardContent className="grid gap-4 md:grid-cols-3">
                 <div>
-                  <p className="text-sm text-[#64748B]">Contact Name</p>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.emergencyContact.name || 'Not added yet'}</p>
+                  <p className="text-sm text-muted-foreground">Contact Name</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.name || 'Not added yet'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-[#64748B]">Relationship</p>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.emergencyContact.relationship || 'Not added yet'}</p>
+                  <p className="text-sm text-muted-foreground">Relationship</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.relationship || 'Not added yet'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-[#64748B]">Emergency Phone</p>
-                  <p className="mt-2 font-medium text-[#0F172A]">{editableEmployee.emergencyContact.phone || 'Not added yet'}</p>
+                  <p className="text-sm text-muted-foreground">Emergency Phone</p>
+                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.phone || 'Not added yet'}</p>
                 </div>
               </CardContent>
             </Card>
           </div>
 
           <div className="space-y-6">
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader>
-                <CardTitle className="text-lg text-[#0F172A]">Skills</CardTitle>
+                <CardTitle className="text-lg text-foreground">Skills</CardTitle>
               </CardHeader>
               <CardContent>
                 {editableEmployee.skills.length > 0 ? (
@@ -771,38 +771,38 @@ const ProfilePage: React.FC = () => {
                       <Badge
                         key={skill}
                         variant="secondary"
-                        className="bg-[#0891B2]/10 text-[#0891B2] hover:bg-[#0891B2]/15"
+                        className="bg-primary/10 text-primary hover:bg-primary/15"
                       >
                         {skill}
                       </Badge>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-[#64748B]">No skills have been added to this profile yet.</p>
+                  <p className="text-sm text-muted-foreground">No skills have been added to this profile yet.</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader>
-                <CardTitle className="text-lg text-[#0F172A]">Leave Snapshot</CardTitle>
+                <CardTitle className="text-lg text-foreground">Leave Snapshot</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {recentLeaveRequests.length > 0 ? (
                   recentLeaveRequests.map((request) => (
                     <div
                       key={request.id}
-                      className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4"
+                      className="rounded-md border border-border bg-background p-4"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-medium capitalize text-[#0F172A]">{request.leaveType} leave</p>
-                          <p className="mt-1 text-sm text-[#64748B]">{formatRange(request)}</p>
-                          <p className="mt-1 text-xs text-[#64748B]">{request.totalDays} day(s)</p>
+                          <p className="font-medium capitalize text-foreground">{request.leaveType} leave</p>
+                          <p className="mt-1 text-sm text-muted-foreground">{formatRange(request)}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{request.totalDays} day(s)</p>
                         </div>
                         <Badge
                           variant="outline"
-                          className="border-[rgba(15,23,42,0.08)] bg-white capitalize text-[#475569]"
+                          className="border-border bg-card capitalize text-muted-foreground"
                         >
                           {request.status}
                         </Badge>
@@ -810,25 +810,25 @@ const ProfilePage: React.FC = () => {
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm text-[#64748B]">No leave requests have been recorded for this employee yet.</p>
+                  <p className="text-sm text-muted-foreground">No leave requests have been recorded for this employee yet.</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <Card className="rounded-md border border-border shadow-sm">
               <CardHeader>
-                <CardTitle className="text-lg text-[#0F172A]">Documents</CardTitle>
+                <CardTitle className="text-lg text-foreground">Documents</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {profile.documents && profile.documents.length > 0 ? (
                   profile.documents.map((document) => (
                     <div
                       key={document.id}
-                      className="flex items-center justify-between rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4"
+                      className="flex items-center justify-between rounded-md border border-border bg-background p-4"
                     >
                       <div>
-                        <p className="font-medium text-[#0F172A]">{document.name || 'Document'}</p>
-                        <p className="mt-1 text-xs text-[#64748B]">
+                        <p className="font-medium text-foreground">{document.name || 'Document'}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {document.uploadedAt ? `Uploaded ${formatMaybeDate(document.uploadedAt)}` : 'Upload date unavailable'}
                         </p>
                       </div>
@@ -846,7 +846,7 @@ const ProfilePage: React.FC = () => {
                     </div>
                   ))
                 ) : (
-                  <p className="text-sm text-[#64748B]">No employee documents have been uploaded yet.</p>
+                  <p className="text-sm text-muted-foreground">No employee documents have been uploaded yet.</p>
                 )}
               </CardContent>
             </Card>

@@ -129,32 +129,32 @@ export function WhatsAppChatSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full border-l border-[rgba(15,23,42,0.08)] bg-white p-0 sm:max-w-2xl"
+        className="w-full border-l border-border bg-card p-0 sm:max-w-2xl"
       >
-        <div className="flex h-full flex-col bg-[#F8FAFC]">
-          <div className="border-b border-[rgba(15,23,42,0.08)] bg-white px-6 py-5">
+        <div className="flex h-full flex-col bg-background">
+          <div className="border-b border-border bg-card px-6 py-5">
             <div className="flex flex-wrap items-start justify-between gap-4 pr-10">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-semibold text-[#0F172A]">{contactName}</h2>
+                  <h2 className="text-xl font-semibold text-foreground">{contactName}</h2>
                   {connection ? (
                     <Badge
                       variant="outline"
-                      className="border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+                      className="border-success/10 bg-success/10 text-success"
                     >
                       {connection.providerLabel}
                     </Badge>
                   ) : null}
                 </div>
-                <p className="mt-1 text-sm text-[#475569]">{phoneNumber}</p>
-                <p className="mt-1 text-xs font-medium text-[#0F766E]">{statusLabel}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{phoneNumber}</p>
+                <p className="mt-1 text-xs font-medium text-brand-active">{statusLabel}</p>
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 rounded-xl border-[#CBD5E1] px-4"
+                  className="h-10 rounded-xl border-border px-4"
                   onClick={() =>
                     toast({
                       title: allowTeamAssignment
@@ -172,7 +172,7 @@ export function WhatsAppChatSheet({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 rounded-xl border-[#CBD5E1] px-4"
+                  className="h-10 rounded-xl border-border px-4"
                   onClick={() =>
                     toast({
                       title: "Internal note added",
@@ -194,7 +194,7 @@ export function WhatsAppChatSheet({
               ].map((item) => (
                 <div
                   key={item}
-                  className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3 text-xs font-medium leading-5 text-[#475569]"
+                  className="rounded-2xl border border-border bg-background px-4 py-3 text-xs font-medium leading-5 text-muted-foreground"
                 >
                   {item}
                 </div>
@@ -214,10 +214,10 @@ export function WhatsAppChatSheet({
                 >
                   <div
                     className={cn(
-                      "max-w-[85%] rounded-[24px] px-4 py-3 shadow-[0_8px_30px_rgba(15,23,42,0.06)]",
+                      "max-w-[85%] rounded-card px-4 py-3 shadow-card",
                       message.direction === "outgoing"
-                        ? "bg-[#0F766E] text-white"
-                        : "border border-[rgba(15,23,42,0.06)] bg-white text-[#0F172A]",
+                        ? "bg-brand-active text-primary-foreground"
+                        : "border border-border bg-card text-foreground",
                     )}
                   >
                     <p className="text-sm leading-6">{message.text}</p>
@@ -226,13 +226,13 @@ export function WhatsAppChatSheet({
                         "mt-2 flex items-center gap-2 text-[11px]",
                         message.direction === "outgoing"
                           ? "text-white/80"
-                          : "text-[#64748B]",
+                          : "text-muted-foreground",
                       )}
                     >
                       <span>{message.timestamp}</span>
                       {message.status === "failed" ? (
                         <>
-                          <span className="rounded-full bg-[#7F1D1D]/20 px-2 py-0.5 text-[#FECACA]">
+                          <span className="rounded-full bg-destructive/20 px-2 py-0.5 text-destructive/10">
                             Failed
                           </span>
                           <button
@@ -254,13 +254,13 @@ export function WhatsAppChatSheet({
             </div>
           </ScrollArea>
 
-          <div className="border-t border-[rgba(15,23,42,0.08)] bg-white px-6 py-5">
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-              <Badge variant="outline" className="border-[#D1FAE5] bg-[#F0FDFA] text-[#0F766E]">
+          <div className="border-t border-border bg-card px-6 py-5">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Badge variant="outline" className="border-success/30 bg-success/10 text-brand-active">
                 Manual messaging
               </Badge>
               {allowAutomation ? (
-                <Badge variant="outline" className="border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
+                <Badge variant="outline" className="border-primary/10 bg-primary/10 text-primary">
                   Automation ready
                 </Badge>
               ) : null}
@@ -274,7 +274,7 @@ export function WhatsAppChatSheet({
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-12 w-12 rounded-2xl border-[#CBD5E1] text-[#64748B]"
+                className="h-12 w-12 rounded-2xl border-border text-muted-foreground"
                 onClick={() =>
                   toast({
                     title: "Attachments coming soon",
@@ -295,13 +295,13 @@ export function WhatsAppChatSheet({
                     }
                   }}
                   placeholder="Type a WhatsApp message..."
-                  className="h-12 rounded-2xl border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] px-4"
+                  className="h-12 rounded-2xl border-border bg-background px-4"
                 />
               </div>
               <Button
                 type="button"
                 onClick={sendMessage}
-                className="h-12 rounded-2xl bg-[#0F766E] px-5 text-white hover:bg-[#115E59]"
+                className="h-12 rounded-2xl bg-brand-active px-5 text-primary-foreground hover:bg-success"
               >
                 <MessageSquareText />
                 Send

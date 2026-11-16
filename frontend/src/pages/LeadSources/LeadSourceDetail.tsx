@@ -66,8 +66,8 @@ const sourceTypeIcons: Record<string, React.ElementType> = {
     SOCIAL_MEDIA: Share2, TRADE_SHOW: Presentation, WALK_IN: MapPin, WEBSITE: Globe,
 };
 const sourceTypeColors: Record<string, string> = {
-    COLD_CALL: "#6366F1", EMAIL_CAMPAIGN: "#EC4899", GOOGLE_ADS: "#4285F4", REFERRAL: "#10B981",
-    SOCIAL_MEDIA: "#3B82F6", TRADE_SHOW: "#F59E0B", WALK_IN: "#8B5CF6", WEBSITE: "#6637F4",
+    COLD_CALL: "hsl(var(--primary))", EMAIL_CAMPAIGN: "#EC4899", GOOGLE_ADS: "#4285F4", REFERRAL: "hsl(var(--success))",
+    SOCIAL_MEDIA: "hsl(var(--info))", TRADE_SHOW: "hsl(var(--warning))", WALK_IN: "hsl(var(--primary))", WEBSITE: "hsl(var(--primary))",
 };
 const sourceTypeLabels: Record<string, string> = {
     COLD_CALL: "Cold Call", EMAIL_CAMPAIGN: "Email Campaign", GOOGLE_ADS: "Google Ads",
@@ -76,11 +76,11 @@ const sourceTypeLabels: Record<string, string> = {
 };
 
 const connectionConfig: Record<string, { color: string; bg: string; icon: React.ElementType; label: string }> = {
-    CONNECTED: { color: "#10B981", bg: "#ECFDF5", icon: CheckCircle2, label: "Connected" },
-    DISCONNECTED: { color: "#94A3B8", bg: "#F1F5F9", icon: WifiOff, label: "Disconnected" },
-    CONNECTING: { color: "#3B82F6", bg: "#EFF6FF", icon: Wifi, label: "Connecting..." },
-    ERROR: { color: "#EF4444", bg: "#FEF2F2", icon: XCircle, label: "Error" },
-    EXPIRED: { color: "#F59E0B", bg: "#FFFBEB", icon: AlertTriangle, label: "Expired" },
+    CONNECTED: { color: "hsl(var(--success))", bg: "hsl(var(--success) / 0.1)", icon: CheckCircle2, label: "Connected" },
+    DISCONNECTED: { color: "hsl(var(--muted-foreground))", bg: "hsl(var(--sunken))", icon: WifiOff, label: "Disconnected" },
+    CONNECTING: { color: "hsl(var(--info))", bg: "hsl(var(--info) / 0.1)", icon: Wifi, label: "Connecting..." },
+    ERROR: { color: "hsl(var(--destructive))", bg: "hsl(var(--destructive) / 0.1)", icon: XCircle, label: "Error" },
+    EXPIRED: { color: "hsl(var(--warning))", bg: "hsl(var(--warning) / 0.1)", icon: AlertTriangle, label: "Expired" },
 };
 
 // ── TYPES ──────────────────────────────────────────────────────
@@ -279,7 +279,7 @@ const LeadSourceDetail = () => {
     if (loading) {
         return (
             <div className="flex items-center justify-center min-h-screen">
-                <Loader2 size={32} className="animate-spin text-[#6637F4]" />
+                <Loader2 size={32} className="animate-spin text-primary" />
             </div>
         );
     }
@@ -287,30 +287,30 @@ const LeadSourceDetail = () => {
     if (!source) {
         return (
             <div className="flex flex-col items-center justify-center min-h-screen">
-                <p className="text-[#475569] mb-4">Source not found</p>
+                <p className="text-muted-foreground mb-4">Source not found</p>
                 <Button onClick={() => navigate("/leads/sources")} className="rounded-xl">Go Back</Button>
             </div>
         );
     }
 
     const Icon = sourceTypeIcons[source.sourceType] || Globe;
-    const color = source.color || sourceTypeColors[source.sourceType] || "#6637F4";
+    const color = source.color || sourceTypeColors[source.sourceType] || "hsl(var(--primary))";
     const conn = connectionConfig[source.integrationStatus] || connectionConfig.DISCONNECTED;
     const ConnIcon = conn.icon;
     const conversionRate = source.totalLeads > 0 ? Math.round((source.convertedLeads / source.totalLeads) * 100) : 0;
 
     return (
-        <div className="min-h-screen bg-[#F7F7FB]">
+        <div className="min-h-full">
             {/* Breadcrumb Header */}
-            <header className="crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+            <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
                 <div className="flex h-16 items-center justify-between px-6">
                     <div className="flex items-center gap-2 text-sm">
-                        <button onClick={() => navigate("/leads/sources")} className="text-[#475569] hover:text-[#6637F4] transition-colors flex items-center gap-1">
+                        <button onClick={() => navigate("/leads/sources")} className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1">
                             <ArrowLeft size={14} />
                             Lead Sources
                         </button>
-                        <ChevronRight size={14} className="text-[#CBD5E1]" />
-                        <span className="font-semibold text-[#6637F4] truncate max-w-[200px]">{source.name}</span>
+                        <ChevronRight size={14} className="text-muted-foreground" />
+                        <span className="font-semibold text-primary truncate max-w-[200px]">{source.name}</span>
                     </div>
                     {canUpdateSource && (
                         <div className="flex items-center gap-2">
@@ -331,12 +331,12 @@ const LeadSourceDetail = () => {
                 </div>
             </header>
 
-            <div className="p-4 md:p-6 space-y-6">
+            <div className="page-shell">
                 {/* Hero Card */}
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] p-6"
+                    className="bg-card rounded-2xl border border-border p-6"
                 >
                     <div className="flex items-start gap-4">
                         <div
@@ -347,18 +347,18 @@ const LeadSourceDetail = () => {
                         </div>
                         <div className="flex-1">
                             <div className="flex items-center gap-3 mb-1">
-                                <h1 className="text-xl font-bold text-[#0F172A]">{source.name}</h1>
+                                <h1 className="crm-toolbar-title">{source.name}</h1>
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: conn.bg, color: conn.color }}>
                                     <ConnIcon size={12} />
                                     {conn.label}
                                 </span>
                                 {source.status !== "ACTIVE" && (
-                                    <Badge variant="outline" className="text-xs rounded-full border-0 bg-orange-50 text-orange-600">
+                                    <Badge variant="outline" className="text-xs rounded-full border-0 bg-warning text-warning">
                                         {source.status}
                                     </Badge>
                                 )}
                             </div>
-                            <p className="text-sm text-[#475569]">
+                            <p className="text-sm text-muted-foreground">
                                 {sourceTypeLabels[source.sourceType]} • {source.category === "DIGITAL" ? "Digital" : "Manual"}
                                 {source.description && ` — ${source.description}`}
                             </p>
@@ -366,37 +366,37 @@ const LeadSourceDetail = () => {
                     </div>
 
                     {/* Stats Row */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-4 border-t border-border">
                         <div className="flex items-center gap-3">
-                            <Users size={18} className="text-[#6366F1]" />
+                            <Users size={18} className="text-primary" />
                             <div>
-                                <p className="text-lg font-bold text-[#0F172A]">{source.totalLeads}</p>
-                                <p className="text-xs text-[#94A3B8]">Total Leads</p>
+                                <p className="text-lg font-bold text-foreground">{source.totalLeads}</p>
+                                <p className="text-xs text-muted-foreground">Total Leads</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-3">
-                            <TrendingUp size={18} className="text-[#10B981]" />
+                            <TrendingUp size={18} className="text-success" />
                             <div>
-                                <p className="text-lg font-bold text-[#0F172A]">{conversionRate}%</p>
-                                <p className="text-xs text-[#94A3B8]">Conversion Rate</p>
+                                <p className="text-lg font-bold text-foreground">{conversionRate}%</p>
+                                <p className="text-xs text-muted-foreground">Conversion Rate</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-3">
-                            <DollarSign size={18} className="text-[#F59E0B]" />
+                            <DollarSign size={18} className="text-warning" />
                             <div>
-                                <p className="text-lg font-bold text-[#0F172A]">
+                                <p className="text-lg font-bold text-foreground">
                                     ${source.totalRevenue ? Math.round(Number(source.totalRevenue)).toLocaleString() : "0"}
                                 </p>
-                                <p className="text-xs text-[#94A3B8]">Revenue</p>
+                                <p className="text-xs text-muted-foreground">Revenue</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-3">
-                            <Clock size={18} className="text-[#6637F4]" />
+                            <Clock size={18} className="text-primary" />
                             <div>
-                                <p className="text-sm font-bold text-[#0F172A]">
+                                <p className="text-sm font-bold text-foreground">
                                     {source.lastLeadAt ? new Date(source.lastLeadAt).toLocaleDateString() : "—"}
                                 </p>
-                                <p className="text-xs text-[#94A3B8]">Last Lead</p>
+                                <p className="text-xs text-muted-foreground">Last Lead</p>
                             </div>
                         </div>
                     </div>
@@ -404,14 +404,14 @@ const LeadSourceDetail = () => {
 
                 {/* Tabs */}
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                    <TabsList className="bg-white rounded-xl border border-[rgba(15,23,42,0.06)] p-1 h-auto">
-                        <TabsTrigger value="overview" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-[#6637F4] data-[state=active]:text-white">
+                    <TabsList className="bg-card rounded-card border border-border p-1 h-auto">
+                        <TabsTrigger value="overview" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                             <Settings size={14} className="mr-1.5" /> Settings
                         </TabsTrigger>
-                        <TabsTrigger value="connection" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-[#6637F4] data-[state=active]:text-white">
+                        <TabsTrigger value="connection" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                             <Zap size={14} className="mr-1.5" /> Connection
                         </TabsTrigger>
-                        <TabsTrigger value="logs" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-[#6637F4] data-[state=active]:text-white">
+                        <TabsTrigger value="logs" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                             <FileText size={14} className="mr-1.5" /> Logs ({logs.length})
                         </TabsTrigger>
                     </TabsList>
@@ -421,60 +421,60 @@ const LeadSourceDetail = () => {
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] p-6 space-y-5"
+                            className="bg-card rounded-2xl border border-border p-6 space-y-5"
                         >
-                            <h3 className="font-semibold text-[#0F172A]">General Settings</h3>
+                            <h3 className="font-semibold text-foreground">General Settings</h3>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">Source Name</Label>
+                                    <Label className="text-sm text-muted-foreground">Source Name</Label>
                                     <Input value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">Description</Label>
+                                    <Label className="text-sm text-muted-foreground">Description</Label>
                                     <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" placeholder="Optional" />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">Cost Per Lead ($)</Label>
+                                    <Label className="text-sm text-muted-foreground">Cost Per Lead ($)</Label>
                                     <Input type="number" value={editCostPerLead} onChange={(e) => setEditCostPerLead(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">Monthly Budget ($)</Label>
+                                    <Label className="text-sm text-muted-foreground">Monthly Budget ($)</Label>
                                     <Input type="number" value={editMonthlyBudget} onChange={(e) => setEditMonthlyBudget(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
                                 </div>
                             </div>
 
-                            <div className="pt-4 border-t border-[rgba(15,23,42,0.06)] space-y-3">
-                                <h4 className="font-medium text-sm text-[#0F172A]">Assignment</h4>
-                                <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
-                                    <span className="text-sm text-[#475569]">Auto-Assign Leads</span>
-                                    <Checkbox checked={editAutoAssign} onCheckedChange={(c) => setEditAutoAssign(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                            <div className="pt-4 border-t border-border space-y-3">
+                                <h4 className="font-medium text-sm text-foreground">Assignment</h4>
+                                <div className="flex items-center justify-between p-3 bg-background rounded-xl">
+                                    <span className="text-sm text-muted-foreground">Auto-Assign Leads</span>
+                                    <Checkbox checked={editAutoAssign} onCheckedChange={(c) => setEditAutoAssign(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
                                 </div>
                             </div>
 
-                            <div className="pt-4 border-t border-[rgba(15,23,42,0.06)] space-y-3">
-                                <h4 className="font-medium text-sm text-[#0F172A]">Automation</h4>
+                            <div className="pt-4 border-t border-border space-y-3">
+                                <h4 className="font-medium text-sm text-foreground">Automation</h4>
                                 <div className="space-y-2">
-                                    <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
-                                        <span className="text-sm text-[#475569]">Send Welcome Email</span>
-                                        <Checkbox checked={editSendWelcomeEmail} onCheckedChange={(c) => setEditSendWelcomeEmail(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
+                                        <span className="text-sm text-muted-foreground">Send Welcome Email</span>
+                                        <Checkbox checked={editSendWelcomeEmail} onCheckedChange={(c) => setEditSendWelcomeEmail(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
                                     </div>
-                                    <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
-                                        <span className="text-sm text-[#475569]">Create Follow-Up Task</span>
-                                        <Checkbox checked={editCreateFollowupTask} onCheckedChange={(c) => setEditCreateFollowupTask(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
+                                        <span className="text-sm text-muted-foreground">Create Follow-Up Task</span>
+                                        <Checkbox checked={editCreateFollowupTask} onCheckedChange={(c) => setEditCreateFollowupTask(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
                                     </div>
-                                    <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
-                                        <span className="text-sm text-[#475569]">Notify Assigned Rep</span>
-                                        <Checkbox checked={editNotifyAssignee} onCheckedChange={(c) => setEditNotifyAssignee(c as boolean)} disabled={!canUpdateSource} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
+                                        <span className="text-sm text-muted-foreground">Notify Assigned Rep</span>
+                                        <Checkbox checked={editNotifyAssignee} onCheckedChange={(c) => setEditNotifyAssignee(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
                                     </div>
                                 </div>
                             </div>
 
                             {canUpdateSource && (
-                                <Button onClick={handleSave} disabled={saving} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl">
+                                <Button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-xl">
                                     {saving ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Save size={14} className="mr-2" />}
                                     Save Changes
                                 </Button>
@@ -487,16 +487,16 @@ const LeadSourceDetail = () => {
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] p-6 space-y-5"
+                            className="bg-card rounded-2xl border border-border p-6 space-y-5"
                         >
-                            <h3 className="font-semibold text-[#0F172A]">Connection Details</h3>
+                            <h3 className="font-semibold text-foreground">Connection Details</h3>
 
                             <div className="flex items-center gap-3 p-4 rounded-xl" style={{ backgroundColor: conn.bg }}>
                                 <ConnIcon size={20} style={{ color: conn.color }} />
                                 <div>
                                     <p className="font-medium text-sm" style={{ color: conn.color }}>{conn.label}</p>
                                     {source.lastError && (
-                                        <p className="text-xs text-red-500 mt-0.5">Last error: {source.lastError}</p>
+                                        <p className="text-xs text-destructive mt-0.5">Last error: {source.lastError}</p>
                                     )}
                                 </div>
                             </div>
@@ -504,19 +504,19 @@ const LeadSourceDetail = () => {
                             {/* Webhook URL */}
                             {source.webhookUrl && (
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">Webhook URL</Label>
+                                    <Label className="text-sm text-muted-foreground">Webhook URL</Label>
                                     <div className="flex items-center gap-2">
-                                        <Input value={source.webhookUrl} readOnly className="h-10 rounded-xl bg-[#F7F7FB] font-mono text-xs" />
+                                        <Input value={source.webhookUrl} readOnly className="h-10 rounded-xl bg-background font-mono text-xs" />
                                         <Button
                                             variant="outline"
                                             size="sm"
                                             onClick={() => copyToClipboard(source.webhookUrl || "", "webhook-url")}
                                             className="rounded-xl"
                                         >
-                                            {copiedKey === "webhook-url" ? <CheckCircle2 size={14} className="text-green-500" /> : <Copy size={14} />}
+                                            {copiedKey === "webhook-url" ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
                                         </Button>
                                     </div>
-                                    <p className="text-xs text-[#94A3B8]">
+                                    <p className="text-xs text-muted-foreground">
                                         Send a POST request with lead data to this URL to create leads automatically.
                                     </p>
                                 </div>
@@ -525,7 +525,7 @@ const LeadSourceDetail = () => {
                             {source.webhookUrl && (
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <Label className="text-sm text-[#475569]">Webhook Secret</Label>
+                                        <Label className="text-sm text-muted-foreground">Webhook Secret</Label>
                                         {canUpdateSource && (
                                             <Button
                                                 variant="outline"
@@ -547,7 +547,7 @@ const LeadSourceDetail = () => {
                                         <Input
                                             value={webhookSecret || "Click Regenerate to reveal a fresh webhook secret"}
                                             readOnly
-                                            className="h-10 rounded-xl bg-[#F7F7FB] font-mono text-xs"
+                                            className="h-10 rounded-xl bg-background font-mono text-xs"
                                         />
                                         <Button
                                             variant="outline"
@@ -556,10 +556,10 @@ const LeadSourceDetail = () => {
                                             disabled={!webhookSecret}
                                             className="rounded-xl"
                                         >
-                                            {copiedKey === "webhook-secret" ? <CheckCircle2 size={14} className="text-green-500" /> : <Copy size={14} />}
+                                            {copiedKey === "webhook-secret" ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
                                         </Button>
                                     </div>
-                                    <p className="text-xs text-[#94A3B8]">
+                                    <p className="text-xs text-muted-foreground">
                                         Include this in the <code className="font-mono">X-Webhook-Secret</code> header when posting Google Ads, Meta, or website leads.
                                     </p>
                                 </div>
@@ -567,33 +567,33 @@ const LeadSourceDetail = () => {
 
                             {source.apiEndpoint && (
                                 <div className="space-y-2">
-                                    <Label className="text-sm text-[#475569]">API Endpoint</Label>
-                                    <Input value={source.apiEndpoint} readOnly className="h-10 rounded-xl bg-[#F7F7FB] font-mono text-xs" />
+                                    <Label className="text-sm text-muted-foreground">API Endpoint</Label>
+                                    <Input value={source.apiEndpoint} readOnly className="h-10 rounded-xl bg-background font-mono text-xs" />
                                 </div>
                             )}
 
                             <div className="grid grid-cols-2 gap-4 text-sm">
                                 <div>
-                                    <p className="text-[#94A3B8] text-xs">Source Type</p>
-                                    <p className="text-[#0F172A] font-medium">{sourceTypeLabels[source.sourceType]}</p>
+                                    <p className="text-muted-foreground text-xs">Source Type</p>
+                                    <p className="text-foreground font-medium">{sourceTypeLabels[source.sourceType]}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[#94A3B8] text-xs">Category</p>
-                                    <p className="text-[#0F172A] font-medium">{source.category}</p>
+                                    <p className="text-muted-foreground text-xs">Category</p>
+                                    <p className="text-foreground font-medium">{source.category}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[#94A3B8] text-xs">Connection Mode</p>
-                                    <p className="text-[#0F172A] font-medium capitalize">
+                                    <p className="text-muted-foreground text-xs">Connection Mode</p>
+                                    <p className="text-foreground font-medium capitalize">
                                         {source.integrationConfig?.connection_method || (source.apiEndpoint ? "api" : source.webhookUrl ? "webhook" : "manual")}
                                     </p>
                                 </div>
                                 <div>
-                                    <p className="text-[#94A3B8] text-xs">Created</p>
-                                    <p className="text-[#0F172A] font-medium">{new Date(source.createdAt).toLocaleDateString()}</p>
+                                    <p className="text-muted-foreground text-xs">Created</p>
+                                    <p className="text-foreground font-medium">{new Date(source.createdAt).toLocaleDateString()}</p>
                                 </div>
                                 <div>
-                                    <p className="text-[#94A3B8] text-xs">Error Count</p>
-                                    <p className="text-[#0F172A] font-medium">{source.errorCount}</p>
+                                    <p className="text-muted-foreground text-xs">Error Count</p>
+                                    <p className="text-foreground font-medium">{source.errorCount}</p>
                                 </div>
                             </div>
                         </motion.div>
@@ -604,53 +604,53 @@ const LeadSourceDetail = () => {
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
-                            className="bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] p-6"
+                            className="bg-card rounded-2xl border border-border p-6"
                         >
-                            <h3 className="font-semibold text-[#0F172A] mb-4">Webhook & Event Logs</h3>
+                            <h3 className="font-semibold text-foreground mb-4">Webhook & Event Logs</h3>
 
                             {logs.length === 0 ? (
                                 <div className="text-center py-8">
-                                    <FileText size={32} className="mx-auto text-[#94A3B8] mb-3" />
-                                    <p className="text-[#475569]">No logs yet</p>
-                                    <p className="text-xs text-[#94A3B8]">Events will appear here when webhooks are received or actions are taken.</p>
+                                    <FileText size={32} className="mx-auto text-muted-foreground mb-3" />
+                                    <p className="text-muted-foreground">No logs yet</p>
+                                    <p className="text-xs text-muted-foreground">Events will appear here when webhooks are received or actions are taken.</p>
                                 </div>
                             ) : (
                                 <div className="space-y-2">
                                     {logs.map((log) => (
                                         <div
                                             key={log.id}
-                                            className="flex items-center gap-3 p-3 rounded-xl hover:bg-[#F7F7FB] transition-colors"
+                                            className="flex items-center gap-3 p-3 rounded-xl hover:bg-background transition-colors"
                                         >
                                             <div className={cn(
                                                 "w-2 h-2 rounded-full flex-shrink-0",
-                                                log.status === "success" ? "bg-green-500" :
-                                                    log.status === "failed" ? "bg-red-500" :
-                                                        "bg-yellow-500"
+                                                log.status === "success" ? "bg-success" :
+                                                    log.status === "failed" ? "bg-destructive" :
+                                                        "bg-warning"
                                             )} />
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-medium text-[#0F172A] capitalize">
+                                                    <span className="text-sm font-medium text-foreground capitalize">
                                                         {log.eventType.replace(/_/g, " ")}
                                                     </span>
                                                     <Badge variant="outline" className={cn(
                                                         "text-[10px] rounded-full border-0",
-                                                        log.status === "success" ? "bg-green-50 text-green-600" :
-                                                            log.status === "failed" ? "bg-red-50 text-red-600" :
-                                                                "bg-yellow-50 text-yellow-600"
+                                                        log.status === "success" ? "bg-success text-success" :
+                                                            log.status === "failed" ? "bg-destructive text-destructive" :
+                                                                "bg-warning text-warning"
                                                     )}>
                                                         {log.status}
                                                     </Badge>
                                                 </div>
                                                 {log.errorMessage && (
-                                                    <p className="text-xs text-red-500 mt-0.5 truncate">{log.errorMessage}</p>
+                                                    <p className="text-xs text-destructive mt-0.5 truncate">{log.errorMessage}</p>
                                                 )}
                                             </div>
                                             <div className="text-right flex-shrink-0">
-                                                <p className="text-[11px] text-[#94A3B8]">
+                                                <p className="text-[11px] text-muted-foreground">
                                                     {new Date(log.createdAt).toLocaleString()}
                                                 </p>
                                                 {log.processingTimeMs != null && (
-                                                    <p className="text-[10px] text-[#CBD5E1]">{log.processingTimeMs}ms</p>
+                                                    <p className="text-[10px] text-muted-foreground">{log.processingTimeMs}ms</p>
                                                 )}
                                             </div>
                                         </div>

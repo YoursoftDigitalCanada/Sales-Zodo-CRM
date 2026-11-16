@@ -46,22 +46,22 @@ const ENT_STYLES = `
     width: 100%;
     height: 44px;
     padding: 0 12px 0 40px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid hsl(var(--border));
     border-radius: 6px;
     background-color: #FFFFFF;
     font-size: 14px;
-    color: #0F172A;
+    color: hsl(var(--foreground));
     outline: none;
     transition: border-color 150ms ease, box-shadow 150ms ease;
     font-family: Urbanist, system-ui, sans-serif;
   }
   .ent-input:focus {
-    border-color: #0891B2;
+    border-color: hsl(var(--primary));
     border-bottom-width: 2px;
-    box-shadow: 0 0 0 2px rgba(8,145,178,0.06);
+    box-shadow: 0 0 0 2px hsl(var(--primary) / 0.06);
   }
-  .ent-input::placeholder { color: #94A3B8; }
-  .ent-input.has-error { border-color: #EF4444; }
+  .ent-input::placeholder { color: hsl(var(--muted-foreground)); }
+  .ent-input.has-error { border-color: hsl(var(--destructive)); }
   .ent-input.has-error:focus { box-shadow: 0 0 0 2px rgba(239,68,68,0.06); }
 `;
 
@@ -89,11 +89,11 @@ function EntField({
 }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 5 }}>
+      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", marginBottom: 5 }}>
         {label}
       </label>
       <div style={{ position: "relative" }}>
-        <Icon style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 15, height: 15, color: "#94A3B8", pointerEvents: "none" }} />
+        <Icon style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 15, height: 15, color: "hsl(var(--muted-foreground))", pointerEvents: "none" }} />
         <input
           type={type}
           value={value}
@@ -105,8 +105,8 @@ function EntField({
         {suffix}
       </div>
       {error && (
-        <p style={{ fontSize: 11, color: "#EF4444", marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}>
-          <span style={{ width: 3, height: 3, borderRadius: "50%", backgroundColor: "#EF4444", display: "inline-block" }} />
+        <p style={{ fontSize: 11, color: "hsl(var(--destructive))", marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}>
+          <span style={{ width: 3, height: 3, borderRadius: "50%", backgroundColor: "hsl(var(--destructive))", display: "inline-block" }} />
           {error}
         </p>
       )}
@@ -156,8 +156,8 @@ export default function SignupEnterprise() {
           className="ent-sidebar"
           style={{
             width: "100%",
-            backgroundColor: "#0F172A",
-            color: "#F1F5F9",
+            backgroundColor: "hsl(var(--foreground))",
+            color: "hsl(var(--surface-subtle))",
             padding: "28px 24px",
             display: "flex",
             flexDirection: "column",
@@ -169,14 +169,14 @@ export default function SignupEnterprise() {
           <div>
             <Link to="/" style={{ display: "inline-flex", alignItems: "center", gap: 10, textDecoration: "none", marginBottom: 36 }}>
               <img src={logo} alt="Zodo CRM" style={{ height: 30, width: "auto" }} />
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#F1F5F9", letterSpacing: "-0.02em" }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "hsl(var(--surface-subtle))", letterSpacing: "-0.02em" }}>
                 ZODO CRM
               </span>
             </Link>
 
             {/* Step progress */}
             <div style={{ marginTop: 4 }}>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "#475569", marginBottom: 16 }}>
+              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "hsl(var(--muted-foreground))", marginBottom: 16 }}>
                 REGISTRATION PROGRESS
               </p>
               {STEPS.map((s) => {
@@ -192,7 +192,7 @@ export default function SignupEnterprise() {
                       padding: "10px 12px",
                       borderRadius: 6,
                       marginBottom: 4,
-                      backgroundColor: isActive ? "rgba(8,145,178,0.12)" : "transparent",
+                      backgroundColor: isActive ? "hsl(var(--primary) / 0.12)" : "transparent",
                       transition: "background 200ms",
                     }}
                   >
@@ -208,23 +208,23 @@ export default function SignupEnterprise() {
                         fontWeight: 700,
                         flexShrink: 0,
                         backgroundColor: isDone
-                          ? "#10B981"
+                          ? "hsl(var(--success))"
                           : isActive
-                            ? "#0891B2"
+                            ? "hsl(var(--primary))"
                             : "rgba(255,255,255,0.06)",
-                        color: isDone || isActive ? "#FFFFFF" : "#64748B",
+                        color: isDone || isActive ? "#FFFFFF" : "hsl(var(--muted-foreground))",
                         border: isDone || isActive ? "none" : "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
                       {isDone ? <Check style={{ width: 12, height: 12 }} /> : s.id}
                     </div>
                     <div>
-                      <p style={{ fontSize: 13, fontWeight: isActive ? 700 : 500, color: isActive ? "#F1F5F9" : isDone ? "#94A3B8" : "#64748B" }}>
+                      <p style={{ fontSize: 13, fontWeight: isActive ? 700 : 500, color: isActive ? "hsl(var(--sunken))" : isDone ? "hsl(var(--muted-foreground))" : "hsl(var(--muted-foreground))" }}>
                         {s.label}
                       </p>
                     </div>
                     {isActive && (
-                      <div style={{ marginLeft: "auto", width: 6, height: 6, borderRadius: "50%", backgroundColor: "#22D3EE", animation: "entSpin 2s linear infinite", boxShadow: "0 0 8px rgba(34,211,238,0.4)" }} />
+                      <div style={{ marginLeft: "auto", width: 6, height: 6, borderRadius: "50%", backgroundColor: "hsl(var(--primary))", animation: "entSpin 2s linear infinite", boxShadow: "0 0 8px hsl(var(--primary) / 0.4)" }} />
                     )}
                   </div>
                 );
@@ -233,13 +233,13 @@ export default function SignupEnterprise() {
 
             {/* Counter bar */}
             <div style={{ marginTop: 24, padding: "12px 14px", borderRadius: 8, backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#64748B", marginBottom: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "hsl(var(--muted-foreground))", marginBottom: 6 }}>
                 <span>Progress</span>
                 <span>{Math.round(w.progress)}%</span>
               </div>
               <div style={{ height: 3, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
                 <motion.div
-                  style={{ height: "100%", borderRadius: 99, backgroundColor: "#0891B2" }}
+                  style={{ height: "100%", borderRadius: 99, backgroundColor: "hsl(var(--primary))" }}
                   animate={{ width: `${w.progress}%` }}
                   transition={{ duration: 0.4 }}
                 />
@@ -255,8 +255,8 @@ export default function SignupEnterprise() {
                 { icon: Zap, text: "SOC 2 ready" },
                 { icon: CheckCircle2, text: "GDPR compliant" },
               ].map((b) => (
-                <div key={b.text} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "#64748B" }}>
-                  <b.icon style={{ width: 13, height: 13, color: "#475569" }} />
+                <div key={b.text} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "hsl(var(--muted-foreground))" }}>
+                  <b.icon style={{ width: 13, height: 13, color: "hsl(var(--muted-foreground))" }} />
                   {b.text}
                 </div>
               ))}
@@ -268,7 +268,7 @@ export default function SignupEnterprise() {
         <main
           className="ent-main"
           style={{
-            backgroundColor: "#F8FAFC",
+            backgroundColor: "hsl(var(--background))",
             display: "flex",
             flexDirection: "column",
             overflowY: "auto",
@@ -289,12 +289,12 @@ export default function SignupEnterprise() {
               justifyContent: "space-between",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#94A3B8" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "hsl(var(--muted-foreground))" }}>
               <span>Registration</span>
               <ChevronRight style={{ width: 12, height: 12 }} />
-              <span style={{ color: "#0F172A", fontWeight: 600 }}>{stepTitles[w.step]}</span>
+              <span style={{ color: "hsl(var(--foreground))", fontWeight: 600 }}>{stepTitles[w.step]}</span>
             </div>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "#475569", padding: "4px 12px", borderRadius: 4, backgroundColor: "#F1F5F9" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", padding: "4px 12px", borderRadius: 4, backgroundColor: "hsl(var(--surface-subtle))" }}>
               Step {w.step} of {STEPS.length}
             </span>
           </div>
@@ -311,17 +311,17 @@ export default function SignupEnterprise() {
                   transition={{ duration: 0.18, ease: "easeOut" }}
                 >
                   {/* Header */}
-                  <h2 style={{ fontSize: 22, fontWeight: 700, color: "#0F172A", letterSpacing: "-0.02em", marginBottom: 4 }}>
+                  <h2 style={{ fontSize: 22, fontWeight: 700, color: "hsl(var(--foreground))", letterSpacing: "-0.02em", marginBottom: 4 }}>
                     {stepTitles[w.step]}
                   </h2>
-                  <p style={{ fontSize: 13, color: "#64748B", lineHeight: 1.6, marginBottom: 24 }}>
+                  <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", lineHeight: 1.6, marginBottom: 24 }}>
                     {stepDescs[w.step]}
                   </p>
 
                   {/* Card container */}
                   <div
                     style={{
-                      backgroundColor: "#FFFFFF",
+                      backgroundColor: "hsl(var(--card))",
                       borderRadius: 8,
                       border: "1px solid rgba(15,23,42,0.08)",
                       padding: "24px",
@@ -346,7 +346,7 @@ export default function SignupEnterprise() {
                             error={w.fieldError("password")}
                             type={w.showPassword ? "text" : "password"}
                             suffix={
-                              <button type="button" onClick={() => w.setShowPassword(!w.showPassword)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#94A3B8", padding: 2 }} tabIndex={-1}>
+                              <button type="button" onClick={() => w.setShowPassword(!w.showPassword)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "hsl(var(--muted-foreground))", padding: 2 }} tabIndex={-1}>
                                 {w.showPassword ? <EyeOff style={{ width: 14, height: 14 }} /> : <Eye style={{ width: 14, height: 14 }} />}
                               </button>
                             }
@@ -361,7 +361,7 @@ export default function SignupEnterprise() {
                             error={w.fieldError("confirmPassword")}
                             type={w.showConfirmPassword ? "text" : "password"}
                             suffix={
-                              <button type="button" onClick={() => w.setShowConfirmPassword(!w.showConfirmPassword)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "#94A3B8", padding: 2 }} tabIndex={-1}>
+                              <button type="button" onClick={() => w.setShowConfirmPassword(!w.showConfirmPassword)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "hsl(var(--muted-foreground))", padding: 2 }} tabIndex={-1}>
                                 {w.showConfirmPassword ? <EyeOff style={{ width: 14, height: 14 }} /> : <Eye style={{ width: 14, height: 14 }} />}
                               </button>
                             }
@@ -370,17 +370,17 @@ export default function SignupEnterprise() {
 
                         {/* Strength */}
                         {w.form.password && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 6, backgroundColor: "#FAFBFC", border: "1px solid #F1F5F9", marginTop: 2 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 6, backgroundColor: "hsl(var(--subtle))", border: "1px solid hsl(var(--sunken))", marginTop: 2 }}>
                             <div style={{ flex: 1 }}>
-                              <div style={{ height: 3, borderRadius: 99, backgroundColor: "#E2E8F0", overflow: "hidden" }}>
+                              <div style={{ height: 3, borderRadius: 99, backgroundColor: "hsl(var(--border))", overflow: "hidden" }}>
                                 <motion.div
-                                  style={{ height: "100%", borderRadius: 99, backgroundColor: w.passwordStrength.tone === "weak" ? "#EF4444" : w.passwordStrength.tone === "good" ? "#D97706" : "#10B981" }}
+                                  style={{ height: "100%", borderRadius: 99, backgroundColor: w.passwordStrength.tone === "weak" ? "hsl(var(--destructive))" : w.passwordStrength.tone === "good" ? "hsl(var(--warning))" : "hsl(var(--success))" }}
                                   animate={{ width: `${Math.max(w.passwordStrength.value, 8)}%` }}
                                   transition={{ duration: 0.3 }}
                                 />
                               </div>
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: 600, whiteSpace: "nowrap", color: w.passwordStrength.tone === "weak" ? "#EF4444" : w.passwordStrength.tone === "good" ? "#D97706" : "#10B981" }}>
+                            <span style={{ fontSize: 11, fontWeight: 600, whiteSpace: "nowrap", color: w.passwordStrength.tone === "weak" ? "hsl(var(--destructive))" : w.passwordStrength.tone === "good" ? "hsl(var(--warning))" : "hsl(var(--success))" }}>
                               {w.passwordStrength.label}
                             </span>
                           </div>
@@ -393,7 +393,7 @@ export default function SignupEnterprise() {
                       <div>
                         <EntField label="Company Name" value={w.form.companyName} onChange={(v) => w.setField("companyName", v)} onBlur={() => w.markTouched(["companyName"])} placeholder="Acme Corp" icon={Building2} error={w.fieldError("companyName")} />
 
-                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 8 }}>
+                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", marginBottom: 8 }}>
                           Organization type
                         </label>
                         <div style={{ display: "grid", gap: 6 }}>
@@ -410,8 +410,8 @@ export default function SignupEnterprise() {
                                   gap: 14,
                                   padding: "12px 14px",
                                   borderRadius: 6,
-                                  border: `1px solid ${sel ? "#0891B2" : "#E2E8F0"}`,
-                                  backgroundColor: sel ? "rgba(8,145,178,0.03)" : "#FFFFFF",
+                                  border: `1px solid ${sel ? "hsl(var(--primary))" : "hsl(var(--border))"}`,
+                                  backgroundColor: sel ? "hsl(var(--primary) / 0.03)" : "#FFFFFF",
                                   cursor: "pointer",
                                   textAlign: "left",
                                   transition: "all 150ms ease",
@@ -421,15 +421,15 @@ export default function SignupEnterprise() {
                                 {/* Radio dot */}
                                 <div style={{
                                   width: 18, height: 18, borderRadius: "50%",
-                                  border: `2px solid ${sel ? "#0891B2" : "#CBD5E1"}`,
+                                  border: `2px solid ${sel ? "hsl(var(--primary))" : "hsl(var(--border))"}`,
                                   display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
                                 }}>
-                                  {sel && <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "#0891B2" }} />}
+                                  {sel && <div style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "hsl(var(--primary))" }} />}
                                 </div>
                                 <span style={{ fontSize: 18, flexShrink: 0 }}>{ct.icon}</span>
                                 <div style={{ flex: 1 }}>
-                                  <span style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{ct.label}</span>
-                                  <span style={{ fontSize: 12, color: "#94A3B8", marginLeft: 8 }}>{ct.desc}</span>
+                                  <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>{ct.label}</span>
+                                  <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", marginLeft: 8 }}>{ct.desc}</span>
                                 </div>
                               </button>
                             );
@@ -441,9 +441,9 @@ export default function SignupEnterprise() {
                     {/* ═══ STEP 3 ═══ */}
                     {w.step === 3 && (
                       <div>
-                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 5 }}>Country</label>
+                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", marginBottom: 5 }}>Country</label>
                         <div style={{ position: "relative", marginBottom: 14 }}>
-                          <Globe2 style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 15, height: 15, color: "#94A3B8", pointerEvents: "none", zIndex: 1 }} />
+                          <Globe2 style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 15, height: 15, color: "hsl(var(--muted-foreground))", pointerEvents: "none", zIndex: 1 }} />
                           <select value={w.form.countryCode} onChange={(e) => w.setField("countryCode", e.target.value)} className="ent-input" style={{ paddingLeft: 40, cursor: "pointer", appearance: "none" }}>
                             {COUNTRIES.map((c) => (
                               <option key={c.code} value={c.code}>{c.flag} {c.name} ({c.dialCode})</option>
@@ -451,14 +451,14 @@ export default function SignupEnterprise() {
                           </select>
                         </div>
 
-                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", marginBottom: 5 }}>Phone Number</label>
-                        <div style={{ display: "flex", border: "1px solid #CBD5E1", borderRadius: 6, overflow: "hidden", marginBottom: 12 }}>
+                        <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", marginBottom: 5 }}>Phone Number</label>
+                        <div style={{ display: "flex", border: "1px solid hsl(var(--border))", borderRadius: 6, overflow: "hidden", marginBottom: 12 }}>
                           <div style={{
                             height: 44, display: "flex", alignItems: "center", gap: 6, padding: "0 12px",
-                            borderRight: "1px solid #E2E8F0", backgroundColor: "#FAFBFC",
-                            fontSize: 13, fontWeight: 600, color: "#475569", whiteSpace: "nowrap",
+                            borderRight: "1px solid hsl(var(--border))", backgroundColor: "hsl(var(--subtle))",
+                            fontSize: 13, fontWeight: 600, color: "hsl(var(--muted-foreground))", whiteSpace: "nowrap",
                           }}>
-                            <Phone style={{ width: 13, height: 13, color: "#94A3B8" }} />
+                            <Phone style={{ width: 13, height: 13, color: "hsl(var(--muted-foreground))" }} />
                             {w.selectedCountry.flag} {w.selectedCountry.dialCode}
                           </div>
                           <input
@@ -466,16 +466,16 @@ export default function SignupEnterprise() {
                             onChange={(e) => w.setField("phone", e.target.value)}
                             onBlur={() => w.markTouched(["phone"])}
                             placeholder="555 010 2200"
-                            style={{ flex: 1, height: 44, padding: "0 12px", border: "none", outline: "none", fontSize: 14, color: "#0F172A", fontFamily: "Urbanist, system-ui, sans-serif" }}
+                            style={{ flex: 1, height: 44, padding: "0 12px", border: "none", outline: "none", fontSize: 14, color: "hsl(var(--foreground))", fontFamily: "Urbanist, system-ui, sans-serif" }}
                           />
                         </div>
                         {w.fieldError("phone") && (
-                          <p style={{ fontSize: 11, color: "#EF4444", marginBottom: 10, display: "flex", alignItems: "center", gap: 4 }}>
-                            <span style={{ width: 3, height: 3, borderRadius: "50%", backgroundColor: "#EF4444", display: "inline-block" }} />
+                          <p style={{ fontSize: 11, color: "hsl(var(--destructive))", marginBottom: 10, display: "flex", alignItems: "center", gap: 4 }}>
+                            <span style={{ width: 3, height: 3, borderRadius: "50%", backgroundColor: "hsl(var(--destructive))", display: "inline-block" }} />
                             {w.fieldError("phone")}
                           </p>
                         )}
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 6, backgroundColor: "rgba(8,145,178,0.04)", border: "1px solid rgba(8,145,178,0.08)", fontSize: 11, color: "#0891B2" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 6, backgroundColor: "hsl(var(--primary) / 0.04)", border: "1px solid hsl(var(--primary) / 0.08)", fontSize: 11, color: "hsl(var(--primary))" }}>
                           <Globe2 style={{ width: 12, height: 12, flexShrink: 0 }} />
                           Auto-detected from your browser locale.
                         </div>
@@ -499,8 +499,8 @@ export default function SignupEnterprise() {
                                   flexDirection: "column",
                                   padding: "18px 16px",
                                   borderRadius: 8,
-                                  border: `1.5px solid ${sel ? "#0891B2" : "#E2E8F0"}`,
-                                  backgroundColor: sel ? "rgba(8,145,178,0.02)" : "#FFFFFF",
+                                  border: `1.5px solid ${sel ? "hsl(var(--primary))" : "hsl(var(--border))"}`,
+                                  backgroundColor: sel ? "hsl(var(--primary) / 0.02)" : "#FFFFFF",
                                   cursor: "pointer",
                                   textAlign: "left",
                                   transition: "all 150ms ease",
@@ -512,26 +512,26 @@ export default function SignupEnterprise() {
                                   <span style={{
                                     position: "absolute", top: -1, left: 0, right: 0,
                                     textAlign: "center", padding: "2px 0", borderRadius: "8px 8px 0 0",
-                                    background: sel ? "#D97706" : "#0F172A",
+                                    background: sel ? "hsl(var(--warning))" : "hsl(var(--foreground))",
                                     color: "#FFF", fontSize: 9, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase",
                                   }}>
                                     {plan.badge}
                                   </span>
                                 )}
 
-                                <p style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: sel ? "#0891B2" : "#94A3B8", marginBottom: 6, marginTop: plan.badge ? 8 : 0 }}>
+                                <p style={{ fontSize: 11, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: sel ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))", marginBottom: 6, marginTop: plan.badge ? 8 : 0 }}>
                                   {plan.name}
                                 </p>
                                 <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginBottom: 6 }}>
-                                  <span style={{ fontSize: 24, fontWeight: 700, color: "#0F172A" }}>{plan.price}</span>
-                                  <span style={{ fontSize: 11, color: "#94A3B8" }}>/mo</span>
+                                  <span style={{ fontSize: 24, fontWeight: 700, color: "hsl(var(--foreground))" }}>{plan.price}</span>
+                                  <span style={{ fontSize: 11, color: "hsl(var(--muted-foreground))" }}>/mo</span>
                                 </div>
-                                <p style={{ fontSize: 11, color: "#64748B", lineHeight: 1.5, marginBottom: 12 }}>{plan.description}</p>
+                                <p style={{ fontSize: 11, color: "hsl(var(--muted-foreground))", lineHeight: 1.5, marginBottom: 12 }}>{plan.description}</p>
 
                                 <div style={{ display: "grid", gap: 4, flex: 1 }}>
                                   {plan.features.slice(0, 6).map((f) => (
-                                    <div key={f} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: sel ? "#0F172A" : "#64748B" }}>
-                                      <Check style={{ width: 11, height: 11, flexShrink: 0, color: sel ? "#0891B2" : "#CBD5E1" }} />
+                                    <div key={f} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: sel ? "hsl(var(--foreground))" : "hsl(var(--muted-foreground))" }}>
+                                      <Check style={{ width: 11, height: 11, flexShrink: 0, color: sel ? "hsl(var(--primary))" : "hsl(var(--border))" }} />
                                       {f}
                                     </div>
                                   ))}
@@ -540,7 +540,7 @@ export default function SignupEnterprise() {
                                 {sel && (
                                   <div style={{
                                     marginTop: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
-                                    padding: "6px 0", borderRadius: 4, backgroundColor: "#0891B2", color: "#FFF", fontSize: 11, fontWeight: 700,
+                                    padding: "6px 0", borderRadius: 4, backgroundColor: "hsl(var(--primary))", color: "#FFF", fontSize: 11, fontWeight: 700,
                                   }}>
                                     <CheckCircle2 style={{ width: 12, height: 12 }} /> Active
                                   </div>
@@ -549,7 +549,7 @@ export default function SignupEnterprise() {
                             );
                           })}
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 6, backgroundColor: "rgba(16,185,129,0.04)", border: "1px solid rgba(16,185,129,0.10)", fontSize: 11, color: "#059669", marginTop: 12 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 12px", borderRadius: 6, backgroundColor: "rgba(16,185,129,0.04)", border: "1px solid rgba(16,185,129,0.10)", fontSize: 11, color: "hsl(var(--success))", marginTop: 12 }}>
                           <CheckCircle2 style={{ width: 12, height: 12, flexShrink: 0 }} />
                           Plans can be upgraded anytime without data loss.
                         </div>
@@ -565,7 +565,7 @@ export default function SignupEnterprise() {
                           gap: 10,
                           padding: "12px 14px",
                           borderRadius: 6,
-                          border: "1px solid #E2E8F0",
+                          border: "1px solid hsl(var(--border))",
                           backgroundColor: "#FFF",
                           marginBottom: 20,
                         }}>
@@ -573,34 +573,34 @@ export default function SignupEnterprise() {
                             width: 34,
                             height: 34,
                             borderRadius: 6,
-                            backgroundColor: "rgba(8,145,178,0.08)",
+                            backgroundColor: "hsl(var(--primary) / 0.08)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
                             flexShrink: 0,
                           }}>
-                            <Mail style={{ width: 16, height: 16, color: "#0891B2" }} />
+                            <Mail style={{ width: 16, height: 16, color: "hsl(var(--primary))" }} />
                           </div>
                           <div style={{ minWidth: 0 }}>
-                            <p style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>Email verification</p>
-                            <p style={{ fontSize: 11, color: "#94A3B8", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            <p style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>Email verification</p>
+                            <p style={{ fontSize: 11, color: "hsl(var(--muted-foreground))", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                               Codes are sent only to {w.form.email || "your work email"}.
                             </p>
                           </div>
                         </div>
 
                         {/* Send/resend */}
-                        <div style={{ padding: "12px 14px", borderRadius: 6, border: "1px solid #E2E8F0", backgroundColor: "#FAFBFC", marginBottom: 20 }}>
+                        <div style={{ padding: "12px 14px", borderRadius: 6, border: "1px solid hsl(var(--border))", backgroundColor: "hsl(var(--subtle))", marginBottom: 20 }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                             <div>
-                              <p style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{w.hasSentOtp ? "Code delivered" : "Request code"}</p>
-                              <p style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>
+                              <p style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>{w.hasSentOtp ? "Code delivered" : "Request code"}</p>
+                              <p style={{ fontSize: 11, color: "hsl(var(--muted-foreground))", marginTop: 2 }}>
                                 {w.hasSentOtp && w.otpSentTo ? `Sent to ${w.otpSentTo}. Expires ${formatTimer(w.otpExpiresIn)}.` : "We’ll send a 6-digit code to your email when requested."}
                               </p>
                             </div>
                             <button type="button" onClick={() => void w.requestOtp()} disabled={w.isSendingOtp} style={{
-                              height: 32, padding: "0 14px", borderRadius: 4, border: "1px solid #0891B2", backgroundColor: "transparent",
-                              color: "#0891B2", fontSize: 12, fontWeight: 600, cursor: w.isSendingOtp ? "not-allowed" : "pointer",
+                              height: 32, padding: "0 14px", borderRadius: 4, border: "1px solid hsl(var(--primary))", backgroundColor: "transparent",
+                              color: "hsl(var(--primary))", fontSize: 12, fontWeight: 600, cursor: w.isSendingOtp ? "not-allowed" : "pointer",
                               display: "flex", alignItems: "center", gap: 4, fontFamily: "Urbanist, system-ui, sans-serif",
                               opacity: w.isSendingOtp ? 0.6 : 1,
                             }}>
@@ -609,7 +609,7 @@ export default function SignupEnterprise() {
                             </button>
                           </div>
                           {w.otpDebugCode && (
-                            <div style={{ marginTop: 8, padding: "6px 10px", borderRadius: 4, backgroundColor: "rgba(8,145,178,0.05)", border: "1px solid rgba(8,145,178,0.10)", fontSize: 11, color: "#0891B2" }}>
+                            <div style={{ marginTop: 8, padding: "6px 10px", borderRadius: 4, backgroundColor: "hsl(var(--primary) / 0.05)", border: "1px solid hsl(var(--primary) / 0.10)", fontSize: 11, color: "hsl(var(--primary))" }}>
                               Dev code: <strong style={{ fontFamily: "monospace", letterSpacing: "0.2em" }}>{w.otpDebugCode}</strong>
                             </div>
                           )}
@@ -617,8 +617,8 @@ export default function SignupEnterprise() {
 
                         {/* OTP input */}
                         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                          <Shield style={{ width: 14, height: 14, color: "#0891B2" }} />
-                          <span style={{ fontSize: 12, fontWeight: 600, color: "#475569" }}>Enter verification code</span>
+                          <Shield style={{ width: 14, height: 14, color: "hsl(var(--primary))" }} />
+                          <span style={{ fontSize: 12, fontWeight: 600, color: "hsl(var(--muted-foreground))" }}>Enter verification code</span>
                         </div>
                         <OtpInput value={w.otpCode} onChange={(v) => w.setOtpCode(v)} variant="enterprise" />
                       </div>
@@ -644,15 +644,15 @@ export default function SignupEnterprise() {
               justifyContent: "space-between",
             }}
           >
-            <p style={{ fontSize: 12, color: "#94A3B8" }}>
+            <p style={{ fontSize: 12, color: "hsl(var(--muted-foreground))" }}>
               Have an account?{" "}
-              <Link to="/login" style={{ color: "#0891B2", fontWeight: 600, textDecoration: "none" }}>Sign in</Link>
+              <Link to="/login" style={{ color: "hsl(var(--primary))", fontWeight: 600, textDecoration: "none" }}>Sign in</Link>
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               {w.step > 1 && (
                 <button type="button" onClick={w.goBack} disabled={w.isSubmitting} style={{
-                  height: 38, padding: "0 16px", borderRadius: 6, border: "1px solid #E2E8F0",
-                  backgroundColor: "#FFFFFF", color: "#475569", fontSize: 13, fontWeight: 600,
+                  height: 38, padding: "0 16px", borderRadius: 6, border: "1px solid hsl(var(--border))",
+                  backgroundColor: "hsl(var(--card))", color: "hsl(var(--muted-foreground))", fontSize: 13, fontWeight: 600,
                   cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
                   fontFamily: "Urbanist, system-ui, sans-serif", transition: "all 150ms",
                 }}>
@@ -662,7 +662,7 @@ export default function SignupEnterprise() {
               {w.step < 5 ? (
                 <button type="button" onClick={w.goNext} disabled={!w.stepValid[w.step]} style={{
                   height: 38, padding: "0 20px", borderRadius: 6, border: "none",
-                  backgroundColor: w.stepValid[w.step] ? "#0891B2" : "#CBD5E1",
+                  backgroundColor: w.stepValid[w.step] ? "hsl(var(--primary))" : "hsl(var(--border))",
                   color: "#FFF", fontSize: 13, fontWeight: 600,
                   cursor: w.stepValid[w.step] ? "pointer" : "not-allowed",
                   display: "flex", alignItems: "center", gap: 5,
@@ -673,7 +673,7 @@ export default function SignupEnterprise() {
               ) : (
                 <button type="button" onClick={() => void w.handleVerifyAndSignup()} disabled={!w.stepValid[5] || w.isSubmitting} style={{
                   height: 38, padding: "0 20px", borderRadius: 6, border: "none",
-                  backgroundColor: w.stepValid[5] && !w.isSubmitting ? "#0891B2" : "#CBD5E1",
+                  backgroundColor: w.stepValid[5] && !w.isSubmitting ? "hsl(var(--primary))" : "hsl(var(--border))",
                   color: "#FFF", fontSize: 13, fontWeight: 600,
                   cursor: w.stepValid[5] && !w.isSubmitting ? "pointer" : "not-allowed",
                   display: "flex", alignItems: "center", gap: 5,

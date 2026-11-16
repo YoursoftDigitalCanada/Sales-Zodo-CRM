@@ -98,8 +98,8 @@ export function GlobalAiFloatingButton() {
                         {/* Pulse ring */}
                         {showPulse && (
                             <div className="absolute inset-0 rounded-full">
-                                <div className="absolute inset-0 rounded-full bg-[#0891B2]/20 animate-ping" />
-                                <div className="absolute -inset-1 rounded-full bg-[#22D3EE]/10 animate-pulse" />
+                                <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping" />
+                                <div className="absolute -inset-1 rounded-full bg-primary/10 animate-pulse" />
                             </div>
                         )}
 
@@ -111,17 +111,17 @@ export function GlobalAiFloatingButton() {
                             onMouseLeave={() => setIsHovered(false)}
                             className={cn(
                                 "relative flex items-center gap-2.5 rounded-full shadow-lg transition-all duration-300",
-                                "bg-gradient-to-br from-[#0891B2] to-[#0E7490]",
-                                "hover:shadow-xl hover:shadow-[#0891B2]/25",
-                                "text-white",
+                                "bg-gradient-to-br from-primary to-brand-active",
+                                "hover:shadow-pop hover:shadow-primary/25",
+                                "text-primary-foreground",
                                 isHovered ? "px-5 py-3.5" : "p-3.5"
                             )}
                             style={{
-                                boxShadow: "0 8px 32px rgba(8, 145, 178, 0.3), 0 2px 8px rgba(0,0,0,0.1)",
+                                boxShadow: "0 8px 32px hsl(var(--primary) /  0.3), 0 2px 8px rgba(0,0,0,0.1)",
                             }}
                         >
                             {/* Inner glow */}
-                            <div className="absolute inset-0 rounded-full bg-gradient-to-t from-transparent to-white/10 pointer-events-none" />
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-t from-transparent to-card/10 pointer-events-none" />
 
                             <div className="relative">
                                 <Sparkles
@@ -148,8 +148,8 @@ export function GlobalAiFloatingButton() {
                             </AnimatePresence>
 
                             {/* AI live indicator dot */}
-                            <div className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white">
-                                <div className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75" />
+                            <div className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-success border-2 border-card">
+                                <div className="absolute inset-0 rounded-full bg-success animate-ping opacity-75" />
                             </div>
                         </motion.button>
                     </motion.div>

@@ -135,7 +135,7 @@ export default function AppointmentList({ api }: { api: string }) {
       </div>
 
       {loading && <div>Loading...</div>}
-      {error && <div className="text-red-600">Error: {error}</div>}
+      {error && <div className="text-destructive">Error: {error}</div>}
 
       {dateKeys.length === 0 && !loading && !error && (
         <div className="text-muted-foreground">No appointments to show.</div>
@@ -150,7 +150,7 @@ export default function AppointmentList({ api }: { api: string }) {
             <div className="text-sm text-primary font-medium">{grouped[date].length} Appointments</div>
           </div>
 
-          <div className="bg-white rounded shadow-sm divide-y">
+          <div className="bg-card rounded shadow-sm divide-y">
             {/* header row */}
             <div className="grid grid-cols-12 gap-4 px-4 py-3 text-xs text-muted-foreground border-b">
               <div className="col-span-2">Time</div>
@@ -178,7 +178,7 @@ export default function AppointmentList({ api }: { api: string }) {
                   <div className="h-8 w-8 rounded bg-surface flex items-center justify-center text-muted-foreground">
                     {/* icon placeholder */}
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                      <path d="M12 2l3 6h6l-4.5 3.5L19 20l-7-4-7 4 1.5-8.5L3 8h6l3-6z" fill="#CBD5E1" />
+                      <path d="M12 2l3 6h6l-4.5 3.5L19 20l-7-4-7 4 1.5-8.5L3 8h6l3-6z" fill="hsl(var(--border))" />
                     </svg>
                   </div>
                   <div className="text-sm font-medium">{b.eventType?.title ?? "—"}</div>
@@ -198,8 +198,8 @@ export default function AppointmentList({ api }: { api: string }) {
                     className={`px-3 py-1 rounded text-sm ${b.status === "Upcoming"
                         ? "bg-primary/10 text-primary"
                         : b.status === "Completed"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-red-100 text-red-700"
+                          ? "bg-success text-success"
+                          : "bg-destructive text-destructive"
                       }`}
                   >
                     {b.status}

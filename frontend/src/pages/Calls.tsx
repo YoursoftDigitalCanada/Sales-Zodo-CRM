@@ -240,33 +240,33 @@ export default function CallsPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Sales" accent="Calls" description="Log outcomes, capture notes, and keep every callback connected to the next action." icon={Phone} actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />Log Call</Button> : undefined} />
+    <div className="min-h-full">
+      <main className="page-shell max-w-[1400px]">
+        <WorkspaceHero eyebrow="Sales Engagement" title="Sales" accent="Calls" description="Log outcomes, capture notes, and keep every callback connected to the next action." icon={Phone} actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Log Call</Button> : undefined} />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Calls" value={calls.length} icon={Phone} />
           <WorkspaceMetric title="Outbound" value={calls.filter((call) => call.direction === "Outbound").length} icon={PhoneOutgoing} tone="blue" delay={0.04} />
           <WorkspaceMetric title="Inbound" value={calls.filter((call) => call.direction === "Inbound").length} icon={PhoneIncoming} tone="green" delay={0.08} />
           <WorkspaceMetric title="Follow-ups" value={followUps} icon={CalendarClock} tone="amber" delay={0.12} />
         </div>
-        <div className="overflow-x-auto rounded-md border border-[#E2E8F0] bg-white">
-          <div className="grid min-w-[860px] grid-cols-7 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]"><span className="col-span-2">Call</span><span>Direction</span><span>Outcome</span><span>Follow-up</span><span>Duration</span><span className="text-right">Actions</span></div>
+        <div className="overflow-x-auto rounded-card border border-border bg-card">
+          <div className="grid min-w-[860px] grid-cols-7 border-b border-border bg-background px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><span className="col-span-2">Call</span><span>Direction</span><span>Outcome</span><span>Follow-up</span><span>Duration</span><span className="text-right">Actions</span></div>
           {calls.map((call) => (
-            <div key={call.id} className="grid min-w-[860px] grid-cols-7 items-center gap-3 border-b border-[#F1F5F9] px-4 py-3 last:border-0">
-              <div className="col-span-2"><p className="font-medium text-[#0F172A]">{call.nextAction || "Sales call"}</p><p className="text-sm text-[#64748B]">{call.callNotes || "No notes"}</p></div>
+            <div key={call.id} className="grid min-w-[860px] grid-cols-7 items-center gap-3 border-b border-border px-4 py-3 last:border-0">
+              <div className="col-span-2"><p className="font-medium text-foreground">{call.nextAction || "Sales call"}</p><p className="text-sm text-muted-foreground">{call.callNotes || "No notes"}</p></div>
               <Badge variant="outline">{call.direction}</Badge>
               <Badge variant="outline">{call.outcome}</Badge>
-              <span className="text-sm text-[#64748B]">{dateLabel(call.followUpDate)}</span>
-              <span className="text-sm text-[#64748B]">{call.duration ? `${call.duration} min` : "-"}</span>
+              <span className="text-sm text-muted-foreground">{dateLabel(call.followUpDate)}</span>
+              <span className="text-sm text-muted-foreground">{call.duration ? `${call.duration} min` : "-"}</span>
               <div className="flex justify-end gap-1">
                 {canUpdateCalls ? <Button type="button" size="icon" variant="ghost" title="Edit call" aria-label="Edit call" onClick={() => openEdit(call)}><Pencil size={15} /></Button> : null}
-                {canDeleteCalls ? <Button type="button" size="icon" variant="ghost" title="Delete call" aria-label="Delete call" disabled={deleteMutation.isPending} onClick={() => removeCall(call)} className="text-red-600 hover:text-red-700"><Trash2 size={15} /></Button> : null}
+                {canDeleteCalls ? <Button type="button" size="icon" variant="ghost" title="Delete call" aria-label="Delete call" disabled={deleteMutation.isPending} onClick={() => removeCall(call)} className="text-destructive hover:text-destructive"><Trash2 size={15} /></Button> : null}
               </div>
             </div>
           ))}
-          {callsQuery.isLoading && <div className="p-8 text-center text-sm text-[#64748B]">Loading calls...</div>}
-          {callsQuery.isError && <div className="p-8 text-center text-sm text-red-600">Calls could not be loaded. Refresh and try again.</div>}
-          {!callsQuery.isLoading && !callsQuery.isError && !calls.length && <div className="p-8 text-center text-sm text-[#64748B]"><Phone className="mx-auto mb-3 text-[#0891B2]" />No calls logged yet.</div>}
+          {callsQuery.isLoading && <div className="p-8 text-center text-sm text-muted-foreground">Loading calls...</div>}
+          {callsQuery.isError && <div className="p-8 text-center text-sm text-destructive">Calls could not be loaded. Refresh and try again.</div>}
+          {!callsQuery.isLoading && !callsQuery.isError && !calls.length && <div className="p-8 text-center text-sm text-muted-foreground"><Phone className="mx-auto mb-3 text-primary" />No calls logged yet.</div>}
         </div>
       </main>
       <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) closeCallDialog(); }}>
@@ -325,7 +325,7 @@ export default function CallsPage() {
               </Select>
             </div>
           </div>
-          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#0891B2] hover:bg-[#0E7490]">{saveMutation.isPending ? "Saving..." : editingCall ? "Update Call" : "Save Call"}</Button></DialogFooter>
+          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : editingCall ? "Update Call" : "Save Call"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

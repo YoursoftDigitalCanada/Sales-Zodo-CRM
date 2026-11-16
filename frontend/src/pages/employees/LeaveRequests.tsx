@@ -382,11 +382,11 @@ const LeaveRequestsPage: React.FC = () => {
   ), [leaveRequests]);
 
   return (
-    <div className="min-h-screen space-y-6 bg-[#F8FAFC] p-4 sm:p-6">
+    <div className="page-shell">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Leave Requests</h1>
-          <p className="text-[#475569] mt-1">
+          <h1 className="crm-toolbar-title">Leave Requests</h1>
+          <p className="text-muted-foreground mt-1">
             {isAdminUser ? 'Manage and approve employee leave requests' : 'Apply for leave and track your approval status'}
           </p>
         </div>
@@ -397,7 +397,7 @@ const LeaveRequestsPage: React.FC = () => {
           </Button>
           <Button
             onClick={() => setIsAddDialogOpen(true)}
-            className="gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white "
+            className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground "
           >
             <Plus className="w-4 h-4" />
             Request Leave
@@ -416,7 +416,7 @@ const LeaveRequestsPage: React.FC = () => {
         <div className="lg:col-span-3 space-y-6">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-              <TabsList className="w-full justify-start overflow-x-auto bg-white sm:w-auto">
+              <TabsList className="w-full justify-start overflow-x-auto bg-card sm:w-auto">
                 <TabsTrigger value="all" className="gap-2">
                   All
                   <Badge variant="secondary" className="ml-1">
@@ -426,7 +426,7 @@ const LeaveRequestsPage: React.FC = () => {
                 <TabsTrigger value="pending" className="gap-2">
                   <AlertCircle className="w-4 h-4" />
                   Pending
-                  <Badge className="ml-1 bg-amber-100 text-amber-700">
+                  <Badge className="ml-1 bg-warning text-warning">
                     {getTabCount('pending')}
                   </Badge>
                 </TabsTrigger>
@@ -440,12 +440,12 @@ const LeaveRequestsPage: React.FC = () => {
                 </TabsTrigger>
               </TabsList>
 
-              <div className="hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-1 sm:flex">
+              <div className="hidden rounded-card border border-border bg-card p-1 sm:flex">
                 <Button
                   variant={viewMode === 'cards' ? 'default' : 'ghost'}
                   size="icon"
                   className={`h-8 w-8 ${
-                    viewMode === 'cards' ? 'bg-[#0891B2] hover:bg-[#0891B2]/90' : ''
+                    viewMode === 'cards' ? 'bg-primary hover:bg-brand-active' : ''
                   }`}
                   onClick={() => setViewMode('cards')}
                 >
@@ -455,7 +455,7 @@ const LeaveRequestsPage: React.FC = () => {
                   variant={viewMode === 'table' ? 'default' : 'ghost'}
                   size="icon"
                   className={`h-8 w-8 ${
-                    viewMode === 'table' ? 'bg-[#0891B2] hover:bg-[#0891B2]/90' : ''
+                    viewMode === 'table' ? 'bg-primary hover:bg-brand-active' : ''
                   }`}
                   onClick={() => setViewMode('table')}
                 >
@@ -466,12 +466,12 @@ const LeaveRequestsPage: React.FC = () => {
 
             <div className="flex flex-col sm:flex-row gap-4 mb-6">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
                   placeholder={isAdminUser ? 'Search by employee, department, or reason...' : 'Search your leave requests...'}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10 bg-white"
+                  className="pl-10 bg-card"
                 />
               </div>
 
@@ -479,7 +479,7 @@ const LeaveRequestsPage: React.FC = () => {
                 value={typeFilter}
                 onValueChange={(value) => setTypeFilter(value as LeaveType | 'all')}
               >
-                <SelectTrigger className="w-[180px] bg-white">
+                <SelectTrigger className="w-[180px] bg-card">
                   <SelectValue placeholder="Leave Type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -495,7 +495,7 @@ const LeaveRequestsPage: React.FC = () => {
                 value={statusFilter}
                 onValueChange={(value) => setStatusFilter(value as LeaveStatus | 'all')}
               >
-                <SelectTrigger className="w-[180px] bg-white">
+                <SelectTrigger className="w-[180px] bg-card">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -537,14 +537,14 @@ const LeaveRequestsPage: React.FC = () => {
           </Tabs>
 
           {!isLoading && filteredRequests.length === 0 && (
-            <div className="text-center py-12 bg-white rounded-md border border-[rgba(15,23,42,0.06)]">
-              <div className="w-16 h-16 bg-[#F8FAFC] rounded-full flex items-center justify-center mx-auto mb-4">
-                <Calendar className="w-8 h-8 text-[#94A3B8]" />
+            <div className="text-center py-12 bg-card rounded-card border border-border">
+              <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
+                <Calendar className="w-8 h-8 text-muted-foreground" />
               </div>
-              <h3 className="text-lg font-medium text-[#0F172A] mb-1">
+              <h3 className="text-lg font-medium text-foreground mb-1">
                 No leave requests found
               </h3>
-              <p className="text-[#475569]">
+              <p className="text-muted-foreground">
                 {searchQuery || typeFilter !== 'all' || statusFilter !== 'all'
                   ? 'Try adjusting your filters'
                   : isAdminUser
@@ -555,7 +555,7 @@ const LeaveRequestsPage: React.FC = () => {
           )}
 
           <div className="mt-6">
-            <h3 className="text-lg font-semibold text-[#0F172A] mb-4">
+            <h3 className="text-lg font-semibold text-foreground mb-4">
               Leave Calendar
             </h3>
             <LeaveCalendar
@@ -575,9 +575,9 @@ const LeaveRequestsPage: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+            className="bg-card rounded-card border border-border p-6"
           >
-            <h3 className="text-lg font-semibold text-[#0F172A] mb-4">
+            <h3 className="text-lg font-semibold text-foreground mb-4">
               Quick Actions
             </h3>
             <div className="space-y-3">
@@ -612,22 +612,22 @@ const LeaveRequestsPage: React.FC = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+            className="bg-card rounded-card border border-border p-6"
           >
-            <h3 className="text-lg font-semibold text-[#0F172A] mb-4">
+            <h3 className="text-lg font-semibold text-foreground mb-4">
               Upcoming Leaves
             </h3>
             <div className="space-y-3">
               {upcomingLeaves.map((request) => (
                 <div
                   key={request.id}
-                  className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md"
+                  className="flex items-center gap-3 p-3 bg-background rounded-md"
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-[#0F172A] truncate">
+                    <p className="text-sm font-medium text-foreground truncate">
                       {request.employeeName}
                     </p>
-                    <p className="text-xs text-[#475569]">
+                    <p className="text-xs text-muted-foreground">
                       {request.startDate.toLocaleDateString()} - {request.endDate.toLocaleDateString()}
                     </p>
                   </div>
@@ -637,7 +637,7 @@ const LeaveRequestsPage: React.FC = () => {
                 </div>
               ))}
               {upcomingLeaves.length === 0 && (
-                <p className="text-sm text-[#475569] text-center py-4">
+                <p className="text-sm text-muted-foreground text-center py-4">
                   No upcoming leaves
                 </p>
               )}
@@ -657,7 +657,7 @@ const LeaveRequestsPage: React.FC = () => {
         <Button
           onClick={() => setIsAddDialogOpen(true)}
           size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-[#0891B2] text-white shadow-lg hover:bg-[#0891B2]/90 sm:hidden"
+          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
           aria-label="Request Leave"
         >
           <Plus className="h-5 w-5" />

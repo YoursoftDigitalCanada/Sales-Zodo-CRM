@@ -56,7 +56,7 @@ export default function ContactPage() {
               className="h-[340px] w-full rounded-[1.8rem] object-cover shadow-[0_18px_50px_rgba(0,0,0,0.08)]"
             />
 
-            <div className="rounded-[2rem] border border-border/60 bg-white/96 p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
+            <div className="rounded-[2rem] border border-border/60 bg-card/96 p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)]">
               <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-cyan">
                 What this conversation can cover
               </p>
@@ -94,7 +94,7 @@ export default function ContactPage() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-50px" }}
                   transition={{ duration: 0.45, delay: index * 0.08 }}
-                  className="rounded-[1.6rem] border border-border/60 bg-white/96 p-5 shadow-[0_12px_32px_rgba(15,23,42,0.05)]"
+                  className="rounded-[1.6rem] border border-border/60 bg-card/96 p-5 shadow-[0_12px_32px_rgba(15,23,42,0.05)]"
                 >
                   <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-cyan/10">
                     <item.icon className="h-5 w-5 text-brand-cyan" />

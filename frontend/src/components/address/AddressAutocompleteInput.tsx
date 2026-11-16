@@ -121,7 +121,7 @@ export default function AddressAutocompleteInput({
 
   return (
     <div className={cn("relative", containerClassName)} ref={containerRef}>
-      <MapPin className={cn("absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-[#475569]", iconClassName)} />
+      <MapPin className={cn("absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground", iconClassName)} />
       <Input
         {...inputProps}
         value={value}
@@ -134,7 +134,7 @@ export default function AddressAutocompleteInput({
       {isOpen && suggestions.length > 0 ? (
         <div
           className={cn(
-            "absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg",
+            "absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-card border border-border bg-card shadow-lg",
             suggestionListClassName,
           )}
         >
@@ -142,10 +142,10 @@ export default function AddressAutocompleteInput({
             <button
               key={`${suggestion.placeId}-${index}`}
               type="button"
-              className="flex w-full items-center gap-2 border-b border-gray-100 px-3 py-2.5 text-left text-sm transition-colors hover:bg-[#f8fafc] last:border-b-0"
+              className="flex w-full items-center gap-2 border-b border-sunken px-3 py-2.5 text-left text-sm transition-colors hover:bg-background last:border-b-0"
               onClick={() => void handleSelectSuggestion(suggestion)}
             >
-              <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-[#0891B2]" />
+              <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
               <span className="truncate">{suggestion.description}</span>
             </button>
           ))}
@@ -153,7 +153,7 @@ export default function AddressAutocompleteInput({
       ) : null}
 
       {isSearching ? (
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8]">
+        <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
         </div>
       ) : null}

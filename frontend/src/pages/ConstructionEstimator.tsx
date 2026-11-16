@@ -364,7 +364,7 @@ export default function ConstructionEstimator() {
         </Button>
       </div>
       {estimates.length === 0 ? (
-        <div className="text-center py-20 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
+        <div className="text-center py-20 bg-card dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
           <Calculator className="w-12 h-12 mx-auto text-gray-300 mb-4" />
           <h3 className="text-lg font-semibold text-gray-500">No estimates yet</h3>
           <p className="text-gray-400 text-sm mt-1">Create your first construction cost estimate</p>
@@ -373,7 +373,7 @@ export default function ConstructionEstimator() {
         <div className="grid gap-4">
           {estimates.map(e => (
             <div key={e.id} onClick={() => navigate(`/construction-estimator/${e.id}`)}
-              className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 hover:shadow-lg transition-all cursor-pointer group">
+              className="bg-card dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 hover:shadow-lg transition-all cursor-pointer group">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 transition-colors">
@@ -450,7 +450,7 @@ export default function ConstructionEstimator() {
       </div>
 
       {/* Step content */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-6 min-h-[400px]">
+      <div className="bg-card dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-6 min-h-[400px]">
 
         {/* STEP 0: Address */}
         {step === 0 && (
@@ -460,7 +460,7 @@ export default function ConstructionEstimator() {
               <Label>Search Address</Label>
               <Input value={address} onChange={e => onAddressChange(e.target.value)} placeholder="Start typing an address..." />
               {showSuggestions && (
-                <div className="absolute z-50 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                <div className="absolute z-50 w-full mt-1 bg-card dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
                   {suggestions.map((s, i) => (
                     <button key={i} className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-gray-700 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0"
                       onClick={() => selectSuggestion(s)}>
@@ -724,7 +724,7 @@ export default function ConstructionEstimator() {
 
             <div>
               <Label>Notes for Client</Label>
-              <textarea className="w-full mt-1 p-3 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-sm min-h-[80px]"
+              <textarea className="w-full mt-1 p-3 border border-gray-200 dark:border-gray-700 rounded-lg bg-card dark:bg-gray-900 text-sm min-h-[80px]"
                 value={clientNotes} onChange={e => setClientNotes(e.target.value)}
                 placeholder="Terms, conditions, additional notes..." />
             </div>

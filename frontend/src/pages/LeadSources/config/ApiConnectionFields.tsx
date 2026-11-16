@@ -27,17 +27,17 @@ const ApiConnectionFields = ({
   const authType = cfg.authType || "bearer";
 
   return (
-    <div className="space-y-4 p-4 bg-[#F7F7FB] rounded-xl border border-[rgba(15,23,42,0.06)]">
+    <div className="space-y-4 p-4 bg-background rounded-xl border border-border">
       <div className="flex items-center gap-2">
-        <Link2 size={16} className="text-[#0891B2]" />
-        <h4 className="font-semibold text-sm text-[#0F172A]">Direct {providerName} Sync</h4>
+        <Link2 size={16} className="text-primary" />
+        <h4 className="font-semibold text-sm text-foreground">Direct {providerName} Sync</h4>
       </div>
-      <p className="text-xs text-[#475569]">
+      <p className="text-xs text-muted-foreground">
         Use this when you have a provider API, bridge service, or middleware endpoint that returns lead JSON.
       </p>
 
       <div className="space-y-2">
-        <Label className="text-sm text-[#475569]">API Endpoint</Label>
+        <Label className="text-sm text-muted-foreground">API Endpoint</Label>
         <Input
           value={cfg.api_endpoint || ""}
           onChange={(event) => update("api_endpoint", event.target.value)}
@@ -48,7 +48,7 @@ const ApiConnectionFields = ({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label className="text-sm text-[#475569]">Request Method</Label>
+          <Label className="text-sm text-muted-foreground">Request Method</Label>
           <Select value={cfg.requestMethod || "GET"} onValueChange={(value) => update("requestMethod", value)}>
             <SelectTrigger className="h-10 rounded-xl">
               <SelectValue />
@@ -60,7 +60,7 @@ const ApiConnectionFields = ({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label className="text-sm text-[#475569]">Leads Path</Label>
+          <Label className="text-sm text-muted-foreground">Leads Path</Label>
           <Input
             value={cfg.leadsPath || ""}
             onChange={(event) => update("leadsPath", event.target.value)}
@@ -72,7 +72,7 @@ const ApiConnectionFields = ({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label className="text-sm text-[#475569]">Auth Type</Label>
+          <Label className="text-sm text-muted-foreground">Auth Type</Label>
           <Select value={authType} onValueChange={(value) => update("authType", value)}>
             <SelectTrigger className="h-10 rounded-xl">
               <SelectValue />
@@ -86,7 +86,7 @@ const ApiConnectionFields = ({
           </Select>
         </div>
         <div className="space-y-2">
-          <Label className="text-sm text-[#475569]">Incremental Sync Param</Label>
+          <Label className="text-sm text-muted-foreground">Incremental Sync Param</Label>
           <Input
             value={cfg.sinceParam || ""}
             onChange={(event) => update("sinceParam", event.target.value)}
@@ -97,15 +97,15 @@ const ApiConnectionFields = ({
       </div>
 
       {authType !== "none" && (
-        <div className="space-y-3 pl-4 border-l-2 border-cyan-200">
+        <div className="space-y-3 pl-4 border-l-2 border-info">
           <div className="flex items-center gap-2">
-            <ShieldCheck size={15} className="text-[#0EA5E9]" />
-            <p className="text-xs font-medium text-[#0F172A]">Authentication</p>
+            <ShieldCheck size={15} className="text-info" />
+            <p className="text-xs font-medium text-foreground">Authentication</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             {(authType === "header" || authType === "query") && (
               <div className="space-y-2">
-                <Label className="text-sm text-[#475569]">
+                <Label className="text-sm text-muted-foreground">
                   {authType === "header" ? "Header Name" : "Query Param"}
                 </Label>
                 <Input
@@ -117,7 +117,7 @@ const ApiConnectionFields = ({
               </div>
             )}
             <div className="space-y-2">
-              <Label className="text-sm text-[#475569]">Token / API Key</Label>
+              <Label className="text-sm text-muted-foreground">Token / API Key</Label>
               <Input
                 type="password"
                 autoComplete="new-password"

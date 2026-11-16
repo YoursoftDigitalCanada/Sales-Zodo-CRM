@@ -652,10 +652,10 @@ const Badge = ({
   size?: "xs" | "sm";
 }) => {
   const colorClasses = {
-    teal: "bg-[#6637F4] text-white",
-    gold: "bg-[#FBBF23] text-[#0F172A]",
-    red: "bg-red-500 text-white",
-    blue: "bg-blue-500 text-white",
+    teal: "bg-primary text-primary-foreground",
+    gold: "bg-warning text-foreground",
+    red: "bg-destructive text-destructive-foreground",
+    blue: "bg-info text-info-foreground",
   };
 
   const sizeClasses = {
@@ -681,13 +681,13 @@ const Badge = ({
 const Tag = ({ type }: { type: "new" | "pro" }) => {
   if (type === "new") {
     return (
-      <span className="px-1.5 py-0.5 text-[9px] font-bold bg-[#F1F5F9]/80 text-[#0F172A] rounded-md uppercase tracking-wider">
+      <span className="rounded-md bg-brand-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-active">
         New
       </span>
     );
   }
   return (
-    <span className="px-1.5 py-0.5 text-[9px] font-bold bg-[#F1F5F9]/80 text-[#0F172A] rounded-md uppercase tracking-wider flex items-center gap-0.5">
+    <span className="flex items-center gap-0.5 rounded-md bg-subtle px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
       <Star size={8} className="fill-current" />
       Pro
     </span>
@@ -1039,15 +1039,15 @@ function SidebarContent({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed top-0 left-0 h-screen z-[46] transition-all duration-300 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]",
-          collapsed ? "w-16" : "w-56",
+          "fixed top-0 left-0 h-screen z-[46] transition-all duration-300 flex flex-col bg-card border-r border-border",
+          collapsed ? "w-20" : "w-60",
           isMobile && !mobileOpen && "-translate-x-full",
-          isMobile && mobileOpen && "translate-x-0 shadow-2xl",
+          isMobile && mobileOpen && "translate-x-0 shadow-panel",
         )}
       >
 
         {/* Header */}
-        <div className="relative flex h-14 items-center justify-between px-3 border-b border-[rgba(15,23,42,0.06)] flex-shrink-0">
+        <div className="relative flex h-[62px] items-center justify-between px-5 border-b border-border flex-shrink-0">
           <AnimatePresence mode="wait">
             {!collapsed ? (
               <motion.div
@@ -1056,8 +1056,8 @@ function SidebarContent({
                 exit={{ opacity: 0, x: -20 }}
                 className="flex flex-1 items-center"
               >
-                <div className="flex min-w-0 items-center">
-                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-subtle">
                     {brandLogoUrl ? (
                       <img
                         src={brandLogoUrl}
@@ -1065,8 +1065,16 @@ function SidebarContent({
                         className="h-full w-full object-contain p-1.5"
                       />
                     ) : (
-                      <span className="text-sm font-bold uppercase tracking-[0.14em] text-[#0891B2]">{brandInitials}</span>
+                      <span className="text-sm font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>
                     )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold leading-tight tracking-[-0.02em] text-foreground">
+                      {brandName}
+                    </p>
+                    <p className="truncate text-[9px] font-semibold uppercase leading-tight tracking-[0.14em] text-muted-foreground">
+                      Workspace CRM
+                    </p>
                   </div>
                 </div>
               </motion.div>
@@ -1076,7 +1084,7 @@ function SidebarContent({
                 animate={{ opacity: 1, scale: 1 }}
                 className="mx-auto"
               >
-                <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
+                <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-subtle">
                   {brandLogoUrl ? (
                     <img
                       src={brandLogoUrl}
@@ -1084,7 +1092,7 @@ function SidebarContent({
                       className="h-full w-full object-contain p-1.5"
                     />
                   ) : (
-                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-[#0891B2]">{brandInitials}</span>
+                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>
                   )}
                 </div>
               </motion.div>
@@ -1097,7 +1105,7 @@ function SidebarContent({
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => openCalculator()}
-                className="p-1.5 rounded-md text-[#475569] transition-all hover:bg-[#F1F5F9]/20 hover:text-[#0891B2]"
+                className="rounded-lg p-1.5 text-muted-foreground transition-all hover:bg-brand-hover hover:text-brand-active"
                 title="Open calculator (Alt+C)"
                 aria-label="Open calculator"
               >
@@ -1115,7 +1123,7 @@ function SidebarContent({
                 setCollapsed(!collapsed);
               }}
               className={cn(
-                "p-1.5 rounded-md hover:bg-[#F1F5F9]/20 text-[#475569] hover:text-[#159A62] transition-all",
+                "rounded-lg p-1.5 text-muted-foreground transition-all hover:bg-brand-hover hover:text-brand-active",
                 collapsed && "mx-auto"
               )}
             >
@@ -1125,7 +1133,7 @@ function SidebarContent({
         </div>
 
         {/* Navigation */}
-        <nav className="relative flex-1 overflow-y-auto p-3 space-y-0.5 custom-scrollbar">
+        <nav className="relative flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
           {visibleNavigationItems.map((item, index) => {
             // Header
             if (item.isHeader) {
@@ -1136,12 +1144,12 @@ function SidebarContent({
                   animate={{ opacity: 1 }}
                   className="pt-4 pb-1 first:pt-0"
                 >
-                  <p className="px-2 text-[10px] font-medium text-[#64748B]">
+                  <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
                     {item.title}
                   </p>
                 </motion.div>
               ) : (
-                <div key={index} className="my-2 mx-2 border-t border-[rgba(15,23,42,0.06)]" />
+                <div key={index} className="my-2 mx-2 border-t border-border" />
               );
             }
 
@@ -1156,26 +1164,26 @@ function SidebarContent({
               return (
                 <div key={index}>
                   <motion.button
-                    whileHover={{ x: collapsed ? 0 : 4 }}
+                    whileHover={{ x: collapsed ? 0 : 3 }}
                     onClick={() => !collapsed && toggleSubmenu(item.title)}
                     className={cn(
-                      "flex items-center justify-between w-full gap-2 px-2.5 py-1.5 rounded-md transition-all group relative",
+                      "flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 transition-all group relative",
                       hasActiveChild
-                        ? "bg-[#EAF7EF] text-[#159A62]"
-                        : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+                        ? "bg-brand-surface text-brand-active"
+                        : "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
                       collapsed && "justify-center px-3"
                     )}
                   >
                     {/* Left accent bar for active parent */}
                     {hasActiveChild && !collapsed && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#6637F4] rounded-r-full" />
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-primary rounded-r-full" />
                     )}
                     <div className="flex items-center gap-3">
                       <div className={cn(
                         "transition-colors",
-                        hasActiveChild ? "text-[#159A62]" : "text-[#64748B] group-hover:text-[#475569]"
+                        hasActiveChild ? "text-brand-active" : "text-muted-foreground group-hover:text-foreground"
                       )}>
-                        {Icon && <Icon size={14} strokeWidth={1.9} />}
+                        {Icon && <Icon size={17} strokeWidth={1.8} />}
                       </div>
                       {!collapsed && (
                         <span className="font-medium text-[13px]">{item.title}</span>
@@ -1199,12 +1207,12 @@ function SidebarContent({
 
                     {/* Tooltip for collapsed state */}
                     {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
+                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
                         <div className="flex items-center gap-2">
                           {item.title}
                           {totalBadge && <Badge color="red" size="xs">{totalBadge}</Badge>}
                         </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
                       </div>
                     )}
                   </motion.button>
@@ -1218,7 +1226,7 @@ function SidebarContent({
                         transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <div className="pl-4 mt-1 space-y-0.5 border-l-2 border-[rgba(15,23,42,0.06)] ml-6">
+                        <div className="pl-4 mt-1 space-y-0.5 border-l-2 border-border ml-6">
                           {item.submenu.map((subItem, subIndex) => (
                             <motion.div
                               key={subIndex}
@@ -1231,17 +1239,17 @@ function SidebarContent({
                                   role="link"
                                   aria-disabled="true"
                                   className={cn(
-                                    "flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm transition-all group/sub cursor-not-allowed opacity-60",
-                                    "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                    "flex min-h-8 items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[12.5px] transition-all group/sub cursor-not-allowed opacity-60",
+                                    "text-muted-foreground hover:bg-brand-hover hover:text-foreground"
                                   )}
                                   title="Coming Soon"
                                 >
                                   <div className="flex items-center gap-2">
-                                    <Circle className="h-1.5 w-1.5 fill-[#64748B]" />
+                                    <Circle className="h-1.5 w-1.5 fill-muted-foreground" />
                                     <span>{subItem.title}</span>
                                   </div>
                                   <div className="flex items-center gap-1.5">
-                                    <span className="px-1.5 py-0.5 text-[8px] font-bold bg-[#F1F5F9] text-[#94A3B8] rounded uppercase tracking-wider">Soon</span>
+                                    <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase tracking-wider">Soon</span>
                                     {subItem.isNew && <Tag type="new" />}
                                   </div>
                                 </span>
@@ -1249,10 +1257,10 @@ function SidebarContent({
                                 <Link
                                   to={subItem.path}
                                   className={cn(
-                                    "flex items-center justify-between gap-2 px-3 py-1.5 rounded-md text-[12px] transition-all group/sub",
+                                    "flex min-h-8 items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[12.5px] transition-all group/sub",
                                     isActive(subItem.path)
-                                      ? "bg-[#EAF7EF] text-[#159A62] font-medium"
-                                      : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                      ? "bg-brand-surface text-brand-active font-semibold"
+                                      : "text-muted-foreground hover:bg-brand-hover hover:text-foreground"
                                   )}
                                 >
                                   <div className="flex items-center gap-2">
@@ -1260,8 +1268,8 @@ function SidebarContent({
                                       className={cn(
                                         "h-1.5 w-1.5 transition-all",
                                         isActive(subItem.path)
-                                          ? "fill-[#159A62] scale-125"
-                                          : "fill-[#64748B] group-hover/sub:fill-[#159A62]"
+                                          ? "fill-brand-active scale-125"
+                                          : "fill-muted-foreground group-hover/sub:fill-brand-active"
                                       )}
                                     />
                                     <span>{subItem.title}</span>
@@ -1288,39 +1296,39 @@ function SidebarContent({
 
             // Regular Link
             return (
-              <motion.div key={index} whileHover={{ x: collapsed ? 0 : 4 }}>
+              <motion.div key={index} whileHover={{ x: collapsed ? 0 : 3 }}>
                 {(item.path || "").startsWith("javascript:") ? (
                   <span
                     role="link"
                     aria-disabled="true"
                     className={cn(
-                      "flex items-center justify-between gap-3 px-3 py-2 rounded-md transition-all group relative cursor-not-allowed opacity-60",
-                      "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+                      "flex min-h-10 items-center justify-between gap-3 px-2.5 py-2 rounded-[10px] transition-all group relative cursor-not-allowed opacity-60",
+                      "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
                       collapsed && "justify-center px-3"
                     )}
                     title="Coming Soon"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="text-[#94A3B8] group-hover:text-[#475569] transition-colors">
-                        {Icon && <Icon size={18} strokeWidth={1.75} />}
+                    <div className="flex items-center gap-2.5">
+                      <div className="text-muted-foreground group-hover:text-foreground transition-colors">
+                        {Icon && <Icon size={17} strokeWidth={1.8} />}
                       </div>
                       {!collapsed && (
-                        <span className="font-medium text-sm">{item.title}</span>
+                        <span className="font-medium text-[13px]">{item.title}</span>
                       )}
                     </div>
                     {!collapsed && (
                       <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 text-[8px] font-bold bg-[#F1F5F9] text-[#94A3B8] rounded uppercase tracking-wider">Soon</span>
+                        <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase tracking-wider">Soon</span>
                         {item.isNew && <Tag type="new" />}
                       </div>
                     )}
                     {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
+                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
                         <div className="flex items-center gap-2">
                           {item.title}
-                          <span className="px-1.5 py-0.5 text-[8px] font-bold bg-[#F1F5F9] text-[#94A3B8] rounded uppercase">Soon</span>
+                          <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase">Soon</span>
                         </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
                       </div>
                     )}
                   </span>
@@ -1328,10 +1336,10 @@ function SidebarContent({
                   <Link
                     to={item.path || "#"}
                     className={cn(
-                      "flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-all group relative",
+                      "flex min-h-10 items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] transition-all group relative",
                       isActive(item.path!)
-                        ? "bg-[#EAF7EF] text-[#159A62]"
-                        : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+                        ? "bg-brand-surface text-brand-active"
+                        : "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
                       collapsed && "justify-center px-3"
                     )}
                   >
@@ -1339,18 +1347,18 @@ function SidebarContent({
                     {isActive(item.path!) && (
                       <motion.div
                         layoutId="activeIndicator"
-                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#159A62] rounded-r-full"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-primary rounded-r-full"
                       />
                     )}
 
                     <div className="flex items-center gap-2.5">
                       <div className={cn(
                         "transition-colors",
-                        isActive(item.path!) ? "text-[#159A62]" : "text-[#64748B] group-hover:text-[#475569]"
+                        isActive(item.path!) ? "text-brand-active" : "text-muted-foreground group-hover:text-foreground"
                       )}>
-                        {Icon && <Icon size={14} strokeWidth={1.9} />}
+                        {Icon && <Icon size={17} strokeWidth={1.8} />}
                         {collapsed && item.badge && (
-                          <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" />
+                          <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full" />
                         )}
                       </div>
                       {!collapsed && (
@@ -1370,7 +1378,7 @@ function SidebarContent({
 
                     {/* Tooltip for collapsed state */}
                     {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
+                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
                         <div className="flex items-center gap-2">
                           {item.title}
                           {item.badge && typeof item.badge === "number" && (
@@ -1378,7 +1386,7 @@ function SidebarContent({
                           )}
                           {item.isNew && <Tag type="new" />}
                         </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
                       </div>
                     )}
                   </Link>
@@ -1410,25 +1418,27 @@ function SidebarContent({
               animate={{ opacity: 1, y: 0 }}
               className="mx-3 mb-3"
             >
-              <div className="rounded-lg bg-white border border-[rgba(15,23,42,0.06)] p-3 relative">
+              <div className="relative overflow-hidden rounded-[14px] border border-primary/15 bg-gradient-to-br from-brand-surface to-primary/10 p-3 dark:from-foreground dark:to-foreground">
                 <button
                   onClick={() => setUpgradeDismissed(true)}
                   aria-label="Dismiss upgrade offer"
-                  className="absolute top-2 right-2 p-1 rounded-md text-[#94A3B8] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors"
+                  className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground transition-colors hover:bg-card/60 hover:text-foreground dark:hover:bg-white/10"
                 >
                   <X size={14} />
                 </button>
-                <div className="flex items-center gap-2 mb-2">
-                  <Award size={16} className="text-[#FF7B36]" />
-                  <span className="text-sm font-semibold text-[#0F172A]">Upgrade to {upgradeTarget}</span>
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Award size={14} />
+                  </span>
+                  <span className="text-[13px] font-semibold text-foreground">Upgrade to {upgradeTarget}</span>
                 </div>
-                <p className="text-xs text-[#475569] mb-3">
+                <p className="mb-3 text-[11.5px] leading-relaxed text-muted-foreground">
                   Unlock advanced analytics, custom reports, and more.
                 </p>
                 <Link
                   to="/pricing-plans"
                   onClick={closeMobileDrawer}
-                  className="block w-full py-2 bg-[#FF7B36] hover:bg-[#FF7B36]/90 text-center text-white text-xs font-semibold rounded-lg transition-colors"
+                  className="block w-full rounded-[10px] bg-primary py-2 text-center text-[11.5px] font-semibold text-primary-foreground shadow-[0_6px_16px_-6px_hsl(var(--primary)/0.6)] transition-colors hover:bg-brand-active"
                 >
                   Upgrade Now
                 </Link>
@@ -1438,7 +1448,7 @@ function SidebarContent({
         })()}
 
         {/* User Footer */}
-        <div className="relative p-3 border-t border-[rgba(15,23,42,0.06)] flex-shrink-0">
+        <div className="relative flex-shrink-0 border-t border-border p-3">
           <AnimatePresence>
             {!collapsed ? (
               <motion.div
@@ -1448,39 +1458,39 @@ function SidebarContent({
               >
                 {/* User Menu Toggle */}
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-white hover:bg-[#F1F5F9] transition-colors group"
+                  className="flex w-full items-center gap-2.5 rounded-[14px] border border-border bg-card p-2 transition-colors hover:bg-brand-hover group"
                 >
                   <div className="relative">
                     {getAvatar() ? (
                       <img
                         src={getAvatar()}
                         alt={getFullName()}
-                        className="h-8 w-8 rounded-lg object-cover"
+                        className="h-8 w-8 rounded-[10px] object-cover"
                       />
                     ) : (
-                      <div className="h-8 w-8 rounded-lg bg-[#EAF7EF] flex items-center justify-center text-[#159A62] font-bold text-[11px]">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-surface text-[11px] font-bold text-brand-active">
                         {getInitials()}
                       </div>
                     )}
                     <motion.div
                       animate={{ scale: [1, 1.2, 1] }}
                       transition={{ repeat: Infinity, duration: 2, delay: 1 }}
-                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-[#01C44A] rounded-full border-2 border-[#F7F7FB]"
+                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-success"
                     />
                   </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <p className="text-[12px] font-medium text-[#0F172A] truncate">
+                  <div className="min-w-0 flex-1 text-left">
+                    <p className="truncate text-[12px] font-semibold text-foreground">
                       {getFullName()}
                     </p>
-                    <p className="text-[10px] text-[#64748B] truncate">{getEmail()}</p>
+                    <p className="truncate text-[10px] text-muted-foreground">{getEmail()}</p>
                   </div>
                   <motion.div
                     animate={{ rotate: showUserMenu ? 180 : 0 }}
                     transition={{ duration: 0.2 }}
                   >
-                    <ChevronDown size={16} className="text-[#475569]" />
+                    <ChevronDown size={16} className="text-muted-foreground" />
                   </motion.div>
                 </motion.button>
 
@@ -1491,17 +1501,17 @@ function SidebarContent({
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 10 }}
-                      className="absolute bottom-full left-4 right-4 mb-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md card-shadow overflow-hidden"
+                      className="absolute bottom-full left-4 right-4 mb-2 overflow-hidden rounded-[14px] border border-border bg-popover shadow-pop"
                     >
-                      <div className="p-3 border-b border-[rgba(15,23,42,0.06)]">
-                        <p className="text-xs text-[#475569]">Signed in as</p>
-                        <p className="text-sm font-medium text-[#0F172A] truncate">
+                      <div className="border-b border-border p-3">
+                        <p className="text-[11px] text-muted-foreground">Signed in as</p>
+                        <p className="truncate text-[13px] font-medium text-foreground">
                           {getEmail()}
                         </p>
                       </div>
                       <Link
                         to="/profile"
-                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                        className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
                       >
                         <UserCog size={18} />
                         <span className="text-sm font-medium">My Profile</span>
@@ -1509,7 +1519,7 @@ function SidebarContent({
                       {hasNavigationAccess({ permissionModule: "settings" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
                         <Link
                           to="/settings"
-                          className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                          className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
                         >
                           <Settings size={18} />
                           <span className="text-sm font-medium">Settings</span>
@@ -1518,19 +1528,19 @@ function SidebarContent({
                       {hasFeatureAccess("support", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "support" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
                         <Link
                           to="/help"
-                          className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                          className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
                         >
                           <HelpCircle size={18} />
                           <span className="text-sm font-medium">Help & Support</span>
                         </Link>
                       )}
-                      <div className="border-t border-[rgba(15,23,42,0.06)]">
+                      <div className="border-t border-border">
                         <button
                           onClick={async () => {
                             await logoutCurrentSession().catch(() => undefined);
                             window.location.href = "/login";
                           }}
-                          className="flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all w-full"
+                          className="flex w-full items-center gap-3 px-4 py-3 text-destructive transition-all hover:bg-destructive/10"
                         >
                           <LogOut size={18} />
                           <span className="text-sm font-medium">Logout</span>
@@ -1548,26 +1558,26 @@ function SidebarContent({
               >
                 <motion.div
                   whileHover={{ scale: 1.1 }}
-                  className="relative cursor-pointer group"
+                  className="group relative cursor-pointer"
                   onClick={() => setCollapsed(false)}
                 >
                   {getAvatar() ? (
                     <img
                       src={getAvatar()}
                       alt={getFullName()}
-                      className="h-9 w-9 rounded-md object-cover"
+                      className="h-9 w-9 rounded-[10px] object-cover"
                     />
                   ) : (
-                    <div className="h-9 w-9 rounded-md bg-[#6637F4] flex items-center justify-center text-white font-bold text-sm">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground">
                       {getInitials()}
                     </div>
                   )}
-                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-[#01C44A] rounded-full border-2 border-[#F7F7FB]" />
+                  <div className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-success" />
 
                   {/* Tooltip */}
-                  <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
+                  <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
                     {getFullName()}
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
+                    <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
                   </div>
                 </motion.div>
               </motion.div>
@@ -1578,12 +1588,12 @@ function SidebarContent({
         {/* Version Badge */}
         {!collapsed && (
           <div className="px-3 pb-3">
-            <div className="px-3 py-1.5 rounded-md bg-white border border-[rgba(15,23,42,0.06)]">
+            <div className="rounded-[10px] border border-border bg-subtle px-3 py-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[#94A3B8]">Version</span>
+                <span className="text-[10px] text-muted-foreground">Version</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-medium text-[#475569]">v2.1.0</span>
-                  <span className="w-1.5 h-1.5 bg-[#01C44A] rounded-full" />
+                  <span className="text-[10px] font-medium text-muted-foreground">v2.1.0</span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
                 </div>
               </div>
             </div>
@@ -1596,7 +1606,7 @@ function SidebarContent({
         <div
           className={cn(
             "flex-shrink-0 transition-all duration-300 hide-mobile",
-            collapsed ? "w-16" : "w-56"
+            collapsed ? "w-20" : "w-60"
           )}
         />
       )}

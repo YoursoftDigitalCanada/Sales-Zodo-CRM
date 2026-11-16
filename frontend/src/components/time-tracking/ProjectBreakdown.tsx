@@ -27,14 +27,14 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+      className="bg-card rounded-card border border-border p-6"
     >
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h3 className="text-lg font-semibold text-[#0F172A]">Deal Breakdown</h3>
-          <p className="text-sm text-[#475569]">{formatHoursMinutes(totalTracked * 3600)} total</p>
+          <h3 className="text-lg font-semibold text-foreground">Deal Breakdown</h3>
+          <p className="text-sm text-muted-foreground">{formatHoursMinutes(totalTracked * 3600)} total</p>
         </div>
-        <button className="text-sm text-[#0891B2] font-medium hover:underline">
+        <button className="text-sm text-primary font-medium hover:underline">
           View All
         </button>
       </div>
@@ -62,36 +62,36 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
                     style={{
                       backgroundColor:
                         project.color === "teal"
-                          ? "#22D3EE"
+                          ? "hsl(var(--primary))"
                           : project.color === "gold"
-                          ? "#FBBF24"
+                          ? "hsl(var(--warning))"
                           : project.color,
                     }}
                   />
                   <div>
-                    <p className="font-medium text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+                    <p className="font-medium text-foreground group-hover:text-primary transition-colors">
                       {project.name}
                     </p>
-                    <p className="text-xs text-[#475569]">{project.client}</p>
+                    <p className="text-xs text-muted-foreground">{project.client}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-4">
                   <div className="text-right">
-                    <p className="font-semibold text-[#0F172A]">
+                    <p className="font-semibold text-foreground">
                       {formatHoursMinutes((project.tracked || 0) * 3600)}
                     </p>
                     {project.budget && (
-                      <p className="text-xs text-[#475569]">of {project.budget}h budget</p>
+                      <p className="text-xs text-muted-foreground">of {project.budget}h budget</p>
                     )}
                   </div>
-                  <span className="text-sm font-medium text-[#475569] w-12 text-right">
+                  <span className="text-sm font-medium text-muted-foreground w-12 text-right">
                     {percentage.toFixed(0)}%
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button className="p-1 opacity-0 group-hover:opacity-100 hover:bg-white/10 rounded transition-all">
-                        <MoreHorizontal size={16} className="text-[#475569]" />
+                      <button className="p-1 opacity-0 group-hover:opacity-100 hover:bg-brand-hover rounded transition-all">
+                        <MoreHorizontal size={16} className="text-muted-foreground" />
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -110,7 +110,7 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
 
               {/* Progress Bar */}
               <div className="ml-6">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-sunken">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${progress}%` }}
@@ -118,10 +118,10 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
                     className={cn(
                       "h-full rounded-full",
                       progress >= 90
-                        ? "bg-red-500"
+                        ? "bg-destructive"
                         : progress >= 70
-                        ? "bg-yellow-500"
-                        : "bg-[#0891B2]"
+                        ? "bg-warning"
+                        : "bg-primary"
                     )}
                   />
                 </div>

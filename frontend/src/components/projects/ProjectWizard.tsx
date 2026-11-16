@@ -147,12 +147,12 @@ export function ProjectWizard({ editId }: { editId?: string }) {
   return (
     <FormProvider {...form}>
       <form onSubmit={(event) => event.preventDefault()} onKeyDown={handleFormKeyDown} className="space-y-4 pb-28">
-        <Card className="border-[rgba(15,23,42,0.08)]">
+        <Card className="border-border">
           <CardHeader className="space-y-3 pb-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle className="text-lg font-semibold text-[#0F172A]">{isEditMode ? "Edit Roofing Project" : "Create Roofing Project"}</CardTitle>
-                <p className="text-sm text-[#64748B]">
+                <CardTitle className="text-lg font-semibold text-foreground">{isEditMode ? "Edit Roofing Project" : "Create Roofing Project"}</CardTitle>
+                <p className="text-sm text-muted-foreground">
                   Step {currentStepIndex + 1} of {visibleSteps.length}: {activeStep?.description}
                 </p>
               </div>
@@ -162,11 +162,11 @@ export function ProjectWizard({ editId }: { editId?: string }) {
               </Button>
             </div>
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#64748B]">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>Completion</span>
                 <span>{completionPercent}%</span>
               </div>
-              <Progress value={completionPercent} className="h-2 bg-slate-200" />
+              <Progress value={completionPercent} className="h-2 bg-border" />
             </div>
           </CardHeader>
           <CardContent>
@@ -185,25 +185,25 @@ export function ProjectWizard({ editId }: { editId?: string }) {
                     onClick={() => void goToStep(step.id)}
                     className={cn(
                       "rounded-md border px-2 py-2 text-left transition-colors",
-                      isActive && "border-[#0891B2] bg-[#0891B2]/5",
-                      isCompleted && "border-emerald-200 bg-emerald-50",
-                      !isActive && !isCompleted && "border-[rgba(15,23,42,0.08)] bg-white hover:bg-slate-50",
+                      isActive && "border-primary bg-primary/5",
+                      isCompleted && "border-success bg-success",
+                      !isActive && !isCompleted && "border-border bg-card hover:bg-subtle",
                     )}
                   >
                     <div className="mb-1 flex items-center gap-2 text-xs">
                       <span
                         className={cn(
                           "inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-semibold",
-                          isActive && "border-[#0891B2] bg-[#0891B2] text-white",
-                          isCompleted && "border-emerald-600 bg-emerald-600 text-white",
-                          !isActive && !isCompleted && "border-slate-300 text-slate-500",
+                          isActive && "border-primary bg-primary text-primary-foreground",
+                          isCompleted && "border-success bg-success text-success-foreground",
+                          !isActive && !isCompleted && "border-border text-muted-foreground",
                         )}
                       >
                         {isCompleted ? <Check className="h-3 w-3" /> : index + 1}
                       </span>
-                      <span className={cn("font-semibold", isActive ? "text-[#0F172A]" : "text-[#475569]")}>{step.title}</span>
+                      <span className={cn("font-semibold", isActive ? "text-foreground" : "text-muted-foreground")}>{step.title}</span>
                     </div>
-                    <p className="hidden text-[11px] text-[#64748B] md:block">{step.description}</p>
+                    <p className="hidden text-[11px] text-muted-foreground md:block">{step.description}</p>
                   </button>
                 );
               })}
@@ -213,8 +213,8 @@ export function ProjectWizard({ editId }: { editId?: string }) {
 
         <div>{activeStep ? renderStep(activeStep.id) : null}</div>
 
-        <div className="sticky bottom-0 z-20 rounded-md border border-[rgba(15,23,42,0.08)] bg-white/95 px-3 py-3 backdrop-blur">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+        <div className="sticky bottom-0 z-20 rounded-card border border-border bg-card px-3 py-3 backdrop-blur">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>Local auto-save: {formatSavedAt(lastLocalSaveAt)}</span>
             <span>Server draft sync: {formatSavedAt(lastRemoteSaveAt)}</span>
           </div>
@@ -233,13 +233,13 @@ export function ProjectWizard({ editId }: { editId?: string }) {
               Back
             </Button>
             {!isLastStep ? (
-              <Button type="button" className="bg-[#0891B2] text-white hover:bg-[#0E7490]" onClick={() => void goNextStep()}>
+              <Button type="button" className="bg-primary text-primary-foreground hover:bg-brand-active" onClick={() => void goNextStep()}>
                 Next
               </Button>
             ) : (
               <Button
                 type="button"
-                className="bg-[#0891B2] text-white hover:bg-[#0E7490]"
+                className="bg-primary text-primary-foreground hover:bg-brand-active"
                 onClick={() => void handleCreateProject()}
                 disabled={isSubmitting}
               >

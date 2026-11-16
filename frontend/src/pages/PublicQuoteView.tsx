@@ -160,7 +160,7 @@ const statusConfig = (status: string) => {
   if (normalized === "expired") {
     return { bg: "bg-amber-100", text: "text-amber-600", icon: AlertTriangle, label: "Expired" };
   }
-  return { bg: "bg-blue-100", text: "text-[#0891B2]", icon: FileStack, label: "Sent" };
+  return { bg: "bg-blue-100", text: "text-primary", icon: FileStack, label: "Sent" };
 };
 
 const formatMeasurementSource = (value?: string | null) => {
@@ -442,10 +442,10 @@ export default function PublicQuoteView() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-8 text-center min-w-[280px]">
-          <Loader2 className="h-8 w-8 animate-spin text-[#0891B2] mx-auto mb-3" />
-          <p className="text-sm text-[#475569]">Loading proposal...</p>
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="bg-card rounded-card border border-border p-8 text-center min-w-[280px]">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto mb-3" />
+          <p className="text-sm text-muted-foreground">Loading proposal...</p>
         </div>
       </div>
     );
@@ -453,13 +453,13 @@ export default function PublicQuoteView() {
 
   if (error && !quote) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
-        <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-8 max-w-lg text-center">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="bg-card rounded-card border border-border p-8 max-w-lg text-center">
           <div className="w-12 h-12 rounded-md bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="h-5 w-5" />
           </div>
-          <h1 className="text-xl font-bold text-[#0F172A] mb-2">Proposal Unavailable</h1>
-          <p className="text-sm text-[#475569]">{error}</p>
+          <h1 className="text-xl font-bold text-foreground mb-2">Proposal Unavailable</h1>
+          <p className="text-sm text-muted-foreground">{error}</p>
         </div>
       </div>
     );
@@ -468,22 +468,22 @@ export default function PublicQuoteView() {
   if (!quote) return null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
-        <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6 mb-6">
+        <div className="bg-card rounded-card border border-border p-6 mb-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-[#0891B2]/10 flex items-center justify-center overflow-hidden">
+              <div className="w-12 h-12 rounded-md bg-primary/10 flex items-center justify-center overflow-hidden">
                 {companyLogoUrl ? (
                   <img src={companyLogoUrl} alt={quote.company.companyName} className="h-full w-full object-contain" />
                 ) : (
-                  <FileStack className="h-5 w-5 text-[#0891B2]" />
+                  <FileStack className="h-5 w-5 text-primary" />
                 )}
               </div>
               <div>
-                <p className="text-xs uppercase tracking-wider text-[#94A3B8]">Sales Proposal</p>
-                <h1 className="text-xl font-bold text-[#0F172A]">{quote.company.companyName}</h1>
-                <p className="text-sm text-[#475569]">{quote.quoteNumber}</p>
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Sales Proposal</p>
+                <h1 className="text-xl font-bold text-foreground">{quote.company.companyName}</h1>
+                <p className="text-sm text-muted-foreground">{quote.quoteNumber}</p>
               </div>
             </div>
             <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -491,77 +491,77 @@ export default function PublicQuoteView() {
                 <StatusIcon className="h-3.5 w-3.5" />
                 {badge.label}
               </span>
-              <p className="text-xs text-[#94A3B8]">Version {quote.contractVersion || 1}</p>
+              <p className="text-xs text-muted-foreground">Version {quote.contractVersion || 1}</p>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-6">
           <div className="space-y-6">
-            <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
+            <div className="bg-card rounded-card border border-border p-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                <div className="p-4 bg-[#F8FAFC] rounded-md">
-                  <p className="text-xs text-[#94A3B8] mb-2">Client Details</p>
-                  <p className="text-sm font-semibold text-[#0F172A]">{quote.client.name}</p>
-                  {quote.client.company && <p className="text-sm text-[#475569]">{quote.client.company}</p>}
-                  {quote.client.email && <p className="text-sm text-[#475569]">{quote.client.email}</p>}
-                  {quote.client.phone && <p className="text-sm text-[#475569]">{quote.client.phone}</p>}
-                  {quote.client.address && <p className="text-sm text-[#475569]">{quote.client.address}</p>}
+                <div className="p-4 bg-background rounded-md">
+                  <p className="text-xs text-muted-foreground mb-2">Client Details</p>
+                  <p className="text-sm font-semibold text-foreground">{quote.client.name}</p>
+                  {quote.client.company && <p className="text-sm text-muted-foreground">{quote.client.company}</p>}
+                  {quote.client.email && <p className="text-sm text-muted-foreground">{quote.client.email}</p>}
+                  {quote.client.phone && <p className="text-sm text-muted-foreground">{quote.client.phone}</p>}
+                  {quote.client.address && <p className="text-sm text-muted-foreground">{quote.client.address}</p>}
                 </div>
-                <div className="p-4 bg-[#F8FAFC] rounded-md">
-                  <p className="text-xs text-[#94A3B8] mb-2">Deal Details</p>
-                  <p className="text-sm font-semibold text-[#0F172A]">{quote.project.jobType || "Professional Service"}</p>
-                  {quote.project.address && <p className="text-sm text-[#475569]">{quote.project.address}</p>}
-                  <p className="text-sm text-[#475569]">Issued {formatDate(quote.issueDate)}</p>
-                  <p className={cn("text-sm", isExpired ? "text-amber-600 font-medium" : "text-[#475569]")}>Valid until {formatDate(quote.validUntil)}</p>
+                <div className="p-4 bg-background rounded-md">
+                  <p className="text-xs text-muted-foreground mb-2">Deal Details</p>
+                  <p className="text-sm font-semibold text-foreground">{quote.project.jobType || "Professional Service"}</p>
+                  {quote.project.address && <p className="text-sm text-muted-foreground">{quote.project.address}</p>}
+                  <p className="text-sm text-muted-foreground">Issued {formatDate(quote.issueDate)}</p>
+                  <p className={cn("text-sm", isExpired ? "text-amber-600 font-medium" : "text-muted-foreground")}>Valid until {formatDate(quote.validUntil)}</p>
                 </div>
               </div>
 
               <div className="mb-6">
-                <p className="text-sm font-semibold text-[#0F172A] mb-2">Scope of Work</p>
-                <div className="p-4 bg-[#F8FAFC] rounded-md text-sm text-[#475569] whitespace-pre-line">
+                <p className="text-sm font-semibold text-foreground mb-2">Scope of Work</p>
+                <div className="p-4 bg-background rounded-md text-sm text-muted-foreground whitespace-pre-line">
                   {quote.scopeOfWork || quote.notes || "Scope is defined by the approved line items below."}
                 </div>
               </div>
 
               {showLegacyAssessment && quote.roofEstimate && (
                 <div className="mb-6 space-y-4">
-                  <p className="text-sm font-semibold text-[#0F172A]">Service Assessment</p>
+                  <p className="text-sm font-semibold text-foreground">Service Assessment</p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Measured Area</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Measured Area</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {quote.roofEstimate.roofAreaSqft !== null && quote.roofEstimate.roofAreaSqft !== undefined
                           ? `${formatNumber(quote.roofEstimate.roofAreaSqft)} sq ft`
                           : "-"}
                       </p>
                     </div>
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Assessment Type</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Assessment Type</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {[quote.roofEstimate.pitch, quote.roofEstimate.roofType].filter(Boolean).join(" · ") || "Service Assessment"}
                       </p>
                     </div>
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Assessment Total</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Assessment Total</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {quote.roofEstimate.totalEstimate !== null && quote.roofEstimate.totalEstimate !== undefined
                           ? formatCurrency(quote.roofEstimate.totalEstimate, quote.currency)
                           : "-"}
                       </p>
                     </div>
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Price Per Sq Ft</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Price Per Sq Ft</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {quote.roofEstimate.pricePerSqft !== null && quote.roofEstimate.pricePerSqft !== undefined
                           ? formatCurrency(quote.roofEstimate.pricePerSqft, quote.currency)
                           : "-"}
                       </p>
                     </div>
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Confidence / Source</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Confidence / Source</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {quote.roofEstimate.confidence !== null && quote.roofEstimate.confidence !== undefined
                           ? `${formatNumber(quote.roofEstimate.confidence, 1)}%`
                           : "-"}
@@ -569,9 +569,9 @@ export default function PublicQuoteView() {
                         {formatMeasurementSource(quote.roofEstimate.measurementSource)}
                       </p>
                     </div>
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Stories / Layers</p>
-                      <p className="text-sm font-semibold text-[#0F172A]">
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Stories / Layers</p>
+                      <p className="text-sm font-semibold text-foreground">
                         {[
                           quote.roofEstimate.stories ? `${formatNumber(quote.roofEstimate.stories)} story${quote.roofEstimate.stories === 1 ? "" : "s"}` : null,
                           quote.roofEstimate.layers ? `${formatNumber(quote.roofEstimate.layers)} layer${quote.roofEstimate.layers === 1 ? "" : "s"}` : null,
@@ -583,29 +583,29 @@ export default function PublicQuoteView() {
                   {(roofEstimateSatelliteUrl || roofEstimatePhotos.length > 0) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {roofEstimateSatelliteUrl && (
-                        <div className="border border-[rgba(15,23,42,0.06)] rounded-md overflow-hidden bg-[#F8FAFC]">
+                        <div className="border border-border rounded-md overflow-hidden bg-background">
                           <img
                             src={roofEstimateSatelliteUrl}
                             alt="Assessment imagery"
-                            className="w-full h-56 object-cover bg-white"
+                            className="w-full h-56 object-cover bg-card"
                           />
                           <div className="p-3">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">Satellite View</p>
-                            <p className="text-sm text-[#475569] mt-1">{quote.roofEstimate.address || quote.project.address || "Supporting imagery"}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Satellite View</p>
+                            <p className="text-sm text-muted-foreground mt-1">{quote.roofEstimate.address || quote.project.address || "Supporting imagery"}</p>
                           </div>
                         </div>
                       )}
 
                       {roofEstimatePhotos.map((photo) => (
-                        <div key={`${photo.url}-${photo.label}`} className="border border-[rgba(15,23,42,0.06)] rounded-md overflow-hidden bg-[#F8FAFC]">
+                        <div key={`${photo.url}-${photo.label}`} className="border border-border rounded-md overflow-hidden bg-background">
                           <img
                             src={photo.url}
                             alt={photo.label}
-                            className="w-full h-56 object-cover bg-white"
+                            className="w-full h-56 object-cover bg-card"
                           />
                           <div className="p-3">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">Supporting Photo</p>
-                            <p className="text-sm text-[#475569] mt-1">{photo.label}</p>
+                            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Supporting Photo</p>
+                            <p className="text-sm text-muted-foreground mt-1">{photo.label}</p>
                           </div>
                         </div>
                       ))}
@@ -615,25 +615,25 @@ export default function PublicQuoteView() {
                   {quote.roofEstimate.takeoff && (
                     <div className="space-y-3">
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div className="p-4 bg-[#F8FAFC] rounded-md">
-                          <p className="text-xs text-[#94A3B8] mb-1">Material Scenario</p>
-                          <p className="text-sm font-semibold text-[#0F172A]">{quote.roofEstimate.takeoff.scenarioName || "-"}</p>
+                        <div className="p-4 bg-background rounded-md">
+                          <p className="text-xs text-muted-foreground mb-1">Material Scenario</p>
+                          <p className="text-sm font-semibold text-foreground">{quote.roofEstimate.takeoff.scenarioName || "-"}</p>
                         </div>
-                        <div className="p-4 bg-[#F8FAFC] rounded-md">
-                          <p className="text-xs text-[#94A3B8] mb-1">Material Type</p>
-                          <p className="text-sm font-semibold text-[#0F172A]">{quote.roofEstimate.takeoff.materialType || "-"}</p>
+                        <div className="p-4 bg-background rounded-md">
+                          <p className="text-xs text-muted-foreground mb-1">Material Type</p>
+                          <p className="text-sm font-semibold text-foreground">{quote.roofEstimate.takeoff.materialType || "-"}</p>
                         </div>
-                        <div className="p-4 bg-[#F8FAFC] rounded-md">
-                          <p className="text-xs text-[#94A3B8] mb-1">Adjusted Area</p>
-                          <p className="text-sm font-semibold text-[#0F172A]">
+                        <div className="p-4 bg-background rounded-md">
+                          <p className="text-xs text-muted-foreground mb-1">Adjusted Area</p>
+                          <p className="text-sm font-semibold text-foreground">
                             {quote.roofEstimate.takeoff.adjustedAreaSqft !== null && quote.roofEstimate.takeoff.adjustedAreaSqft !== undefined
                               ? `${formatNumber(quote.roofEstimate.takeoff.adjustedAreaSqft)} sq ft`
                               : "-"}
                           </p>
                         </div>
-                        <div className="p-4 bg-[#F8FAFC] rounded-md">
-                          <p className="text-xs text-[#94A3B8] mb-1">Takeoff Total</p>
-                          <p className="text-sm font-semibold text-[#0F172A]">
+                        <div className="p-4 bg-background rounded-md">
+                          <p className="text-xs text-muted-foreground mb-1">Takeoff Total</p>
+                          <p className="text-sm font-semibold text-foreground">
                             {quote.roofEstimate.takeoff.totalPrice !== null && quote.roofEstimate.takeoff.totalPrice !== undefined
                               ? formatCurrency(quote.roofEstimate.takeoff.totalPrice, quote.currency)
                               : "-"}
@@ -642,28 +642,28 @@ export default function PublicQuoteView() {
                       </div>
 
                       {quote.roofEstimate.takeoff.items && quote.roofEstimate.takeoff.items.length > 0 && (
-                        <div className="border border-[rgba(15,23,42,0.06)] rounded-md overflow-hidden">
+                        <div className="border border-border rounded-md overflow-hidden">
                           <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                               <thead>
-                                <tr className="bg-[#F8FAFC]">
-                                  <th className="text-left px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider">Material</th>
-                                  <th className="text-left px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider">Category</th>
-                                  <th className="text-right px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider">Quantity</th>
-                                  <th className="text-right px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider">Total</th>
+                                <tr className="bg-background">
+                                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Material</th>
+                                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Category</th>
+                                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Quantity</th>
+                                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Total</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {quote.roofEstimate.takeoff.items.map((item, index) => (
-                                  <tr key={item.id || `${item.description}-${index}`} className="border-t border-[rgba(15,23,42,0.06)]">
-                                    <td className="px-4 py-3 text-[#0F172A]">{item.description}</td>
-                                    <td className="px-4 py-3 text-[#475569]">{item.category || "-"}</td>
-                                    <td className="px-4 py-3 text-right text-[#475569]">
+                                  <tr key={item.id || `${item.description}-${index}`} className="border-t border-border">
+                                    <td className="px-4 py-3 text-foreground">{item.description}</td>
+                                    <td className="px-4 py-3 text-muted-foreground">{item.category || "-"}</td>
+                                    <td className="px-4 py-3 text-right text-muted-foreground">
                                       {item.totalQuantity !== null && item.totalQuantity !== undefined
                                         ? `${formatNumber(item.totalQuantity, 2)}${item.unit ? ` ${item.unit}` : ""}`
                                         : "-"}
                                     </td>
-                                    <td className="px-4 py-3 text-right font-medium text-[#0F172A]">
+                                    <td className="px-4 py-3 text-right font-medium text-foreground">
                                       {item.totalPrice !== null && item.totalPrice !== undefined
                                         ? formatCurrency(item.totalPrice, quote.currency)
                                         : "-"}
@@ -679,33 +679,33 @@ export default function PublicQuoteView() {
                   )}
 
                   {quote.roofEstimate.notes && (
-                    <div className="p-4 bg-[#F8FAFC] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-2">Assessment Notes</p>
-                      <p className="text-sm text-[#475569] whitespace-pre-line">{quote.roofEstimate.notes}</p>
+                    <div className="p-4 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-2">Assessment Notes</p>
+                      <p className="text-sm text-muted-foreground whitespace-pre-line">{quote.roofEstimate.notes}</p>
                     </div>
                   )}
                 </div>
               )}
 
               <div className="mb-6">
-                <p className="text-sm font-semibold text-[#0F172A] mb-2">Line Items</p>
-                <div className="border border-[rgba(15,23,42,0.06)] rounded-md overflow-hidden">
+                <p className="text-sm font-semibold text-foreground mb-2">Line Items</p>
+                <div className="border border-border rounded-md overflow-hidden">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="bg-[#F8FAFC]">
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider">Description</th>
-                        <th className="text-center px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider w-20">Qty</th>
-                        <th className="text-right px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider w-28">Rate</th>
-                        <th className="text-right px-4 py-3 text-xs font-semibold text-[#475569] uppercase tracking-wider w-28">Amount</th>
+                      <tr className="bg-background">
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Description</th>
+                        <th className="text-center px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider w-20">Qty</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider w-28">Rate</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider w-28">Amount</th>
                       </tr>
                     </thead>
                     <tbody>
                       {quote.items.map((item, index) => (
-                        <tr key={`${item.description}-${index}`} className="border-t border-[rgba(15,23,42,0.06)]">
-                          <td className="px-4 py-3 text-[#0F172A]">{item.description}</td>
-                          <td className="px-4 py-3 text-center text-[#475569]">{item.quantity}</td>
-                          <td className="px-4 py-3 text-right text-[#475569]">{formatCurrency(item.unitPrice, quote.currency)}</td>
-                          <td className="px-4 py-3 text-right font-medium text-[#0F172A]">{formatCurrency(item.total, quote.currency)}</td>
+                        <tr key={`${item.description}-${index}`} className="border-t border-border">
+                          <td className="px-4 py-3 text-foreground">{item.description}</td>
+                          <td className="px-4 py-3 text-center text-muted-foreground">{item.quantity}</td>
+                          <td className="px-4 py-3 text-right text-muted-foreground">{formatCurrency(item.unitPrice, quote.currency)}</td>
+                          <td className="px-4 py-3 text-right font-medium text-foreground">{formatCurrency(item.total, quote.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -714,58 +714,58 @@ export default function PublicQuoteView() {
               </div>
 
               <div className="flex justify-end">
-                <div className="w-full sm:w-80 p-4 bg-[#F8FAFC] rounded-md space-y-2">
+                <div className="w-full sm:w-80 p-4 bg-background rounded-md space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-[#475569]">Subtotal</span>
-                    <span className="font-medium text-[#0F172A]">{formatCurrency(quote.subtotal, quote.currency)}</span>
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span className="font-medium text-foreground">{formatCurrency(quote.subtotal, quote.currency)}</span>
                   </div>
                   {quote.taxAmount > 0 && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#475569]">Tax ({quote.taxRate}%)</span>
-                      <span className="font-medium text-[#0F172A]">{formatCurrency(quote.taxAmount, quote.currency)}</span>
+                      <span className="text-muted-foreground">Tax ({quote.taxRate}%)</span>
+                      <span className="font-medium text-foreground">{formatCurrency(quote.taxAmount, quote.currency)}</span>
                     </div>
                   )}
                   {quote.discountAmount > 0 && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#475569]">Discount</span>
+                      <span className="text-muted-foreground">Discount</span>
                       <span className="font-medium text-green-600">-{formatCurrency(quote.discountAmount, quote.currency)}</span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-base font-bold pt-2 border-t border-[rgba(15,23,42,0.06)]">
-                    <span className="text-[#0F172A]">Total</span>
-                    <span className="text-[#0891B2]">{formatCurrency(quote.total, quote.currency)}</span>
+                  <div className="flex items-center justify-between text-base font-bold pt-2 border-t border-border">
+                    <span className="text-foreground">Total</span>
+                    <span className="text-primary">{formatCurrency(quote.total, quote.currency)}</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {quote.terms && (
-              <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
-                <p className="text-sm font-semibold text-[#0F172A] mb-2">Terms & Conditions</p>
-                <div className="text-sm text-[#475569] whitespace-pre-line">{quote.terms}</div>
+              <div className="bg-card rounded-card border border-border p-6">
+                <p className="text-sm font-semibold text-foreground mb-2">Terms & Conditions</p>
+                <div className="text-sm text-muted-foreground whitespace-pre-line">{quote.terms}</div>
               </div>
             )}
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
-              <p className="text-sm font-semibold text-[#0F172A] mb-4">Contract Status</p>
-              <div className="p-3 bg-[#F8FAFC] rounded-md">
-                <p className="text-xs text-[#94A3B8]">Total</p>
-                <p className="text-sm font-semibold text-[#0F172A]">{formatCurrency(quote.total, quote.currency)}</p>
+            <div className="bg-card rounded-card border border-border p-6">
+              <p className="text-sm font-semibold text-foreground mb-4">Contract Status</p>
+              <div className="p-3 bg-background rounded-md">
+                <p className="text-xs text-muted-foreground">Total</p>
+                <p className="text-sm font-semibold text-foreground">{formatCurrency(quote.total, quote.currency)}</p>
               </div>
             </div>
 
-            <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
-              <p className="text-sm font-semibold text-[#0F172A] mb-4">Signature Section</p>
+            <div className="bg-card rounded-card border border-border p-6">
+              <p className="text-sm font-semibold text-foreground mb-4">Signature Section</p>
 
               {quote.requiresDigitalSignature && !isClosed && (
                 <div className="p-4 rounded-md bg-blue-50 border border-blue-200 mb-4">
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="h-5 w-5 text-[#0891B2] mt-0.5" />
+                    <AlertTriangle className="h-5 w-5 text-primary mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-[#0F172A]">Digital signature required</p>
-                      <p className="text-sm text-[#475569]">Please review the proposal details above and complete the signature below to finalize your approval.</p>
+                      <p className="text-sm font-semibold text-foreground">Digital signature required</p>
+                      <p className="text-sm text-muted-foreground">Please review the proposal details above and complete the signature below to finalize your approval.</p>
                     </div>
                   </div>
                 </div>
@@ -827,10 +827,10 @@ export default function PublicQuoteView() {
 
                   {signatureMode === "draw" ? (
                     <div className="space-y-2">
-                      <div className="border border-[rgba(15,23,42,0.06)] rounded-md p-3 bg-[#F8FAFC]">
+                      <div className="border border-border rounded-md p-3 bg-background">
                         <canvas
                           ref={canvasRef}
-                          className="w-full h-40 bg-white rounded-md border border-[rgba(15,23,42,0.06)] touch-none"
+                          className="w-full h-40 bg-card rounded-card border border-border touch-none"
                           onPointerDown={startDrawing}
                           onPointerMove={drawSignature}
                           onPointerUp={stopDrawing}
@@ -846,20 +846,20 @@ export default function PublicQuoteView() {
                   ) : (
                     <div className="space-y-2">
                       <Input value={typedSignature} onChange={(event) => setTypedSignature(event.target.value)} placeholder="Type your signature" />
-                      <div className="border border-[rgba(15,23,42,0.06)] rounded-md p-4 bg-[#F8FAFC] min-h-[88px] flex items-center">
-                        <span className="text-2xl italic text-[#0F172A]">{typedSignature || fullName || "Your signature will appear here"}</span>
+                      <div className="border border-border rounded-md p-4 bg-background min-h-[88px] flex items-center">
+                        <span className="text-2xl italic text-foreground">{typedSignature || fullName || "Your signature will appear here"}</span>
                       </div>
                     </div>
                   )}
 
-                  <div className="p-3 bg-[#F8FAFC] rounded-md">
-                    <p className="text-xs text-[#94A3B8]">Date</p>
-                    <p className="text-sm font-medium text-[#0F172A]">{formatDate(new Date().toISOString())}</p>
+                  <div className="p-3 bg-background rounded-md">
+                    <p className="text-xs text-muted-foreground">Date</p>
+                    <p className="text-sm font-medium text-foreground">{formatDate(new Date().toISOString())}</p>
                   </div>
 
-                  <label className="flex items-start gap-3 rounded-md p-3 bg-[#F8FAFC] cursor-pointer">
+                  <label className="flex items-start gap-3 rounded-md p-3 bg-background cursor-pointer">
                     <Checkbox checked={agreeToTerms} onCheckedChange={(checked) => setAgreeToTerms(Boolean(checked))} />
-                    <span className="text-sm text-[#475569]">I agree to the proposal, scope of work, taxes, and terms shown above.</span>
+                    <span className="text-sm text-muted-foreground">I agree to the proposal, scope of work, taxes, and terms shown above.</span>
                   </label>
 
                   {error && <p className="text-sm text-red-600">{error}</p>}
@@ -867,7 +867,7 @@ export default function PublicQuoteView() {
                   <div className="flex flex-col gap-3">
                     <Button
                       type="button"
-                      className="rounded-md bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                      className="rounded-md bg-primary hover:bg-primary/90 text-white"
                       disabled={responding || !quote.canSign}
                       onClick={() => handleRespond("sign")}
                     >
@@ -888,11 +888,11 @@ export default function PublicQuoteView() {
               )}
 
               {isClosed && quote.signedBy && (
-                <div className="p-4 bg-[#F8FAFC] rounded-md">
-                  <p className="text-xs text-[#94A3B8] mb-1">Signed By</p>
-                  <p className="text-sm font-semibold text-[#0F172A]">{quote.signedBy}</p>
-                  <p className="text-xs text-[#94A3B8] mt-2">Signed On</p>
-                  <p className="text-sm font-medium text-[#0F172A]">{formatDate(quote.signedAt)}</p>
+                <div className="p-4 bg-background rounded-md">
+                  <p className="text-xs text-muted-foreground mb-1">Signed By</p>
+                  <p className="text-sm font-semibold text-foreground">{quote.signedBy}</p>
+                  <p className="text-xs text-muted-foreground mt-2">Signed On</p>
+                  <p className="text-sm font-medium text-foreground">{formatDate(quote.signedAt)}</p>
                 </div>
               )}
             </div>

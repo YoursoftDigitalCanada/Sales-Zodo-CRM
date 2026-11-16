@@ -65,13 +65,13 @@ export function TimeEntriesTable({
   const hasRowActions = canCreate || canEdit || canDelete;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
-      <div className="border-b border-[rgba(15,23,42,0.06)] p-4">
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="rounded-card border border-border bg-card">
+      <div className="border-b border-border p-4">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <h3 className="text-lg font-semibold text-[#0F172A]">Time Entries</h3>
+          <h3 className="text-lg font-semibold text-foreground">Time Entries</h3>
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative min-w-0">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" placeholder="Search entries..." value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="w-full pl-9 sm:w-[210px]" />
             </div>
             <DropdownMenu>
@@ -93,9 +93,9 @@ export function TimeEntriesTable({
           const totalDuration = dateEntries.reduce((total, entry) => total + entry.duration, 0);
           return (
             <div key={date}>
-              <div className="flex items-center justify-between border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3">
-                <div className="flex items-center gap-3"><span className="font-medium text-[#0F172A]">{date}</span><span className="text-sm text-[#475569]">({dateEntries.length} entries)</span></div>
-                <span className="font-semibold text-[#0F172A]">{formatDuration(totalDuration)}</span>
+              <div className="flex items-center justify-between border-b border-border bg-background px-4 py-3">
+                <div className="flex items-center gap-3"><span className="font-medium text-foreground">{date}</span><span className="text-sm text-muted-foreground">({dateEntries.length} entries)</span></div>
+                <span className="font-semibold text-foreground">{formatDuration(totalDuration)}</span>
               </div>
               <Table>
                 <TableBody>
@@ -106,26 +106,26 @@ export function TimeEntriesTable({
                       const colors = project ? getProjectColor(project.color) : null;
                       const earnings = entry.isBillable && entry.hourlyRate ? (entry.duration / 3600) * entry.hourlyRate : 0;
                       return (
-                        <motion.tr key={entry.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: index * 0.03 }} className="group transition-colors hover:bg-[#F8FAFC]">
+                        <motion.tr key={entry.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: index * 0.03 }} className="group transition-colors hover:bg-background">
                           <TableCell className="min-w-[260px]">
-                            <p className="font-medium text-[#0F172A]">{entry.description || "No description"}</p>
+                            <p className="font-medium text-foreground">{entry.description || "No description"}</p>
                             <div className="mt-1 flex items-center gap-2">
                               {project && <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium", colors?.bg, colors?.text)}><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: project.color }} />{project.name}</span>}
-                              {task && <span className="text-xs text-[#475569]">{task.name}</span>}
+                              {task && <span className="text-xs text-muted-foreground">{task.name}</span>}
                             </div>
                           </TableCell>
-                          <TableCell className="min-w-[150px]"><div className="flex items-center gap-1 text-sm text-[#475569]"><Clock size={14} className="text-[#94A3B8]" />{formatTime(entry.startTime)}<span className="text-[#94A3B8]">-</span>{entry.endTime ? formatTime(entry.endTime) : "Running"}</div></TableCell>
-                          <TableCell>{entry.isBillable ? <div className="flex items-center gap-1 text-[#0891B2]"><DollarSign size={14} /><span className="text-sm font-medium">Billable</span></div> : <span className="text-sm text-[#475569]">Non-billable</span>}</TableCell>
-                          <TableCell className="text-right"><p className="font-semibold text-[#0F172A]">{formatDuration(entry.duration)}</p>{earnings > 0 && <p className="text-xs text-[#0891B2]">{formatCurrency(earnings)}</p>}</TableCell>
+                          <TableCell className="min-w-[150px]"><div className="flex items-center gap-1 text-sm text-muted-foreground"><Clock size={14} className="text-muted-foreground" />{formatTime(entry.startTime)}<span className="text-muted-foreground">-</span>{entry.endTime ? formatTime(entry.endTime) : "Running"}</div></TableCell>
+                          <TableCell>{entry.isBillable ? <div className="flex items-center gap-1 text-primary"><DollarSign size={14} /><span className="text-sm font-medium">Billable</span></div> : <span className="text-sm text-muted-foreground">Non-billable</span>}</TableCell>
+                          <TableCell className="text-right"><p className="font-semibold text-foreground">{formatDuration(entry.duration)}</p>{earnings > 0 && <p className="text-xs text-primary">{formatCurrency(earnings)}</p>}</TableCell>
                           {hasRowActions && <TableCell className="w-12">
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-[#E2E8F0] sm:opacity-0 sm:group-hover:opacity-100" aria-label="Time entry actions"><MoreHorizontal size={16} className="text-[#475569]" /></button></DropdownMenuTrigger>
+                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-sunken sm:opacity-0 sm:group-hover:opacity-100" aria-label="Time entry actions"><MoreHorizontal size={16} className="text-muted-foreground" /></button></DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 {canCreate && canEdit && <DropdownMenuItem onClick={() => onContinue(entry)}><Play size={14} className="mr-2" />Continue</DropdownMenuItem>}
                                 {canEdit && <DropdownMenuItem onClick={() => onEdit(entry)}><Edit3 size={14} className="mr-2" />Edit</DropdownMenuItem>}
                                 {canCreate && <DropdownMenuItem onClick={() => onDuplicate(entry)}><Copy size={14} className="mr-2" />Duplicate</DropdownMenuItem>}
                                 {canDelete && <DropdownMenuSeparator />}
-                                {canDelete && <DropdownMenuItem onClick={() => onDelete(entry.id)} className="text-red-600"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>}
+                                {canDelete && <DropdownMenuItem onClick={() => onDelete(entry.id)} className="text-destructive"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </TableCell>}
@@ -140,7 +140,7 @@ export function TimeEntriesTable({
         })}
       </div>
 
-      {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F1F5F9]"><Clock size={24} className="text-[#94A3B8]" /></div><p className="font-medium text-[#475569]">No time entries found</p><p className="mt-1 text-sm text-[#94A3B8]">Try a different date range or search term.</p></div>}
+      {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-subtle"><Clock size={24} className="text-muted-foreground" /></div><p className="font-medium text-muted-foreground">No time entries found</p><p className="mt-1 text-sm text-muted-foreground">Try a different date range or search term.</p></div>}
     </motion.div>
   );
 }

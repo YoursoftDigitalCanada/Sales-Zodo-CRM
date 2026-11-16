@@ -335,19 +335,19 @@ export default function FormBuilderPage() {
     toast({ title: "Copied" });
   }
 
-  if (loading) return <div className="p-6 text-sm text-slate-500">Loading forms...</div>;
+  if (loading) return <div className="p-6 text-sm text-muted-foreground">Loading forms...</div>;
 
   if (!id && !isNew) {
     return (
       <main className="space-y-6 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-[#6637F4]">Leads / Sources / Forms</p>
-            <h1 className="text-2xl font-bold text-[#0F172A]">Form Builder</h1>
-            <p className="text-sm text-[#64748B]">Create hosted and embedded lead capture forms without code.</p>
+            <p className="text-sm font-semibold text-primary">Leads / Sources / Forms</p>
+            <h1 className="crm-toolbar-title">Form Builder</h1>
+            <p className="text-sm text-muted-foreground">Create hosted and embedded lead capture forms without code.</p>
           </div>
           {canCreate && (
-            <Button asChild className="rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]">
+            <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
               <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
             </Button>
           )}
@@ -359,15 +359,15 @@ export default function FormBuilderPage() {
           {canViewAnalytics && <Metric label="Top Form" value={summary?.topForms?.[0]?.name || "None yet"} icon={BarChart3} />}
         </div>
 
-        <div className="overflow-x-auto rounded-2xl border bg-white">
+        <div className="overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full min-w-[760px] text-sm">
-            <thead className="bg-[#F8FAFC] text-left text-xs uppercase text-[#64748B]">
+            <thead className="bg-background text-left text-xs uppercase text-muted-foreground">
               <tr><th className="p-4">Form</th><th>Status</th><th>Views</th><th>Submissions</th><th>Conversion</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {forms.map((item) => (
                 <tr key={item.id} className="border-t">
-                  <td className="p-4"><p className="font-semibold text-[#0F172A]">{item.name}</p><p className="text-xs text-[#64748B]">{item.description}</p></td>
+                  <td className="p-4"><p className="font-semibold text-foreground">{item.name}</p><p className="text-xs text-muted-foreground">{item.description}</p></td>
                   <td><Badge variant={item.status === "PUBLISHED" ? "default" : "secondary"}>{item.status}</Badge></td>
                   <td>{item.viewCount}</td>
                   <td>{item.submissionCount}</td>
@@ -379,7 +379,7 @@ export default function FormBuilderPage() {
                   </td>
                 </tr>
               ))}
-              {!forms.length && <tr><td colSpan={6} className="p-8 text-center text-[#64748B]">No forms yet. Create your first lead capture form.</td></tr>}
+              {!forms.length && <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">No forms yet. Create your first lead capture form.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -394,9 +394,9 @@ export default function FormBuilderPage() {
           <Header title={`${form.name} Submissions`} back={`/leads/sources/forms/${form.id}/edit`} />
           <Button variant="outline" onClick={() => void exportSubmissions()}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
         </div>
-        <div className="overflow-x-auto rounded-2xl border bg-white">
+        <div className="overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full min-w-[860px] text-sm">
-            <thead className="bg-[#F8FAFC] text-left text-xs uppercase text-[#64748B]">
+            <thead className="bg-background text-left text-xs uppercase text-muted-foreground">
               <tr><th className="p-4">Submitted</th><th>Status</th><th>Name</th><th>Email</th><th>Phone</th><th>Lead</th><th>Actions</th></tr>
             </thead>
             <tbody>
@@ -408,18 +408,18 @@ export default function FormBuilderPage() {
                     <td>{item.lead ? `${item.lead.firstName} ${item.lead.lastName}` : String(item.mappedLeadData?.fullName || "")}</td>
                     <td>{item.lead?.email || String(item.mappedLeadData?.email || "")}</td>
                     <td>{item.lead?.phone || String(item.mappedLeadData?.phone || "")}</td>
-                    <td>{item.leadId ? <Link className="text-[#6637F4]" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
+                    <td>{item.leadId ? <Link className="text-primary" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
                     <td className="space-x-2 whitespace-nowrap">
                       <Button size="sm" variant="ghost" onClick={() => setSelectedSubmission((current: any) => current?.id === item.id ? null : item)}>View</Button>
-                      {canDelete && <Button size="sm" variant="ghost" className="text-red-600" onClick={() => void removeSubmission(item.id)}>Delete</Button>}
+                      {canDelete && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void removeSubmission(item.id)}>Delete</Button>}
                     </td>
                   </tr>
                   {selectedSubmission?.id === item.id && (
-                    <tr className="border-t bg-[#F8FAFC]"><td colSpan={7} className="p-4"><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-white p-4 text-xs">{JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}</pre></td></tr>
+                    <tr className="border-t bg-background"><td colSpan={7} className="p-4"><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-card p-4 text-xs">{JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}</pre></td></tr>
                   )}
                 </Fragment>
               ))}
-              {!submissions.length && <tr><td colSpan={7} className="p-8 text-center text-[#64748B]">No submissions yet.</td></tr>}
+              {!submissions.length && <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No submissions yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -436,7 +436,7 @@ export default function FormBuilderPage() {
           <Metric label="Submissions" value={form.submissionCount} icon={Send} />
           <Metric label="Conversion" value={`${Number(form.conversionRate || 0).toFixed(1)}%`} icon={BarChart3} />
         </div>
-        <div className="rounded-2xl border bg-white p-5">
+        <div className="rounded-2xl border bg-card p-5">
           <h2 className="font-semibold">Status breakdown</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-4">
             {(analytics?.byStatus || []).map((item: any) => <Metric key={item.status} label={item.status} value={item.count} icon={FileText} />)}
@@ -453,7 +453,7 @@ export default function FormBuilderPage() {
       <Header title={isNew ? "New Form" : form.name} back="/leads/sources/forms" />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-4">
-          <div className="rounded-2xl border bg-white p-5">
+          <div className="rounded-2xl border bg-card p-5">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2"><Label>Name</Label><Input disabled={!canEditForm} value={form.name} onChange={(e) => updateLocal({ name: e.target.value })} /></div>
               <div className="space-y-2"><Label>Duplicate handling</Label><Select disabled={!canEditForm} value={form.duplicateHandling} onValueChange={(value: any) => updateLocal({ duplicateHandling: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="FLAG_DUPLICATE">Flag duplicate</SelectItem><SelectItem value="IGNORE">Ignore duplicate</SelectItem><SelectItem value="UPDATE_EXISTING">Update existing</SelectItem><SelectItem value="CREATE_NEW">Create new</SelectItem></SelectContent></Select></div>
@@ -465,9 +465,9 @@ export default function FormBuilderPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border bg-white p-5">
+          <div className="rounded-2xl border bg-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold text-[#0F172A]">Fields</h2>
+              <h2 className="font-semibold text-foreground">Fields</h2>
               <Select disabled={!canEditForm} onValueChange={(value: FormBuilderField["type"]) => addField(value)}>
                 <SelectTrigger className="w-[220px]"><SelectValue placeholder="Add field" /></SelectTrigger>
                 <SelectContent>{FIELD_TYPES.map((type) => <SelectItem key={type} value={type}>{type.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
@@ -475,9 +475,9 @@ export default function FormBuilderPage() {
             </div>
             <div className="space-y-2">
               {form.fields.map((field, index) => (
-                <button key={field.id} type="button" onClick={() => setSelectedFieldId(field.id)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selectedField?.id === field.id ? "border-[#6637F4] bg-[#6637F4]/5" : "bg-white"}`}>
-                  <GripVertical className="h-4 w-4 text-[#94A3B8]" />
-                  <div className="min-w-0 flex-1"><p className="font-medium">{field.label}</p><p className="text-xs text-[#64748B]">{field.type} · {field.crmMapping || "unmapped"}</p></div>
+                <button key={field.id} type="button" onClick={() => setSelectedFieldId(field.id)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selectedField?.id === field.id ? "border-primary bg-primary/5" : "bg-card"}`}>
+                  <GripVertical className="h-4 w-4 text-muted-foreground" />
+                  <div className="min-w-0 flex-1"><p className="font-medium">{field.label}</p><p className="text-xs text-muted-foreground">{field.type} · {field.crmMapping || "unmapped"}</p></div>
                   {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, -1); }} disabled={index === 0}>Up</Button>}
                   {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, 1); }} disabled={index === form.fields.length - 1}>Down</Button>}
                 </button>
@@ -489,7 +489,7 @@ export default function FormBuilderPage() {
         </section>
 
         <aside className="space-y-4">
-          <div className="rounded-2xl border bg-white p-5">
+          <div className="rounded-2xl border bg-card p-5">
             <h2 className="mb-4 font-semibold">Field Settings</h2>
             {selectedField ? (
               <div className="space-y-3">
@@ -515,18 +515,18 @@ export default function FormBuilderPage() {
                       placeholder="One option per line"
                       rows={5}
                     />
-                    <p className="text-xs text-[#64748B]">Add one choice per line. Example: Technology, Retail, Healthcare.</p>
+                    <p className="text-xs text-muted-foreground">Add one choice per line. Example: Technology, Retail, Healthcare.</p>
                   </div>
                 ) : null}
                 {canEditForm && <Button variant="destructive" onClick={() => updateLocal({ fields: form.fields.filter((field) => field.id !== selectedField.id) })}><Trash2 className="mr-2 h-4 w-4" />Delete field</Button>}
               </div>
-            ) : <p className="text-sm text-[#64748B]">Select a field to edit it.</p>}
+            ) : <p className="text-sm text-muted-foreground">Select a field to edit it.</p>}
           </div>
 
-          <div className="rounded-2xl border bg-white p-5">
+          <div className="rounded-2xl border bg-card p-5">
             <h2 className="mb-4 font-semibold">Publish</h2>
             <div className="space-y-3">
-              {canEditForm && <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-[#6637F4] text-white hover:bg-[#5630cc]"><Save className="mr-2 h-4 w-4" />Save</Button>}
+              {canEditForm && <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Save className="mr-2 h-4 w-4" />Save</Button>}
               {canPublish && <Button onClick={publish} disabled={!form.id || form.status === "PUBLISHED"} variant="outline" className="w-full rounded-xl"><Upload className="mr-2 h-4 w-4" />Publish</Button>}
               {form.publicId && (
                 <div className="space-y-2 text-xs">
@@ -540,7 +540,7 @@ export default function FormBuilderPage() {
               )}
               {form.id && canViewSubmissions && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/submissions`}>View submissions</Link></Button>}
               {form.id && canViewAnalytics && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/analytics`}>View analytics</Link></Button>}
-              {form.id && canUpdate && <Button variant="ghost" className="w-full text-red-600" onClick={() => void archive()}>Archive</Button>}
+              {form.id && canUpdate && <Button variant="ghost" className="w-full text-destructive" onClick={() => void archive()}>Archive</Button>}
             </div>
           </div>
         </aside>
@@ -550,11 +550,11 @@ export default function FormBuilderPage() {
 }
 
 function Header({ title, back }: { title: string; back: string }) {
-  return <div className="flex items-center gap-3"><Button asChild variant="ghost" size="icon"><Link to={back}><ArrowLeft className="h-4 w-4" /></Link></Button><div><p className="text-sm font-semibold text-[#6637F4]">Form Builder</p><h1 className="text-2xl font-bold text-[#0F172A]">{title}</h1></div></div>;
+  return <div className="flex items-center gap-3"><Button asChild variant="ghost" size="icon"><Link to={back}><ArrowLeft className="h-4 w-4" /></Link></Button><div><p className="text-sm font-semibold text-primary">Form Builder</p><h1 className="crm-toolbar-title">{title}</h1></div></div>;
 }
 
 function Metric({ label, value, icon: Icon }: { label: string; value: any; icon: any }) {
-  return <div className="rounded-2xl border bg-white p-4"><div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-[#6637F4]/10 text-[#6637F4]"><Icon className="h-4 w-4" /></div><p className="text-xs uppercase text-[#64748B]">{label}</p><p className="mt-1 truncate text-xl font-bold text-[#0F172A]">{value}</p></div>;
+  return <div className="rounded-2xl border bg-card p-4"><div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></div><p className="text-xs uppercase text-muted-foreground">{label}</p><p className="mt-1 truncate text-xl font-bold text-foreground">{value}</p></div>;
 }
 
 function CodeCopy({ value, onCopy }: { value: string; onCopy: (value: string) => void }) {
@@ -563,15 +563,15 @@ function CodeCopy({ value, onCopy }: { value: string; onCopy: (value: string) =>
 
 function Preview({ form }: { form: FormBuilderForm }) {
   return (
-    <div className="rounded-2xl border bg-white p-5">
+    <div className="rounded-2xl border bg-card p-5">
       <h2 className="mb-4 font-semibold">Live Preview</h2>
-      <div className="mx-auto max-w-2xl rounded-2xl border bg-[#F8FAFC] p-5">
+      <div className="mx-auto max-w-2xl rounded-2xl border bg-background p-5">
         <h3 className="text-xl font-bold">{form.name}</h3>
-        {form.description && <p className="mt-1 text-sm text-[#64748B]">{form.description}</p>}
+        {form.description && <p className="mt-1 text-sm text-muted-foreground">{form.description}</p>}
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {form.fields.map((field) => <PreviewField key={field.id} field={field} />)}
         </div>
-        <Button className="mt-5 rounded-xl bg-[#6637F4] text-white">Submit</Button>
+        <Button className="mt-5 rounded-xl bg-primary text-primary-foreground">Submit</Button>
       </div>
     </div>
   );
@@ -585,7 +585,7 @@ function PreviewField({ field }: { field: FormBuilderField }) {
 
   return (
     <div className={className}>
-      <Label>{field.label}{field.required && <span className="text-red-500"> *</span>}</Label>
+      <Label>{field.label}{field.required && <span className="text-destructive"> *</span>}</Label>
       {field.type === "textarea" ? (
         <Textarea placeholder={field.placeholder || ""} />
       ) : ["dropdown", "radio"].includes(field.type) ? (
@@ -594,7 +594,7 @@ function PreviewField({ field }: { field: FormBuilderField }) {
           <SelectContent>{(field.options || []).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
       ) : ["checkbox_group", "multi_select"].includes(field.type) ? (
-        <div className="mt-2 space-y-2 rounded-xl border bg-white p-3">
+        <div className="mt-2 space-y-2 rounded-xl border bg-card p-3">
           {(field.options || []).map((option) => (
             <label key={option.value} className="flex items-center gap-2 text-sm"><Checkbox />{option.label}</label>
           ))}
@@ -602,7 +602,7 @@ function PreviewField({ field }: { field: FormBuilderField }) {
       ) : (
         <Input placeholder={field.placeholder || ""} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} />
       )}
-      {field.helpText && <p className="mt-1 text-xs text-[#64748B]">{field.helpText}</p>}
+      {field.helpText && <p className="mt-1 text-xs text-muted-foreground">{field.helpText}</p>}
     </div>
   );
 }

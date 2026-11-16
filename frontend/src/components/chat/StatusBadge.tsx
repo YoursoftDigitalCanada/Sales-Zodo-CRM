@@ -20,7 +20,7 @@ export function StatusBadge({ status, size = "md", className }: StatusBadgeProps
   return (
     <span
       className={cn(
-        "absolute bottom-0 right-0 rounded-full border-2 border-white",
+        "absolute bottom-0 right-0 rounded-full border-2 border-card",
         getStatusColor(status),
         sizeClasses[size],
         className

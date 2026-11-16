@@ -62,16 +62,16 @@ function CrmDevelopModulePage({ module }: { module: keyof typeof moduleConfigs }
   }, [config.rows, query]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <div className="border-b border-[#E2E8F0] bg-white">
+    <div className="min-h-full">
+      <div className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0369A1]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info/10 text-info">
               <Icon size={20} />
             </div>
             <div>
-              <h1 className="text-xl font-semibold text-[#0F172A]">{config.title}</h1>
-              <p className="text-sm text-[#64748B]">{config.subtitle}</p>
+              <h1 className="crm-toolbar-title">{config.title}</h1>
+              <p className="text-sm text-muted-foreground">{config.subtitle}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -79,7 +79,7 @@ function CrmDevelopModulePage({ module }: { module: keyof typeof moduleConfigs }
               <Download size={16} />
               Export
             </Button>
-            <Button className="gap-2 bg-[#0F766E] hover:bg-[#115E59]">
+            <Button className="gap-2 bg-brand-active hover:bg-success">
               <Plus size={16} />
               {config.actionLabel}
             </Button>
@@ -87,10 +87,10 @@ function CrmDevelopModulePage({ module }: { module: keyof typeof moduleConfigs }
         </div>
       </div>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="page-shell max-w-[1400px]">
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="relative w-full md:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -98,19 +98,19 @@ function CrmDevelopModulePage({ module }: { module: keyof typeof moduleConfigs }
               className="pl-9"
             />
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#64748B]">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Calendar size={16} />
             <span>All records</span>
             <Badge variant="secondary">{rows.length}</Badge>
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+        <div className="overflow-hidden rounded-card border border-border bg-card">
           <Table>
             <TableHeader>
-              <TableRow className="bg-[#F8FAFC]">
+              <TableRow className="bg-background">
                 {config.columns.map((column) => (
-                  <TableHead key={column} className="font-semibold text-[#334155]">
+                  <TableHead key={column} className="font-semibold text-muted-foreground">
                     {column}
                   </TableHead>
                 ))}
@@ -129,11 +129,11 @@ function CrmDevelopModulePage({ module }: { module: keyof typeof moduleConfigs }
                 <TableRow>
                   <TableCell colSpan={config.columns.length} className="h-44 text-center">
                     <div className="mx-auto max-w-sm">
-                      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#64748B]">
+                      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-subtle text-muted-foreground">
                         <Icon size={22} />
                       </div>
-                      <p className="font-medium text-[#0F172A]">No records yet</p>
-                      <p className="mt-1 text-sm text-[#64748B]">
+                      <p className="font-medium text-foreground">No records yet</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
                         Create your first record to start building this CRM workspace.
                       </p>
                     </div>

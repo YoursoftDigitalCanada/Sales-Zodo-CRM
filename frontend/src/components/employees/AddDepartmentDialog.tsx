@@ -51,15 +51,15 @@ interface AddDepartmentDialogProps {
 }
 
 const colorOptions = [
-  { value: '#22D3EE', label: 'Teal' },
-  { value: '#8B5CF6', label: 'Purple' },
-  { value: '#F59E0B', label: 'Amber' },
+  { value: 'hsl(var(--primary))', label: 'Teal' },
+  { value: 'hsl(var(--primary))', label: 'Purple' },
+  { value: 'hsl(var(--warning))', label: 'Amber' },
   { value: '#EC4899', label: 'Pink' },
-  { value: '#10B981', label: 'Emerald' },
-  { value: '#3B82F6', label: 'Blue' },
-  { value: '#EF4444', label: 'Red' },
-  { value: '#6366F1', label: 'Indigo' },
-  { value: '#FBBF24', label: 'Gold' },
+  { value: 'hsl(var(--success))', label: 'Emerald' },
+  { value: 'hsl(var(--info))', label: 'Blue' },
+  { value: 'hsl(var(--destructive))', label: 'Red' },
+  { value: 'hsl(var(--primary))', label: 'Indigo' },
+  { value: 'hsl(var(--warning))', label: 'Gold' },
 ];
 const NO_HEAD_VALUE = '__none__';
 
@@ -79,7 +79,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
       description: editingDepartment?.description || '',
       headId: editingDepartment?.headId || '',
       budget: editingDepartment?.budget?.toString() || '',
-      color: editingDepartment?.color || '#22D3EE',
+      color: editingDepartment?.color || 'hsl(var(--primary))',
     },
   });
 
@@ -90,7 +90,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
       description: editingDepartment?.description || '',
       headId: editingDepartment?.headId || '',
       budget: editingDepartment?.budget?.toString() || '',
-      color: editingDepartment?.color || '#22D3EE',
+      color: editingDepartment?.color || 'hsl(var(--primary))',
     });
   }, [editingDepartment, form, open]);
 
@@ -119,7 +119,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
         }
       >
         <DialogHeader>
-          <DialogTitle className="text-xl font-semibold text-[#0F172A]">
+          <DialogTitle className="text-xl font-semibold text-foreground">
             {editingDepartment ? 'Edit Department' : 'Create New Department'}
           </DialogTitle>
         </DialogHeader>
@@ -135,7 +135,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                     <FormLabel>Department Name</FormLabel>
                     <FormControl>
                       <div className="relative">
-                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                         <Input {...field} className="pl-10" placeholder="Sales Operations" />
                       </div>
                     </FormControl>
@@ -196,7 +196,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <User className="w-4 h-4 text-[#94A3B8] mr-2" />
+                        <User className="w-4 h-4 text-muted-foreground mr-2" />
                         <SelectValue placeholder="Select operations manager or crew lead" />
                       </SelectTrigger>
                     </FormControl>
@@ -225,7 +225,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                   <FormLabel>Annual Budget</FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                       <Input {...field} type="number" className="pl-10" placeholder="1200000" />
                     </div>
                   </FormControl>
@@ -249,7 +249,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                           onClick={() => field.onChange(color.value)}
                           className={`w-10 h-10 rounded-md border-2 transition-all ${
                             field.value === color.value 
-                              ? 'border-gray-900 scale-110' 
+                              ? 'border-foreground scale-110' 
                               : 'border-transparent hover:scale-105'
                           }`}
                           style={{ backgroundColor: color.value }}
@@ -273,7 +273,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               </Button>
               <Button 
                 type="submit"
-                className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                className="bg-primary hover:bg-brand-active text-primary-foreground"
               >
                 {editingDepartment ? 'Update Department' : 'Create Department'}
               </Button>

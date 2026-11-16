@@ -52,12 +52,12 @@ export function WhatsAppActionButton({
       disabled={Boolean(disabledReason)}
       onClick={() => setOpen(true)}
       className={cn(
-        "gap-1.5 rounded-lg border-[#E5E7EB] text-xs font-medium text-[#374151] hover:bg-[#F9FAFB]",
-        !disabledReason && "hover:border-[#A7F3D0] hover:text-[#0F766E]",
+        "gap-1.5 rounded-lg border-border text-xs font-medium text-foreground hover:bg-background",
+        !disabledReason && "hover:border-success/40 hover:text-brand-active",
         className,
       )}
     >
-      <MessageCircle className={disabledReason ? "text-[#94A3B8]" : "text-[#16A34A]"} />
+      <MessageCircle className={disabledReason ? "text-muted-foreground" : "text-success"} />
       {label}
     </Button>
   );

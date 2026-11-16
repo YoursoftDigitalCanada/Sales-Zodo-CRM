@@ -149,13 +149,13 @@ export const formatCurrency = (amount: number): string => {
 export const getProjectColor = (color: string): { bg: string; text: string; border: string } => {
   const colors: Record<string, { bg: string; text: string; border: string }> = {
     teal: { bg: "bg-[#23D3EE]/10", text: "text-[#23D3EE]", border: "border-[#23D3EE]" },
-    gold: { bg: "bg-[#FBBF23]/10", text: "text-[#FBBF23]", border: "border-[#FBBF23]" },
-    blue: { bg: "bg-blue-500/10", text: "text-blue-500", border: "border-blue-500" },
-    purple: { bg: "bg-purple-500/10", text: "text-purple-500", border: "border-purple-500" },
-    red: { bg: "bg-red-500/10", text: "text-red-500", border: "border-red-500" },
-    green: { bg: "bg-green-500/10", text: "text-green-500", border: "border-green-500" },
-    orange: { bg: "bg-orange-500/10", text: "text-orange-500", border: "border-orange-500" },
-    pink: { bg: "bg-pink-500/10", text: "text-pink-500", border: "border-pink-500" },
+    gold: { bg: "bg-warning/10", text: "text-warning", border: "border-[#FBBF23]" },
+    blue: { bg: "bg-info/10", text: "text-info", border: "border-info" },
+    purple: { bg: "bg-primary/10", text: "text-primary", border: "border-primary" },
+    red: { bg: "bg-destructive/10", text: "text-destructive", border: "border-destructive" },
+    green: { bg: "bg-success/10", text: "text-success", border: "border-success" },
+    orange: { bg: "bg-warning/10", text: "text-warning", border: "border-warning" },
+    pink: { bg: "bg-primary/10", text: "text-primary", border: "border-primary" },
   };
   return colors[color] || colors.teal;
 };

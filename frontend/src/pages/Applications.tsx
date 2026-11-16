@@ -701,37 +701,37 @@ interface Automation {
 // ============================================
 
 const applicationTypes: { id: ApplicationType; label: string; icon: LucideIcon; color: string; description: string }[] = [
-  { id: "job", label: "Job Application", icon: Briefcase, color: "#3B82F6", description: "Employment application" },
-  { id: "internship", label: "Internship", icon: GraduationCap, color: "#8B5CF6", description: "Internship program" },
-  { id: "contractor", label: "Contractor", icon: UserCheck, color: "#F59E0B", description: "Contract position" },
-  { id: "client", label: "Client Application", icon: Building2, color: "#10B981", description: "Client onboarding" },
+  { id: "job", label: "Job Application", icon: Briefcase, color: "hsl(var(--info))", description: "Employment application" },
+  { id: "internship", label: "Internship", icon: GraduationCap, color: "hsl(var(--primary))", description: "Internship program" },
+  { id: "contractor", label: "Contractor", icon: UserCheck, color: "hsl(var(--warning))", description: "Contract position" },
+  { id: "client", label: "Client Application", icon: Building2, color: "hsl(var(--success))", description: "Client onboarding" },
   { id: "partner", label: "Partner Application", icon: Users, color: "#EC4899", description: "Partnership request" },
-  { id: "vendor", label: "Vendor Application", icon: Package, color: "#F97316", description: "Vendor registration" },
-  { id: "grant", label: "Grant Application", icon: Award, color: "#14B8A6", description: "Grant or funding" },
-  { id: "membership", label: "Membership", icon: UserPlus, color: "#6366F1", description: "Membership request" },
+  { id: "vendor", label: "Vendor Application", icon: Package, color: "hsl(var(--warning))", description: "Vendor registration" },
+  { id: "grant", label: "Grant Application", icon: Award, color: "hsl(var(--primary))", description: "Grant or funding" },
+  { id: "membership", label: "Membership", icon: UserPlus, color: "hsl(var(--primary))", description: "Membership request" },
 ];
 
 const statusConfig: Record<ApplicationStatus, { label: string; color: string; bgColor: string; icon: LucideIcon; description: string; order: number }> = {
-  new: { label: "New", color: "#3B82F6", bgColor: "#EFF6FF", icon: Circle, description: "Just submitted", order: 1 },
-  screening: { label: "Screening", color: "#8B5CF6", bgColor: "#F5F3FF", icon: FileSearch, description: "Initial review", order: 2 },
-  reviewing: { label: "Reviewing", color: "#F59E0B", bgColor: "#FFFBEB", icon: Eye, description: "Under review", order: 3 },
-  shortlisted: { label: "Shortlisted", color: "#10B981", bgColor: "#ECFDF5", icon: BookmarkCheck, description: "Selected for next stage", order: 4 },
-  interview: { label: "Interview", color: "#22D3EE", bgColor: "#F0FDFA", icon: CalendarDays, description: "Interview stage", order: 5 },
-  assessment: { label: "Assessment", color: "#6366F1", bgColor: "#EEF2FF", icon: ClipboardCheck, description: "Taking assessments", order: 6 },
-  offer: { label: "Offer", color: "#EC4899", bgColor: "#FDF2F8", icon: FileCheck, description: "Offer extended", order: 7 },
-  approved: { label: "Approved", color: "#22C55E", bgColor: "#F0FDF4", icon: CheckCircle2, description: "Application approved", order: 8 },
-  rejected: { label: "Rejected", color: "#EF4444", bgColor: "#FEF2F2", icon: XCircle, description: "Not selected", order: 9 },
-  on_hold: { label: "On Hold", color: "#64748B", bgColor: "#F8FAFC", icon: Hourglass, description: "Temporarily paused", order: 10 },
-  withdrawn: { label: "Withdrawn", color: "#94A3B8", bgColor: "#F1F5F9", icon: RotateCcw, description: "Applicant withdrew", order: 11 },
-  archived: { label: "Archived", color: "#CBD5E1", bgColor: "#F8FAFC", icon: Archive, description: "Archived", order: 12 },
+  new: { label: "New", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: Circle, description: "Just submitted", order: 1 },
+  screening: { label: "Screening", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: FileSearch, description: "Initial review", order: 2 },
+  reviewing: { label: "Reviewing", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Eye, description: "Under review", order: 3 },
+  shortlisted: { label: "Shortlisted", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: BookmarkCheck, description: "Selected for next stage", order: 4 },
+  interview: { label: "Interview", color: "hsl(var(--primary))", bgColor: "hsl(var(--success) / 0.1)", icon: CalendarDays, description: "Interview stage", order: 5 },
+  assessment: { label: "Assessment", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: ClipboardCheck, description: "Taking assessments", order: 6 },
+  offer: { label: "Offer", color: "#EC4899", bgColor: "hsl(var(--primary) / 0.1)", icon: FileCheck, description: "Offer extended", order: 7 },
+  approved: { label: "Approved", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2, description: "Application approved", order: 8 },
+  rejected: { label: "Rejected", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: XCircle, description: "Not selected", order: 9 },
+  on_hold: { label: "On Hold", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--subtle))", icon: Hourglass, description: "Temporarily paused", order: 10 },
+  withdrawn: { label: "Withdrawn", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: RotateCcw, description: "Applicant withdrew", order: 11 },
+  archived: { label: "Archived", color: "hsl(var(--border))", bgColor: "hsl(var(--subtle))", icon: Archive, description: "Archived", order: 12 },
 };
 
 const priorityConfig: Record<Priority, { label: string; color: string; bgColor: string; icon: LucideIcon }> = {
-  low: { label: "Low", color: "#64748B", bgColor: "#F1F5F9", icon: ChevronDown },
-  medium: { label: "Medium", color: "#F59E0B", bgColor: "#FFFBEB", icon: ChevronsUpDown },
-  high: { label: "High", color: "#F97316", bgColor: "#FFF7ED", icon: ChevronUp },
-  urgent: { label: "Urgent", color: "#EF4444", bgColor: "#FEF2F2", icon: AlertTriangle },
-  critical: { label: "Critical", color: "#DC2626", bgColor: "#FEE2E2", icon: AlertCircle },
+  low: { label: "Low", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: ChevronDown },
+  medium: { label: "Medium", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: ChevronsUpDown },
+  high: { label: "High", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: ChevronUp },
+  urgent: { label: "Urgent", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: AlertTriangle },
+  critical: { label: "Critical", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: AlertCircle },
 };
 
 const sources = [
@@ -1118,10 +1118,10 @@ const getRelativeTime = (date: Date): string => {
 };
 
 const getScoreColor = (score: number): string => {
-  if (score >= 80) return "#22C55E";
-  if (score >= 60) return "#F59E0B";
-  if (score >= 40) return "#F97316";
-  return "#EF4444";
+  if (score >= 80) return "hsl(var(--success))";
+  if (score >= 60) return "hsl(var(--warning))";
+  if (score >= 40) return "hsl(var(--warning))";
+  return "hsl(var(--destructive))";
 };
 
 const getScoreLabel = (score: number): string => {
@@ -1166,10 +1166,10 @@ const StatCard = ({
       whileTap={{ scale: 0.98 }}
       onClick={onClick}
       className={cn(
-        "relative bg-white rounded-md p-5 border transition-all overflow-hidden group cursor-pointer",
+        "relative bg-card rounded-md p-5 border transition-all overflow-hidden group cursor-pointer",
         isActive
-          ? "border-[#22D3EE]  ring-2 ring-[#22D3EE]/20"
-          : "border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg "
+          ? "border-primary  ring-2 ring-primary/20"
+          : "border-border hover:border-primary/30 hover:shadow-lg "
       )}
     >
       <div
@@ -1178,20 +1178,20 @@ const StatCard = ({
       />
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-3xl font-bold text-[#0F172A]">{value}</p>
-          {subtitle && <p className="text-xs text-[#475569] mt-1">{subtitle}</p>}
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-3xl font-bold text-foreground">{value}</p>
+          {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
           {trend && (
             <div className="flex items-center gap-1 mt-2">
               {trend.value >= 0 ? (
-                <ArrowUpRight size={14} className="text-green-500" />
+                <ArrowUpRight size={14} className="text-success" />
               ) : (
-                <ArrowDownRight size={14} className="text-red-500" />
+                <ArrowDownRight size={14} className="text-destructive" />
               )}
-              <span className={cn("text-xs font-semibold", trend.value >= 0 ? "text-green-600" : "text-red-600")}>
+              <span className={cn("text-xs font-semibold", trend.value >= 0 ? "text-success" : "text-destructive")}>
                 {Math.abs(trend.value)}%
               </span>
-              <span className="text-xs text-[#475569]">{trend.label}</span>
+              <span className="text-xs text-muted-foreground">{trend.label}</span>
             </div>
           )}
         </div>
@@ -1318,15 +1318,15 @@ const RatingStars = ({
               className={cn(
                 "transition-colors",
                 (hoverRating || rating) >= star
-                  ? "fill-yellow-400 text-yellow-400"
-                  : "text-slate-200"
+                  ? "fill-warning text-warning"
+                  : "text-border"
               )}
             />
           </button>
         ))}
       </div>
       {showValue && (
-        <span className="text-sm text-[#94A3B8] ml-1">({rating}/{maxRating})</span>
+        <span className="text-sm text-muted-foreground ml-1">({rating}/{maxRating})</span>
       )}
     </div>
   );
@@ -1360,7 +1360,7 @@ const ScoreCircle = ({
             cy={radius + strokeWidth}
             r={radius}
             fill="none"
-            stroke="#E2E8F0"
+            stroke="hsl(var(--border))"
             strokeWidth={strokeWidth}
           />
           <motion.circle
@@ -1390,7 +1390,7 @@ const ScoreCircle = ({
         </div>
       </div>
       {showLabel && label && (
-        <span className="text-xs text-[#94A3B8]">{label}</span>
+        <span className="text-xs text-muted-foreground">{label}</span>
       )}
     </div>
   );
@@ -1415,12 +1415,12 @@ const ScoreBar = ({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-sm">
-        <span className="text-[#475569]">{label}</span>
+        <span className="text-muted-foreground">{label}</span>
         {showPercentage && (
           <span className="font-semibold" style={{ color: barColor }}>{score}%</span>
         )}
       </div>
-      <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+      <div className="h-2 bg-subtle rounded-full overflow-hidden">
         <motion.div
           initial={animate ? { width: 0 } : false}
           animate={{ width: `${score}%` }}
@@ -1471,11 +1471,11 @@ const EmptyState = ({
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center justify-center py-16 px-4 text-center"
     >
-      <div className="w-16 h-16 bg-white/5 rounded-md flex items-center justify-center mb-4">
-        <Icon size={28} className="text-[#475569]" />
+      <div className="w-16 h-16 bg-subtle rounded-md flex items-center justify-center mb-4">
+        <Icon size={28} className="text-muted-foreground" />
       </div>
-      <h3 className="text-lg font-semibold text-[#0F172A] mb-2">{title}</h3>
-      <p className="text-[#94A3B8] max-w-md mb-6">{description}</p>
+      <h3 className="text-lg font-semibold text-foreground mb-2">{title}</h3>
+      <p className="text-muted-foreground max-w-md mb-6">{description}</p>
       {action}
     </motion.div>
   );
@@ -1489,20 +1489,20 @@ const ApplicationSkeleton = ({ viewMode }: { viewMode: ViewMode }) => {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 animate-pulse">
+          <div key={i} className="bg-card rounded-card border border-border p-5 animate-pulse">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-12 h-12 bg-slate-200 rounded-full" />
+              <div className="w-12 h-12 bg-border rounded-full" />
               <div className="flex-1">
-                <div className="h-4 bg-slate-200 rounded w-3/4 mb-2" />
-                <div className="h-3 bg-slate-200 rounded w-1/2" />
+                <div className="h-4 bg-border rounded w-3/4 mb-2" />
+                <div className="h-3 bg-border rounded w-1/2" />
               </div>
             </div>
             <div className="space-y-3">
-              <div className="h-3 bg-slate-200 rounded w-full" />
-              <div className="h-3 bg-slate-200 rounded w-2/3" />
+              <div className="h-3 bg-border rounded w-full" />
+              <div className="h-3 bg-border rounded w-2/3" />
               <div className="flex gap-2">
-                <div className="h-6 bg-slate-200 rounded-full w-20" />
-                <div className="h-6 bg-slate-200 rounded-full w-16" />
+                <div className="h-6 bg-border rounded-full w-20" />
+                <div className="h-6 bg-border rounded-full w-16" />
               </div>
             </div>
           </div>
@@ -1512,20 +1512,20 @@ const ApplicationSkeleton = ({ viewMode }: { viewMode: ViewMode }) => {
   }
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="h-4 bg-slate-200 rounded w-1/4 animate-pulse" />
+    <div className="bg-card rounded-card border border-border overflow-hidden">
+      <div className="p-4 border-b border-border">
+        <div className="h-4 bg-border rounded w-1/4 animate-pulse" />
       </div>
       {Array.from({ length: 10 }).map((_, i) => (
-        <div key={i} className="flex items-center gap-4 p-4 border-b border-slate-50 animate-pulse">
-          <div className="w-5 h-5 bg-slate-200 rounded" />
-          <div className="w-10 h-10 bg-slate-200 rounded-full" />
+        <div key={i} className="flex items-center gap-4 p-4 border-b border-subtle animate-pulse">
+          <div className="w-5 h-5 bg-border rounded" />
+          <div className="w-10 h-10 bg-border rounded-full" />
           <div className="flex-1 space-y-2">
-            <div className="h-4 bg-slate-200 rounded w-1/3" />
-            <div className="h-3 bg-slate-200 rounded w-1/4" />
+            <div className="h-4 bg-border rounded w-1/3" />
+            <div className="h-3 bg-border rounded w-1/4" />
           </div>
-          <div className="h-6 bg-slate-200 rounded-full w-20" />
-          <div className="h-6 bg-slate-200 rounded-full w-16" />
+          <div className="h-6 bg-border rounded-full w-20" />
+          <div className="h-6 bg-border rounded-full w-16" />
         </div>
       ))}
     </div>
@@ -1608,10 +1608,10 @@ const FilterPanel = ({
   return (
     <Sheet open={isOpen} onOpenChange={onClose}>
       <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
-        <SheetHeader className="p-6 pb-4 border-b border-[rgba(15,23,42,0.06)]">
+        <SheetHeader className="p-6 pb-4 border-b border-border">
           <div className="flex items-center justify-between">
             <div>
-              <SheetTitle className="text-xl font-bold text-[#0F172A]">Filters</SheetTitle>
+              <SheetTitle className="text-xl font-bold text-foreground">Filters</SheetTitle>
               <SheetDescription>
                 {activeFilterCount > 0 ? `${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} active` : 'Refine your search'}
               </SheetDescription>
@@ -1621,7 +1621,7 @@ const FilterPanel = ({
                 variant="ghost"
                 size="sm"
                 onClick={handleResetFilters}
-                className="text-[#94A3B8] hover:text-red-500"
+                className="text-muted-foreground hover:text-destructive"
               >
                 <X size={14} className="mr-1" />
                 Clear All
@@ -1634,7 +1634,7 @@ const FilterPanel = ({
           <div className="space-y-6">
             {/* Application Type */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Application Type</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Application Type</Label>
               <div className="flex flex-wrap gap-2">
                 {applicationTypes.map((type) => (
                   <button
@@ -1650,8 +1650,8 @@ const FilterPanel = ({
                     className={cn(
                       "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
                       localFilters.types.includes(type.id)
-                        ? "text-[#0F172A] shadow-md"
-                        : "bg-white/5 text-[#475569] hover:bg-slate-200"
+                        ? "text-foreground shadow-md"
+                        : "bg-subtle text-muted-foreground hover:bg-border"
                     )}
                     style={
                       localFilters.types.includes(type.id)
@@ -1670,7 +1670,7 @@ const FilterPanel = ({
 
             {/* Status */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Status</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Status</Label>
               <div className="grid grid-cols-2 gap-2">
                 {Object.entries(statusConfig).map(([key, config]) => (
                   <button
@@ -1687,7 +1687,7 @@ const FilterPanel = ({
                       "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-all border",
                       localFilters.statuses.includes(key as ApplicationStatus)
                         ? "border-transparent shadow-sm"
-                        : "border-[rgba(15,23,42,0.06)] bg-white text-[#475569] hover:border-slate-300"
+                        : "border-border bg-card text-muted-foreground hover:border-border"
                     )}
                     style={
                       localFilters.statuses.includes(key as ApplicationStatus)
@@ -1706,7 +1706,7 @@ const FilterPanel = ({
 
             {/* Priority */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Priority</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Priority</Label>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(priorityConfig).map(([key, config]) => (
                   <button
@@ -1723,7 +1723,7 @@ const FilterPanel = ({
                       "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-all",
                       localFilters.priorities.includes(key as Priority)
                         ? "shadow-sm"
-                        : "bg-white/5 text-[#475569] hover:bg-slate-200"
+                        : "bg-subtle text-muted-foreground hover:bg-border"
                     )}
                     style={
                       localFilters.priorities.includes(key as Priority)
@@ -1742,7 +1742,7 @@ const FilterPanel = ({
 
             {/* Source */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Source</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Source</Label>
               <div className="flex flex-wrap gap-2">
                 {uniqueSources.map((source) => (
                   <button
@@ -1758,8 +1758,8 @@ const FilterPanel = ({
                     className={cn(
                       "px-3 py-1.5 rounded-md text-sm font-medium transition-all",
                       localFilters.sources.includes(source)
-                        ? "bg-[#0891B2] text-white shadow-sm"
-                        : "bg-white/5 text-[#475569] hover:bg-slate-200"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-subtle text-muted-foreground hover:bg-border"
                     )}
                   >
                     {source}
@@ -1772,7 +1772,7 @@ const FilterPanel = ({
 
             {/* Department */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Department</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Department</Label>
               <Select
                 value={localFilters.departments[0] || ""}
                 onValueChange={(value) => {
@@ -1801,8 +1801,8 @@ const FilterPanel = ({
             {/* Rating */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <Label className="text-sm font-semibold text-[#0F172A]">Rating</Label>
-                <span className="text-sm text-[#94A3B8]">
+                <Label className="text-sm font-semibold text-foreground">Rating</Label>
+                <span className="text-sm text-muted-foreground">
                   {localFilters.rating[0]} - {localFilters.rating[1]} stars
                 </span>
               </div>
@@ -1826,8 +1826,8 @@ const FilterPanel = ({
             {/* Score */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <Label className="text-sm font-semibold text-[#0F172A]">Overall Score</Label>
-                <span className="text-sm text-[#94A3B8]">
+                <Label className="text-sm font-semibold text-foreground">Overall Score</Label>
+                <span className="text-sm text-muted-foreground">
                   {localFilters.score[0]}% - {localFilters.score[1]}%
                 </span>
               </div>
@@ -1850,7 +1850,7 @@ const FilterPanel = ({
 
             {/* Date Range */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Submitted Date</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Submitted Date</Label>
               <div className="grid grid-cols-2 gap-3">
                 <Popover open={datePickerOpen === "from"} onOpenChange={(open) => setDatePickerOpen(open ? "from" : null)}>
                   <PopoverTrigger asChild>
@@ -1915,12 +1915,12 @@ const FilterPanel = ({
 
             {/* Quick Filters */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Quick Filters</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Quick Filters</Label>
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Star size={16} className="text-yellow-500" />
-                    <span className="text-sm text-[#475569]">Starred only</span>
+                    <Star size={16} className="text-warning" />
+                    <span className="text-sm text-muted-foreground">Starred only</span>
                   </div>
                   <Switch
                     checked={localFilters.isStarred === true}
@@ -1934,8 +1934,8 @@ const FilterPanel = ({
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <CalendarDays size={16} className="text-[#0891B2]" />
-                    <span className="text-sm text-[#475569]">Has interview scheduled</span>
+                    <CalendarDays size={16} className="text-primary" />
+                    <span className="text-sm text-muted-foreground">Has interview scheduled</span>
                   </div>
                   <Switch
                     checked={localFilters.hasInterview === true}
@@ -1949,8 +1949,8 @@ const FilterPanel = ({
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <FileCheck size={16} className="text-green-500" />
-                    <span className="text-sm text-[#475569]">Has offer</span>
+                    <FileCheck size={16} className="text-success" />
+                    <span className="text-sm text-muted-foreground">Has offer</span>
                   </div>
                   <Switch
                     checked={localFilters.hasOffer === true}
@@ -1964,8 +1964,8 @@ const FilterPanel = ({
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <AlertTriangle size={16} className="text-red-500" />
-                    <span className="text-sm text-[#475569]">Overdue tasks</span>
+                    <AlertTriangle size={16} className="text-destructive" />
+                    <span className="text-sm text-muted-foreground">Overdue tasks</span>
                   </div>
                   <Switch
                     checked={localFilters.isOverdue === true}
@@ -1984,7 +1984,7 @@ const FilterPanel = ({
 
             {/* Tags */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Tags</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Tags</Label>
               <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
                 {uniqueTags.slice(0, 20).map((tag) => (
                   <button
@@ -2000,8 +2000,8 @@ const FilterPanel = ({
                     className={cn(
                       "px-2.5 py-1 rounded-full text-xs font-medium transition-all",
                       localFilters.tags.includes(tag)
-                        ? "bg-[#0891B2] text-white"
-                        : "bg-white/5 text-[#475569] hover:bg-slate-200"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-subtle text-muted-foreground hover:bg-border"
                     )}
                   >
                     {tag}
@@ -2012,7 +2012,7 @@ const FilterPanel = ({
           </div>
         </ScrollArea>
 
-        <SheetFooter className="p-6 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+        <SheetFooter className="p-6 pt-4 border-t border-border">
           <div className="flex gap-3 w-full">
             <Button
               variant="outline"
@@ -2023,7 +2023,7 @@ const FilterPanel = ({
             </Button>
             <Button
               onClick={handleApplyFilters}
-              className="flex-1 rounded-md bg-[#0891B2] hover:bg-[#14a89a] text-[#0F172A]"
+              className="flex-1 rounded-md bg-primary hover:bg-brand-active text-foreground"
             >
               Apply Filters
             </Button>
@@ -2069,10 +2069,10 @@ const ApplicationCard = ({
       transition={{ delay }}
       whileHover={{ y: -4 }}
       className={cn(
-        "relative bg-white rounded-md border overflow-hidden transition-all group",
+        "relative bg-card rounded-md border overflow-hidden transition-all group",
         isSelected
-          ? "border-[#22D3EE]  ring-2 ring-[#22D3EE]/20"
-          : "border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg "
+          ? "border-primary  ring-2 ring-primary/20"
+          : "border-border hover:border-primary/30 hover:shadow-lg "
       )}
     >
       {/* Selection checkbox */}
@@ -2081,7 +2081,7 @@ const ApplicationCard = ({
           checked={isSelected}
           onCheckedChange={onSelect}
           onClick={(e) => e.stopPropagation()}
-          className="data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE] bg-white"
+          className="data-[state=checked]:bg-primary data-[state=checked]:border-primary bg-card"
         />
       </div>
 
@@ -2122,7 +2122,7 @@ const ApplicationCard = ({
           size={18}
           className={cn(
             "transition-colors",
-            application.isStarred ? "fill-yellow-400 text-yellow-400" : "text-[#475569] hover:text-yellow-400"
+            application.isStarred ? "fill-warning text-warning" : "text-muted-foreground hover:text-warning"
           )}
         />
       </button>
@@ -2131,18 +2131,18 @@ const ApplicationCard = ({
       <div className="p-5 pt-12 cursor-pointer" onClick={onView}>
         {/* Header */}
         <div className="flex items-start gap-3 mb-4">
-          <Avatar className="h-12 w-12 border-2 border-white card-shadow">
+          <Avatar className="h-12 w-12 border-2 border-card shadow-card">
             <AvatarImage src={application.applicant.avatar} />
-            <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] font-semibold">
+            <AvatarFallback className="bg-subtle text-foreground font-semibold">
               {getInitials(application.applicant.name)}
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors truncate">
+            <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate">
               {application.applicant.name}
             </h3>
-            <p className="text-sm text-[#94A3B8] truncate">{application.position}</p>
-            <p className="text-xs text-[#475569] font-mono mt-0.5">{application.referenceNumber}</p>
+            <p className="text-sm text-muted-foreground truncate">{application.position}</p>
+            <p className="text-xs text-muted-foreground font-mono mt-0.5">{application.referenceNumber}</p>
           </div>
         </div>
 
@@ -2155,19 +2155,19 @@ const ApplicationCard = ({
 
         {/* Info grid */}
         <div className="grid grid-cols-2 gap-2 text-sm mb-4">
-          <div className="flex items-center gap-2 text-[#94A3B8]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <Building2 size={14} className="flex-shrink-0" />
             <span className="truncate">{application.applicant.company || "N/A"}</span>
           </div>
-          <div className="flex items-center gap-2 text-[#94A3B8]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <MapPin size={14} className="flex-shrink-0" />
             <span className="truncate">{application.applicant.location || "N/A"}</span>
           </div>
-          <div className="flex items-center gap-2 text-[#94A3B8]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <Briefcase size={14} className="flex-shrink-0" />
             <span>{application.yearsOfExperience || 0} years exp.</span>
           </div>
-          <div className="flex items-center gap-2 text-[#94A3B8]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <DollarSign size={14} className="flex-shrink-0" />
             <span>
               {application.expectedSalary
@@ -2184,7 +2184,7 @@ const ApplicationCard = ({
             <Separator orientation="vertical" className="h-4" />
             <ScoreCircle score={application.scores.overall} size="small" />
           </div>
-          <div className="flex items-center gap-2 text-xs text-[#475569]">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Clock size={12} />
             {getRelativeTime(application.submittedAt)}
           </div>
@@ -2196,13 +2196,13 @@ const ApplicationCard = ({
             {application.tags.slice(0, 4).map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 bg-white/5 text-[#475569] text-xs rounded-full"
+                className="px-2 py-0.5 bg-subtle text-muted-foreground text-xs rounded-full"
               >
                 {tag}
               </span>
             ))}
             {application.tags.length > 4 && (
-              <span className="px-2 py-0.5 bg-white/5 text-[#94A3B8] text-xs rounded-full">
+              <span className="px-2 py-0.5 bg-subtle text-muted-foreground text-xs rounded-full">
                 +{application.tags.length - 4}
               </span>
             )}
@@ -2212,19 +2212,19 @@ const ApplicationCard = ({
         {/* Alerts / Notifications */}
         <div className="flex items-center gap-2">
           {hasUpcomingInterview && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-[#0891B2]/10 text-[#0891B2] text-xs rounded-md">
+            <div className="flex items-center gap-1 px-2 py-1 bg-primary/10 text-primary text-xs rounded-md">
               <CalendarDays size={12} />
               Interview scheduled
             </div>
           )}
           {hasPendingTasks && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 text-xs rounded-md">
+            <div className="flex items-center gap-1 px-2 py-1 bg-warning text-warning text-xs rounded-md">
               <Clock size={12} />
               Tasks pending
             </div>
           )}
           {application.documents.length > 0 && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-white/5 text-[#475569] text-xs rounded-md">
+            <div className="flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground text-xs rounded-md">
               <Paperclip size={12} />
               {application.documents.length}
             </div>
@@ -2233,19 +2233,19 @@ const ApplicationCard = ({
       </div>
 
       {/* Footer with actions */}
-      <div className="px-5 py-3 bg-[#F8FAFC] border-t border-[rgba(15,23,42,0.06)] flex items-center justify-between">
+      <div className="px-5 py-3 bg-background border-t border-border flex items-center justify-between">
         {application.assignedTo ? (
           <div className="flex items-center gap-2">
             <Avatar className="h-6 w-6">
               <AvatarImage src={application.assignedToAvatar} />
-              <AvatarFallback className="text-[10px] bg-slate-200">
+              <AvatarFallback className="text-[10px] bg-border">
                 {getInitials(application.assignedTo)}
               </AvatarFallback>
             </Avatar>
-            <span className="text-xs text-[#475569]">{application.assignedTo}</span>
+            <span className="text-xs text-muted-foreground">{application.assignedTo}</span>
           </div>
         ) : (
-          <span className="text-xs text-[#475569]">Unassigned</span>
+          <span className="text-xs text-muted-foreground">Unassigned</span>
         )}
 
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -2258,7 +2258,7 @@ const ApplicationCard = ({
                   className="h-7 w-7 rounded-md"
                   onClick={() => onQuickAction("email")}
                 >
-                  <Mail size={14} className="text-[#475569]" />
+                  <Mail size={14} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Send Email</TooltipContent>
@@ -2271,7 +2271,7 @@ const ApplicationCard = ({
                   className="h-7 w-7 rounded-md"
                   onClick={() => onQuickAction("schedule")}
                 >
-                  <CalendarDays size={14} className="text-[#475569]" />
+                  <CalendarDays size={14} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Schedule Interview</TooltipContent>
@@ -2281,7 +2281,7 @@ const ApplicationCard = ({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md">
-                <MoreHorizontal size={14} className="text-[#475569]" />
+                <MoreHorizontal size={14} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52 rounded-md">
@@ -2308,7 +2308,7 @@ const ApplicationCard = ({
                         <config.icon size={14} className="mr-2" style={{ color: config.color }} />
                         {config.label}
                         {application.status === key && (
-                          <Check size={14} className="ml-auto text-[#0891B2]" />
+                          <Check size={14} className="ml-auto text-primary" />
                         )}
                       </DropdownMenuItem>
                     ))}
@@ -2328,7 +2328,7 @@ const ApplicationCard = ({
                       <config.icon size={14} className="mr-2" style={{ color: config.color }} />
                       {config.label}
                       {application.priority === key && (
-                        <Check size={14} className="ml-auto text-[#0891B2]" />
+                        <Check size={14} className="ml-auto text-primary" />
                       )}
                     </DropdownMenuItem>
                   ))}
@@ -2354,7 +2354,7 @@ const ApplicationCard = ({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onQuickAction("delete")}
-                className="rounded-md text-red-600 focus:text-red-600"
+                className="rounded-md text-destructive focus:text-destructive"
               >
                 <Trash2 size={14} className="mr-2" /> Delete
               </DropdownMenuItem>
@@ -2392,8 +2392,8 @@ const ApplicationTableRow = ({
   return (
     <TableRow
       className={cn(
-        "group hover:bg-[#F8FAFC] cursor-pointer transition-colors",
-        isSelected && "bg-[#0891B2]/5"
+        "group hover:bg-background cursor-pointer transition-colors",
+        isSelected && "bg-primary/5"
       )}
     >
       {visibleColumns.map((col) => {
@@ -2405,7 +2405,7 @@ const ApplicationTableRow = ({
                   checked={isSelected}
                   onCheckedChange={onSelect}
                   onClick={(e) => e.stopPropagation()}
-                  className="data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                  className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                 />
               </TableCell>
             );
@@ -2423,8 +2423,8 @@ const ApplicationTableRow = ({
                     className={cn(
                       "transition-colors",
                       application.isStarred
-                        ? "fill-yellow-400 text-yellow-400"
-                        : "text-[#475569] hover:text-yellow-400"
+                        ? "fill-warning text-warning"
+                        : "text-muted-foreground hover:text-warning"
                     )}
                   />
                 </button>
@@ -2434,30 +2434,30 @@ const ApplicationTableRow = ({
             return (
               <TableCell key={col.id} onClick={onView}>
                 <div className="flex items-center gap-3">
-                  <Avatar className="h-10 w-10 border border-[rgba(15,23,42,0.06)]">
+                  <Avatar className="h-10 w-10 border border-border">
                     <AvatarImage src={application.applicant.avatar} />
-                    <AvatarFallback className="text-sm bg-[#F1F5F9] text-[#0F172A]">
+                    <AvatarFallback className="text-sm bg-subtle text-foreground">
                       {getInitials(application.applicant.name)}
                     </AvatarFallback>
                   </Avatar>
                   <div>
                     <div className="flex items-center gap-2">
-                      <p className="font-medium text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+                      <p className="font-medium text-foreground group-hover:text-primary transition-colors">
                         {application.applicant.name}
                       </p>
                       {application.aiMatchScore && application.aiMatchScore >= 80 && (
                         <TooltipProvider>
                           <Tooltip>
                             <TooltipTrigger>
-                              <Sparkles size={14} className="text-[#0891B2]" />
+                              <Sparkles size={14} className="text-primary" />
                             </TooltipTrigger>
                             <TooltipContent>High AI Match ({application.aiMatchScore}%)</TooltipContent>
                           </Tooltip>
                         </TooltipProvider>
                       )}
                     </div>
-                    <p className="text-xs text-[#94A3B8]">{application.applicant.email}</p>
-                    <p className="text-xs text-[#475569] font-mono">{application.referenceNumber}</p>
+                    <p className="text-xs text-muted-foreground">{application.applicant.email}</p>
+                    <p className="text-xs text-muted-foreground font-mono">{application.referenceNumber}</p>
                   </div>
                 </div>
               </TableCell>
@@ -2466,8 +2466,8 @@ const ApplicationTableRow = ({
             return (
               <TableCell key={col.id} onClick={onView}>
                 <div>
-                  <p className="font-medium text-[#0F172A]">{application.position}</p>
-                  <p className="text-xs text-[#94A3B8]">{application.department}</p>
+                  <p className="font-medium text-foreground">{application.position}</p>
+                  <p className="text-xs text-muted-foreground">{application.department}</p>
                 </div>
               </TableCell>
             );
@@ -2498,7 +2498,7 @@ const ApplicationTableRow = ({
                           <config.icon size={14} className="mr-2" style={{ color: config.color }} />
                           {config.label}
                           {application.status === key && (
-                            <Check size={14} className="ml-auto text-[#0891B2]" />
+                            <Check size={14} className="ml-auto text-primary" />
                           )}
                         </DropdownMenuItem>
                       ))}
@@ -2526,15 +2526,15 @@ const ApplicationTableRow = ({
           case "source":
             return (
               <TableCell key={col.id}>
-                <span className="text-sm text-[#475569]">{application.source}</span>
+                <span className="text-sm text-muted-foreground">{application.source}</span>
               </TableCell>
             );
           case "submittedAt":
             return (
               <TableCell key={col.id}>
                 <div className="text-sm">
-                  <p className="text-[#475569]">{getRelativeTime(application.submittedAt)}</p>
-                  <p className="text-xs text-[#475569]">{format(application.submittedAt, "MMM d, yyyy")}</p>
+                  <p className="text-muted-foreground">{getRelativeTime(application.submittedAt)}</p>
+                  <p className="text-xs text-muted-foreground">{format(application.submittedAt, "MMM d, yyyy")}</p>
                 </div>
               </TableCell>
             );
@@ -2545,17 +2545,17 @@ const ApplicationTableRow = ({
                   <div className="flex items-center gap-2">
                     <Avatar className="h-7 w-7">
                       <AvatarImage src={application.assignedToAvatar} />
-                      <AvatarFallback className="text-[10px] bg-slate-200">
+                      <AvatarFallback className="text-[10px] bg-border">
                         {getInitials(application.assignedTo)}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="text-sm text-[#475569]">{application.assignedTo}</span>
+                    <span className="text-sm text-muted-foreground">{application.assignedTo}</span>
                   </div>
                 ) : (
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-[#475569] h-7 px-2"
+                    className="text-muted-foreground h-7 px-2"
                     onClick={(e) => {
                       e.stopPropagation();
                       onQuickAction("assign");
@@ -2578,7 +2578,7 @@ const ApplicationTableRow = ({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView}>
-                          <Eye size={16} className="text-[#475569]" />
+                          <Eye size={16} className="text-muted-foreground" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>View Details</TooltipContent>
@@ -2591,7 +2591,7 @@ const ApplicationTableRow = ({
                           className="h-8 w-8 rounded-md"
                           onClick={() => onQuickAction("email")}
                         >
-                          <Mail size={16} className="text-[#475569]" />
+                          <Mail size={16} className="text-muted-foreground" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>Send Email</TooltipContent>
@@ -2600,7 +2600,7 @@ const ApplicationTableRow = ({
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                        <MoreVertical size={16} className="text-[#475569]" />
+                        <MoreVertical size={16} className="text-muted-foreground" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48 rounded-md">
@@ -2619,7 +2619,7 @@ const ApplicationTableRow = ({
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => onQuickAction("delete")}
-                        className="rounded-md text-red-600"
+                        className="rounded-md text-destructive"
                       >
                         <Trash2 size={14} className="mr-2" /> Delete
                       </DropdownMenuItem>
@@ -2659,20 +2659,20 @@ const KanbanCard = ({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       whileHover={{ scale: 1.02 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4 cursor-grab active:cursor-grabbing hover:shadow-lg hover:border-[#22D3EE]/30 transition-all"
+      className="bg-card rounded-card border border-border p-4 cursor-grab active:cursor-grabbing hover:shadow-lg hover:border-primary/30 transition-all"
       onClick={onView}
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Avatar className="h-9 w-9 border border-[rgba(15,23,42,0.06)]">
+          <Avatar className="h-9 w-9 border border-border">
             <AvatarImage src={application.applicant.avatar} />
-            <AvatarFallback className="text-xs bg-[#F1F5F9] text-[#0F172A]">
+            <AvatarFallback className="text-xs bg-subtle text-foreground">
               {getInitials(application.applicant.name)}
             </AvatarFallback>
           </Avatar>
           <div>
-            <p className="font-medium text-sm text-[#0F172A] line-clamp-1">{application.applicant.name}</p>
-            <p className="text-xs text-[#94A3B8] line-clamp-1">{application.position}</p>
+            <p className="font-medium text-sm text-foreground line-clamp-1">{application.applicant.name}</p>
+            <p className="text-xs text-muted-foreground line-clamp-1">{application.position}</p>
           </div>
         </div>
         <button
@@ -2686,7 +2686,7 @@ const KanbanCard = ({
             size={14}
             className={cn(
               "transition-colors",
-              application.isStarred ? "fill-yellow-400 text-yellow-400" : "text-[#475569] hover:text-yellow-400"
+              application.isStarred ? "fill-warning text-warning" : "text-muted-foreground hover:text-warning"
             )}
           />
         </button>
@@ -2694,7 +2694,7 @@ const KanbanCard = ({
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <PriorityBadge priority={application.priority} size="small" showLabel={false} />
-        <span className="text-[10px] text-[#475569] font-mono">{application.referenceNumber}</span>
+        <span className="text-[10px] text-muted-foreground font-mono">{application.referenceNumber}</span>
         {application.aiMatchScore && application.aiMatchScore >= 75 && (
           <div
             className="flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium"
@@ -2716,7 +2716,7 @@ const KanbanCard = ({
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
-                  <CalendarDays size={14} className="text-[#0891B2]" />
+                  <CalendarDays size={14} className="text-primary" />
                 </TooltipTrigger>
                 <TooltipContent>Interview Scheduled</TooltipContent>
               </Tooltip>
@@ -2726,7 +2726,7 @@ const KanbanCard = ({
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
-                  <div className="flex items-center gap-0.5 text-[#475569]">
+                  <div className="flex items-center gap-0.5 text-muted-foreground">
                     <Paperclip size={12} />
                     <span className="text-[10px]">{application.documents.length}</span>
                   </div>
@@ -2739,8 +2739,8 @@ const KanbanCard = ({
       </div>
 
       {hasUpcomingInterview && (
-        <div className="mt-3 pt-3 border-t border-[rgba(15,23,42,0.06)]">
-          <div className="flex items-center gap-2 text-xs text-[#0891B2]">
+        <div className="mt-3 pt-3 border-t border-border">
+          <div className="flex items-center gap-2 text-xs text-primary">
             <CalendarDays size={12} />
             {format(
               application.interviews.find((i) => i.status === "scheduled")!.scheduledAt,
@@ -2750,18 +2750,18 @@ const KanbanCard = ({
         </div>
       )}
 
-      <div className="mt-3 pt-3 border-t border-[rgba(15,23,42,0.06)] flex items-center justify-between">
+      <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
         {application.assignedTo ? (
           <Avatar className="h-6 w-6">
             <AvatarImage src={application.assignedToAvatar} />
-            <AvatarFallback className="text-[10px] bg-slate-200">
+            <AvatarFallback className="text-[10px] bg-border">
               {getInitials(application.assignedTo)}
             </AvatarFallback>
           </Avatar>
         ) : (
-          <span className="text-[10px] text-[#475569]">Unassigned</span>
+          <span className="text-[10px] text-muted-foreground">Unassigned</span>
         )}
-        <span className="text-[10px] text-[#475569]">{getRelativeTime(application.submittedAt)}</span>
+        <span className="text-[10px] text-muted-foreground">{getRelativeTime(application.submittedAt)}</span>
       </div>
     </motion.div>
   );
@@ -2789,7 +2789,7 @@ const KanbanColumn = ({
   return (
     <div
       className={cn(
-        "flex-shrink-0 bg-[#F8FAFC] rounded-md transition-all",
+        "flex-shrink-0 bg-background rounded-md transition-all",
         isCollapsed ? "w-16" : "w-80"
       )}
     >
@@ -2808,7 +2808,7 @@ const KanbanColumn = ({
         </div>
         {!isCollapsed && (
           <>
-            <h3 className="font-semibold text-[#0F172A] flex-1">{column.title}</h3>
+            <h3 className="font-semibold text-foreground flex-1">{column.title}</h3>
             <span
               className="px-2 py-0.5 rounded-full text-xs font-medium"
               style={{ backgroundColor: `${column.color}15`, color: column.color }}
@@ -2821,7 +2821,7 @@ const KanbanColumn = ({
               className="h-7 w-7 rounded-md"
               onClick={() => setIsCollapsed(true)}
             >
-              <ChevronLeft size={14} className="text-[#475569]" />
+              <ChevronLeft size={14} className="text-muted-foreground" />
             </Button>
           </>
         )}
@@ -2845,7 +2845,7 @@ const KanbanColumn = ({
               className="h-6 w-6 rounded-md"
               onClick={() => setIsCollapsed(false)}
             >
-              <ChevronRight size={12} className="text-[#475569]" />
+              <ChevronRight size={12} className="text-muted-foreground" />
             </Button>
           </>
         )}
@@ -2867,7 +2867,7 @@ const KanbanColumn = ({
               ))}
             </AnimatePresence>
             {applications.length === 0 && (
-              <div className="text-center py-8 text-[#475569]">
+              <div className="text-center py-8 text-muted-foreground">
                 <Inbox size={24} className="mx-auto mb-2 opacity-50" />
                 <p className="text-sm">No applications</p>
               </div>
@@ -2925,28 +2925,28 @@ const ApplicationDetailsSheet = ({
       <SheetContent className="w-full sm:max-w-2xl lg:max-w-3xl p-0 flex flex-col overflow-hidden">
         {/* Header */}
         <div
-          className="p-6 border-b border-[rgba(15,23,42,0.06)] flex-shrink-0"
+          className="p-6 border-b border-border flex-shrink-0"
           style={{ background: `linear-gradient(135deg, ${typeConfig?.color}08, transparent)` }}
         >
           <div className="flex items-start justify-between mb-4">
             <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16 border-4 border-white card-shadow">
+              <Avatar className="h-16 w-16 border-4 border-card shadow-card">
                 <AvatarImage src={application.applicant.avatar} />
-                <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] text-xl font-bold">
+                <AvatarFallback className="bg-subtle text-foreground text-xl font-bold">
                   {getInitials(application.applicant.name)}
                 </AvatarFallback>
               </Avatar>
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <h2 className="text-xl font-bold text-[#0F172A]">{application.applicant.name}</h2>
+                  <h2 className="text-xl font-bold text-foreground">{application.applicant.name}</h2>
                   <button onClick={onToggleStar}>
                     <Star
                       size={20}
                       className={cn(
                         "transition-colors",
                         application.isStarred
-                          ? "fill-yellow-400 text-yellow-400"
-                          : "text-[#475569] hover:text-yellow-400"
+                          ? "fill-warning text-warning"
+                          : "text-muted-foreground hover:text-warning"
                       )}
                     />
                   </button>
@@ -2970,10 +2970,10 @@ const ApplicationDetailsSheet = ({
                     </TooltipProvider>
                   )}
                 </div>
-                <p className="text-[#475569] font-medium">{application.position}</p>
+                <p className="text-muted-foreground font-medium">{application.position}</p>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-xs text-[#475569] font-mono">{application.referenceNumber}</span>
-                  <span className="text-[#475569]">•</span>
+                  <span className="text-xs text-muted-foreground font-mono">{application.referenceNumber}</span>
+                  <span className="text-muted-foreground">•</span>
                   // Continuing from ApplicationDetailsSheet...
 
                   <span
@@ -3036,7 +3036,7 @@ const ApplicationDetailsSheet = ({
                   <DropdownMenuItem className="rounded-md">
                     <Archive size={14} className="mr-2" /> Archive
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="rounded-md text-red-600">
+                  <DropdownMenuItem className="rounded-md text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -3065,19 +3065,19 @@ const ApplicationDetailsSheet = ({
                     >
                       <config.icon size={14} className="mr-2" style={{ color: config.color }} />
                       {config.label}
-                      {application.status === key && <Check size={14} className="ml-auto text-[#0891B2]" />}
+                      {application.status === key && <Check size={14} className="ml-auto text-primary" />}
                     </DropdownMenuItem>
                   ))}
               </DropdownMenuContent>
             </DropdownMenu>
             <PriorityBadge priority={application.priority} />
             <Separator orientation="vertical" className="h-5" />
-            <div className="flex items-center gap-1 text-sm text-[#94A3B8]">
+            <div className="flex items-center gap-1 text-sm text-muted-foreground">
               <Clock size={14} />
               <span>Submitted {getRelativeTime(application.submittedAt)}</span>
             </div>
             <Separator orientation="vertical" className="h-5" />
-            <div className="flex items-center gap-1 text-sm text-[#94A3B8]">
+            <div className="flex items-center gap-1 text-sm text-muted-foreground">
               <Timer size={14} />
               <span>{application.totalDaysInPipeline || 0} days in pipeline</span>
             </div>
@@ -3088,22 +3088,22 @@ const ApplicationDetailsSheet = ({
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-4 p-3 bg-[#0891B2]/10 border border-[#22D3EE]/20 rounded-md flex items-center justify-between"
+              className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-md flex items-center justify-between"
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-[#0891B2]/20 rounded-md flex items-center justify-center">
-                  <CalendarDays size={20} className="text-[#0891B2]" />
+                <div className="w-10 h-10 bg-primary/20 rounded-md flex items-center justify-center">
+                  <CalendarDays size={20} className="text-primary" />
                 </div>
                 <div>
-                  <p className="font-semibold text-[#0F172A]">{upcomingInterview.title}</p>
-                  <p className="text-sm text-[#475569]">
+                  <p className="font-semibold text-foreground">{upcomingInterview.title}</p>
+                  <p className="text-sm text-muted-foreground">
                     {format(upcomingInterview.scheduledAt, "EEEE, MMMM d 'at' h:mm a")}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {upcomingInterview.meetingLink && (
-                  <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                  <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                     <Video size={14} className="mr-1" /> Join Meeting
                   </Button>
                 )}
@@ -3117,7 +3117,7 @@ const ApplicationDetailsSheet = ({
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-          <div className="px-6 border-b border-[rgba(15,23,42,0.06)] flex-shrink-0">
+          <div className="px-6 border-b border-border flex-shrink-0">
             <TabsList className="h-12 bg-transparent gap-1 p-0">
               {[
                 { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -3131,12 +3131,12 @@ const ApplicationDetailsSheet = ({
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
-                  className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-[#22D3EE] data-[state=active]:text-[#0891B2] rounded-none px-4 gap-2"
+                  className="data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary rounded-none px-4 gap-2"
                 >
                   <tab.icon size={14} />
                   {tab.label}
                   {tab.count !== undefined && tab.count > 0 && (
-                    <span className="px-1.5 py-0.5 bg-white/5 text-[#475569] text-[10px] rounded-full">
+                    <span className="px-1.5 py-0.5 bg-subtle text-muted-foreground text-[10px] rounded-full">
                       {tab.count}
                     </span>
                   )}
@@ -3147,67 +3147,67 @@ const ApplicationDetailsSheet = ({
 
           <ScrollArea className="flex-1">
             {/* Overview Tab */}
-            <TabsContent value="overview" className="p-4 md:p-6 space-y-4 md:space-y-6 m-0">
+            <TabsContent value="overview" className="page-shell m-0">
               {/* Quick Stats */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div className="p-4 bg-[#F8FAFC] rounded-md text-center">
+                <div className="p-4 bg-background rounded-md text-center">
                   <ScoreCircle score={application.scores.overall} size="default" showLabel={false} />
-                  <p className="text-xs text-[#94A3B8] mt-2">Overall Score</p>
+                  <p className="text-xs text-muted-foreground mt-2">Overall Score</p>
                 </div>
-                <div className="p-4 bg-[#F8FAFC] rounded-md text-center">
-                  <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{application.yearsOfExperience || 0}</p>
-                  <p className="text-xs text-[#94A3B8] mt-1">Years Experience</p>
+                <div className="p-4 bg-background rounded-md text-center">
+                  <p className="text-xl sm:text-2xl font-bold text-foreground">{application.yearsOfExperience || 0}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Years Experience</p>
                 </div>
-                <div className="p-4 bg-[#F8FAFC] rounded-md text-center">
-                  <p className="text-xl sm:text-2xl font-bold text-[#0891B2]">
+                <div className="p-4 bg-background rounded-md text-center">
+                  <p className="text-xl sm:text-2xl font-bold text-primary">
                     {application.expectedSalary ? formatCurrency(application.expectedSalary.min) : "N/A"}
                   </p>
-                  <p className="text-xs text-[#94A3B8] mt-1">Expected Salary</p>
+                  <p className="text-xs text-muted-foreground mt-1">Expected Salary</p>
                 </div>
-                <div className="p-4 bg-[#F8FAFC] rounded-md text-center">
-                  <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{application.noticePeriod || "N/A"}</p>
-                  <p className="text-xs text-[#94A3B8] mt-1">Notice Period</p>
+                <div className="p-4 bg-background rounded-md text-center">
+                  <p className="text-xl sm:text-2xl font-bold text-foreground">{application.noticePeriod || "N/A"}</p>
+                  <p className="text-xs text-muted-foreground mt-1">Notice Period</p>
                 </div>
               </div>
 
               {/* Contact Information */}
-              <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+              <Card className="rounded-md border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                    <User size={16} className="text-[#0891B2]" />
+                  <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <User size={16} className="text-primary" />
                     Contact Information
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md">
-                    <Mail size={18} className="text-[#475569]" />
+                  <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                    <Mail size={18} className="text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-xs text-[#475569]">Email</p>
-                      <p className="text-sm font-medium text-[#0F172A] truncate">{application.applicant.email}</p>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="text-sm font-medium text-foreground truncate">{application.applicant.email}</p>
                     </div>
                     <Button variant="ghost" size="icon" className="h-8 w-8 ml-auto flex-shrink-0">
-                      <Copy size={14} className="text-[#475569]" />
+                      <Copy size={14} className="text-muted-foreground" />
                     </Button>
                   </div>
-                  <div className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md">
-                    <Phone size={18} className="text-[#475569]" />
+                  <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                    <Phone size={18} className="text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-xs text-[#475569]">Phone</p>
-                      <p className="text-sm font-medium text-[#0F172A]">{application.applicant.phone || "N/A"}</p>
+                      <p className="text-xs text-muted-foreground">Phone</p>
+                      <p className="text-sm font-medium text-foreground">{application.applicant.phone || "N/A"}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md">
-                    <MapPin size={18} className="text-[#475569]" />
+                  <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                    <MapPin size={18} className="text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-xs text-[#475569]">Location</p>
-                      <p className="text-sm font-medium text-[#0F172A]">{application.applicant.location || "N/A"}</p>
+                      <p className="text-xs text-muted-foreground">Location</p>
+                      <p className="text-sm font-medium text-foreground">{application.applicant.location || "N/A"}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md">
-                    <Building2 size={18} className="text-[#475569]" />
+                  <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                    <Building2 size={18} className="text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="text-xs text-[#475569]">Current Company</p>
-                      <p className="text-sm font-medium text-[#0F172A]">{application.applicant.company || "N/A"}</p>
+                      <p className="text-xs text-muted-foreground">Current Company</p>
+                      <p className="text-sm font-medium text-foreground">{application.applicant.company || "N/A"}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -3215,10 +3215,10 @@ const ApplicationDetailsSheet = ({
 
               {/* Social Links */}
               {(application.applicant.linkedin || application.applicant.website || application.applicant.github) && (
-                <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+                <Card className="rounded-md border-border">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                      <LinkIcon size={16} className="text-[#0891B2]" />
+                    <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                      <LinkIcon size={16} className="text-primary" />
                       Links & Profiles
                     </CardTitle>
                   </CardHeader>
@@ -3228,21 +3228,21 @@ const ApplicationDetailsSheet = ({
                         <Button variant="outline" size="sm" className="rounded-md">
                           <Linkedin size={14} className="mr-2 text-[#0077B5]" />
                           LinkedIn
-                          <ExternalLink size={12} className="ml-2 text-[#475569]" />
+                          <ExternalLink size={12} className="ml-2 text-muted-foreground" />
                         </Button>
                       )}
                       {application.applicant.github && (
                         <Button variant="outline" size="sm" className="rounded-md">
                           <Github size={14} className="mr-2" />
                           GitHub
-                          <ExternalLink size={12} className="ml-2 text-[#475569]" />
+                          <ExternalLink size={12} className="ml-2 text-muted-foreground" />
                         </Button>
                       )}
                       {application.applicant.website && (
                         <Button variant="outline" size="sm" className="rounded-md">
-                          <Globe size={14} className="mr-2 text-[#94A3B8]" />
+                          <Globe size={14} className="mr-2 text-muted-foreground" />
                           Website
-                          <ExternalLink size={12} className="ml-2 text-[#475569]" />
+                          <ExternalLink size={12} className="ml-2 text-muted-foreground" />
                         </Button>
                       )}
                     </div>
@@ -3251,10 +3251,10 @@ const ApplicationDetailsSheet = ({
               )}
 
               {/* Evaluation Scores */}
-              <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+              <Card className="rounded-md border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                    <Target size={16} className="text-[#0891B2]" />
+                  <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <Target size={16} className="text-primary" />
                     Evaluation Scores
                   </CardTitle>
                 </CardHeader>
@@ -3269,12 +3269,12 @@ const ApplicationDetailsSheet = ({
                     <div className="flex items-center gap-3">
                       <ScoreCircle score={application.scores.overall} size="large" showLabel={false} />
                       <div>
-                        <p className="font-semibold text-[#0F172A]">Overall Score</p>
-                        <p className="text-sm text-[#94A3B8]">{getScoreLabel(application.scores.overall)}</p>
+                        <p className="font-semibold text-foreground">Overall Score</p>
+                        <p className="text-sm text-muted-foreground">{getScoreLabel(application.scores.overall)}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm text-[#94A3B8]">Rating:</span>
+                      <span className="text-sm text-muted-foreground">Rating:</span>
                       <RatingStars
                         rating={application.rating}
                         onChange={(rating) => onUpdate({ rating })}
@@ -3287,10 +3287,10 @@ const ApplicationDetailsSheet = ({
 
               {/* Skills */}
               {application.skills && application.skills.length > 0 && (
-                <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+                <Card className="rounded-md border-border">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                      <Zap size={16} className="text-[#0891B2]" />
+                    <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                      <Zap size={16} className="text-primary" />
                       Skills
                     </CardTitle>
                   </CardHeader>
@@ -3304,12 +3304,12 @@ const ApplicationDetailsSheet = ({
                                 className={cn(
                                   "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
                                   skill.level === "expert"
-                                    ? "bg-[#0891B2]/20 text-[#0891B2]"
+                                    ? "bg-primary/20 text-primary"
                                     : skill.level === "advanced"
-                                      ? "bg-blue-100 text-blue-700"
+                                      ? "bg-info text-info"
                                       : skill.level === "intermediate"
-                                        ? "bg-amber-100 text-amber-700"
-                                        : "bg-white/5 text-[#475569]"
+                                        ? "bg-warning text-warning"
+                                        : "bg-subtle text-muted-foreground"
                                 )}
                               >
                                 {skill.name}
@@ -3327,14 +3327,14 @@ const ApplicationDetailsSheet = ({
               )}
 
               {/* Tags */}
-              <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+              <Card className="rounded-md border-border">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
-                    <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                      <Tags size={16} className="text-[#0891B2]" />
+                    <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                      <Tags size={16} className="text-primary" />
                       Tags
                     </CardTitle>
-                    <Button variant="ghost" size="sm" className="rounded-md text-[#0891B2]">
+                    <Button variant="ghost" size="sm" className="rounded-md text-primary">
                       <Plus size={14} className="mr-1" /> Add Tag
                     </Button>
                   </div>
@@ -3344,42 +3344,42 @@ const ApplicationDetailsSheet = ({
                     {application.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="inline-flex items-center gap-1 px-3 py-1 bg-white/5 text-slate-200 text-sm rounded-full group"
+                        className="inline-flex items-center gap-1 px-3 py-1 bg-subtle text-border text-sm rounded-full group"
                       >
                         {tag}
                         <button className="opacity-0 group-hover:opacity-100 transition-opacity">
-                          <X size={12} className="text-[#475569] hover:text-red-500" />
+                          <X size={12} className="text-muted-foreground hover:text-destructive" />
                         </button>
                       </span>
                     ))}
                     {application.tags.length === 0 && (
-                      <span className="text-sm text-[#475569]">No tags added</span>
+                      <span className="text-sm text-muted-foreground">No tags added</span>
                     )}
                   </div>
                 </CardContent>
               </Card>
 
               {/* Assignment */}
-              <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+              <Card className="rounded-md border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                    <UserCheck size={16} className="text-[#0891B2]" />
+                  <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <UserCheck size={16} className="text-primary" />
                     Assignment
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   {application.assignedTo ? (
-                    <div className="flex items-center justify-between p-3 bg-[#F8FAFC] rounded-md">
+                    <div className="flex items-center justify-between p-3 bg-background rounded-md">
                       <div className="flex items-center gap-3">
                         <Avatar className="h-10 w-10">
                           <AvatarImage src={application.assignedToAvatar} />
-                          <AvatarFallback className="bg-slate-200">
+                          <AvatarFallback className="bg-border">
                             {getInitials(application.assignedTo)}
                           </AvatarFallback>
                         </Avatar>
                         <div>
-                          <p className="font-medium text-[#0F172A]">{application.assignedTo}</p>
-                          <p className="text-xs text-[#94A3B8]">Recruiter</p>
+                          <p className="font-medium text-foreground">{application.assignedTo}</p>
+                          <p className="text-xs text-muted-foreground">Recruiter</p>
                         </div>
                       </div>
                       <Button variant="outline" size="sm" className="rounded-md">
@@ -3394,23 +3394,23 @@ const ApplicationDetailsSheet = ({
                   )}
 
                   {application.collaborators && application.collaborators.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-                      <p className="text-sm text-[#94A3B8] mb-3">Collaborators</p>
+                    <div className="mt-4 pt-4 border-t border-border">
+                      <p className="text-sm text-muted-foreground mb-3">Collaborators</p>
                       <div className="flex items-center gap-2">
                         {application.collaborators.map((collab) => (
                           <TooltipProvider key={collab.id}>
                             <Tooltip>
                               <TooltipTrigger>
-                                <Avatar className="h-8 w-8 border-2 border-white">
+                                <Avatar className="h-8 w-8 border-2 border-card">
                                   <AvatarImage src={collab.avatar} />
-                                  <AvatarFallback className="text-xs bg-slate-200">
+                                  <AvatarFallback className="text-xs bg-border">
                                     {getInitials(collab.name)}
                                   </AvatarFallback>
                                 </Avatar>
                               </TooltipTrigger>
                               <TooltipContent>
                                 <p>{collab.name}</p>
-                                <p className="text-xs text-[#475569]">{collab.role}</p>
+                                <p className="text-xs text-muted-foreground">{collab.role}</p>
                               </TooltipContent>
                             </Tooltip>
                           </TooltipProvider>
@@ -3425,42 +3425,42 @@ const ApplicationDetailsSheet = ({
               </Card>
 
               {/* Meta Information */}
-              <Card className="rounded-md border-[rgba(15,23,42,0.06)]">
+              <Card className="rounded-md border-border">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-semibold text-[#0F172A] flex items-center gap-2">
-                    <Info size={16} className="text-[#0891B2]" />
+                  <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
+                    <Info size={16} className="text-primary" />
                     Additional Information
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div>
-                      <p className="text-[#475569]">Source</p>
-                      <p className="font-medium text-[#0F172A]">{application.source}</p>
+                      <p className="text-muted-foreground">Source</p>
+                      <p className="font-medium text-foreground">{application.source}</p>
                     </div>
                     <div>
-                      <p className="text-[#475569]">Department</p>
-                      <p className="font-medium text-[#0F172A]">{application.department || "N/A"}</p>
+                      <p className="text-muted-foreground">Department</p>
+                      <p className="font-medium text-foreground">{application.department || "N/A"}</p>
                     </div>
                     <div>
-                      <p className="text-[#475569]">Work Type</p>
-                      <p className="font-medium text-[#0F172A] capitalize">{application.workType || "N/A"}</p>
+                      <p className="text-muted-foreground">Work Type</p>
+                      <p className="font-medium text-foreground capitalize">{application.workType || "N/A"}</p>
                     </div>
                     <div>
-                      <p className="text-[#475569]">Employment Type</p>
-                      <p className="font-medium text-[#0F172A] capitalize">
+                      <p className="text-muted-foreground">Employment Type</p>
+                      <p className="font-medium text-foreground capitalize">
                         {application.employmentType?.replace("_", " ") || "N/A"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[#475569]">Submitted</p>
-                      <p className="font-medium text-[#0F172A]">
+                      <p className="text-muted-foreground">Submitted</p>
+                      <p className="font-medium text-foreground">
                         {format(application.submittedAt, "MMM d, yyyy 'at' h:mm a")}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[#475569]">Last Updated</p>
-                      <p className="font-medium text-[#0F172A]">
+                      <p className="text-muted-foreground">Last Updated</p>
+                      <p className="font-medium text-foreground">
                         {format(application.lastUpdated, "MMM d, yyyy 'at' h:mm a")}
                       </p>
                     </div>
@@ -3472,10 +3472,10 @@ const ApplicationDetailsSheet = ({
             {/* Documents Tab */}
             <TabsContent value="documents" className="p-6 space-y-4 m-0">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">
+                <h3 className="font-semibold text-foreground">
                   Documents ({application.documents.length})
                 </h3>
-                <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                   <Upload size={14} className="mr-2" /> Upload
                 </Button>
               </div>
@@ -3485,36 +3485,36 @@ const ApplicationDetailsSheet = ({
                   {application.documents.map((doc) => (
                     <div
                       key={doc.id}
-                      className="flex items-center gap-4 p-4 bg-[#F8FAFC] rounded-md hover:bg-white/10 transition-colors group"
+                      className="flex items-center gap-4 p-4 bg-background rounded-md hover:bg-brand-hover transition-colors group"
                     >
                       <div
                         className={cn(
                           "w-12 h-12 rounded-md flex items-center justify-center",
                           doc.category === "resume"
-                            ? "bg-blue-100"
+                            ? "bg-info"
                             : doc.category === "cover_letter"
-                              ? "bg-purple-100"
+                              ? "bg-primary"
                               : doc.category === "portfolio"
-                                ? "bg-pink-100"
-                                : "bg-slate-200"
+                                ? "bg-primary"
+                                : "bg-border"
                         )}
                       >
                         <FileText
                           size={24}
                           className={cn(
                             doc.category === "resume"
-                              ? "text-[#0891B2]"
+                              ? "text-primary"
                               : doc.category === "cover_letter"
-                                ? "text-purple-600"
+                                ? "text-primary"
                                 : doc.category === "portfolio"
-                                  ? "text-pink-600"
-                                  : "text-[#94A3B8]"
+                                  ? "text-primary"
+                                  : "text-muted-foreground"
                           )}
                         />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-[#0F172A] truncate">{doc.name}</p>
-                        <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                        <p className="font-medium text-foreground truncate">{doc.name}</p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <span className="capitalize">{doc.category.replace("_", " ")}</span>
                           <span>•</span>
                           <span>{formatFileSize(doc.size)}</span>
@@ -3523,7 +3523,7 @@ const ApplicationDetailsSheet = ({
                           {doc.isVerified && (
                             <>
                               <span>•</span>
-                              <span className="flex items-center gap-1 text-green-600">
+                              <span className="flex items-center gap-1 text-success">
                                 <CheckCircle2 size={12} /> Verified
                               </span>
                             </>
@@ -3535,7 +3535,7 @@ const ApplicationDetailsSheet = ({
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                                <Eye size={16} className="text-[#475569]" />
+                                <Eye size={16} className="text-muted-foreground" />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>Preview</TooltipContent>
@@ -3543,7 +3543,7 @@ const ApplicationDetailsSheet = ({
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                                <Download size={16} className="text-[#475569]" />
+                                <Download size={16} className="text-muted-foreground" />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>Download</TooltipContent>
@@ -3551,7 +3551,7 @@ const ApplicationDetailsSheet = ({
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                                <Trash2 size={16} className="text-[#475569] hover:text-red-500" />
+                                <Trash2 size={16} className="text-muted-foreground hover:text-destructive" />
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent>Delete</TooltipContent>
@@ -3567,7 +3567,7 @@ const ApplicationDetailsSheet = ({
                   title="No documents"
                   description="No documents have been uploaded for this application yet."
                   action={
-                    <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                    <Button className="rounded-md bg-primary hover:bg-brand-active">
                       <Upload size={16} className="mr-2" /> Upload Document
                     </Button>
                   }
@@ -3578,10 +3578,10 @@ const ApplicationDetailsSheet = ({
             {/* Interviews Tab */}
             <TabsContent value="interviews" className="p-6 space-y-4 m-0">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">
+                <h3 className="font-semibold text-foreground">
                   Interviews ({application.interviews.length})
                 </h3>
-                <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                   <Plus size={14} className="mr-2" /> Schedule Interview
                 </Button>
               </div>
@@ -3589,17 +3589,17 @@ const ApplicationDetailsSheet = ({
               {application.interviews.length > 0 ? (
                 <div className="space-y-4">
                   {application.interviews.map((interview) => (
-                    <Card key={interview.id} className="rounded-md border-[rgba(15,23,42,0.06)] overflow-hidden">
+                    <Card key={interview.id} className="rounded-md border-border overflow-hidden">
                       <div
                         className={cn(
                           "h-1",
                           interview.status === "scheduled" || interview.status === "confirmed"
-                            ? "bg-[#0891B2]"
+                            ? "bg-primary"
                             : interview.status === "completed"
-                              ? "bg-green-500"
+                              ? "bg-success"
                               : interview.status === "cancelled"
-                                ? "bg-red-500"
-                                : "bg-slate-300"
+                                ? "bg-destructive"
+                                : "bg-border"
                         )}
                       />
                       <CardContent className="p-4">
@@ -3609,42 +3609,42 @@ const ApplicationDetailsSheet = ({
                               className={cn(
                                 "w-10 h-10 rounded-md flex items-center justify-center",
                                 interview.type === "video"
-                                  ? "bg-blue-100"
+                                  ? "bg-info"
                                   : interview.type === "phone"
-                                    ? "bg-green-100"
+                                    ? "bg-success"
                                     : interview.type === "technical"
-                                      ? "bg-purple-100"
-                                      : "bg-white/5"
+                                      ? "bg-primary"
+                                      : "bg-subtle"
                               )}
                             >
                               {interview.type === "video" ? (
-                                <Video size={20} className="text-[#0891B2]" />
+                                <Video size={20} className="text-primary" />
                               ) : interview.type === "phone" ? (
-                                <Phone size={20} className="text-green-600" />
+                                <Phone size={20} className="text-success" />
                               ) : interview.type === "technical" ? (
-                                <Code size={20} className="text-purple-600" />
+                                <Code size={20} className="text-primary" />
                               ) : (
-                                <Users size={20} className="text-[#475569]" />
+                                <Users size={20} className="text-muted-foreground" />
                               )}
                             </div>
                             <div>
-                              <h4 className="font-semibold text-[#0F172A]">{interview.title}</h4>
-                              <p className="text-sm text-[#94A3B8]">
+                              <h4 className="font-semibold text-foreground">{interview.title}</h4>
+                              <p className="text-sm text-muted-foreground">
                                 {format(interview.scheduledAt, "EEEE, MMMM d, yyyy 'at' h:mm a")}
                               </p>
-                              <p className="text-xs text-[#475569] mt-1">{interview.duration} minutes</p>
+                              <p className="text-xs text-muted-foreground mt-1">{interview.duration} minutes</p>
                             </div>
                           </div>
                           <span
                             className={cn(
                               "px-2 py-1 rounded-md text-xs font-medium capitalize",
                               interview.status === "scheduled" || interview.status === "confirmed"
-                                ? "bg-[#0891B2]/10 text-[#0891B2]"
+                                ? "bg-primary/10 text-primary"
                                 : interview.status === "completed"
-                                  ? "bg-green-100 text-green-700"
+                                  ? "bg-success text-success"
                                   : interview.status === "cancelled"
-                                    ? "bg-red-100 text-red-700"
-                                    : "bg-white/5 text-[#475569]"
+                                    ? "bg-destructive text-destructive"
+                                    : "bg-subtle text-muted-foreground"
                             )}
                           >
                             {interview.status.replace("_", " ")}
@@ -3652,23 +3652,23 @@ const ApplicationDetailsSheet = ({
                         </div>
 
                         {/* Interviewers */}
-                        <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-                          <p className="text-xs text-[#475569] mb-2">Interviewers</p>
+                        <div className="mt-4 pt-4 border-t border-border">
+                          <p className="text-xs text-muted-foreground mb-2">Interviewers</p>
                           <div className="flex items-center gap-2">
                             {interview.interviewers.map((interviewer) => (
                               <TooltipProvider key={interviewer.id}>
                                 <Tooltip>
                                   <TooltipTrigger>
-                                    <Avatar className="h-8 w-8 border-2 border-white">
+                                    <Avatar className="h-8 w-8 border-2 border-card">
                                       <AvatarImage src={interviewer.avatar} />
-                                      <AvatarFallback className="text-xs bg-slate-200">
+                                      <AvatarFallback className="text-xs bg-border">
                                         {getInitials(interviewer.name)}
                                       </AvatarFallback>
                                     </Avatar>
                                   </TooltipTrigger>
                                   <TooltipContent>
                                     <p>{interviewer.name}</p>
-                                    <p className="text-xs text-[#475569]">{interviewer.role}</p>
+                                    <p className="text-xs text-muted-foreground">{interviewer.role}</p>
                                   </TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
@@ -3678,12 +3678,12 @@ const ApplicationDetailsSheet = ({
 
                         {/* Feedback (if completed) */}
                         {interview.status === "completed" && interview.feedback && interview.feedback.length > 0 && (
-                          <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-                            <p className="text-xs text-[#475569] mb-2">Feedback</p>
+                          <div className="mt-4 pt-4 border-t border-border">
+                            <p className="text-xs text-muted-foreground mb-2">Feedback</p>
                             {interview.feedback.map((fb) => (
-                              <div key={fb.id} className="p-3 bg-[#F8FAFC] rounded-md">
+                              <div key={fb.id} className="p-3 bg-background rounded-md">
                                 <div className="flex items-center justify-between mb-2">
-                                  <span className="text-sm font-medium text-[#0F172A]">
+                                  <span className="text-sm font-medium text-foreground">
                                     {fb.interviewerName}
                                   </span>
                                   <div className="flex items-center gap-2">
@@ -3692,19 +3692,19 @@ const ApplicationDetailsSheet = ({
                                       className={cn(
                                         "px-2 py-0.5 rounded text-xs font-medium capitalize",
                                         fb.recommendation === "strong_yes"
-                                          ? "bg-green-100 text-green-700"
+                                          ? "bg-success text-success"
                                           : fb.recommendation === "yes"
-                                            ? "bg-[#0891B2]/10 text-[#0891B2]"
+                                            ? "bg-primary/10 text-primary"
                                             : fb.recommendation === "neutral"
-                                              ? "bg-amber-100 text-amber-700"
-                                              : "bg-red-100 text-red-700"
+                                              ? "bg-warning text-warning"
+                                              : "bg-destructive text-destructive"
                                       )}
                                     >
                                       {fb.recommendation.replace("_", " ")}
                                     </span>
                                   </div>
                                 </div>
-                                <p className="text-sm text-[#475569]">{fb.comments}</p>
+                                <p className="text-sm text-muted-foreground">{fb.comments}</p>
                               </div>
                             ))}
                           </div>
@@ -3713,7 +3713,7 @@ const ApplicationDetailsSheet = ({
                         {/* Actions */}
                         <div className="mt-4 flex items-center gap-2">
                           {interview.meetingLink && interview.status === "scheduled" && (
-                            <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                            <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                               <Video size={14} className="mr-1" /> Join
                             </Button>
                           )}
@@ -3721,7 +3721,7 @@ const ApplicationDetailsSheet = ({
                             <Pencil size={14} className="mr-1" /> Edit
                           </Button>
                           {interview.status === "scheduled" && (
-                            <Button variant="outline" size="sm" className="rounded-md text-red-600">
+                            <Button variant="outline" size="sm" className="rounded-md text-destructive">
                               <X size={14} className="mr-1" /> Cancel
                             </Button>
                           )}
@@ -3736,7 +3736,7 @@ const ApplicationDetailsSheet = ({
                   title="No interviews scheduled"
                   description="No interviews have been scheduled for this application yet."
                   action={
-                    <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                    <Button className="rounded-md bg-primary hover:bg-brand-active">
                       <Plus size={16} className="mr-2" /> Schedule Interview
                     </Button>
                   }
@@ -3747,10 +3747,10 @@ const ApplicationDetailsSheet = ({
             {/* Assessments Tab */}
             <TabsContent value="assessments" className="p-6 space-y-4 m-0">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">
+                <h3 className="font-semibold text-foreground">
                   Assessments ({application.assessments.length})
                 </h3>
-                <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                   <Plus size={14} className="mr-2" /> Send Assessment
                 </Button>
               </div>
@@ -3758,7 +3758,7 @@ const ApplicationDetailsSheet = ({
               {application.assessments.length > 0 ? (
                 <div className="space-y-4">
                   {application.assessments.map((assessment) => (
-                    <Card key={assessment.id} className="rounded-md border-[rgba(15,23,42,0.06)]">
+                    <Card key={assessment.id} className="rounded-md border-border">
                       <CardContent className="p-4">
                         <div className="flex items-start justify-between">
                           <div className="flex items-start gap-3">
@@ -3766,33 +3766,33 @@ const ApplicationDetailsSheet = ({
                               className={cn(
                                 "w-10 h-10 rounded-md flex items-center justify-center",
                                 assessment.type === "technical"
-                                  ? "bg-blue-100"
+                                  ? "bg-info"
                                   : assessment.type === "personality"
-                                    ? "bg-purple-100"
+                                    ? "bg-primary"
                                     : assessment.type === "cognitive"
-                                      ? "bg-amber-100"
-                                      : "bg-white/5"
+                                      ? "bg-warning"
+                                      : "bg-subtle"
                               )}
                             >
                               <ClipboardCheck
                                 size={20}
                                 className={cn(
                                   assessment.type === "technical"
-                                    ? "text-[#0891B2]"
+                                    ? "text-primary"
                                     : assessment.type === "personality"
-                                      ? "text-purple-600"
+                                      ? "text-primary"
                                       : assessment.type === "cognitive"
-                                        ? "text-amber-600"
-                                        : "text-[#475569]"
+                                        ? "text-warning"
+                                        : "text-muted-foreground"
                                 )}
                               />
                             </div>
                             <div>
-                              <h4 className="font-semibold text-[#0F172A]">{assessment.name}</h4>
+                              <h4 className="font-semibold text-foreground">{assessment.name}</h4>
                               {assessment.provider && (
-                                <p className="text-sm text-[#94A3B8]">via {assessment.provider}</p>
+                                <p className="text-sm text-muted-foreground">via {assessment.provider}</p>
                               )}
-                              <p className="text-xs text-[#475569] mt-1">
+                              <p className="text-xs text-muted-foreground mt-1">
                                 Sent {format(assessment.sentAt, "MMM d, yyyy")}
                               </p>
                             </div>
@@ -3801,12 +3801,12 @@ const ApplicationDetailsSheet = ({
                             className={cn(
                               "px-2 py-1 rounded-md text-xs font-medium capitalize",
                               assessment.status === "completed"
-                                ? "bg-green-100 text-green-700"
+                                ? "bg-success text-success"
                                 : assessment.status === "in_progress"
-                                  ? "bg-blue-100 text-blue-700"
+                                  ? "bg-info text-info"
                                   : assessment.status === "pending"
-                                    ? "bg-amber-100 text-amber-700"
-                                    : "bg-red-100 text-red-700"
+                                    ? "bg-warning text-warning"
+                                    : "bg-destructive text-destructive"
                             )}
                           >
                             {assessment.status.replace("_", " ")}
@@ -3814,18 +3814,18 @@ const ApplicationDetailsSheet = ({
                         </div>
 
                         {assessment.status === "completed" && assessment.score !== undefined && (
-                          <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+                          <div className="mt-4 pt-4 border-t border-border">
                             <div className="flex items-center justify-between">
                               <div>
-                                <p className="text-sm text-[#94A3B8]">Score</p>
+                                <p className="text-sm text-muted-foreground">Score</p>
                                 <p className="text-xl sm:text-2xl font-bold" style={{ color: getScoreColor(assessment.score) }}>
                                   {assessment.score}/{assessment.maxScore}
                                 </p>
                               </div>
                               {assessment.percentile && (
                                 <div className="text-right">
-                                  <p className="text-sm text-[#94A3B8]">Percentile</p>
-                                  <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{assessment.percentile}%</p>
+                                  <p className="text-sm text-muted-foreground">Percentile</p>
+                                  <p className="text-xl sm:text-2xl font-bold text-foreground">{assessment.percentile}%</p>
                                 </div>
                               )}
                             </div>
@@ -3842,7 +3842,7 @@ const ApplicationDetailsSheet = ({
                             <Button variant="outline" size="sm" className="rounded-md">
                               <Send size={14} className="mr-1" /> Resend
                             </Button>
-                            <Button variant="outline" size="sm" className="rounded-md text-red-600">
+                            <Button variant="outline" size="sm" className="rounded-md text-destructive">
                               <X size={14} className="mr-1" /> Cancel
                             </Button>
                           </div>
@@ -3857,7 +3857,7 @@ const ApplicationDetailsSheet = ({
                   title="No assessments"
                   description="No assessments have been sent to this candidate yet."
                   action={
-                    <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                    <Button className="rounded-md bg-primary hover:bg-brand-active">
                       <Plus size={16} className="mr-2" /> Send Assessment
                     </Button>
                   }
@@ -3868,10 +3868,10 @@ const ApplicationDetailsSheet = ({
             {/* Notes Tab */}
             <TabsContent value="notes" className="p-6 space-y-4 m-0">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">Notes ({application.notes.length})</h3>
+                <h3 className="font-semibold text-foreground">Notes ({application.notes.length})</h3>
                 <Button
                   size="sm"
-                  className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]"
+                  className="rounded-md bg-primary hover:bg-brand-active"
                   onClick={() => setIsAddingNote(true)}
                 >
                   <Plus size={14} className="mr-2" /> Add Note
@@ -3885,7 +3885,7 @@ const ApplicationDetailsSheet = ({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="bg-[#F8FAFC] rounded-md p-4 mb-4"
+                    className="bg-background rounded-md p-4 mb-4"
                   >
                     <Textarea
                       placeholder="Write your note..."
@@ -3896,7 +3896,7 @@ const ApplicationDetailsSheet = ({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Checkbox id="privateNote" />
-                        <Label htmlFor="privateNote" className="text-sm text-[#475569]">
+                        <Label htmlFor="privateNote" className="text-sm text-muted-foreground">
                           Private note (only visible to you)
                         </Label>
                       </div>
@@ -3906,7 +3906,7 @@ const ApplicationDetailsSheet = ({
                         </Button>
                         <Button
                           size="sm"
-                          className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]"
+                          className="rounded-md bg-primary hover:bg-brand-active"
                           onClick={handleAddNote}
                           disabled={!newNote.trim()}
                         >
@@ -3927,35 +3927,35 @@ const ApplicationDetailsSheet = ({
                       animate={{ opacity: 1, y: 0 }}
                       className={cn(
                         "p-4 rounded-md border",
-                        note.isPinned ? "bg-amber-50 border-amber-200" : "bg-white border-[rgba(15,23,42,0.06)]"
+                        note.isPinned ? "bg-warning border-warning" : "bg-card border-border"
                       )}
                     >
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center gap-3">
                           <Avatar className="h-8 w-8">
                             <AvatarImage src={note.authorAvatar} />
-                            <AvatarFallback className="text-xs bg-slate-200">
+                            <AvatarFallback className="text-xs bg-border">
                               {getInitials(note.author)}
                             </AvatarFallback>
                           </Avatar>
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="font-medium text-sm text-[#0F172A]">{note.author}</span>
+                              <span className="font-medium text-sm text-foreground">{note.author}</span>
                               {note.authorRole && (
-                                <span className="text-xs text-[#475569]">{note.authorRole}</span>
+                                <span className="text-xs text-muted-foreground">{note.authorRole}</span>
                               )}
                               {note.isPrivate && (
-                                <span className="flex items-center gap-1 text-xs text-amber-600">
+                                <span className="flex items-center gap-1 text-xs text-warning">
                                   <Lock size={10} /> Private
                                 </span>
                               )}
                               {note.isPinned && (
-                                <span className="flex items-center gap-1 text-xs text-amber-600">
+                                <span className="flex items-center gap-1 text-xs text-warning">
                                   <Bookmark size={10} /> Pinned
                                 </span>
                               )}
                             </div>
-                            <span className="text-xs text-[#475569]">
+                            <span className="text-xs text-muted-foreground">
                               {format(note.createdAt, "MMM d, yyyy 'at' h:mm a")}
                             </span>
                           </div>
@@ -3963,7 +3963,7 @@ const ApplicationDetailsSheet = ({
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md">
-                              <MoreHorizontal size={14} className="text-[#475569]" />
+                              <MoreHorizontal size={14} className="text-muted-foreground" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="rounded-md">
@@ -3974,13 +3974,13 @@ const ApplicationDetailsSheet = ({
                               <Bookmark size={14} className="mr-2" /> {note.isPinned ? "Unpin" : "Pin"}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem className="rounded-md text-red-600">
+                            <DropdownMenuItem className="rounded-md text-destructive">
                               <Trash2 size={14} className="mr-2" /> Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
-                      <p className="text-sm text-slate-200 whitespace-pre-wrap">{note.content}</p>
+                      <p className="text-sm text-border whitespace-pre-wrap">{note.content}</p>
                     </motion.div>
                   ))}
                 </div>
@@ -3991,7 +3991,7 @@ const ApplicationDetailsSheet = ({
                   description="No notes have been added to this application yet."
                   action={
                     <Button
-                      className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]"
+                      className="rounded-md bg-primary hover:bg-brand-active"
                       onClick={() => setIsAddingNote(true)}
                     >
                       <Plus size={16} className="mr-2" /> Add Note
@@ -4003,10 +4003,10 @@ const ApplicationDetailsSheet = ({
 
             {/* Activity Tab */}
             <TabsContent value="activity" className="p-6 m-0">
-              <h3 className="font-semibold text-[#0F172A] mb-4">Activity Timeline</h3>
+              <h3 className="font-semibold text-foreground mb-4">Activity Timeline</h3>
               {application.activities.length > 0 ? (
                 <div className="relative">
-                  <div className="absolute left-4 top-0 bottom-0 w-px bg-slate-200" />
+                  <div className="absolute left-4 top-0 bottom-0 w-px bg-border" />
                   <div className="space-y-6">
                     {application.activities.map((activity, index) => (
                       <motion.div
@@ -4018,45 +4018,45 @@ const ApplicationDetailsSheet = ({
                       >
                         <div
                           className={cn(
-                            "absolute left-0 w-8 h-8 rounded-full flex items-center justify-center border-2 border-white",
+                            "absolute left-0 w-8 h-8 rounded-full flex items-center justify-center border-2 border-card",
                             activity.type === "status_change"
-                              ? "bg-blue-100"
+                              ? "bg-info"
                               : activity.type === "note_added"
-                                ? "bg-purple-100"
+                                ? "bg-primary"
                                 : activity.type === "interview_scheduled"
-                                  ? "bg-[#0891B2]/20"
+                                  ? "bg-primary/20"
                                   : activity.type === "document_uploaded"
-                                    ? "bg-amber-100"
-                                    : "bg-white/5"
+                                    ? "bg-warning"
+                                    : "bg-subtle"
                           )}
                         >
                           {activity.type === "status_change" ? (
-                            <RefreshCw size={14} className="text-[#0891B2]" />
+                            <RefreshCw size={14} className="text-primary" />
                           ) : activity.type === "note_added" ? (
-                            <MessageSquare size={14} className="text-purple-600" />
+                            <MessageSquare size={14} className="text-primary" />
                           ) : activity.type === "interview_scheduled" ? (
-                            <CalendarDays size={14} className="text-[#0891B2]" />
+                            <CalendarDays size={14} className="text-primary" />
                           ) : activity.type === "document_uploaded" ? (
-                            <Upload size={14} className="text-amber-600" />
+                            <Upload size={14} className="text-warning" />
                           ) : (
-                            <Activity size={14} className="text-[#475569]" />
+                            <Activity size={14} className="text-muted-foreground" />
                           )}
                         </div>
                         <div className="flex-1 pb-6">
-                          <p className="text-sm text-[#0F172A]">{activity.description}</p>
-                          <div className="flex items-center gap-2 mt-1 text-xs text-[#475569]">
+                          <p className="text-sm text-foreground">{activity.description}</p>
+                          <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                             <span>{activity.user}</span>
                             <span>•</span>
                             <span>{format(activity.timestamp, "MMM d, yyyy 'at' h:mm a")}</span>
                           </div>
                           {activity.changes && activity.changes.length > 0 && (
-                            <div className="mt-2 p-2 bg-[#F8FAFC] rounded-md text-xs">
+                            <div className="mt-2 p-2 bg-background rounded-md text-xs">
                               {activity.changes.map((change, i) => (
                                 <div key={i} className="flex items-center gap-2">
-                                  <span className="text-[#94A3B8]">{change.field}:</span>
-                                  <span className="text-red-500 line-through">{String(change.from)}</span>
-                                  <ArrowRight size={12} className="text-[#475569]" />
-                                  <span className="text-green-600">{String(change.to)}</span>
+                                  <span className="text-muted-foreground">{change.field}:</span>
+                                  <span className="text-destructive line-through">{String(change.from)}</span>
+                                  <ArrowRight size={12} className="text-muted-foreground" />
+                                  <span className="text-success">{String(change.to)}</span>
                                 </div>
                               ))}
                             </div>
@@ -4078,10 +4078,10 @@ const ApplicationDetailsSheet = ({
             {/* Emails Tab */}
             <TabsContent value="emails" className="p-6 space-y-4 m-0">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">
+                <h3 className="font-semibold text-foreground">
                   Emails ({application.emailThreads.length})
                 </h3>
-                <Button size="sm" className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                <Button size="sm" className="rounded-md bg-primary hover:bg-brand-active">
                   <Send size={14} className="mr-2" /> Compose Email
                 </Button>
               </div>
@@ -4092,35 +4092,35 @@ const ApplicationDetailsSheet = ({
                     <Card
                       key={thread.id}
                       className={cn(
-                        "rounded-md border-[rgba(15,23,42,0.06)] cursor-pointer hover:border-[#22D3EE]/30 transition-colors",
-                        !thread.isRead && "border-l-4 border-l-[#22D3EE]"
+                        "rounded-md border-border cursor-pointer hover:border-primary/30 transition-colors",
+                        !thread.isRead && "border-l-4 border-l-primary"
                       )}
                     >
                       <CardContent className="p-4">
                         <div className="flex items-start justify-between">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
-                              {thread.isStarred && <Star size={14} className="fill-yellow-400 text-yellow-400" />}
+                              {thread.isStarred && <Star size={14} className="fill-warning text-warning" />}
                               <h4
                                 className={cn(
                                   "truncate",
-                                  thread.isRead ? "text-[#475569]" : "font-semibold text-[#0F172A]"
+                                  thread.isRead ? "text-muted-foreground" : "font-semibold text-foreground"
                                 )}
                               >
                                 {thread.subject}
                               </h4>
                             </div>
-                            <p className="text-sm text-[#94A3B8] truncate">
+                            <p className="text-sm text-muted-foreground truncate">
                               {thread.messages[thread.messages.length - 1]?.body.substring(0, 100)}...
                             </p>
                           </div>
                           <div className="flex flex-col items-end gap-1 ml-4 flex-shrink-0">
-                            <span className="text-xs text-[#475569]">
+                            <span className="text-xs text-muted-foreground">
                               {getRelativeTime(thread.lastMessageAt)}
                             </span>
                             <div className="flex items-center gap-1">
                               {thread.messages.length > 1 && (
-                                <span className="text-xs bg-white/5 px-1.5 py-0.5 rounded">
+                                <span className="text-xs bg-subtle px-1.5 py-0.5 rounded">
                                   {thread.messages.length}
                                 </span>
                               )}
@@ -4137,7 +4137,7 @@ const ApplicationDetailsSheet = ({
                   title="No emails"
                   description="No emails have been exchanged with this candidate yet."
                   action={
-                    <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                    <Button className="rounded-md bg-primary hover:bg-brand-active">
                       <Send size={16} className="mr-2" /> Compose Email
                     </Button>
                   }
@@ -4148,7 +4148,7 @@ const ApplicationDetailsSheet = ({
         </Tabs>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-[rgba(15,23,42,0.06)] flex items-center justify-between bg-white flex-shrink-0">
+        <div className="p-4 border-t border-border flex items-center justify-between bg-card flex-shrink-0">
           <div className="flex items-center gap-2">
             <Button variant="outline" className="rounded-md" onClick={onClose}>
               Close
@@ -4158,7 +4158,7 @@ const ApplicationDetailsSheet = ({
             <Button variant="outline" className="rounded-md">
               <Mail size={16} className="mr-2" /> Send Email
             </Button>
-            <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+            <Button className="rounded-md bg-primary hover:bg-brand-active">
               <CalendarDays size={16} className="mr-2" /> Schedule Interview
             </Button>
           </div>
@@ -4185,14 +4185,14 @@ const BulkActionsBar = ({
       exit={{ opacity: 0, y: 20 }}
       className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50"
     >
-      <div className="bg-[#F8FAFC] text-[#0F172A] rounded-md px-6 py-3 card-shadow flex items-center gap-4">
+      <div className="bg-background text-foreground rounded-md px-6 py-3 shadow-card flex items-center gap-4">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-[#0891B2] rounded-md flex items-center justify-center font-semibold">
+          <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center font-semibold">
             {selectedCount}
           </div>
           <span className="text-sm">selected</span>
         </div>
-        <Separator orientation="vertical" className="h-6 bg-slate-600" />
+        <Separator orientation="vertical" className="h-6 bg-body-text" />
         <div className="flex items-center gap-1">
           <TooltipProvider>
             <Tooltip>
@@ -4200,7 +4200,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("email")}
                 >
                   <Mail size={18} />
@@ -4213,7 +4213,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("status")}
                 >
                   <RefreshCw size={18} />
@@ -4226,7 +4226,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("assign")}
                 >
                   <UserPlus size={18} />
@@ -4239,7 +4239,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("tag")}
                 >
                   <Tag size={18} />
@@ -4252,7 +4252,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("export")}
                 >
                   <Download size={18} />
@@ -4265,7 +4265,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover"
                   onClick={() => onBulkAction("archive")}
                 >
                   <Archive size={18} />
@@ -4278,7 +4278,7 @@ const BulkActionsBar = ({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 rounded-md hover:bg-white/10 text-red-400"
+                  className="h-9 w-9 rounded-md hover:bg-brand-hover text-destructive"
                   onClick={() => onBulkAction("delete")}
                 >
                   <Trash2 size={18} />
@@ -4290,11 +4290,11 @@ const BulkActionsBar = ({
             </Tooltip>
           </TooltipProvider>
         </div>
-        <Separator orientation="vertical" className="h-6 bg-slate-600" />
+        <Separator orientation="vertical" className="h-6 bg-body-text" />
         <Button
           variant="ghost"
           size="sm"
-          className="rounded-md hover:bg-white/10 text-[#475569]"
+          className="rounded-md hover:bg-brand-hover text-muted-foreground"
           onClick={onClearSelection}
         >
           <X size={16} className="mr-1" /> Clear
@@ -4339,7 +4339,7 @@ const ColumnCustomizationDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md rounded-md">
         <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-[#0F172A]">Customize Columns</DialogTitle>
+          <DialogTitle className="text-xl font-bold text-foreground">Customize Columns</DialogTitle>
           <DialogDescription>
             Select which columns to display in the table view.
           </DialogDescription>
@@ -4352,11 +4352,11 @@ const ColumnCustomizationDialog = ({
                 .map((column) => (
                   <div
                     key={column.id}
-                    className="flex items-center justify-between p-3 bg-[#F8FAFC] rounded-md hover:bg-white/10 transition-colors"
+                    className="flex items-center justify-between p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
                   >
                     <div className="flex items-center gap-3">
-                      <GripVertical size={16} className="text-[#475569] cursor-grab" />
-                      <span className="text-sm font-medium text-[#0F172A]">{column.label}</span>
+                      <GripVertical size={16} className="text-muted-foreground cursor-grab" />
+                      <span className="text-sm font-medium text-foreground">{column.label}</span>
                     </div>
                     <Switch
                       checked={column.visible}
@@ -4371,7 +4371,7 @@ const ColumnCustomizationDialog = ({
           <Button variant="outline" onClick={handleReset} className="rounded-md">
             Reset to Default
           </Button>
-          <Button onClick={handleApply} className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+          <Button onClick={handleApply} className="rounded-md bg-primary hover:bg-brand-active">
             Apply Changes
           </Button>
         </DialogFooter>
@@ -4412,7 +4412,7 @@ const SavedViewsDropdown = ({
         >
           <LayoutList size={14} className="mr-2" />
           All Applications
-          {!currentView && <Check size={14} className="ml-auto text-[#0891B2]" />}
+          {!currentView && <Check size={14} className="ml-auto text-primary" />}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {savedViews.length > 0 ? (
@@ -4424,7 +4424,7 @@ const SavedViewsDropdown = ({
             >
               <Bookmark size={14} className="mr-2" />
               <span className="flex-1">{view.name}</span>
-              {currentView === view.id && <Check size={14} className="ml-auto text-[#0891B2]" />}
+              {currentView === view.id && <Check size={14} className="ml-auto text-primary" />}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -4432,17 +4432,17 @@ const SavedViewsDropdown = ({
                 }}
                 className="opacity-0 group-hover:opacity-100 ml-2"
               >
-                <X size={14} className="text-[#475569] hover:text-red-500" />
+                <X size={14} className="text-muted-foreground hover:text-destructive" />
               </button>
             </DropdownMenuItem>
           ))
         ) : (
-          <div className="px-2 py-4 text-center text-sm text-[#475569]">
+          <div className="px-2 py-4 text-center text-sm text-muted-foreground">
             No saved views yet
           </div>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onSaveView} className="rounded-md text-[#0891B2]">
+        <DropdownMenuItem onClick={onSaveView} className="rounded-md text-primary">
           <Plus size={14} className="mr-2" />
           Save Current View
         </DropdownMenuItem>
@@ -4472,7 +4472,7 @@ const QuickDateFilter = ({
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="w-[140px] rounded-md">
-        <CalendarIcon size={14} className="mr-2 text-[#475569]" />
+        <CalendarIcon size={14} className="mr-2 text-muted-foreground" />
         <SelectValue placeholder="Date Range" />
       </SelectTrigger>
       <SelectContent className="rounded-md">
@@ -5139,18 +5139,18 @@ const Applications = () => {
 
   // Render
   return (
-    <div className="flex h-screen bg-[#F8FAFC]">
+    <div className="flex h-screen bg-background">
       <main className="flex-1 overflow-hidden flex flex-col">
         {/* Header */}
         <motion.header
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white border-b border-[rgba(15,23,42,0.06)] px-6 py-4 flex-shrink-0"
+          className="bg-card border-b border-border px-6 py-4 flex-shrink-0"
         >
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Applications</h1>
-              <p className="text-[#94A3B8] text-sm">
+              <h1 className="crm-toolbar-title">Applications</h1>
+              <p className="text-muted-foreground text-sm">
                 Manage and track all applications in one place
               </p>
             </div>
@@ -5163,7 +5163,7 @@ const Applications = () => {
                 <Download size={16} />
                 Export
               </Button>
-              <Button className="rounded-md gap-2 bg-[#0891B2] hover:bg-[#14a89a]">
+              <Button className="rounded-md gap-2 bg-primary hover:bg-brand-active">
                 <Plus size={16} />
                 Add Application
               </Button>
@@ -5176,7 +5176,7 @@ const Applications = () => {
               title="Total"
               value={stats.total}
               icon={Files}
-              color="#1a1a2e"
+              color="hsl(var(--foreground))"
               isActive={statusFilter === "all"}
               onClick={() => setStatusFilter("all")}
               delay={0}
@@ -5252,7 +5252,7 @@ const Applications = () => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.2 }}
-          className="bg-white border-b border-[rgba(15,23,42,0.06)] px-6 py-3 flex items-center justify-between flex-shrink-0"
+          className="bg-card border-b border-border px-6 py-3 flex items-center justify-between flex-shrink-0"
         >
           <div className="flex items-center gap-3 flex-1">
             {/* Saved Views */}
@@ -5266,18 +5266,18 @@ const Applications = () => {
 
             {/* Search */}
             <div className="relative flex-1 max-w-md">
-              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 ref={searchInputRef}
                 placeholder="Search applications... (Press / to focus)"
                 value={filters.search}
                 onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
-                className="pl-10 pr-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-[#22D3EE]/20"
+                className="pl-10 pr-10 rounded-md border-border focus:border-primary focus:ring-primary/20"
               />
               {filters.search && (
                 <button
                   onClick={() => setFilters((prev) => ({ ...prev, search: "" }))}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#475569]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                 >
                   <X size={16} />
                 </button>
@@ -5292,14 +5292,14 @@ const Applications = () => {
               variant="outline"
               className={cn(
                 "rounded-md gap-2",
-                activeFilterCount > 0 && "border-[#22D3EE] text-[#0891B2]"
+                activeFilterCount > 0 && "border-primary text-primary"
               )}
               onClick={() => setIsFilterPanelOpen(true)}
             >
               <Filter size={16} />
               Filters
               {activeFilterCount > 0 && (
-                <span className="w-5 h-5 bg-[#0891B2] text-white text-xs rounded-full flex items-center justify-center">
+                <span className="w-5 h-5 bg-primary text-primary-foreground text-xs rounded-full flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}
@@ -5310,7 +5310,7 @@ const Applications = () => {
                 variant="ghost"
                 size="sm"
                 onClick={handleClearFilters}
-                className="text-[#94A3B8] hover:text-red-500"
+                className="text-muted-foreground hover:text-destructive"
               >
                 <X size={14} className="mr-1" />
                 Clear
@@ -5358,9 +5358,9 @@ const Applications = () => {
                     {sortField === item.field && (
                       <span className="ml-auto">
                         {sortOrder === "asc" ? (
-                          <ArrowUp size={14} className="text-[#0891B2]" />
+                          <ArrowUp size={14} className="text-primary" />
                         ) : (
-                          <ArrowDown size={14} className="text-[#0891B2]" />
+                          <ArrowDown size={14} className="text-primary" />
                         )}
                       </span>
                     )}
@@ -5389,7 +5389,7 @@ const Applications = () => {
             )}
 
             {/* View Mode Toggle */}
-            <div className="flex items-center bg-white/5 rounded-md p-1">
+            <div className="flex items-center bg-subtle rounded-md p-1">
               <TooltipProvider>
                 {[
                   { mode: "grid" as ViewMode, icon: LayoutGrid, label: "Grid View" },
@@ -5403,8 +5403,8 @@ const Applications = () => {
                         className={cn(
                           "p-2 rounded-md transition-all",
                           viewMode === mode
-                            ? "bg-white text-[#0891B2] shadow-sm"
-                            : "text-[#475569] hover:text-[#475569]"
+                            ? "bg-card text-primary shadow-sm"
+                            : "text-muted-foreground hover:text-muted-foreground"
                         )}
                       >
                         <Icon size={18} />
@@ -5439,7 +5439,7 @@ const Applications = () => {
         </motion.div>
 
         {/* Results Info */}
-        <div className="px-6 py-3 flex items-center justify-between bg-[#F8FAFC] border-b border-[rgba(15,23,42,0.06)] flex-shrink-0">
+        <div className="px-6 py-3 flex items-center justify-between bg-background border-b border-border flex-shrink-0">
           <div className="flex items-center gap-4">
             {viewMode !== "kanban" && (
               <Checkbox
@@ -5448,21 +5448,21 @@ const Applications = () => {
                   selectedApplications.size === filteredApplications.length
                 }
                 onCheckedChange={handleSelectAll}
-                className="data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
               />
             )}
-            <span className="text-sm text-[#475569]">
+            <span className="text-sm text-muted-foreground">
               {filteredApplications.length === applications.filter((a) => !a.isArchived).length
                 ? `${filteredApplications.length} applications`
                 : `${filteredApplications.length} of ${applications.filter((a) => !a.isArchived).length} applications`}
               {selectedApplications.size > 0 && (
-                <span className="text-[#0891B2] font-medium ml-2">
+                <span className="text-primary font-medium ml-2">
                   ({selectedApplications.size} selected)
                 </span>
               )}
             </span>
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#94A3B8]">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <span>
               Sorted by {sortField.charAt(0).toUpperCase() + sortField.slice(1)} ({sortOrder === "asc" ? "A-Z" : "Z-A"})
             </span>
@@ -5490,7 +5490,7 @@ const Applications = () => {
                     <X size={16} className="mr-2" /> Clear Filters
                   </Button>
                 ) : (
-                  <Button className="rounded-md bg-[#0891B2] hover:bg-[#14a89a]">
+                  <Button className="rounded-md bg-primary hover:bg-brand-active">
                     <Plus size={16} className="mr-2" /> Add Application
                   </Button>
                 )
@@ -5532,19 +5532,19 @@ const Applications = () => {
                     <motion.div
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+                      className="bg-card rounded-card border border-border overflow-hidden"
                     >
                       <Table>
                         <TableHeader>
-                          <TableRow className="bg-[#F8FAFC] hover:bg-[#F8FAFC]">
+                          <TableRow className="bg-background hover:bg-background">
                             {columns
                               .filter((col) => col.visible)
                               .map((col) => (
                                 <TableHead
                                   key={col.id}
                                   className={cn(
-                                    "font-semibold text-[#0F172A]",
-                                    col.sortable && "cursor-pointer hover:bg-white/10"
+                                    "font-semibold text-foreground",
+                                    col.sortable && "cursor-pointer hover:bg-brand-hover"
                                   )}
                                   style={{ width: col.width }}
                                   onClick={() => {
@@ -5575,9 +5575,9 @@ const Applications = () => {
                                     {col.label}
                                     {col.sortable && sortField === col.id && (
                                       sortOrder === "asc" ? (
-                                        <ArrowUp size={14} className="text-[#0891B2]" />
+                                        <ArrowUp size={14} className="text-primary" />
                                       ) : (
-                                        <ArrowDown size={14} className="text-[#0891B2]" />
+                                        <ArrowDown size={14} className="text-primary" />
                                       )
                                     )}
                                   </div>

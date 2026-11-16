@@ -137,7 +137,7 @@ function OrganizationStatCard({
   title,
   value,
   Icon,
-  color = "#0891B2",
+  color = "hsl(var(--primary))",
   delay = 0,
 }: {
   title: string;
@@ -152,12 +152,12 @@ function OrganizationStatCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="group rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-5 transition-all hover:border-[#0891B2]/30 hover:shadow-md"
+      className="group rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-md"
     >
       <div className="flex items-start justify-between">
         <div>
-          <p className="mb-1 text-sm text-[#94A3B8]">{title}</p>
-          <p className="text-xl font-bold text-[#0F172A] sm:text-2xl">
+          <p className="mb-1 text-sm text-muted-foreground">{title}</p>
+          <p className="text-xl font-bold text-foreground sm:text-2xl">
             {typeof value === "number" ? value.toLocaleString() : value}
           </p>
         </div>
@@ -437,16 +437,16 @@ export default function OrganizationsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
+    <main className="page-shell">
       <div className="mx-auto max-w-7xl space-y-5">
-        <WorkspaceHero eyebrow="Customer Accounts" title="Sales" accent="Organizations" description="Company accounts connected to contacts, deals, documents, invoices, and customer lifecycle automation." icon={Building2} actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-[#0891B2] text-white hover:bg-[#0E7490]"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
+        <WorkspaceHero eyebrow="Customer Accounts" title="Sales" accent="Organizations" description="Company accounts connected to contacts, deals, documents, invoices, and customer lifecycle automation." icon={Building2} actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
 
         <div className="grid gap-3 md:grid-cols-4">
           {[
-            ["Organizations", stats.total, Building2, "#0891B2"],
-            ["Active", stats.active, Users, "#10B981"],
-            ["Invoice Revenue", formatCurrency(stats.revenue), Mail, "#F59E0B"],
-            ["Contacts", stats.contacts, Phone, "#3B82F6"],
+            ["Organizations", stats.total, Building2, "hsl(var(--primary))"],
+            ["Active", stats.active, Users, "hsl(var(--success))"],
+            ["Invoice Revenue", formatCurrency(stats.revenue), Mail, "hsl(var(--warning))"],
+            ["Contacts", stats.contacts, Phone, "hsl(var(--info))"],
           ].map(([label, value, Icon, color]: any, index) => (
             <OrganizationStatCard
               key={label}
@@ -459,16 +459,16 @@ export default function OrganizationsPage() {
           ))}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white shadow-sm flex flex-col">
-          <div className="border-b border-[rgba(15,23,42,0.06)] p-6 bg-[#F8FAFC]">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm flex flex-col">
+          <div className="border-b border-border p-6 bg-background">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="relative flex-1 sm:max-w-md">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search organizations, website, email..." className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] pl-10 focus-visible:ring-[#0891B2]/20" />
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search organizations, website, email..." className="h-10 rounded-xl border-border pl-10 focus-visible:ring-primary/20" />
               </div>
               <div className="flex items-center gap-2 overflow-x-auto">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-[rgba(15,23,42,0.06)] text-sm flex-shrink-0">
+                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-border text-sm flex-shrink-0">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -480,7 +480,7 @@ export default function OrganizationsPage() {
                   </SelectContent>
                 </Select>
                 <Select value={industryFilter} onValueChange={setIndustryFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[150px] h-10 rounded-xl border-[rgba(15,23,42,0.06)] text-sm flex-shrink-0">
+                  <SelectTrigger className="w-[120px] sm:w-[150px] h-10 rounded-xl border-border text-sm flex-shrink-0">
                     <SelectValue placeholder="Industry" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl max-h-64">
@@ -493,7 +493,7 @@ export default function OrganizationsPage() {
                   </SelectContent>
                 </Select>
                 <Select value={territoryFilter} onValueChange={setTerritoryFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-[rgba(15,23,42,0.06)] text-sm flex-shrink-0">
+                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-border text-sm flex-shrink-0">
                     <SelectValue placeholder="Territory" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl max-h-64">
@@ -512,32 +512,32 @@ export default function OrganizationsPage() {
             {/* Active Filter Chips */}
             {hasActiveFilters && (
               <div className="flex items-center gap-2 mt-3 flex-wrap">
-                <span className="text-xs text-[#94A3B8] font-medium">Active filters:</span>
+                <span className="text-xs text-muted-foreground font-medium">Active filters:</span>
                 {search && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-[rgba(15,23,42,0.06)] text-[#475569] rounded-lg text-xs shadow-sm">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
                     <Search size={10} /> "{search}"
-                    <button onClick={() => setSearch("")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                    <button onClick={() => setSearch("")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                   </span>
                 )}
                 {statusFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-[rgba(15,23,42,0.06)] text-[#475569] rounded-lg text-xs shadow-sm">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
                     Status: {statusFilter.charAt(0) + statusFilter.slice(1).toLowerCase()}
-                    <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                    <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                   </span>
                 )}
                 {industryFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-[rgba(15,23,42,0.06)] text-[#475569] rounded-lg text-xs shadow-sm">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
                     Industry: {industryFilter}
-                    <button onClick={() => setIndustryFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                    <button onClick={() => setIndustryFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                   </span>
                 )}
                 {territoryFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-[rgba(15,23,42,0.06)] text-[#475569] rounded-lg text-xs shadow-sm">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
                     Territory: {territoryFilter}
-                    <button onClick={() => setTerritoryFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                    <button onClick={() => setTerritoryFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                   </span>
                 )}
-                <button onClick={() => { setSearch(""); setStatusFilter("ALL"); setIndustryFilter("ALL"); setTerritoryFilter("ALL"); }} className="text-xs text-[#0891B2] hover:text-[#0E7490] font-medium transition-colors ml-1">
+                <button onClick={() => { setSearch(""); setStatusFilter("ALL"); setIndustryFilter("ALL"); setTerritoryFilter("ALL"); }} className="text-xs text-primary hover:text-brand-active font-medium transition-colors ml-1">
                   Clear all
                 </button>
               </div>
@@ -546,7 +546,7 @@ export default function OrganizationsPage() {
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-sm">
-              <thead className="bg-[#F8FAFC] text-left text-xs uppercase tracking-wide text-[#64748B]">
+              <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3">Organization</th>
                   <th className="px-4 py-3">Website</th>
@@ -559,34 +559,34 @@ export default function OrganizationsPage() {
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-[#64748B]"><Loader2 className="mx-auto mb-2 animate-spin" />Loading organizations...</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" />Loading organizations...</td></tr>
                 ) : filtered.length ? filtered.map((org) => (
-                  <tr key={org.id} className="group border-l-2 border-l-transparent border-t border-[rgba(15,23,42,0.06)] transition-colors hover:border-l-[#0891B2] hover:bg-[#ECFEFF]">
+                  <tr key={org.id} className="group border-l-2 border-l-transparent border-t border-border transition-colors hover:border-l-primary hover:bg-brand-hover">
                     <td className="px-4 py-4">
                       <button onClick={() => setViewing(org)} className="flex items-center gap-3 text-left">
-                        <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md bg-[#0891B2]/10 font-semibold text-[#0891B2]">
+                        <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md bg-primary/10 font-semibold text-primary">
                           {org.clientLogo ? <img src={String(org.clientLogo)} alt="" className="h-full w-full object-cover" /> : org.clientName.slice(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <p className="font-semibold text-[#0F172A]">{org.clientName}</p>
-                          <p className="text-xs text-[#64748B]">{org.primaryEmail || "-"}</p>
+                          <p className="font-semibold text-foreground">{org.clientName}</p>
+                          <p className="text-xs text-muted-foreground">{org.primaryEmail || "-"}</p>
                         </div>
                       </button>
                     </td>
-                    <td className="px-4 py-4">{org.website ? <a className="text-[#0891B2]" href={withProtocol(String(org.website))} target="_blank" rel="noreferrer">{cleanWebsite(String(org.website))}</a> : "-"}</td>
+                    <td className="px-4 py-4">{org.website ? <a className="text-primary" href={withProtocol(String(org.website))} target="_blank" rel="noreferrer">{cleanWebsite(String(org.website))}</a> : "-"}</td>
                     <td className="px-4 py-4">{org.industry || "-"}</td>
                     <td className="px-4 py-4">{org.noOfEmployees || "-"}</td>
                     <td className="px-4 py-4 text-right font-medium">{formatCurrency(org.annualRevenue, String(org.currency || "CAD"))}</td>
                     <td className="px-4 py-4">{org.territory || "-"}</td>
                     <td className="px-4 py-4">
                       <div className="flex justify-end gap-2">
-                        {canUpdate ? <Button size="icon" variant="outline" onClick={() => openEdit(org)} aria-label={`Edit ${org.clientName}`} className="h-9 w-9 rounded-xl hover:border-[#0891B2]/30 hover:bg-[#0891B2]/10 hover:text-[#0891B2]"><Pencil size={15} /></Button> : null}
-                        {canDelete ? <Button size="icon" variant="outline" onClick={() => removeOrganization(org)} aria-label={`Delete ${org.clientName}`} className="h-9 w-9 rounded-xl text-red-600"><Trash2 size={15} /></Button> : null}
+                        {canUpdate ? <Button size="icon" variant="outline" onClick={() => openEdit(org)} aria-label={`Edit ${org.clientName}`} className="h-9 w-9 rounded-xl hover:border-primary/30 hover:bg-primary/10 hover:text-primary"><Pencil size={15} /></Button> : null}
+                        {canDelete ? <Button size="icon" variant="outline" onClick={() => removeOrganization(org)} aria-label={`Delete ${org.clientName}`} className="h-9 w-9 rounded-xl text-destructive"><Trash2 size={15} /></Button> : null}
                       </div>
                     </td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-[#64748B]">No organizations found.</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No organizations found.</td></tr>
                 )}
               </tbody>
             </table>
@@ -596,7 +596,7 @@ export default function OrganizationsPage() {
 
       <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={setModalOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[760px]">
-          <DialogHeader className="border-b border-[rgba(15,23,42,0.06)] bg-[#ECFEFF] p-5">
+          <DialogHeader className="border-b border-border bg-brand-hover p-5">
             <DialogTitle>{editing ? "Edit Organization" : "New Organization"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 p-5 md:grid-cols-2">
@@ -690,8 +690,8 @@ export default function OrganizationsPage() {
                     organizationAddress: details.formattedAddress || formattedOrganizationAddress(next),
                   };
                 })}
-                className="h-11 rounded-md border-[rgba(15,23,42,0.08)] focus-visible:ring-[#0891B2]/20"
-                iconClassName="text-[#64748B]"
+                className="h-11 rounded-md border-border focus-visible:ring-primary/20"
+                iconClassName="text-muted-foreground"
                 placeholder="Start typing an address..."
               />
             </div>
@@ -704,9 +704,9 @@ export default function OrganizationsPage() {
               <Textarea value={form.internalNotes} onChange={(event) => setForm({ ...form, internalNotes: event.target.value })} className="min-h-[90px] rounded-md" />
             </div>
           </div>
-          <div className="flex justify-end gap-3 border-t border-[rgba(15,23,42,0.06)] p-5">
+          <div className="flex justify-end gap-3 border-t border-border p-5">
             <Button variant="outline" onClick={() => setModalOpen(false)} className="rounded-md">Cancel</Button>
-            <Button onClick={saveOrganization} disabled={saving} className="rounded-xl bg-[#0891B2] text-white hover:bg-[#0E7490]">
+            <Button onClick={saveOrganization} disabled={saving} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
               {saving ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
               {editing ? "Update" : "Create"}
             </Button>
@@ -726,15 +726,15 @@ export default function OrganizationsPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[900px]">
           {viewing ? (
             <>
-              <div className="flex items-start justify-between border-b border-[rgba(15,23,42,0.06)] bg-[#ECFEFF] p-5">
+              <div className="flex items-start justify-between border-b border-border bg-brand-hover p-5">
                 <div className="flex items-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md bg-[#0891B2]/10 font-bold text-[#0891B2]">
+                  <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md bg-primary/10 font-bold text-primary">
                     {viewing.clientLogo ? <img src={String(viewing.clientLogo)} alt="" className="h-full w-full object-cover" /> : viewing.clientName.slice(0, 2).toUpperCase()}
                   </div>
                   <div>
-                    <DialogTitle className="text-xl font-bold text-[#0F172A]">{viewing.clientName}</DialogTitle>
+                    <DialogTitle className="text-xl font-bold text-foreground">{viewing.clientName}</DialogTitle>
                     <DialogDescription className="sr-only">Organization details and linked CRM records.</DialogDescription>
-                    {viewing.website ? <a href={withProtocol(String(viewing.website))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-[#0891B2]">{cleanWebsite(String(viewing.website))}<ExternalLink size={13} /></a> : null}
+                    {viewing.website ? <a href={withProtocol(String(viewing.website))} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary">{cleanWebsite(String(viewing.website))}<ExternalLink size={13} /></a> : null}
                   </div>
                 </div>
                 <Button size="icon" variant="ghost" aria-label="Close organization details" onClick={() => setViewing(null)}><X size={18} /></Button>
@@ -748,17 +748,17 @@ export default function OrganizationsPage() {
                   <TabsTrigger value="activity">Activity</TabsTrigger>
                 </TabsList>
                 <TabsContent value="details" className="mt-5 grid gap-4 md:grid-cols-2">
-                  <div className="md:col-span-2 rounded-2xl border border-[#0891B2]/15 bg-[#ECFEFF] p-5">
+                  <div className="md:col-span-2 rounded-2xl border border-primary/15 bg-brand-hover p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-semibold text-[#0F172A]">Automation Links</p>
-                        <p className="mt-1 text-xs text-[#475569]">Accounts are reused from company name and linked to contacts, deals, tasks, proposals, invoices, and subscriptions as the sales flow moves forward.</p>
+                        <p className="text-sm font-semibold text-foreground">Automation Links</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Accounts are reused from company name and linked to contacts, deals, tasks, proposals, invoices, and subscriptions as the sales flow moves forward.</p>
                       </div>
                       <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#0891B2]">{!linkedCountsReady || linkedErrors.contacts ? "-" : contacts.length} Contacts</span>
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#1D4ED8]">{!linkedCountsReady || linkedErrors.deals ? "-" : deals.length} Deals</span>
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#6D28D9]">{!linkedCountsReady || linkedErrors.tasks ? "-" : tasks.length} Tasks</span>
-                        <span className="rounded-md bg-white px-2.5 py-1 text-[#B45309]">{String((viewing as any).lifecycleStage || viewing.status || "PROSPECT").replace(/_/g, " ")}</span>
+                        <span className="rounded-md bg-card px-2.5 py-1 text-primary">{!linkedCountsReady || linkedErrors.contacts ? "-" : contacts.length} Contacts</span>
+                        <span className="rounded-md bg-card px-2.5 py-1 text-info">{!linkedCountsReady || linkedErrors.deals ? "-" : deals.length} Deals</span>
+                        <span className="rounded-md bg-card px-2.5 py-1 text-primary">{!linkedCountsReady || linkedErrors.tasks ? "-" : tasks.length} Tasks</span>
+                        <span className="rounded-md bg-card px-2.5 py-1 text-warning">{String((viewing as any).lifecycleStage || viewing.status || "PROSPECT").replace(/_/g, " ")}</span>
                       </div>
                     </div>
                   </div>
@@ -810,34 +810,34 @@ export default function OrganizationsPage() {
 function Field({ label, value, onChange, type = "text", required = false }: { label: string; value: string; type?: string; required?: boolean; onChange: (value: string) => void }) {
   return (
     <div className="space-y-2">
-      <Label>{label} {required ? <span className="text-red-500">*</span> : null}</Label>
-      <Input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] focus-visible:ring-[#0891B2]/20" />
+      <Label>{label} {required ? <span className="text-destructive">*</span> : null}</Label>
+      <Input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="h-11 rounded-xl border-border focus-visible:ring-primary/20" />
     </div>
   );
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[rgba(15,23,42,0.06)] bg-white p-4 transition-all hover:border-[#0891B2]/20 hover:shadow-sm">
-      <p className="text-xs uppercase tracking-wide text-[#64748B]">{label}</p>
-      <p className="mt-1 font-semibold text-[#0F172A]">{value}</p>
+    <div className="rounded-card border border-border bg-card p-4 transition-all hover:border-primary/20 hover:shadow-sm">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 font-semibold text-foreground">{value}</p>
     </div>
   );
 }
 
 function LinkedTable({ loading, error, onRetry, resource, rows, columns, empty }: { loading: boolean; error?: string; onRetry: () => void; resource?: OrganizationLink; rows: any[]; columns: string[]; empty: string }) {
-  if (loading) return <div className="py-8 text-center text-[#64748B]"><Loader2 className="mx-auto mb-2 animate-spin" />Loading...</div>;
-  if (error) return <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-4 text-sm text-red-800"><p>{error}</p><Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Retry</Button></div>;
-  if (!rows.length) return <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.16)] py-8 text-center text-[#64748B]">{empty}</div>;
+  if (loading) return <div className="py-8 text-center text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" />Loading...</div>;
+  if (error) return <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-4 text-sm text-destructive"><p>{error}</p><Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Retry</Button></div>;
+  if (!rows.length) return <div className="rounded-md border border-dashed border-border py-8 text-center text-muted-foreground">{empty}</div>;
   return (
-    <div className="overflow-x-auto rounded-xl border border-[rgba(15,23,42,0.06)]">
+    <div className="overflow-x-auto rounded-xl border border-border">
       <table className="w-full min-w-[620px] text-sm">
-        <thead className="bg-[#F8FAFC] text-left text-xs uppercase tracking-wide text-[#64748B]">
+        <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted-foreground">
           <tr>{columns.map((column) => <th key={column} className="px-4 py-3">{column.replace(/([A-Z])/g, " $1")}</th>)}{resource ? <th className="px-4 py-3">Action</th> : null}</tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={row.id || row.name || index} className="border-t border-[rgba(15,23,42,0.06)] transition-colors hover:bg-[#ECFEFF]">
+            <tr key={row.id || row.name || index} className="border-t border-border transition-colors hover:bg-brand-hover">
               {columns.map((column) => <td key={column} className="px-4 py-3">{String(row[column] ?? "-")}</td>)}
               {resource ? <td className="px-4 py-3">{row.id && organizationRecordUrl(resource, String(row.id)) ? <Button asChild variant="outline" size="sm"><Link to={organizationRecordUrl(resource, String(row.id))!}>Open</Link></Button> : "-"}</td> : null}
             </tr>

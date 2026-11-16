@@ -782,18 +782,18 @@ export default function ChatPage() {
 
   if (!canViewChat) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#F8FAFC] px-6 text-center text-[#475569]">
+      <div className="flex h-screen items-center justify-center bg-background px-6 text-center text-muted-foreground">
         You do not have permission to view chats.
       </div>
     );
   }
 
   if (loading || !currentUser) {
-    return <div className="flex h-screen items-center justify-center bg-[#F8FAFC] text-[#475569]">Loading chat…</div>;
+    return <div className="flex h-screen items-center justify-center bg-background text-muted-foreground">Loading chat…</div>;
   }
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC]">
+    <div className="flex h-screen bg-background">
       <div className="flex-1 flex overflow-hidden">
         {(!isMobile || !selectedConversation) ? (
           <ChatSidebar

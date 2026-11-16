@@ -11,19 +11,19 @@ interface OtpInputProps {
 
 const VARIANT_STYLES: Record<string, { box: string; active: string; filled: string }> = {
   minimal: {
-    box: "w-12 h-14 border border-slate-200 rounded-lg bg-white text-center text-xl font-semibold text-slate-900 transition-all duration-200 outline-none",
-    active: "border-[#0891B2] ring-2 ring-[#0891B2]/10",
-    filled: "border-slate-300 bg-slate-50/50",
+    box: "w-12 h-14 border border-border rounded-lg bg-card text-center text-xl font-semibold text-foreground transition-all duration-200 outline-none",
+    active: "border-primary ring-2 ring-primary/10",
+    filled: "border-border bg-subtle/50",
   },
   friendly: {
-    box: "w-[52px] h-[56px] border-2 border-slate-200 rounded-2xl bg-slate-50 text-center text-xl font-bold text-slate-900 transition-all duration-200 outline-none",
-    active: "border-[#0891B2] bg-white ring-3 ring-[#0891B2]/12 scale-105",
-    filled: "border-[#0891B2]/40 bg-[#0891B2]/5",
+    box: "w-[52px] h-[56px] border-2 border-border rounded-2xl bg-subtle text-center text-xl font-bold text-foreground transition-all duration-200 outline-none",
+    active: "border-primary bg-card ring-3 ring-primary/12 scale-105",
+    filled: "border-primary/40 bg-primary/5",
   },
   enterprise: {
-    box: "w-11 h-12 border border-slate-300 rounded-md bg-white text-center text-lg font-mono font-semibold text-slate-900 transition-all duration-150 outline-none",
-    active: "border-[#0891B2] border-b-2 ring-1 ring-[#0891B2]/8",
-    filled: "border-slate-400 bg-slate-50",
+    box: "w-11 h-12 border border-border rounded-md bg-card text-center text-lg font-mono font-semibold text-foreground transition-all duration-150 outline-none",
+    active: "border-primary border-b-2 ring-1 ring-primary/8",
+    filled: "border-muted-foreground bg-subtle",
   },
 };
 
@@ -120,7 +120,7 @@ export function OtpInput({ value, onChange, length = 6, variant = "friendly", di
           onBlur={() => setActiveIndex((current) => (current === idx ? null : current))}
           className={`${styles.box} ${digit ? styles.filled : ""} ${activeIndex === idx ? styles.active : ""} disabled:opacity-50 disabled:cursor-not-allowed`}
           style={{
-            caretColor: "#0891B2",
+            caretColor: "hsl(var(--primary))",
           }}
           aria-label={`Digit ${idx + 1}`}
         />

@@ -64,13 +64,13 @@ import { loadAllDeals } from "./deal-list";
 import { getDealMeetings } from "./deal-meetings";
 
 const DEAL_STATUSES = [
-  { name: "Qualification", type: "Open", probability: 25, color: "#2563EB" },
-  { name: "Demo Scheduled", type: "Open", probability: 40, color: "#7C3AED" },
-  { name: "Demo Completed", type: "Open", probability: 45, color: "#0D9488" },
-  { name: "Proposal Sent", type: "Open", probability: 50, color: "#4F46E5" },
-  { name: "Negotiation", type: "Open", probability: 60, color: "#D97706" },
-  { name: "Won", type: "Won", probability: 100, color: "#059669" },
-  { name: "Lost", type: "Lost", probability: 0, color: "#DC2626" },
+  { name: "Qualification", type: "Open", probability: 25, color: "hsl(var(--info))" },
+  { name: "Demo Scheduled", type: "Open", probability: 40, color: "hsl(var(--primary))" },
+  { name: "Demo Completed", type: "Open", probability: 45, color: "hsl(var(--primary))" },
+  { name: "Proposal Sent", type: "Open", probability: 50, color: "hsl(var(--primary))" },
+  { name: "Negotiation", type: "Open", probability: 60, color: "hsl(var(--warning))" },
+  { name: "Won", type: "Won", probability: 100, color: "hsl(var(--success))" },
+  { name: "Lost", type: "Lost", probability: 0, color: "hsl(var(--destructive))" },
 ];
 
 const EMPLOYEE_OPTIONS = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"];
@@ -315,8 +315,8 @@ function linkedCount(deal: ProjectEntity, key: string) {
 
 function EmptyLinkedSection({ label, action, onClick }: { label: string; action?: string; onClick?: () => void }) {
   return (
-    <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-5 text-center">
-      <p className="text-sm font-medium text-[#0F172A]">{label}</p>
+    <div className="rounded-lg border border-dashed border-border bg-background p-5 text-center">
+      <p className="text-sm font-medium text-foreground">{label}</p>
       {action && onClick ? <Button variant="outline" size="sm" onClick={onClick} className="mt-3">{action}</Button> : null}
     </div>
   );
@@ -471,8 +471,8 @@ export function DealModal({
                     {clients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                {clientsLoading && !clients.length ? <p className="text-xs text-[#64748B]">Loading accounts...</p> : null}
-                {clientsError ? <div role="alert" className="flex items-center gap-2 text-xs text-red-600">Accounts could not be loaded.<Button size="sm" variant="outline" onClick={onRetryClients}>Retry</Button></div> : null}
+                {clientsLoading && !clients.length ? <p className="text-xs text-muted-foreground">Loading accounts...</p> : null}
+                {clientsError ? <div role="alert" className="flex items-center gap-2 text-xs text-destructive">Accounts could not be loaded.<Button size="sm" variant="outline" onClick={onRetryClients}>Retry</Button></div> : null}
               </div>
               <div className="space-y-2"><Label>Account Name</Label><Input value={form.organizationName} onChange={(event) => set("organizationName", event.target.value)} /></div>
               <div className="space-y-2">
@@ -567,7 +567,7 @@ export function DealModal({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           {canSave ? (
-            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-[#0F766E] hover:bg-[#115E59]">
+            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-brand-active hover:bg-success">
               {saveMutation.isPending ? "Saving..." : "Save Deal"}
             </Button>
           ) : null}
@@ -650,10 +650,10 @@ export function DealDetailDialog({
         </DialogHeader>
 
         <div className="grid gap-3 md:grid-cols-4">
-          <div className="rounded-lg border border-[#E2E8F0] p-3"><p className="text-xs text-[#64748B]">Deal Value</p><p className="font-semibold text-[#0F172A]">{money(dealValue(current), String(current.currency || "CAD"))}</p></div>
-          <div className="rounded-lg border border-[#E2E8F0] p-3"><p className="text-xs text-[#64748B]">Probability</p><p className="font-semibold text-[#0F172A]">{toNumber(current.probability ?? stage.probability)}%</p></div>
-          <div className="rounded-lg border border-[#E2E8F0] p-3"><p className="text-xs text-[#64748B]">Expected Close</p><p className="font-semibold text-[#0F172A]">{dateLabel(current.expectedClosureDate || current.estimatedEndDate)}</p></div>
-          <div className="rounded-lg border border-[#E2E8F0] p-3"><p className="text-xs text-[#64748B]">Primary Contact</p><p className="font-semibold text-[#0F172A]">{contactName(current)}</p></div>
+          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Deal Value</p><p className="font-semibold text-foreground">{money(dealValue(current), String(current.currency || "CAD"))}</p></div>
+          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Probability</p><p className="font-semibold text-foreground">{toNumber(current.probability ?? stage.probability)}%</p></div>
+          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Expected Close</p><p className="font-semibold text-foreground">{dateLabel(current.expectedClosureDate || current.estimatedEndDate)}</p></div>
+          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Primary Contact</p><p className="font-semibold text-foreground">{contactName(current)}</p></div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -669,7 +669,7 @@ export function DealDetailDialog({
           {permissions.uploadDocument ? <Button size="sm" onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${current.id}&upload=1`)} variant="outline"><FileText size={14} className="mr-2" />Upload Document</Button> : null}
           {permissions.updateDeal ? <Button size="sm" onClick={() => window.location.assign(`/notes?dealId=${current.id}&create=1`)} variant="outline"><StickyNote size={14} className="mr-2" />Add Note</Button> : null}
           {permissions.startSequence ? <Button size="sm" onClick={() => window.location.assign(`/sequences?targetType=Deal&targetId=${current.id}`)} variant="outline"><GitBranch size={14} className="mr-2" />Start Sequence</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Won")} className="bg-[#0F766E] hover:bg-[#115E59]"><CheckCircle2 size={14} className="mr-2" />Mark Won</Button> : null}
+          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Won")} className="bg-brand-active hover:bg-success"><CheckCircle2 size={14} className="mr-2" />Mark Won</Button> : null}
           {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Lost")} variant="outline">Mark Lost</Button> : null}
           {permissions.updateDeal ? <Button size="sm" onClick={() => onEdit(current)} variant="outline"><Pencil size={14} className="mr-2" />Edit</Button> : null}
         </div>
@@ -683,49 +683,49 @@ export function DealDetailDialog({
 
           <TabsContent value="overview" className="space-y-4 pt-4">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-[#E2E8F0] p-4">
-                <h3 className="font-semibold text-[#0F172A]">Account</h3>
-                <p className="mt-2 text-sm text-[#64748B]">{current.client?.clientName || current.organizationName || "No account linked"}</p>
-                <p className="text-sm text-[#64748B]">{current.client?.primaryEmail || current.email || "No email"}</p>
-                <p className="text-sm text-[#64748B]">{current.client?.primaryPhone || current.phone || current.mobileNo || "No phone"}</p>
+              <div className="rounded-lg border border-border p-4">
+                <h3 className="font-semibold text-foreground">Account</h3>
+                <p className="mt-2 text-sm text-muted-foreground">{current.client?.clientName || current.organizationName || "No account linked"}</p>
+                <p className="text-sm text-muted-foreground">{current.client?.primaryEmail || current.email || "No email"}</p>
+                <p className="text-sm text-muted-foreground">{current.client?.primaryPhone || current.phone || current.mobileNo || "No phone"}</p>
               </div>
-              <div className="rounded-lg border border-[#E2E8F0] p-4">
-                <h3 className="font-semibold text-[#0F172A]">Next Action</h3>
-                <p className="mt-2 text-sm text-[#64748B]">{current.nextStep || "Create a next action so the opportunity keeps moving."}</p>
+              <div className="rounded-lg border border-border p-4">
+                <h3 className="font-semibold text-foreground">Next Action</h3>
+                <p className="mt-2 text-sm text-muted-foreground">{current.nextStep || "Create a next action so the opportunity keeps moving."}</p>
               </div>
             </div>
           </TabsContent>
 
           <TabsContent value="contacts" className="space-y-3 pt-4">
             {contacts.length ? contacts.map((contact: any) => (
-              <div key={contact.id || contact.email} className="rounded-lg border border-[#E2E8F0] p-4">
-                <p className="font-medium text-[#0F172A]">{contact.contactName || [current.firstName, current.lastName].filter(Boolean).join(" ") || "Contact"}</p>
-                <p className="text-sm text-[#64748B]">{contact.email || current.email || "No email"}</p>
-                <p className="text-sm text-[#64748B]">{contact.mobilePhone || contact.officePhone || current.phone || current.mobileNo || "No phone"}</p>
+              <div key={contact.id || contact.email} className="rounded-lg border border-border p-4">
+                <p className="font-medium text-foreground">{contact.contactName || [current.firstName, current.lastName].filter(Boolean).join(" ") || "Contact"}</p>
+                <p className="text-sm text-muted-foreground">{contact.email || current.email || "No email"}</p>
+                <p className="text-sm text-muted-foreground">{contact.mobilePhone || contact.officePhone || current.phone || current.mobileNo || "No phone"}</p>
               </div>
             )) : <EmptyLinkedSection label="No contacts linked" action={permissions.updateDeal ? "Edit deal" : undefined} onClick={permissions.updateDeal ? () => onEdit(current) : undefined} />}
           </TabsContent>
 
           <TabsContent value="tasks" className="space-y-3 pt-4">
             {tasks.length ? tasks.map((task) => (
-              <div key={task.id} className="rounded-lg border border-[#E2E8F0] p-4">
+              <div key={task.id} className="rounded-lg border border-border p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium text-[#0F172A]">{task.title}</p>
+                  <p className="font-medium text-foreground">{task.title}</p>
                   <Badge variant="outline">{task.status || "TODO"}</Badge>
                 </div>
-                <p className="text-sm text-[#64748B]">{task.description || "No description"}</p>
-                <p className="mt-1 text-xs text-[#94A3B8]">Due {dateLabel(task.dueDate)}</p>
+                <p className="text-sm text-muted-foreground">{task.description || "No description"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Due {dateLabel(task.dueDate)}</p>
               </div>
             )) : <EmptyLinkedSection label="No tasks yet" action={permissions.updateDeal ? "Create Task" : undefined} onClick={permissions.updateDeal ? () => onCreateTask(current) : undefined} />}
           </TabsContent>
 
           {permissions.viewMeetings ? <TabsContent value="meetings" className="space-y-3 pt-4">
-            {meetingsQuery.isPending ? <p className="text-sm text-[#64748B]">Loading meetings...</p>
-              : meetingsQuery.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-600">Could not load meetings for this deal.<Button size="sm" variant="outline" onClick={() => void meetingsQuery.refetch()}>Retry</Button></div>
+            {meetingsQuery.isPending ? <p className="text-sm text-muted-foreground">Loading meetings...</p>
+              : meetingsQuery.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not load meetings for this deal.<Button size="sm" variant="outline" onClick={() => void meetingsQuery.refetch()}>Retry</Button></div>
               : meetings.length ? meetings.map((meeting: any) => (
-              <div key={meeting.id} className="rounded-lg border border-[#E2E8F0] p-4">
-                <p className="font-medium text-[#0F172A]">{String(meeting.title || "Meeting")}</p>
-                <p className="text-sm text-[#64748B]">{dateLabel(String(meeting.startTime || meeting.start))}</p>
+              <div key={meeting.id} className="rounded-lg border border-border p-4">
+                <p className="font-medium text-foreground">{String(meeting.title || "Meeting")}</p>
+                <p className="text-sm text-muted-foreground">{dateLabel(String(meeting.startTime || meeting.start))}</p>
                 <Button size="sm" variant="outline" className="mt-2" onClick={() => window.location.assign(`/meetings?event=${encodeURIComponent(String(meeting.id))}`)}>Open Meeting</Button>
               </div>
             )) : <EmptyLinkedSection label="No meetings linked" action="Open Meetings" onClick={() => window.location.assign("/meetings")} />}
@@ -733,23 +733,23 @@ export function DealDetailDialog({
 
           {permissions.viewEmails ? <TabsContent value="emails" className="space-y-3 pt-4">
             {emails.length ? emails.map((email: any) => (
-              <div key={email.id} className="rounded-lg border border-[#E2E8F0] p-4">
-                <p className="font-medium text-[#0F172A]">{email.subject || "Email"}</p>
-                <p className="text-sm text-[#64748B]">{email.status || "DRAFT"} · {dateLabel(email.createdAt)}</p>
+              <div key={email.id} className="rounded-lg border border-border p-4">
+                <p className="font-medium text-foreground">{email.subject || "Email"}</p>
+                <p className="text-sm text-muted-foreground">{email.status || "DRAFT"} · {dateLabel(email.createdAt)}</p>
               </div>
             )) : <EmptyLinkedSection label="No emails linked" action={permissions.sendEmail ? "Open Mail" : undefined} onClick={permissions.sendEmail ? () => window.location.assign("/mail") : undefined} />}
           </TabsContent> : null}
 
           {permissions.viewProposal ? <TabsContent value="proposal" className="pt-4">
-            {proposalsQuery.isPending ? <p className="text-sm text-[#64748B]">Loading proposals...</p>
-              : proposalsQuery.isError ? <p className="text-sm text-red-600">Could not load proposals for this deal.</p>
+            {proposalsQuery.isPending ? <p className="text-sm text-muted-foreground">Loading proposals...</p>
+              : proposalsQuery.isError ? <p className="text-sm text-destructive">Could not load proposals for this deal.</p>
               : proposalsQuery.data?.data.length ? (
                 <div className="space-y-3">
                   {proposalsQuery.data.data.map((proposal) => (
-                    <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] p-4">
+                    <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
                       <div>
-                        <p className="font-medium text-[#0F172A]">{proposal.quoteNumber}{proposal.title && proposal.title !== proposal.quoteNumber ? ` · ${proposal.title}` : ""}</p>
-                        <p className="text-sm text-[#64748B]">{proposal.status} · {money(proposal.total, proposal.currency || String(current.currency || "CAD"))}</p>
+                        <p className="font-medium text-foreground">{proposal.quoteNumber}{proposal.title && proposal.title !== proposal.quoteNumber ? ` · ${proposal.title}` : ""}</p>
+                        <p className="text-sm text-muted-foreground">{proposal.status} · {money(proposal.total, proposal.currency || String(current.currency || "CAD"))}</p>
                       </div>
                       <Button size="sm" variant="outline" onClick={() => window.location.assign(`/proposals?quoteId=${proposal.id}`)}>Open Proposal</Button>
                     </div>
@@ -762,15 +762,15 @@ export function DealDetailDialog({
             {(permissions.viewInvoices && invoices.length) || (permissions.viewSubscriptions && subscriptions.length) ? (
               <>
                 {permissions.viewInvoices ? invoices.map((invoice: any) => (
-                  <div key={invoice.id} className="rounded-lg border border-[#E2E8F0] p-4">
-                    <p className="font-medium text-[#0F172A]">Invoice {invoice.invoiceNumber}</p>
-                    <p className="text-sm text-[#64748B]">{invoice.status} · {money(invoice.total, invoice.currency || current.currency || "CAD")}</p>
+                  <div key={invoice.id} className="rounded-lg border border-border p-4">
+                    <p className="font-medium text-foreground">Invoice {invoice.invoiceNumber}</p>
+                    <p className="text-sm text-muted-foreground">{invoice.status} · {money(invoice.total, invoice.currency || current.currency || "CAD")}</p>
                   </div>
                 )) : null}
                 {permissions.viewSubscriptions ? subscriptions.map((subscription: any) => (
-                  <div key={subscription.id} className="rounded-lg border border-[#E2E8F0] p-4">
-                    <p className="font-medium text-[#0F172A]">{subscription.planName || "Subscription"}</p>
-                    <p className="text-sm text-[#64748B]">{subscription.status} · Renewal {dateLabel(subscription.renewalDate)}</p>
+                  <div key={subscription.id} className="rounded-lg border border-border p-4">
+                    <p className="font-medium text-foreground">{subscription.planName || "Subscription"}</p>
+                    <p className="text-sm text-muted-foreground">{subscription.status} · Renewal {dateLabel(subscription.renewalDate)}</p>
                   </div>
                 )) : null}
               </>
@@ -1089,7 +1089,7 @@ export default function DealsPage() {
         {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Won")}><CheckCircle2 size={14} className="mr-2" />Mark Won</DropdownMenuItem> : null}
         {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Lost")}>Mark Lost</DropdownMenuItem> : null}
         {canUpdateDeals ? <DropdownMenuItem onClick={() => taskMutation.mutate(deal)}><StickyNote size={14} className="mr-2" />Create Task</DropdownMenuItem> : null}
-        {canDeleteDeals ? <DropdownMenuItem onClick={() => setDeleteConfirm(deal)} className="text-red-600"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem> : null}
+        {canDeleteDeals ? <DropdownMenuItem onClick={() => setDeleteConfirm(deal)} className="text-destructive"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1102,41 +1102,41 @@ export default function DealsPage() {
         onDragStart={(event) => {
           if (canUpdateDeals) event.dataTransfer.setData("text/plain", deal.id);
         }}
-        className="rounded-md border border-[#E2E8F0] bg-white p-3 shadow-sm transition hover:border-[#0891B2]/40"
+        className="rounded-card border border-border bg-card p-3 shadow-sm transition hover:border-primary/40"
       >
         <div className="flex items-start justify-between gap-2">
           <button onClick={() => setDetailDeal(deal)} className="min-w-0 text-left" aria-label={`Open ${deal.name || deal.organizationName || "deal"} details`}>
-            <p className="truncate font-medium text-[#0F172A]">{deal.name || deal.organizationName}</p>
-            <p className="truncate text-sm text-[#64748B]">{accountName(deal)}</p>
+            <p className="truncate font-medium text-foreground">{deal.name || deal.organizationName}</p>
+            <p className="truncate text-sm text-muted-foreground">{accountName(deal)}</p>
           </button>
           <DealActions deal={deal} />
         </div>
-        <div className="mt-3 grid gap-2 text-xs text-[#64748B]">
+        <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><User size={13} />{contactName(deal)}</span>
           <span className="flex items-center gap-1.5"><CircleDollarSign size={13} />{money(dealValue(deal), String(deal.currency || "CAD"))} · {toNumber(deal.probability ?? meta.probability)}%</span>
           <span className="flex items-center gap-1.5"><Clock size={13} />{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</span>
           <span className="flex items-center gap-1.5"><Target size={13} />{ownerName(deal)}</span>
         </div>
-        <div className="mt-3 rounded-md bg-[#F8FAFC] px-2 py-1.5 text-xs text-[#475569]">Next Action: {deal.nextStep || "Set next action"}</div>
+        <div className="mt-3 rounded-md bg-background px-2 py-1.5 text-xs text-muted-foreground">Next Action: {deal.nextStep || "Set next action"}</div>
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <main className="mx-auto max-w-[1500px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-full">
+      <main className="page-shell max-w-[1500px]">
         <WorkspaceHero
           eyebrow="Sales Pipeline"
           title="Deals"
           accent="Pipeline"
           description="Manage opportunities from qualification to revenue with linked account, contact, proposal, and billing context."
           icon={Target}
-          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />Create Deal</Button> : undefined}
+          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Create Deal</Button> : undefined}
         />
-        {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">You do not have permission to create deals.</div> : null}
-        {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}
-        {dealsQuery.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>Deals could not be loaded. Pipeline totals and records are unavailable.</span><Button variant="outline" size="sm" onClick={() => void dealsQuery.refetch()}>Retry</Button></div> : null}
-        {dealsQuery.isLoading ? <div className="rounded-md border border-[#E2E8F0] bg-white px-4 py-3 text-sm text-[#64748B]">Loading deals...</div> : null}
+        {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">You do not have permission to create deals.</div> : null}
+        {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}
+        {dealsQuery.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>Deals could not be loaded. Pipeline totals and records are unavailable.</span><Button variant="outline" size="sm" onClick={() => void dealsQuery.refetch()}>Retry</Button></div> : null}
+        {dealsQuery.isLoading ? <div className="rounded-card border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Loading deals...</div> : null}
         <div className="mb-5 grid gap-3 md:grid-cols-4">
           {[
             { label: "Total Deals", value: totals.total, icon: Target, tone: "cyan" as const },
@@ -1148,10 +1148,10 @@ export default function DealsPage() {
           ))}
         </div>
 
-        <div className="mb-4 rounded-md border border-[#E2E8F0] bg-white p-4">
+        <div className="mb-4 rounded-card border border-border bg-card p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative w-full lg:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search deals, accounts, contacts" className="pl-9" />
             </div>
             <Tabs value={view} onValueChange={(value) => setView(value as any)}>
@@ -1205,16 +1205,16 @@ export default function DealsPage() {
                     const deal = allDeals.find((item) => item.id === id);
                     if (deal && normalizeStage(deal.dealStatus) !== status.name) requestStageMove(deal, status.name);
                   }}
-                  className="min-h-[560px] rounded-lg border border-[#E2E8F0] bg-white"
+                  className="min-h-[560px] rounded-card border border-border bg-card"
                 >
-                  <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3">
+                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} />
-                        <h2 className="truncate font-semibold text-[#0F172A]">{status.name}</h2>
+                        <h2 className="truncate font-semibold text-foreground">{status.name}</h2>
                         <Badge variant="secondary">{deals.length}</Badge>
                       </div>
-                      <p className="mt-1 text-xs text-[#64748B]">{money(deals.reduce((sum, deal) => sum + dealValue(deal), 0))}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{money(deals.reduce((sum, deal) => sum + dealValue(deal), 0))}</p>
                     </div>
                     {canCreateDeals ? (
                       <Button variant="ghost" size="icon" onClick={() => openCreate(status.name)} aria-label={`Create deal in ${status.name}`}><Plus size={16} /></Button>
@@ -1222,7 +1222,7 @@ export default function DealsPage() {
                   </div>
                   <div className="space-y-3 p-3">
                     {deals.length ? deals.map((deal) => <DealCard key={deal.id} deal={deal} />) : (
-                      <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-center text-sm text-[#64748B]">
+                      <div className="rounded-lg border border-dashed border-border bg-background p-4 text-center text-sm text-muted-foreground">
                         {canUpdateDeals || canCreateDeals ? "No deals here. Drop a card or create a deal for this stage." : "No deals in this stage."}
                       </div>
                     )}
@@ -1234,10 +1234,10 @@ export default function DealsPage() {
         )}
 
         {!dealsQuery.isError && !dealsQuery.isLoading && view === "list" && (
-          <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+          <div className="overflow-hidden rounded-card border border-border bg-card">
             <Table>
               <TableHeader>
-                <TableRow className="bg-[#F8FAFC]">
+                <TableRow className="bg-background">
                   <TableHead>Deal</TableHead><TableHead>Stage</TableHead><TableHead>Owner</TableHead><TableHead>Value</TableHead><TableHead>Probability</TableHead><TableHead>Expected Close</TableHead><TableHead>Links</TableHead><TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1247,8 +1247,8 @@ export default function DealsPage() {
                   return (
                     <TableRow key={deal.id} className="cursor-pointer" onClick={() => setDetailDeal(deal)}>
                       <TableCell>
-                        <div className="font-medium text-[#0F172A]">{deal.name || deal.organizationName}</div>
-                        <div className="text-xs text-[#64748B]">{accountName(deal)} · {contactName(deal)}</div>
+                        <div className="font-medium text-foreground">{deal.name || deal.organizationName}</div>
+                        <div className="text-xs text-muted-foreground">{accountName(deal)} · {contactName(deal)}</div>
                       </TableCell>
                       <TableCell><Badge style={{ backgroundColor: `${meta.color}18`, color: meta.color }}>{meta.name}</Badge></TableCell>
                       <TableCell>{ownerName(deal)}</TableCell>
@@ -1256,7 +1256,7 @@ export default function DealsPage() {
                       <TableCell>{toNumber(deal.probability ?? meta.probability)}%</TableCell>
                       <TableCell>{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-3 text-[#64748B]">
+                        <div className="flex items-center gap-3 text-muted-foreground">
                           <span className="flex items-center gap-1"><Mail size={14} />{linkedCount(deal, "emails")}</span>
                           <span className="flex items-center gap-1"><StickyNote size={14} />{linkedCount(deal, "projectTasks")}</span>
                           <span className="flex items-center gap-1"><MessageSquare size={14} />{linkedCount(deal, "projectCommunications")}</span>
@@ -1277,17 +1277,17 @@ export default function DealsPage() {
               const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
               if (!deals.length) return null;
               return (
-                <div key={status.name} className="rounded-lg border border-[#E2E8F0] bg-white">
-                  <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-4 py-3">
+                <div key={status.name} className="rounded-card border border-border bg-card">
+                  <div className="flex items-center gap-2 border-b border-border px-4 py-3">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} />
-                    <h2 className="font-semibold text-[#0F172A]">{status.name}</h2>
+                    <h2 className="font-semibold text-foreground">{status.name}</h2>
                     <Badge variant="secondary">{deals.length}</Badge>
                   </div>
-                  <div className="divide-y divide-[#E2E8F0]">
+                  <div className="divide-y divide-border">
                     {deals.map((deal) => (
-                      <button key={deal.id} onClick={() => setDetailDeal(deal)} className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-[#F8FAFC]">
-                        <div><div className="font-medium text-[#0F172A]">{deal.name || deal.organizationName}</div><div className="text-sm text-[#64748B]">{accountName(deal)} · {deal.nextStep || "No next action"}</div></div>
-                        <div className="text-right"><div className="font-semibold text-[#0F766E]">{money(dealValue(deal), String(deal.currency || "CAD"))}</div><div className="text-sm text-[#64748B]">{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</div></div>
+                      <button key={deal.id} onClick={() => setDetailDeal(deal)} className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-background">
+                        <div><div className="font-medium text-foreground">{deal.name || deal.organizationName}</div><div className="text-sm text-muted-foreground">{accountName(deal)} · {deal.nextStep || "No next action"}</div></div>
+                        <div className="text-right"><div className="font-semibold text-brand-active">{money(dealValue(deal), String(deal.currency || "CAD"))}</div><div className="text-sm text-muted-foreground">{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</div></div>
                       </button>
                     ))}
                   </div>
@@ -1368,7 +1368,7 @@ export default function DealsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
             <Button
-              className={cn(confirm?.stage === "Won" && "bg-[#0F766E] hover:bg-[#115E59]")}
+              className={cn(confirm?.stage === "Won" && "bg-brand-active hover:bg-success")}
               onClick={() => {
                 if (!confirm) return;
                 if (!canUpdateDeals) {

@@ -246,14 +246,14 @@ async function buildAnnotatedRoofImageDataUrl(params: {
       drawRoundedRect(context, labelX, labelY, labelWidth, labelHeight, 7);
       context.fill();
 
-      context.fillStyle = "#f8fafc";
+      context.fillStyle = "hsl(var(--subtle))";
       context.fillText(labelText, labelX + labelWidth / 2, labelY + labelHeight / 2 + 0.5);
     });
 
     renderPoints.forEach((point) => {
       context.beginPath();
       context.arc(point.x, point.y, 7.5, 0, Math.PI * 2);
-      context.fillStyle = "#2563eb";
+      context.fillStyle = "hsl(var(--info))";
       context.fill();
       context.lineWidth = 2;
       context.strokeStyle = "#ffffff";
@@ -265,7 +265,7 @@ async function buildAnnotatedRoofImageDataUrl(params: {
   drawRoundedRect(context, 14, 14, 270, 30, 8);
   context.fill();
   context.font = `${Math.max(13, Math.round(renderWidth * 0.013))}px sans-serif`;
-  context.fillStyle = "#e2e8f0";
+  context.fillStyle = "hsl(var(--border))";
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText("Measured Roof Polygon Overlay", 26, 29);

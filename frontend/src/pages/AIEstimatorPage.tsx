@@ -108,7 +108,7 @@ export default function AIEstimatorPage() {
                 if (!trimmed) return;
                 setPreviewAddress(trimmed);
               }}
-              className="flex flex-col gap-3 rounded-[1.8rem] border border-border/70 bg-white/95 p-3 shadow-[0_18px_45px_rgba(15,23,42,0.08)] backdrop-blur md:flex-row md:items-center"
+              className="flex flex-col gap-3 rounded-card border border-border/70 bg-card p-3 shadow-card backdrop-blur md:flex-row md:items-center"
             >
               <div className="flex items-center gap-3 px-2 text-muted-foreground">
                 <MapPin className="h-5 w-5 text-brand-cyan" />
@@ -152,23 +152,23 @@ export default function AIEstimatorPage() {
             initial={{ opacity: 0, y: 28 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.08 }}
-            className="rounded-[2rem] bg-section-dark p-5 shadow-[0_24px_60px_rgba(15,23,42,0.18)] md:p-7"
+            className="rounded-card bg-section-dark p-5 shadow-card md:p-7"
           >
             <div className="grid gap-5 lg:grid-cols-[1.08fr_0.92fr]">
-              <div className="overflow-hidden rounded-[1.6rem] border border-white/10">
+              <div className="overflow-hidden rounded-card border border-card/10">
                 <img
                   src={media.estimatorRoof}
                   alt="Aerial roof view"
                   className="h-[320px] w-full object-cover md:h-[420px]"
                 />
               </div>
-              <div className="flex flex-col justify-between rounded-[1.6rem] bg-white/6 p-5 backdrop-blur">
+              <div className="flex flex-col justify-between rounded-card bg-white/6 p-5 backdrop-blur">
                 <div>
                   <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-section-dark-foreground/80">
                     <Calculator className="h-3.5 w-3.5" />
                     Preview workflow
                   </div>
-                  <h2 className="mt-4 text-2xl font-semibold tracking-tight text-white">{addressSummary}</h2>
+                  <h2 className="mt-4 text-xl font-semibold tracking-tight text-primary-foreground">{addressSummary}</h2>
                   <p className="mt-2 text-sm leading-7 text-section-dark-foreground/70">
                     ZODO turns this property into a live estimate draft with scope, pricing direction, and next-step sales movement.
                   </p>
@@ -177,13 +177,13 @@ export default function AIEstimatorPage() {
                 <div className="mt-6 grid gap-4">
                   <div className="grid grid-cols-3 gap-3">
                     {estimateCards.map((item) => (
-                      <div key={item.label} className="rounded-2xl bg-white px-4 py-4">
+                      <div key={item.label} className="rounded-2xl bg-card px-4 py-4">
                         <p className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{item.label}</p>
                         <p className="mt-2 text-sm font-semibold text-foreground">{item.value}</p>
                       </div>
                     ))}
                   </div>
-                  <div className="rounded-[1.5rem] bg-white px-5 py-5">
+                  <div className="rounded-card bg-card px-5 py-5">
                     <div className="flex items-center justify-between border-b border-border pb-3 text-sm">
                       <span className="text-muted-foreground">Materials</span>
                       <span className="font-medium text-foreground">$8,900 CAD</span>
@@ -208,7 +208,7 @@ export default function AIEstimatorPage() {
         <SectionShell>
           <div className="mb-12 max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-cyan">Workflow</p>
-            <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground md:text-5xl">
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-foreground md:text-3xl">
               The address becomes the start of a faster quoting motion.
             </h2>
           </div>
@@ -220,12 +220,12 @@ export default function AIEstimatorPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-60px" }}
                 transition={{ duration: 0.45, delay: index * 0.08 }}
-                className="rounded-[2rem] border border-border/60 bg-white/95 p-8 shadow-[0_16px_45px_rgba(15,23,42,0.06)]"
+                className="rounded-card border border-border/60 bg-card p-8 shadow-card"
               >
                 <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-cyan">
                   Step {String(index + 1).padStart(2, "0")}
                 </p>
-                <h2 className="mt-6 text-2xl font-semibold tracking-tight text-foreground">{item.title}</h2>
+                <h2 className="mt-6 text-xl font-semibold tracking-tight text-foreground">{item.title}</h2>
                 <p className="mt-4 text-base leading-7 text-muted-foreground">{item.description}</p>
               </motion.div>
             ))}
@@ -245,12 +245,12 @@ export default function AIEstimatorPage() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
                   transition={{ duration: 0.45, delay: index * 0.08 }}
-                  className="rounded-[2rem] border border-border/60 bg-white/96 p-8 shadow-[0_16px_45px_rgba(15,23,42,0.06)]"
+                  className="rounded-card border border-border/60 bg-card p-8 shadow-card"
                 >
                   <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${item.bg}`}>
                     <Icon className={`h-5 w-5 ${item.tone}`} />
                   </div>
-                  <h2 className="mt-6 text-2xl font-semibold tracking-tight text-foreground">{item.title}</h2>
+                  <h2 className="mt-6 text-xl font-semibold tracking-tight text-foreground">{item.title}</h2>
                   <p className="mt-4 text-base leading-7 text-muted-foreground">{item.description}</p>
                 </motion.div>
               );
@@ -262,13 +262,13 @@ export default function AIEstimatorPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.45, delay: 0.12 }}
-            className="rounded-[2rem] bg-section-dark p-8 shadow-[0_24px_60px_rgba(15,23,42,0.16)]"
+            className="rounded-card bg-section-dark p-8 shadow-card"
           >
             <div className="flex items-center gap-3 text-brand-cyan">
               <Clock3 className="h-5 w-5" />
               <p className="text-xs font-bold uppercase tracking-[0.24em]">Time-saved story</p>
             </div>
-            <h2 className="mt-5 text-3xl font-semibold tracking-tight text-white">
+            <h2 className="mt-5 text-2xl font-semibold tracking-tight text-primary-foreground">
               See how much estimating time your team could get back.
             </h2>
             <div className="mt-8">
@@ -284,10 +284,10 @@ export default function AIEstimatorPage() {
                 step="5"
                 value={monthlyLeads}
                 onChange={(event) => setMonthlyLeads(Number(event.target.value))}
-                className="mt-4 w-full accent-cyan-500"
+                className="mt-4 w-full accent-info"
               />
             </div>
-            <div className="mt-8 rounded-[1.5rem] bg-white px-5 py-5">
+            <div className="mt-8 rounded-card bg-card px-5 py-5">
               <p className="text-sm uppercase tracking-[0.22em] text-brand-cyan">
                 Estimated hours saved monthly
               </p>

@@ -169,16 +169,16 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
         >
             <DialogContent className="sm:max-w-[720px] p-0 rounded-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
                 {/* Header */}
-                <div className="p-6 pb-4 border-b border-[rgba(15,23,42,0.06)] bg-gradient-to-r from-[#F0EEFF] to-white sticky top-0 z-10">
+                <div className="p-6 pb-4 border-b border-border bg-gradient-to-r from-brand-surface to-card sticky top-0 z-10">
                     <DialogHeader>
-                        <DialogTitle className="text-xl font-bold text-[#0F172A]">Add Lead Source</DialogTitle>
-                        <DialogDescription className="text-[#94A3B8]">
+                        <DialogTitle className="text-xl font-bold text-foreground">Add Lead Source</DialogTitle>
+                        <DialogDescription className="text-muted-foreground">
                             Step {step} of {totalSteps} — {stepLabels[step - 1]}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="flex gap-1.5 mt-4">
                         {Array.from({ length: totalSteps }).map((_, i) => (
-                            <div key={i} className={cn("h-1.5 rounded-full flex-1 transition-colors duration-300", i < step ? "bg-[#6637F4]" : "bg-[#E2E8F0]")} />
+                            <div key={i} className={cn("h-1.5 rounded-full flex-1 transition-colors duration-300", i < step ? "bg-primary" : "bg-sunken")} />
                         ))}
                     </div>
                 </div>
@@ -188,29 +188,29 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                         {/* ── STEP 1: Select Type ─────────────────────── */}
                         {step === 1 && (
                             <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                                <div><h3 className="font-semibold text-[#0F172A] mb-1">Choose Source Type</h3><p className="text-sm text-[#475569]">Select the type of lead source you want to add.</p></div>
+                                <div><h3 className="font-semibold text-foreground mb-1">Choose Source Type</h3><p className="text-sm text-muted-foreground">Select the type of lead source you want to add.</p></div>
                                 {["DIGITAL", "MANUAL"].map((cat) => {
                                     const catSources = sourceTypes.filter((s) => s.category === cat);
                                     if (catSources.length === 0) return null;
                                     return (
                                         <div key={cat}>
-                                            <h4 className="text-xs text-[#94A3B8] uppercase tracking-wider font-semibold mb-2">{cat === "DIGITAL" ? "🌐 Digital Sources" : "📋 Manual Sources"}</h4>
+                                            <h4 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mb-2">{cat === "DIGITAL" ? "🌐 Digital Sources" : "📋 Manual Sources"}</h4>
                                             <div className="grid grid-cols-2 gap-3">
                                                 {catSources.map((type) => {
                                                     const Icon = iconMap[type.icon] || Globe;
                                                     const isSelected = selectedType?.type === type.type;
                                                     return (
                                                         <motion.button key={type.type} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={() => handleSelectType(type)}
-                                                            className={cn("flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all", isSelected ? "border-[#6637F4] bg-[#F0EEFF] shadow-sm" : "border-[rgba(15,23,42,0.06)] hover:border-[#CBD5E1] bg-white")}>
+                                                            className={cn("flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all", isSelected ? "border-primary bg-brand-surface shadow-sm" : "border-border hover:border-border bg-card")}>
                                                             <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${type.color}15` }}>
                                                                 <Icon size={18} style={{ color: type.color }} />
                                                             </div>
                                                             <div className="flex-1 min-w-0">
-                                                                <p className="font-semibold text-sm text-[#0F172A]">{type.name}</p>
-                                                                <p className="text-[11px] text-[#94A3B8] mt-0.5 line-clamp-2">{type.description}</p>
-                                                                <p className="text-[10px] text-[#6637F4] mt-1 font-medium">{type.method}</p>
+                                                                <p className="font-semibold text-sm text-foreground">{type.name}</p>
+                                                                <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{type.description}</p>
+                                                                <p className="text-[10px] text-primary mt-1 font-medium">{type.method}</p>
                                                             </div>
-                                                            {isSelected && <Check size={18} className="text-[#6637F4] flex-shrink-0 mt-0.5" />}
+                                                            {isSelected && <Check size={18} className="text-primary flex-shrink-0 mt-0.5" />}
                                                         </motion.button>
                                                     );
                                                 })}
@@ -225,26 +225,26 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                         {step === 2 && selectedType && (
                             <motion.div key="s2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-5">
                                 {/* Selected type badge */}
-                                <div className="flex items-center gap-3 p-4 rounded-xl bg-[#F7F7FB] border border-[rgba(15,23,42,0.06)]">
+                                <div className="flex items-center gap-3 p-4 rounded-xl bg-background border border-border">
                                     {(() => { const Icon = iconMap[selectedType.icon] || Globe; return <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${selectedType.color}15` }}><Icon size={22} style={{ color: selectedType.color }} /></div>; })()}
-                                    <div><p className="font-semibold text-[#0F172A]">{selectedType.name}</p><p className="text-xs text-[#94A3B8]">{selectedType.method}</p></div>
+                                    <div><p className="font-semibold text-foreground">{selectedType.name}</p><p className="text-xs text-muted-foreground">{selectedType.method}</p></div>
                                 </div>
                                 {/* Name */}
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-medium text-[#475569]">Source Name <span className="text-red-500">*</span></Label>
+                                    <Label className="text-sm font-medium text-muted-foreground">Source Name <span className="text-destructive">*</span></Label>
                                     <Input value={formData.name} onChange={(e: any) => setFormData({ ...formData, name: e.target.value })} placeholder={`${selectedType.name} - Main`} className="h-11 rounded-xl" />
-                                    <p className="text-xs text-[#94A3B8]">Give it a descriptive name, e.g. "Facebook - Houston Ads"</p>
+                                    <p className="text-xs text-muted-foreground">Give it a descriptive name, e.g. "Facebook - Houston Ads"</p>
                                 </div>
                                 {/* Description */}
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-medium text-[#475569]">Description (optional)</Label>
+                                    <Label className="text-sm font-medium text-muted-foreground">Description (optional)</Label>
                                     <Textarea value={formData.description} onChange={(e: any) => setFormData({ ...formData, description: e.target.value })} placeholder="What is this source for?" rows={2} className="rounded-xl resize-none" />
                                 </div>
                                 {/* Cost (only for simple types) */}
                                 {!["GOOGLE_ADS", "SOCIAL_MEDIA"].includes(selectedType.type) && (
                                     <div className="grid grid-cols-2 gap-4">
-                                        <div className="space-y-2"><Label className="text-sm text-[#475569]">Cost Per Lead ($)</Label><Input type="number" value={formData.costPerLead} onChange={(e: any) => setFormData({ ...formData, costPerLead: e.target.value })} placeholder="0.00" className="h-11 rounded-xl" /></div>
-                                        <div className="space-y-2"><Label className="text-sm text-[#475569]">Monthly Budget ($)</Label><Input type="number" value={formData.monthlyBudget} onChange={(e: any) => setFormData({ ...formData, monthlyBudget: e.target.value })} placeholder="0.00" className="h-11 rounded-xl" /></div>
+                                        <div className="space-y-2"><Label className="text-sm text-muted-foreground">Cost Per Lead ($)</Label><Input type="number" value={formData.costPerLead} onChange={(e: any) => setFormData({ ...formData, costPerLead: e.target.value })} placeholder="0.00" className="h-11 rounded-xl" /></div>
+                                        <div className="space-y-2"><Label className="text-sm text-muted-foreground">Monthly Budget ($)</Label><Input type="number" value={formData.monthlyBudget} onChange={(e: any) => setFormData({ ...formData, monthlyBudget: e.target.value })} placeholder="0.00" className="h-11 rounded-xl" /></div>
                                     </div>
                                 )}
                                 {/* Type-specific config */}
@@ -260,14 +260,14 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                         {/* ── STEP 3: Assignment ─────────────────────── */}
                         {step === 3 && (
                             <motion.div key="s3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6">
-                                <div><h3 className="font-semibold text-[#0F172A] mb-1 flex items-center gap-2"><Users size={16} className="text-[#6637F4]" />Lead Assignment</h3><p className="text-sm text-[#475569] mb-4">How should new leads be assigned?</p></div>
-                                <div className="flex items-center justify-between p-4 bg-[#F7F7FB] rounded-xl mb-3">
-                                    <div><p className="font-medium text-sm text-[#0F172A]">Auto-Assign Leads</p><p className="text-xs text-[#94A3B8]">Automatically assign leads when they arrive</p></div>
-                                    <Checkbox checked={formData.autoAssign} onCheckedChange={(c: any) => setFormData({ ...formData, autoAssign: c as boolean })} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                <div><h3 className="font-semibold text-foreground mb-1 flex items-center gap-2"><Users size={16} className="text-primary" />Lead Assignment</h3><p className="text-sm text-muted-foreground mb-4">How should new leads be assigned?</p></div>
+                                <div className="flex items-center justify-between p-4 bg-background rounded-xl mb-3">
+                                    <div><p className="font-medium text-sm text-foreground">Auto-Assign Leads</p><p className="text-xs text-muted-foreground">Automatically assign leads when they arrive</p></div>
+                                    <Checkbox checked={formData.autoAssign} onCheckedChange={(c: any) => setFormData({ ...formData, autoAssign: c as boolean })} className="border-border data-[state=checked]:bg-primary" />
                                 </div>
                                 {formData.autoAssign && (
-                                    <div className="space-y-3 pl-4 border-l-2 border-[#6637F4]/20">
-                                        <div className="space-y-2"><Label className="text-sm text-[#475569]">Method</Label>
+                                    <div className="space-y-3 pl-4 border-l-2 border-primary/20">
+                                        <div className="space-y-2"><Label className="text-sm text-muted-foreground">Method</Label>
                                             <Select value={formData.assignmentMethod} onValueChange={(val: string) => setFormData({ ...formData, assignmentMethod: val })}>
                                                 <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
                                                 <SelectContent className="rounded-xl">
@@ -278,7 +278,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                                             </Select>
                                         </div>
                                         {formData.assignmentMethod === "MANUAL_ASSIGN" && (
-                                            <div className="space-y-2"><Label className="text-sm text-[#475569]">Assign To</Label>
+                                            <div className="space-y-2"><Label className="text-sm text-muted-foreground">Assign To</Label>
                                                 <Select value={formData.assignedUserId} onValueChange={(val: string) => setFormData({ ...formData, assignedUserId: val })}>
                                                     <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select employee" /></SelectTrigger>
                                                     <SelectContent className="rounded-xl">{employees.map((e) => <SelectItem key={e.id} value={e.id} className="rounded-lg">{e.name}</SelectItem>)}</SelectContent>
@@ -293,15 +293,15 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                         {/* ── STEP 4: Automation ─────────────────────── */}
                         {step === 4 && (
                             <motion.div key="s4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                                <div><h3 className="font-semibold text-[#0F172A] mb-1 flex items-center gap-2"><Sparkles size={16} className="text-[#D97706]" />Automation</h3><p className="text-sm text-[#475569] mb-4">What should happen when a new lead arrives?</p></div>
+                                <div><h3 className="font-semibold text-foreground mb-1 flex items-center gap-2"><Sparkles size={16} className="text-warning" />Automation</h3><p className="text-sm text-muted-foreground mb-4">What should happen when a new lead arrives?</p></div>
                                 {[
                                     { key: "sendWelcomeEmail", icon: Mail, label: "Send Welcome Email", desc: "Automatically email new leads" },
                                     { key: "createFollowupTask", icon: Shield, label: "Create Follow-Up Task", desc: `Schedule a follow-up after ${formData.followupDelayMinutes} min` },
                                     { key: "notifyAssignee", icon: Zap, label: "Notify Assigned Rep", desc: "Send notifications via email & in-app" },
                                 ].map(({ key, icon: Ic, label, desc }) => (
-                                    <div key={key} className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-xl">
-                                        <div className="flex items-center gap-3"><Ic size={16} className="text-[#475569]" /><div><p className="text-sm font-medium text-[#0F172A]">{label}</p><p className="text-xs text-[#94A3B8]">{desc}</p></div></div>
-                                        <Checkbox checked={(formData as any)[key]} onCheckedChange={(c: any) => setFormData({ ...formData, [key]: c as boolean })} className="border-slate-300 data-[state=checked]:bg-[#6637F4]" />
+                                    <div key={key} className="flex items-center justify-between p-3 bg-background rounded-xl">
+                                        <div className="flex items-center gap-3"><Ic size={16} className="text-muted-foreground" /><div><p className="text-sm font-medium text-foreground">{label}</p><p className="text-xs text-muted-foreground">{desc}</p></div></div>
+                                        <Checkbox checked={(formData as any)[key]} onCheckedChange={(c: any) => setFormData({ ...formData, [key]: c as boolean })} className="border-border data-[state=checked]:bg-primary" />
                                     </div>
                                 ))}
                             </motion.div>
@@ -310,37 +310,37 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
                         {/* ── STEP 5: Review ─────────────────────────── */}
                         {step === 5 && selectedType && (
                             <motion.div key="s5" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
-                                <h3 className="font-semibold text-[#0F172A]">Review & Create</h3>
-                                <div className="rounded-xl border border-[rgba(15,23,42,0.06)] divide-y divide-[rgba(15,23,42,0.06)]">
+                                <h3 className="font-semibold text-foreground">Review & Create</h3>
+                                <div className="rounded-xl border border-border divide-y divide-border">
                                     <div className="p-4 flex items-center gap-3">
                                         {(() => { const Icon = iconMap[selectedType.icon] || Globe; return <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${selectedType.color}15` }}><Icon size={18} style={{ color: selectedType.color }} /></div>; })()}
-                                        <div><p className="font-semibold text-[#0F172A]">{formData.name}</p><p className="text-xs text-[#94A3B8]">{selectedType.name} • {selectedType.category === "DIGITAL" ? "Digital" : "Manual"}</p></div>
+                                        <div><p className="font-semibold text-foreground">{formData.name}</p><p className="text-xs text-muted-foreground">{selectedType.name} • {selectedType.category === "DIGITAL" ? "Digital" : "Manual"}</p></div>
                                     </div>
                                     <div className="p-4 grid grid-cols-2 gap-y-3 text-sm">
-                                        <div><p className="text-[#94A3B8] text-xs">Integration</p><p className="text-[#0F172A] font-medium">{selectedType.method}</p></div>
-                                        <div><p className="text-[#94A3B8] text-xs">Auto-Assign</p><p className="text-[#0F172A] font-medium">{formData.autoAssign ? "Yes" : "No"}</p></div>
-                                        <div><p className="text-[#94A3B8] text-xs">Welcome Email</p><p className="text-[#0F172A] font-medium">{formData.sendWelcomeEmail ? "Yes" : "No"}</p></div>
-                                        <div><p className="text-[#94A3B8] text-xs">Follow-Up Task</p><p className="text-[#0F172A] font-medium">{formData.createFollowupTask ? "Yes" : "No"}</p></div>
-                                        {formData.costPerLead && <div><p className="text-[#94A3B8] text-xs">Cost Per Lead</p><p className="text-[#0F172A] font-medium">${formData.costPerLead}</p></div>}
-                                        {formData.monthlyBudget && <div><p className="text-[#94A3B8] text-xs">Monthly Budget</p><p className="text-[#0F172A] font-medium">${formData.monthlyBudget}</p></div>}
+                                        <div><p className="text-muted-foreground text-xs">Integration</p><p className="text-foreground font-medium">{selectedType.method}</p></div>
+                                        <div><p className="text-muted-foreground text-xs">Auto-Assign</p><p className="text-foreground font-medium">{formData.autoAssign ? "Yes" : "No"}</p></div>
+                                        <div><p className="text-muted-foreground text-xs">Welcome Email</p><p className="text-foreground font-medium">{formData.sendWelcomeEmail ? "Yes" : "No"}</p></div>
+                                        <div><p className="text-muted-foreground text-xs">Follow-Up Task</p><p className="text-foreground font-medium">{formData.createFollowupTask ? "Yes" : "No"}</p></div>
+                                        {formData.costPerLead && <div><p className="text-muted-foreground text-xs">Cost Per Lead</p><p className="text-foreground font-medium">${formData.costPerLead}</p></div>}
+                                        {formData.monthlyBudget && <div><p className="text-muted-foreground text-xs">Monthly Budget</p><p className="text-foreground font-medium">${formData.monthlyBudget}</p></div>}
                                     </div>
-                                    {formData.description && <div className="p-4"><p className="text-[#94A3B8] text-xs mb-1">Description</p><p className="text-sm text-[#475569]">{formData.description}</p></div>}
+                                    {formData.description && <div className="p-4"><p className="text-muted-foreground text-xs mb-1">Description</p><p className="text-sm text-muted-foreground">{formData.description}</p></div>}
                                 </div>
                             </motion.div>
                         )}
                     </AnimatePresence>
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between mt-6 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+                    <div className="flex items-center justify-between mt-6 pt-4 border-t border-border">
                         <Button variant="outline" onClick={() => (step > 1 ? setStep(step - 1) : onClose())} className="rounded-xl">
                             {step > 1 ? <><ArrowLeft size={14} className="mr-1.5" /> Back</> : "Cancel"}
                         </Button>
                         {step < totalSteps ? (
-                            <Button onClick={() => setStep(step + 1)} disabled={!canProceed()} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl">
+                            <Button onClick={() => setStep(step + 1)} disabled={!canProceed()} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-xl">
                                 Next <ArrowRight size={14} className="ml-1.5" />
                             </Button>
                         ) : (
-                            <Button onClick={handleSubmit} disabled={saving} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl min-w-[140px]">
+                            <Button onClick={handleSubmit} disabled={saving} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-xl min-w-[140px]">
                                 {saving ? <><Loader2 size={14} className="mr-2 animate-spin" /> Creating...</> : <><Check size={14} className="mr-2" /> Create Source</>}
                             </Button>
                         )}

@@ -34,7 +34,7 @@ export default function DataImportPage() {
     const known = new Set(tags.map((tag) => tag.name.trim().toLowerCase()));
     for (const name of names) {
       if (known.has(name.trim().toLowerCase())) continue;
-      await api.post("/tags", { name, color: "#0EA5E9" });
+      await api.post("/tags", { name, color: "hsl(var(--info))" });
       known.add(name.trim().toLowerCase());
     }
   }, []);
@@ -49,9 +49,9 @@ export default function DataImportPage() {
     URL.revokeObjectURL(url);
   };
 
-  return <main className="p-4 sm:p-6 lg:p-8 space-y-6">
+  return <main className="page-shell">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-      <div className="flex items-center gap-3"><FileSpreadsheet className="h-6 w-6" /><h1 className="text-xl font-semibold">Data Import</h1></div>
+      <div className="flex items-center gap-3"><FileSpreadsheet className="h-6 w-6" /><h1 className="crm-toolbar-title">Data Import</h1></div>
       <div className="flex items-center gap-2">
         <Button variant="outline" onClick={downloadTemplate}><Download className="h-4 w-4 mr-2" />Download template</Button>
         <Button onClick={() => setOpen(true)}><Upload className="h-4 w-4 mr-2" />Import leads</Button>

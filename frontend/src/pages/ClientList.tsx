@@ -328,12 +328,12 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    navy: { bg: "bg-[#F8FAFC]", light: "bg-[#F8FAFC]/10", text: "text-[#0F172A]" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-emerald-500", light: "bg-emerald-500/10", text: "text-emerald-500" },
-    red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
+    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
   };
 
   const colors = colorClasses[color];
@@ -344,15 +344,15 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative min-w-[220px] flex-1 bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
+      className="relative min-w-[220px] flex-1 bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
     >
       <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{value}</p>
-          <p className="text-xs text-[#475569] mt-1">{subtitle}</p>
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
@@ -361,7 +361,7 @@ const StatCard = ({
           {trend !== undefined && (
             <div className={cn(
               "flex items-center gap-1 text-xs font-medium",
-              trend >= 0 ? "text-emerald-600" : "text-red-600"
+              trend >= 0 ? "text-success" : "text-destructive"
             )}>
               {trend >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
               {Math.abs(trend)}%
@@ -410,8 +410,8 @@ const ClientRow = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className={cn(
-        "group hover:bg-[#F8FAFC]/80 transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-        isSelected && "bg-[#0891B2]/5"
+        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
+        isSelected && "bg-primary/5"
       )}
       onClick={onView}
     >
@@ -420,7 +420,7 @@ const ClientRow = ({
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
-          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </td>
 
@@ -428,12 +428,12 @@ const ClientRow = ({
       <td className="py-4 px-2" onClick={(e) => e.stopPropagation()}>
         <button
           onClick={onToggleFavorite}
-          className="p-1 rounded-md hover:bg-white/10 transition-colors"
+          className="p-1 rounded-md hover:bg-brand-hover transition-colors"
         >
           {client.isFavorite ? (
-            <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+            <Star size={16} className="text-warning fill-warning" />
           ) : (
-            <StarOff size={16} className="text-[#475569] group-hover:text-[#475569]" />
+            <StarOff size={16} className="text-muted-foreground group-hover:text-muted-foreground" />
           )}
         </button>
       </td>
@@ -451,28 +451,28 @@ const ClientRow = ({
                   className="w-10 h-10 rounded-md object-cover"
                 />
               ) : (
-                <div className="w-10 h-10 rounded-md bg-[#F1F5F9]/70 flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+                <div className="w-10 h-10 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold text-sm">
                   {getInitials(client.clientName)}
                 </div>
               )}
               {/* Status Dot */}
               <div
                 className={cn(
-                  "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white",
-                  client.status === "Active" ? "bg-emerald-500" :
-                    client.status === "Pending" ? "bg-[#D97706]" : "bg-slate-400"
+                  "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card",
+                  client.status === "Active" ? "bg-success" :
+                    client.status === "Pending" ? "bg-warning" : "bg-muted-foreground"
                 )}
               />
             </div>
             <div>
-              <div className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+              <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
                 {client.clientName}
               </div>
-              <div className="flex items-center gap-2 text-xs text-[#475569]">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 {client.companyName && client.clientType === "Business" && (
                   <>
-                    <Building2 size={12} className="text-[#0891B2]" />
-                    <span className="font-medium text-[#0F172A]">{client.companyName}</span>
+                    <Building2 size={12} className="text-primary" />
+                    <span className="font-medium text-foreground">{client.companyName}</span>
                     <span>•</span>
                   </>
                 )}
@@ -482,9 +482,9 @@ const ClientRow = ({
                     <span>•</span>
                     <span className={cn(
                       "px-1.5 py-0.5 rounded-full font-medium",
-                      client.clientCategory === "VIP" ? "bg-[#D97706]/10 text-[#D97706]" :
-                        client.clientCategory === "New" ? "bg-[#0891B2]/10 text-[#0891B2]" :
-                          "bg-white/5 text-[#94A3B8]"
+                      client.clientCategory === "VIP" ? "bg-warning/10 text-warning" :
+                        client.clientCategory === "New" ? "bg-primary/10 text-primary" :
+                          "bg-subtle text-muted-foreground"
                     )}>
                       {client.clientCategory}
                     </span>
@@ -500,10 +500,10 @@ const ClientRow = ({
       {columns.find((c) => c.key === "assignedOwner")?.visible && (
         <td className="py-4 px-4">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-md bg-white/5 flex items-center justify-center">
-              <User size={12} className="text-[#94A3B8]" />
+            <div className="w-6 h-6 rounded-md bg-subtle flex items-center justify-center">
+              <User size={12} className="text-muted-foreground" />
             </div>
-            <span className="text-sm text-[#475569]">
+            <span className="text-sm text-muted-foreground">
               {client.assignedOwner || "Unassigned"}
             </span>
           </div>
@@ -515,7 +515,7 @@ const ClientRow = ({
         <td className="py-4 px-4">
           <span className={cn(
             "font-semibold",
-            (client.outstandingBalance || 0) > 0 ? "text-red-600" : "text-emerald-600"
+            (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success"
           )}>
             {formatCurrency(client.outstandingBalance)}
           </span>
@@ -525,7 +525,7 @@ const ClientRow = ({
       {/* Revenue */}
       {columns.find((c) => c.key === "totalRevenue")?.visible && (
         <td className="py-4 px-4">
-          <span className="font-medium text-[#0F172A]">
+          <span className="font-medium text-foreground">
             {formatCurrency(client.totalRevenue)}
           </span>
         </td>
@@ -536,12 +536,12 @@ const ClientRow = ({
         <td className="py-4 px-4">
           <div className={cn(
             "flex items-center gap-2 text-sm",
-            isOverdue ? "text-red-600" : "text-[#475569]"
+            isOverdue ? "text-destructive" : "text-muted-foreground"
           )}>
-            <Clock size={14} className={isOverdue ? "text-red-400" : "text-[#475569]"} />
+            <Clock size={14} className={isOverdue ? "text-destructive" : "text-muted-foreground"} />
             <span>{getRelativeTime(client.lastInteractionDate)}</span>
             {isOverdue && (
-              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-600 text-[10px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-destructive text-destructive text-[10px] font-semibold">
                 OVERDUE
               </span>
             )}
@@ -557,16 +557,16 @@ const ClientRow = ({
               client.tags.split(",").slice(0, 2).map((tag, i) => (
                 <span
                   key={i}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#0891B2]/10 text-[#0891B2]"
+                  className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary"
                 >
                   {tag.trim()}
                 </span>
               ))
             ) : (
-              <span className="text-[#475569] text-xs">-</span>
+              <span className="text-muted-foreground text-xs">-</span>
             )}
             {client.tags && client.tags.split(",").length > 2 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/5 text-[#94A3B8]">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-subtle text-muted-foreground">
                 +{client.tags.split(",").length - 2}
               </span>
             )}
@@ -577,17 +577,17 @@ const ClientRow = ({
       {/* Contact */}
       {columns.find((c) => c.key === "primaryContactName")?.visible && (
         <td className="py-4 px-4">
-          <div className="text-sm text-[#475569]">
+          <div className="text-sm text-muted-foreground">
             {client.primaryContactName || "-"}
           </div>
-          <div className="text-xs text-[#475569]">{client.primaryEmail}</div>
+          <div className="text-xs text-muted-foreground">{client.primaryEmail}</div>
         </td>
       )}
 
       {/* Phone */}
       {columns.find((c) => c.key === "phone")?.visible && (
         <td className="py-4 px-4">
-          <span className="text-sm text-[#475569]">{client.phone || "-"}</span>
+          <span className="text-sm text-muted-foreground">{client.phone || "-"}</span>
         </td>
       )}
 
@@ -597,15 +597,15 @@ const ClientRow = ({
           <div className="flex items-center gap-2">
             <span className={cn(
               "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold",
-              client.status === "Active" ? "bg-emerald-100 text-emerald-700" :
-                client.status === "Pending" ? "bg-[#D97706]/10 text-[#D97706]" :
-                  "bg-white/5 text-[#475569]"
+              client.status === "Active" ? "bg-success text-success" :
+                client.status === "Pending" ? "bg-warning/10 text-warning" :
+                  "bg-subtle text-muted-foreground"
             )}>
               <span className={cn(
                 "w-1.5 h-1.5 rounded-full",
-                client.status === "Active" ? "bg-emerald-500" :
-                  client.status === "Pending" ? "bg-[#D97706]" :
-                    "bg-slate-400"
+                client.status === "Active" ? "bg-success" :
+                  client.status === "Pending" ? "bg-warning" :
+                    "bg-muted-foreground"
               )} />
               {client.status}
             </span>
@@ -623,7 +623,7 @@ const ClientRow = ({
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={onView}
-            className="p-2 rounded-md hover:bg-[#0891B2]/10 text-[#0891B2] transition-colors"
+            className="p-2 rounded-md hover:bg-primary/10 text-primary transition-colors"
             title="View"
           >
             <Eye size={16} />
@@ -633,7 +633,7 @@ const ClientRow = ({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={onEdit}
-              className="p-2 rounded-md hover:bg-[#D97706]/10 text-[#D97706] transition-colors"
+              className="p-2 rounded-md hover:bg-warning/10 text-warning transition-colors"
               title="Edit"
             >
               <Pencil size={16} />
@@ -642,7 +642,7 @@ const ClientRow = ({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors">
+              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
                 <MoreVertical size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -663,7 +663,7 @@ const ClientRow = ({
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+                    className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
                     onClick={onDelete}
                   >
                     <Trash2 size={14} className="mr-2" />
@@ -711,9 +711,9 @@ const ClientCard = ({
       exit={{ opacity: 0, scale: 0.9 }}
       whileHover={{ y: -4 }}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 cursor-pointer group",
-        "hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all",
-        isSelected && "border-[#22D3EE] bg-[#0891B2]/5"
+        "bg-card rounded-card border border-border p-5 cursor-pointer group",
+        "hover:border-primary/30 hover:shadow-lg  transition-all",
+        isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
     >
@@ -724,7 +724,7 @@ const ClientCard = ({
             checked={isSelected}
             onCheckedChange={onSelect}
             onClick={(e) => e.stopPropagation()}
-            className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+            className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
           />
           <div className="relative">
             {client.profileImage ? (
@@ -734,15 +734,15 @@ const ClientCard = ({
                 className="w-12 h-12 rounded-md object-cover"
               />
             ) : (
-              <div className="w-12 h-12 rounded-md bg-[#F1F5F9]/70 flex items-center justify-center text-[#0F172A] font-semibold">
+              <div className="w-12 h-12 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold">
                 {getInitials(client.clientName)}
               </div>
             )}
             <div
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white",
-                client.status === "Active" ? "bg-emerald-500" :
-                  client.status === "Pending" ? "bg-[#D97706]" : "bg-slate-400"
+                "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-card",
+                client.status === "Active" ? "bg-success" :
+                  client.status === "Pending" ? "bg-warning" : "bg-muted-foreground"
               )}
             />
           </div>
@@ -751,17 +751,17 @@ const ClientCard = ({
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={onToggleFavorite}
-            className="p-1.5 rounded-md hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-md hover:bg-brand-hover transition-colors"
           >
             {client.isFavorite ? (
-              <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+              <Star size={16} className="text-warning fill-warning" />
             ) : (
-              <StarOff size={16} className="text-[#475569]" />
+              <StarOff size={16} className="text-muted-foreground" />
             )}
           </button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-1.5 rounded-md hover:bg-white/10 text-[#475569]">
+              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground">
                 <MoreHorizontal size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -780,7 +780,7 @@ const ClientCard = ({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-md text-red-600 focus:text-red-600"
+                    className="rounded-md text-destructive focus:text-destructive"
                     onClick={onDelete}
                   >
                     <Trash2 size={14} className="mr-2" />
@@ -795,14 +795,14 @@ const ClientCard = ({
 
       {/* Account Info */}
       <div className="mb-4">
-        <h3 className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors mb-1">
+        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-1">
           {client.clientName}
         </h3>
-        <div className="flex items-center gap-2 text-xs text-[#475569]">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {client.companyName && client.clientType === "Business" && (
             <>
-              <Building2 size={12} className="text-[#0891B2]" />
-              <span className="font-medium text-[#0F172A]">{client.companyName}</span>
+              <Building2 size={12} className="text-primary" />
+              <span className="font-medium text-foreground">{client.companyName}</span>
               <span>•</span>
             </>
           )}
@@ -812,9 +812,9 @@ const ClientCard = ({
               <span>•</span>
               <span className={cn(
                 "px-1.5 py-0.5 rounded-full font-medium",
-                client.clientCategory === "VIP" ? "bg-[#D97706]/10 text-[#D97706]" :
-                  client.clientCategory === "New" ? "bg-[#0891B2]/10 text-[#0891B2]" :
-                    "bg-white/5 text-[#94A3B8]"
+                client.clientCategory === "VIP" ? "bg-warning/10 text-warning" :
+                  client.clientCategory === "New" ? "bg-primary/10 text-primary" :
+                    "bg-subtle text-muted-foreground"
               )}>
                 {client.clientCategory}
               </span>
@@ -825,17 +825,17 @@ const ClientCard = ({
 
       {/* Contact Info */}
       <div className="space-y-2 mb-4">
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <Mail size={14} className="text-[#475569]" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Mail size={14} className="text-muted-foreground" />
           <span className="truncate">{client.primaryEmail}</span>
         </div>
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <Phone size={14} className="text-[#475569]" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Phone size={14} className="text-muted-foreground" />
           <span>{client.phone || "-"}</span>
         </div>
         {client.city && (
-          <div className="flex items-center gap-2 text-sm text-[#475569]">
-            <MapPin size={14} className="text-[#475569]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <MapPin size={14} className="text-muted-foreground" />
             <span>{client.city}{client.state ? `, ${client.state}` : ""}</span>
           </div>
         )}
@@ -847,7 +847,7 @@ const ClientCard = ({
           {client.tags.split(",").slice(0, 3).map((tag, i) => (
             <span
               key={i}
-              className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#0891B2]/10 text-[#0891B2]"
+              className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary"
             >
               {tag.trim()}
             </span>
@@ -868,18 +868,18 @@ const ClientCard = ({
       })()}
 
       {/* Footer Stats */}
-      <div className="flex items-center justify-between pt-4 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="flex items-center justify-between pt-4 border-t border-border">
         <div>
-          <p className="text-xs text-[#475569]">Revenue</p>
-          <p className="font-semibold text-[#0F172A]">
+          <p className="text-xs text-muted-foreground">Revenue</p>
+          <p className="font-semibold text-foreground">
             {formatCurrency(client.totalRevenue)}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-xs text-[#475569]">Balance</p>
+          <p className="text-xs text-muted-foreground">Balance</p>
           <p className={cn(
             "font-semibold",
-            (client.outstandingBalance || 0) > 0 ? "text-red-600" : "text-emerald-600"
+            (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success"
           )}>
             {formatCurrency(client.outstandingBalance)}
           </p>
@@ -906,16 +906,16 @@ const MobileClientCard = ({
 }) => {
   const statusTone =
     client.status === "Active"
-      ? "bg-emerald-100 text-emerald-700"
+      ? "bg-success text-success"
       : client.status === "Pending"
-        ? "bg-amber-100 text-amber-700"
-        : "bg-slate-100 text-slate-600";
+        ? "bg-warning text-warning"
+        : "bg-sunken text-body-text";
 
   const content = (
       <div
         className={cn(
-          "rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4",
-          isSelected && "border-[#22D3EE] bg-[#0891B2]/5"
+          "rounded-2xl border border-border bg-card p-4",
+          isSelected && "border-primary bg-primary/5"
         )}
         onClick={onView}
       >
@@ -928,7 +928,7 @@ const MobileClientCard = ({
                 className="h-12 w-12 rounded-2xl object-cover"
               />
             ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F1F5F9] font-semibold text-[#0F172A]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-subtle font-semibold text-foreground">
                 {getInitials(client.clientName)}
               </div>
             )}
@@ -936,12 +936,12 @@ const MobileClientCard = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-[#0F172A]">{client.clientName}</p>
-                <p className="truncate text-sm text-[#475569]">{client.companyName || client.clientType}</p>
+                <p className="truncate text-base font-semibold text-foreground">{client.clientName}</p>
+                <p className="truncate text-sm text-muted-foreground">{client.companyName || client.clientType}</p>
               </div>
               <div className="flex items-center gap-2">
                 {isSelected ? (
-                  <div className="rounded-full bg-[#0891B2] px-2 py-1 text-[10px] font-semibold text-white">
+                  <div className="rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">
                     Selected
                   </div>
                 ) : null}
@@ -951,13 +951,13 @@ const MobileClientCard = ({
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Revenue</p>
-                <p className="mt-1 text-sm font-semibold text-[#0F172A]">{formatCurrency(client.totalRevenue)}</p>
+              <div className="rounded-xl bg-background px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Revenue</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">{formatCurrency(client.totalRevenue)}</p>
               </div>
-              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Outstanding</p>
-                <p className={cn("mt-1 text-sm font-semibold", (client.outstandingBalance || 0) > 0 ? "text-red-600" : "text-emerald-600")}>
+              <div className="rounded-xl bg-background px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Outstanding</p>
+                <p className={cn("mt-1 text-sm font-semibold", (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success")}>
                   {formatCurrency(client.outstandingBalance)}
                 </p>
               </div>
@@ -1335,7 +1335,7 @@ const ClientListPage = () => {
 
   return (
     <div
-      className="min-h-screen bg-[#F8FAFC]"
+      className="min-h-full"
       onTouchStart={handlers.onTouchStart}
       onTouchMove={handlers.onTouchMove}
       onTouchEnd={handlers.onTouchEnd}
@@ -1350,17 +1350,17 @@ const ClientListPage = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
           <div className="crm-toolbar-row px-6">
             {/* Left - Breadcrumb */}
             <div className="crm-toolbar-breadcrumb">
               <button
                 onClick={() => navigate("/dashboard")}
-                className="text-[#475569] hover:text-[#0891B2] transition-colors"
+                className="text-muted-foreground hover:text-primary transition-colors"
               >
                 Dashboard
               </button>
-              <ChevronRight size={14} className="text-[#475569]" />
+              <ChevronRight size={14} className="text-muted-foreground" />
               <span className="crm-toolbar-breadcrumb-current">Accounts</span>
             </div>
 
@@ -1379,19 +1379,19 @@ const ClientListPage = () => {
               ) : null}
 
               <NotificationBell
-                buttonClassName="border-0 bg-white/5 p-2.5 text-[#475569] hover:bg-slate-200"
+                buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
                 iconSize={18}
               />
 
               {/* User */}
-              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-[rgba(15,23,42,0.06)]">
+              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-border">
                 <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-[#0F172A]">
+                  <p className="text-sm font-semibold text-foreground">
                     {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
                   </p>
-                  <p className="text-xs text-[#475569]">Administrator</p>
+                  <p className="text-xs text-muted-foreground">Administrator</p>
                 </div>
-                <div className="h-11 w-11 rounded-md bg-[#0891B2] flex items-center justify-center text-[#0F172A] font-bold card-shadow">
+                <div className="h-11 w-11 rounded-md bg-primary flex items-center justify-center text-foreground font-bold shadow-card">
                   {user ? (user.firstName[0] + user.lastName[0]).toUpperCase() : "GU"}
                 </div>
               </div>
@@ -1402,18 +1402,18 @@ const ClientListPage = () => {
         {/* ============================================ */}
         {/* MAIN CONTENT */}
         {/* ============================================ */}
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell">
           {/* Page Header */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className={cn(
-              "relative overflow-hidden rounded-3xl bg-[#F1F5F9]",
+              "page-header",
               isMobile ? "p-4" : "p-8"
             )}
           >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-[#0891B2]/10 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-[#D97706]/10 rounded-full blur-3xl" />
+            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
+            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-warning/10 rounded-full blur-3xl" />
 
             <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
               <div>
@@ -1423,28 +1423,28 @@ const ClientListPage = () => {
                   transition={{ delay: 0.2 }}
                   className="flex items-center gap-2 mb-3"
                 >
-                  <Sparkles size={20} className="text-[#D97706]" />
-                  <span className="text-[#D97706] text-sm font-medium">
+                  <Sparkles size={20} className="text-warning" />
+                  <span className="text-warning text-sm font-medium">
                     Account Management
                   </span>
                 </motion.div>
                 <div className="flex items-center justify-between gap-3">
-                  <h1 className="text-2xl font-bold text-[#0F172A] lg:text-4xl mb-2">
-                  Account <span className="text-[#0891B2]">Directory</span>
+                  <h1 className="crm-toolbar-title">
+                  Account <span className="text-primary">Directory</span>
                   </h1>
                   {isMobile ? (
                     <button
                       type="button"
                       onClick={() => setIsHeroCollapsed((value) => !value)}
-                      className="rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-[#0F172A]"
+                      className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-foreground"
                     >
                       {isHeroCollapsed ? "Expand" : "Collapse"}
                     </button>
                   ) : null}
                 </div>
-                <p className={cn("max-w-xl text-[#475569]", isMobile ? "text-sm" : "text-lg", isHeroCollapsed && isMobile && "hidden")}>
+                <p className={cn("max-w-xl text-muted-foreground", isMobile ? "text-sm" : "text-lg", isHeroCollapsed && isMobile && "hidden")}>
                   Manage your sales accounts. You have{" "}
-                  <span className="text-[#0891B2] font-semibold">
+                  <span className="text-primary font-semibold">
                     {stats.total} accounts
                   </span>{" "}
                   in your database.
@@ -1458,7 +1458,7 @@ const ClientListPage = () => {
                     <motion.button
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-[rgba(15,23,42,0.06)] text-[#0F172A] rounded-md hover:bg-white/20 transition-colors"
+                      className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-border text-foreground rounded-md hover:bg-white/20 transition-colors"
                     >
                       <Download size={16} />
                       Export
@@ -1484,7 +1484,7 @@ const ClientListPage = () => {
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-[rgba(15,23,42,0.06)] text-[#0F172A] rounded-md hover:bg-white/20 transition-colors"
+                  className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-border text-foreground rounded-md hover:bg-white/20 transition-colors"
                 >
                   <Upload size={16} />
                   Import
@@ -1538,39 +1538,39 @@ const ClientListPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4"
+            className="bg-card rounded-card border border-border p-4"
           >
             {isMobile ? (
               <div className="space-y-3">
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#475569]" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Search clients..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] pl-10 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                    className="h-11 rounded-xl border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
                     variant="outline"
                     onClick={() => setIsFilterDrawerOpen(true)}
-                    className="h-10 flex-1 rounded-xl border-[rgba(15,23,42,0.06)]"
+                    className="h-10 flex-1 rounded-xl border-border"
                   >
                     <Filter size={14} className="mr-2" />
                     Filters
                     {activeFiltersCount > 0 ? (
-                      <span className="ml-2 rounded-full bg-[#0891B2] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
                         {activeFiltersCount}
                       </span>
                     ) : null}
                   </Button>
-                  <div className="flex items-center rounded-xl bg-[#F8FAFC] p-1">
+                  <div className="flex items-center rounded-xl bg-background p-1">
                     <button
                       onClick={() => setViewMode("table")}
                       className={cn(
                         "rounded-lg p-2 transition-colors",
-                        viewMode === "table" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#475569]"
+                        viewMode === "table" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                       )}
                     >
                       <List size={16} />
@@ -1579,7 +1579,7 @@ const ClientListPage = () => {
                       onClick={() => setViewMode("grid")}
                       className={cn(
                         "rounded-lg p-2 transition-colors",
-                        viewMode === "grid" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#475569]"
+                        viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                       )}
                     >
                       <LayoutGrid size={16} />
@@ -1590,21 +1590,21 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={fetchClients}
                     disabled={isLoading}
-                    className="h-10 w-10 rounded-xl border-[rgba(15,23,42,0.06)]"
+                    className="h-10 w-10 rounded-xl border-border"
                   >
                     <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
                   </Button>
                 </div>
                 {selectedClients.length > 0 ? (
-                  <div className="flex items-center justify-between rounded-2xl bg-[#0891B2]/10 px-3 py-2">
-                    <span className="text-sm font-medium text-[#0891B2]">{selectedClients.length} selected</span>
+                  <div className="flex items-center justify-between rounded-2xl bg-primary/10 px-3 py-2">
+                    <span className="text-sm font-medium text-primary">{selectedClients.length} selected</span>
                     <div className="flex items-center gap-2">
                       {canDeleteClients ? (
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => setBulkDeleteDialogOpen(true)}
-                          className="h-8 text-red-600 hover:bg-red-100"
+                          className="h-8 text-destructive hover:bg-destructive"
                         >
                           <Trash2 size={14} className="mr-1" />
                           Delete
@@ -1621,19 +1621,19 @@ const ClientListPage = () => {
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#475569]" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                       placeholder="Search clients..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-64 h-10 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                      className="w-64 h-10 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
                   <Select
                     value={filters.status}
                     onValueChange={(val) => setFilters({ ...filters, status: val })}
                   >
-                    <SelectTrigger className="w-36 h-10 rounded-md border-[rgba(15,23,42,0.06)]">
+                    <SelectTrigger className="w-36 h-10 rounded-md border-border">
                       <SelectValue placeholder="Status" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -1648,7 +1648,7 @@ const ClientListPage = () => {
                     value={filters.category}
                     onValueChange={(val) => setFilters({ ...filters, category: val })}
                   >
-                    <SelectTrigger className="w-36 h-10 rounded-md border-[rgba(15,23,42,0.06)]">
+                    <SelectTrigger className="w-36 h-10 rounded-md border-border">
                       <SelectValue placeholder="Category" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -1664,14 +1664,14 @@ const ClientListPage = () => {
                     size="sm"
                     onClick={() => setShowFilters(!showFilters)}
                     className={cn(
-                      "h-10 rounded-md border-[rgba(15,23,42,0.06)]",
-                      showFilters && "border-[#22D3EE] bg-[#0891B2]/5"
+                      "h-10 rounded-md border-border",
+                      showFilters && "border-primary bg-primary/5"
                     )}
                   >
                     <SlidersHorizontal size={14} className="mr-2" />
                     Filters
                     {activeFiltersCount > 0 && (
-                      <span className="ml-2 px-1.5 py-0.5 rounded-full bg-[#0891B2] text-white text-[10px] font-bold">
+                      <span className="ml-2 px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
                         {activeFiltersCount}
                       </span>
                     )}
@@ -1681,7 +1681,7 @@ const ClientListPage = () => {
                       variant="ghost"
                       size="sm"
                       onClick={clearFilters}
-                      className="h-10 text-[#94A3B8] hover:text-red-600"
+                      className="h-10 text-muted-foreground hover:text-destructive"
                     >
                       <X size={14} className="mr-1" />
                       Clear
@@ -1695,9 +1695,9 @@ const ClientListPage = () => {
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-[#0891B2]/10 rounded-md"
+                        className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-md"
                       >
-                        <span className="text-sm font-medium text-[#0891B2]">
+                        <span className="text-sm font-medium text-primary">
                           {selectedClients.length} selected
                         </span>
                         {canDeleteClients ? (
@@ -1705,7 +1705,7 @@ const ClientListPage = () => {
                             size="sm"
                             variant="ghost"
                             onClick={() => setBulkDeleteDialogOpen(true)}
-                            className="h-7 text-red-600 hover:bg-red-100"
+                            className="h-7 text-destructive hover:bg-destructive"
                           >
                             <Trash2 size={14} className="mr-1" />
                             Delete
@@ -1719,7 +1719,7 @@ const ClientListPage = () => {
                   </AnimatePresence>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-10 rounded-md border-[rgba(15,23,42,0.06)]">
+                      <Button variant="outline" size="sm" className="h-10 rounded-md border-border">
                         <Columns size={14} className="mr-2" />
                         Columns
                       </Button>
@@ -1742,12 +1742,12 @@ const ClientListPage = () => {
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  <div className="flex items-center bg-white/5 rounded-md p-1">
+                  <div className="flex items-center bg-subtle rounded-md p-1">
                     <button
                       onClick={() => setViewMode("table")}
                       className={cn(
                         "p-2 rounded-md transition-colors",
-                        viewMode === "table" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#475569] hover:text-[#475569]"
+                        viewMode === "table" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                       )}
                     >
                       <List size={16} />
@@ -1756,7 +1756,7 @@ const ClientListPage = () => {
                       onClick={() => setViewMode("grid")}
                       className={cn(
                         "p-2 rounded-md transition-colors",
-                        viewMode === "grid" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#475569] hover:text-[#475569]"
+                        viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                       )}
                     >
                       <LayoutGrid size={16} />
@@ -1767,7 +1767,7 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={fetchClients}
                     disabled={isLoading}
-                    className="h-10 w-10 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="h-10 w-10 rounded-md border-border"
                   >
                     <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
                   </Button>
@@ -1782,10 +1782,10 @@ const ClientListPage = () => {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="flex flex-wrap gap-2 pt-4 mt-4 border-t border-[rgba(15,23,42,0.06)]"
+                  className="flex flex-wrap gap-2 pt-4 mt-4 border-t border-border"
                 >
                   {searchTerm && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#0891B2]/10 text-[#0891B2] text-sm">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
                       Search: "{searchTerm}"
                       <button onClick={() => setSearchTerm("")}>
                         <X size={12} />
@@ -1793,7 +1793,7 @@ const ClientListPage = () => {
                     </span>
                   )}
                   {filters.status !== "all" && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#0891B2]/10 text-[#0891B2] text-sm">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
                       Status: {filters.status}
                       <button onClick={() => setFilters({ ...filters, status: "all" })}>
                         <X size={12} />
@@ -1801,7 +1801,7 @@ const ClientListPage = () => {
                     </span>
                   )}
                   {filters.category !== "all" && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#0891B2]/10 text-[#0891B2] text-sm">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
                       Category: {filters.category}
                       <button onClick={() => setFilters({ ...filters, category: "all" })}>
                         <X size={12} />
@@ -1814,7 +1814,7 @@ const ClientListPage = () => {
           </motion.div>
 
           {isOffline && clients.length > 0 ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            <div className="rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning">
               You&apos;re offline. Showing the latest loaded client data.
             </div>
           ) : null}
@@ -1824,42 +1824,42 @@ const ClientListPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+            className="bg-card rounded-card border border-border overflow-hidden"
           >
             {isLoading ? (
-              <div className="p-4 md:p-6">
+              <div className="p-5">
                 <ListCardSkeleton rows={isMobile ? 4 : 3} />
               </div>
             ) : loadError ? (
               <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50">
-                  <AlertCircle className="h-8 w-8 text-red-500" />
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive">
+                  <AlertCircle className="h-8 w-8 text-destructive" />
                 </div>
-                <h3 className="text-lg font-semibold text-[#0F172A]">Couldn&apos;t load clients</h3>
-                <p className="mt-2 max-w-md text-sm text-[#94A3B8]">{loadError}</p>
-                <Button onClick={fetchClients} className="mt-5 rounded-xl bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                <h3 className="text-lg font-semibold text-foreground">Couldn&apos;t load clients</h3>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">{loadError}</p>
+                <Button onClick={fetchClients} className="mt-5 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
                   Retry
                 </Button>
               </div>
             ) : isOffline && clients.length === 0 ? (
               <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50">
-                  <RefreshCw className="h-8 w-8 text-amber-500" />
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-warning">
+                  <RefreshCw className="h-8 w-8 text-warning" />
                 </div>
-                <h3 className="text-lg font-semibold text-[#0F172A]">You&apos;re offline</h3>
-                <p className="mt-2 max-w-md text-sm text-[#94A3B8]">
+                <h3 className="text-lg font-semibold text-foreground">You&apos;re offline</h3>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">
                   Reconnect to the internet to load your latest client records.
                 </p>
               </div>
             ) : filteredClients.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20">
-                <div className="w-20 h-20 rounded-md bg-white/5 flex items-center justify-center mb-4">
-                  <Users size={32} className="text-[#475569]" />
+                <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-4">
+                  <Users size={32} className="text-muted-foreground" />
                 </div>
-                <h3 className="text-lg font-semibold text-[#0F172A] mb-2">
+                <h3 className="text-lg font-semibold text-foreground mb-2">
                   No accounts found
                 </h3>
-                <p className="text-[#94A3B8] mb-4">
+                <p className="text-muted-foreground mb-4">
                   {searchTerm || activeFiltersCount > 0
                     ? "Try adjusting your filters"
                     : "Get started by adding your first client"}
@@ -1872,7 +1872,7 @@ const ClientListPage = () => {
                         ? navigate("/client-list/add")
                         : showPermissionDenied("You no longer have permission to create clients.")
                   }
-                  className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
+                  className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
                 >
                   {searchTerm || activeFiltersCount > 0 ? (
                     <>
@@ -1911,7 +1911,7 @@ const ClientListPage = () => {
               <div className="responsive-table">
                 <table className="w-full">
                   <thead>
-                    <tr className="bg-[#F8FAFC]/80 border-b border-[rgba(15,23,42,0.06)]">
+                    <tr className="bg-background/80 border-b border-border">
                       {/* Checkbox Header */}
                       <th className="py-4 px-4 text-left">
                         <Checkbox
@@ -1920,13 +1920,13 @@ const ClientListPage = () => {
                             selectedClients.length === paginatedClients.length
                           }
                           onCheckedChange={handleSelectAll}
-                          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                         />
                       </th>
 
                       {/* Favorite Header */}
                       <th className="py-4 px-2 text-left">
-                        <Star size={14} className="text-[#475569]" />
+                        <Star size={14} className="text-muted-foreground" />
                       </th>
 
                       {/* Dynamic Column Headers */}
@@ -1938,7 +1938,7 @@ const ClientListPage = () => {
                           {col.sortable ? (
                             <button
                               onClick={() => handleSort(col.key)}
-                              className="flex items-center gap-2 text-xs font-semibold text-[#94A3B8] uppercase tracking-wider hover:text-[#0891B2] transition-colors group"
+                              className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-primary transition-colors group"
                             >
                               {col.label}
                               <ArrowUpDown
@@ -1946,13 +1946,13 @@ const ClientListPage = () => {
                                 className={cn(
                                   "transition-colors",
                                   sortConfig?.key === col.key
-                                    ? "text-[#0891B2]"
-                                    : "text-[#475569] group-hover:text-[#475569]"
+                                    ? "text-primary"
+                                    : "text-muted-foreground group-hover:text-muted-foreground"
                                 )}
                               />
                             </button>
                           ) : (
-                            <span className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               {col.label}
                             </span>
                           )}
@@ -1961,7 +1961,7 @@ const ClientListPage = () => {
 
                       {/* Actions Header */}
                       <th className="py-4 px-4 text-right">
-                        <span className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                           Actions
                         </span>
                       </th>
@@ -2021,20 +2021,20 @@ const ClientListPage = () => {
 
             {/* Pagination */}
             {filteredClients.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/50">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-border bg-background/50">
                 {/* Results Info */}
                 <div className="flex items-center gap-4">
-                  <p className="text-sm text-[#94A3B8]">
+                  <p className="text-sm text-muted-foreground">
                     Showing{" "}
-                    <span className="font-semibold text-[#0F172A]">
+                    <span className="font-semibold text-foreground">
                       {(currentPage - 1) * pageSize + 1}
                     </span>{" "}
                     to{" "}
-                    <span className="font-semibold text-[#0F172A]">
+                    <span className="font-semibold text-foreground">
                       {Math.min(currentPage * pageSize, filteredClients.length)}
                     </span>{" "}
                     of{" "}
-                    <span className="font-semibold text-[#0F172A]">
+                    <span className="font-semibold text-foreground">
                       {filteredClients.length}
                     </span>{" "}
                     results
@@ -2049,7 +2049,7 @@ const ClientListPage = () => {
                         setCurrentPage(1);
                       }}
                     >
-                      <SelectTrigger className="w-20 h-8 rounded-md border-[rgba(15,23,42,0.06)] text-sm">
+                      <SelectTrigger className="w-20 h-8 rounded-md border-border text-sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2071,7 +2071,7 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={() => setCurrentPage(1)}
                     disabled={currentPage === 1}
-                    className="h-8 w-8 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="h-8 w-8 rounded-md border-border"
                   >
                     <ChevronsLeft size={14} />
                   </Button>
@@ -2082,7 +2082,7 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
-                    className="h-8 w-8 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="h-8 w-8 rounded-md border-border"
                   >
                     <ChevronLeft size={14} />
                   </Button>
@@ -2108,8 +2108,8 @@ const ClientListPage = () => {
                           className={cn(
                             "h-8 w-8 rounded-md text-sm font-medium transition-colors",
                             currentPage === pageNum
-                              ? "bg-[#0891B2] text-white"
-                              : "text-[#475569] hover:bg-white/10"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:bg-brand-hover"
                           )}
                         >
                           {pageNum}
@@ -2124,7 +2124,7 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                     disabled={currentPage === totalPages}
-                    className="h-8 w-8 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="h-8 w-8 rounded-md border-border"
                   >
                     <ChevronRight size={14} />
                   </Button>
@@ -2135,7 +2135,7 @@ const ClientListPage = () => {
                     size="icon"
                     onClick={() => setCurrentPage(totalPages)}
                     disabled={currentPage === totalPages}
-                    className="h-8 w-8 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="h-8 w-8 rounded-md border-border"
                   >
                     <ChevronsRight size={14} />
                   </Button>
@@ -2146,22 +2146,22 @@ const ClientListPage = () => {
         </div>
 
         {/* Footer */}
-        <footer className="px-6 py-4 border-t border-[rgba(15,23,42,0.06)] bg-white">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#475569]">
+        <footer className="px-6 py-4 border-t border-border bg-card">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
             <div className="flex items-center gap-2">
               <span>© {new Date().getFullYear()}</span>
-              <span className="font-semibold text-[#0F172A]">Yoursoft</span>
-              <span className="text-[#0891B2] font-semibold">Digital</span>
+              <span className="font-semibold text-foreground">Yoursoft</span>
+              <span className="text-primary font-semibold">Digital</span>
               <span>• All rights reserved</span>
             </div>
             <div className="flex items-center gap-4">
-              <a href="/privacy-policy" className="hover:text-[#0891B2] transition-colors">
+              <a href="/privacy-policy" className="hover:text-primary transition-colors">
                 Privacy
               </a>
-              <a href="/terms-of-service" className="hover:text-[#0891B2] transition-colors">
+              <a href="/terms-of-service" className="hover:text-primary transition-colors">
                 Terms
               </a>
-              <a href="/help" className="hover:text-[#0891B2] transition-colors">
+              <a href="/help" className="hover:text-primary transition-colors">
                 Support
               </a>
             </div>
@@ -2174,7 +2174,7 @@ const ClientListPage = () => {
               <button
                 type="button"
                 onClick={() => navigate("/client-list/add")}
-                className="mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#0891B2] text-white shadow-xl transition-transform active:scale-95"
+                className="mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-pop transition-transform active:scale-95"
                 aria-label="Add Account"
               >
                 <Plus size={22} />
@@ -2182,21 +2182,21 @@ const ClientListPage = () => {
             ) : null}
 
             <Drawer open={isFilterDrawerOpen} onOpenChange={setIsFilterDrawerOpen}>
-              <DrawerContent className="max-h-[85vh] rounded-t-[24px] border-none bg-white px-0">
+              <DrawerContent className="max-h-[85vh] rounded-t-[24px] border-none bg-card px-0">
                 <DrawerHeader className="px-5 pb-2 text-left">
-                  <DrawerTitle className="text-[#0F172A]">Filter Accounts</DrawerTitle>
+                  <DrawerTitle className="text-foreground">Filter Accounts</DrawerTitle>
                   <DrawerDescription>
                     Refine the client list without leaving the page.
                   </DrawerDescription>
                 </DrawerHeader>
                 <div className="space-y-4 overflow-y-auto px-5 pb-6">
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Status</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Status</Label>
                     <Select
                       value={filters.status}
                       onValueChange={(val) => setFilters({ ...filters, status: val })}
                     >
-                      <SelectTrigger className="h-11 rounded-xl border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 rounded-xl border-border">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2209,12 +2209,12 @@ const ClientListPage = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Category</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Category</Label>
                     <Select
                       value={filters.category}
                       onValueChange={(val) => setFilters({ ...filters, category: val })}
                     >
-                      <SelectTrigger className="h-11 rounded-xl border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 rounded-xl border-border">
                         <SelectValue placeholder="Category" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2227,12 +2227,12 @@ const ClientListPage = () => {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Owner</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Owner</Label>
                     <Select
                       value={filters.owner}
                       onValueChange={(val) => setFilters({ ...filters, owner: val })}
                     >
-                      <SelectTrigger className="h-11 rounded-xl border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 rounded-xl border-border">
                         <SelectValue placeholder="Owner" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2246,10 +2246,10 @@ const ClientListPage = () => {
                     </Select>
                   </div>
                 </div>
-                <DrawerFooter className="border-t border-[rgba(15,23,42,0.06)] px-5 pb-6 pt-4">
+                <DrawerFooter className="border-t border-border px-5 pb-6 pt-4">
                   <Button
                     onClick={() => setIsFilterDrawerOpen(false)}
-                    className="h-11 rounded-xl bg-[#0891B2] text-white hover:bg-[#0891B2]/90"
+                    className="h-11 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"
                   >
                     Apply Filters
                   </Button>
@@ -2276,15 +2276,15 @@ const ClientListPage = () => {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <div className="w-12 h-12 rounded-md bg-red-100 flex items-center justify-center mb-4">
-              <Trash2 className="w-6 h-6 text-red-600" />
+            <div className="w-12 h-12 rounded-md bg-destructive flex items-center justify-center mb-4">
+              <Trash2 className="w-6 h-6 text-destructive" />
             </div>
-            <AlertDialogTitle className="text-xl font-bold text-[#0F172A]">
+            <AlertDialogTitle className="text-xl font-bold text-foreground">
               Delete Client
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[#94A3B8]">
+            <AlertDialogDescription className="text-muted-foreground">
               Are you sure you want to delete{" "}
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-foreground">
                 {clientToDelete?.clientName}
               </span>
               ? This action cannot be undone and will permanently remove all
@@ -2294,14 +2294,14 @@ const ClientListPage = () => {
           <AlertDialogFooter className="gap-3">
             <AlertDialogCancel
               disabled={isDeleting}
-              className="rounded-md border-[rgba(15,23,42,0.06)]"
+              className="rounded-md border-border"
             >
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteClient}
               disabled={isDeleting}
-              className="bg-red-600 hover:bg-red-700 text-[#0F172A] rounded-md"
+              className="bg-destructive hover:bg-destructive text-foreground rounded-md"
             >
               {isDeleting ? (
                 <>
@@ -2325,15 +2325,15 @@ const ClientListPage = () => {
       <AlertDialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <div className="w-12 h-12 rounded-md bg-red-100 flex items-center justify-center mb-4">
-              <Trash2 className="w-6 h-6 text-red-600" />
+            <div className="w-12 h-12 rounded-md bg-destructive flex items-center justify-center mb-4">
+              <Trash2 className="w-6 h-6 text-destructive" />
             </div>
-            <AlertDialogTitle className="text-xl font-bold text-[#0F172A]">
+            <AlertDialogTitle className="text-xl font-bold text-foreground">
               Delete {selectedClients.length} Accounts
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[#94A3B8]">
+            <AlertDialogDescription className="text-muted-foreground">
               Are you sure you want to delete{" "}
-              <span className="font-semibold text-[#0F172A]">
+              <span className="font-semibold text-foreground">
                 {selectedClients.length} clients
               </span>
               ? This action cannot be undone.
@@ -2342,14 +2342,14 @@ const ClientListPage = () => {
           <AlertDialogFooter className="gap-3">
             <AlertDialogCancel
               disabled={isDeleting}
-              className="rounded-md border-[rgba(15,23,42,0.06)]"
+              className="rounded-md border-border"
             >
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleBulkDelete}
               disabled={isDeleting}
-              className="bg-red-600 hover:bg-red-700 text-[#0F172A] rounded-md"
+              className="bg-destructive hover:bg-destructive text-foreground rounded-md"
             >
               {isDeleting ? (
                 <>
@@ -2378,46 +2378,46 @@ const ClientListPage = () => {
           {quickViewClient && (
             <>
               {/* Header */}
-              <div className="relative p-6 bg-[#F1F5F9]/30">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-[#0891B2]/10 rounded-full blur-2xl" />
+              <div className="relative p-6 bg-subtle/30">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-2xl" />
                 <div className="relative flex items-center gap-4">
                   {quickViewClient.profileImage ? (
                     <img
                       src={quickViewClient.profileImage}
                       alt={quickViewClient.clientName}
-                      className="w-16 h-16 rounded-md object-cover border-2 border-white/20"
+                      className="w-16 h-16 rounded-md object-cover border-2 border-card/20"
                     />
                   ) : (
-                    <div className="w-16 h-16 rounded-md bg-white/20 backdrop-blur flex items-center justify-center text-[#0F172A] font-bold text-xl">
+                    <div className="w-16 h-16 rounded-md bg-white/20 backdrop-blur flex items-center justify-center text-foreground font-bold text-xl">
                       {getInitials(quickViewClient.clientName)}
                     </div>
                   )}
                   <div>
-                    <h2 className="text-xl font-bold text-[#0F172A]">
+                    <h2 className="text-xl font-bold text-foreground">
                       {quickViewClient.clientName}
                     </h2>
-                    <p className="text-[#0F172A]/70">{quickViewClient.clientType}</p>
+                    <p className="text-foreground/70">{quickViewClient.clientType}</p>
                     <div className="flex items-center gap-2 mt-2">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold",
                           quickViewClient.status === "Active"
-                            ? "bg-emerald-500/20 text-emerald-300"
-                            : "bg-[#F8FAFC]0/20 text-[#475569]"
+                            ? "bg-success/20 text-success"
+                            : "bg-background0/20 text-muted-foreground"
                         )}
                       >
                         <span
                           className={cn(
                             "w-1.5 h-1.5 rounded-full",
                             quickViewClient.status === "Active"
-                              ? "bg-emerald-400"
-                              : "bg-slate-400"
+                              ? "bg-success"
+                              : "bg-muted-foreground"
                           )}
                         />
                         {quickViewClient.status}
                       </span>
                       {quickViewClient.clientCategory && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#D97706]/20 text-[#D97706] text-xs font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-warning/20 text-warning text-xs font-semibold">
                           {quickViewClient.clientCategory}
                         </span>
                       )}
@@ -2427,38 +2427,38 @@ const ClientListPage = () => {
               </div>
 
               {/* Content */}
-              <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+          <div className="space-y-4 p-5">
                 {/* Contact Info */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <p className="text-xs text-[#475569] uppercase tracking-wider">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
                       Primary Contact
                     </p>
-                    <p className="font-medium text-[#0F172A]">
+                    <p className="font-medium text-foreground">
                       {quickViewClient.primaryContactName || "-"}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs text-[#475569] uppercase tracking-wider">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
                       Email
                     </p>
-                    <p className="font-medium text-[#0F172A]">
+                    <p className="font-medium text-foreground">
                       {quickViewClient.primaryEmail}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs text-[#475569] uppercase tracking-wider">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
                       Phone
                     </p>
-                    <p className="font-medium text-[#0F172A]">
+                    <p className="font-medium text-foreground">
                       {quickViewClient.phone || "-"}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs text-[#475569] uppercase tracking-wider">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider">
                       Location
                     </p>
-                    <p className="font-medium text-[#0F172A]">
+                    <p className="font-medium text-foreground">
                       {quickViewClient.city}
                       {quickViewClient.state && `, ${quickViewClient.state}`}
                     </p>
@@ -2467,11 +2467,11 @@ const ClientListPage = () => {
 
                 {/* Financial Stats */}
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="p-4 bg-emerald-50 rounded-md">
-                    <p className="text-xs text-emerald-600 uppercase tracking-wider mb-1">
+                  <div className="p-4 bg-success rounded-md">
+                    <p className="text-xs text-success uppercase tracking-wider mb-1">
                       Total Revenue
                     </p>
-                    <p className="text-xl sm:text-2xl font-bold text-emerald-700">
+                    <p className="text-xl sm:text-2xl font-bold text-success">
                       {formatCurrency(quickViewClient.totalRevenue)}
                     </p>
                   </div>
@@ -2479,16 +2479,16 @@ const ClientListPage = () => {
                     className={cn(
                       "p-4 rounded-md",
                       (quickViewClient.outstandingBalance || 0) > 0
-                        ? "bg-red-50"
-                        : "bg-emerald-50"
+                        ? "bg-destructive"
+                        : "bg-success"
                     )}
                   >
                     <p
                       className={cn(
                         "text-xs uppercase tracking-wider mb-1",
                         (quickViewClient.outstandingBalance || 0) > 0
-                          ? "text-red-600"
-                          : "text-emerald-600"
+                          ? "text-destructive"
+                          : "text-success"
                       )}
                     >
                       Outstanding Balance
@@ -2497,8 +2497,8 @@ const ClientListPage = () => {
                       className={cn(
                         "text-xl sm:text-2xl font-bold",
                         (quickViewClient.outstandingBalance || 0) > 0
-                          ? "text-red-700"
-                          : "text-emerald-700"
+                          ? "text-destructive"
+                          : "text-success"
                       )}
                     >
                       {formatCurrency(quickViewClient.outstandingBalance)}
@@ -2509,14 +2509,14 @@ const ClientListPage = () => {
                 {/* Tags */}
                 {quickViewClient.tags && (
                   <div>
-                    <p className="text-xs text-[#475569] uppercase tracking-wider mb-2">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">
                       Tags
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {quickViewClient.tags.split(",").map((tag, i) => (
                         <span
                           key={i}
-                          className="px-3 py-1 rounded-full bg-[#0891B2]/10 text-[#0891B2] text-sm font-medium"
+                          className="px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium"
                         >
                           {tag.trim()}
                         </span>
@@ -2526,13 +2526,13 @@ const ClientListPage = () => {
                 )}
 
                 {/* Actions */}
-                <div className="flex gap-3 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+                <div className="flex gap-3 pt-4 border-t border-border">
                   <Button
                     onClick={() => {
                       setQuickViewClient(null);
                       navigate(`/client-list/${quickViewClient.id}`);
                     }}
-                    className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
+                    className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
                   >
                     <Eye size={16} className="mr-2" />
                     View Full Profile
@@ -2543,7 +2543,7 @@ const ClientListPage = () => {
                       setQuickViewClient(null);
                       navigate(`/client-list/${quickViewClient.id}/edit`);
                     }}
-                    className="flex-1 rounded-md border-[rgba(15,23,42,0.06)]"
+                    className="flex-1 rounded-md border-border"
                   >
                     <Pencil size={16} className="mr-2" />
                     Edit Client
@@ -2565,11 +2565,11 @@ const ClientListPage = () => {
           background: transparent;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(23, 195, 178, 0.3);
+          background: hsl(var(--primary) / 0.3);
           border-radius: 10px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(23, 195, 178, 0.5);
+          background: hsl(var(--primary) / 0.5);
         }
       `}</style>
     </div>

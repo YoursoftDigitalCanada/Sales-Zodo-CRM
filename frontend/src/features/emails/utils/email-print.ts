@@ -56,24 +56,24 @@ const renderEmailHtml = (email: PrintableEmailDocument) => `
     <title>${escapeHtml(email.subject || "Email")}</title>
     <style>
       * { box-sizing: border-box; }
-      html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      html, body { margin: 0; padding: 0; background: #ffffff; color: hsl(var(--foreground)); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       body { padding: 24px; }
       .page { width: 100%; max-width: 860px; margin: 0 auto; }
       .card { border: 1px solid rgba(15, 23, 42, 0.10); border-radius: 16px; padding: 32px; }
-      .eyebrow { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #64748b; }
-      .subject { margin: 0 0 24px; font-size: 30px; line-height: 1.2; font-weight: 700; color: #0f172a; }
-      .meta-card { border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 16px; background: #f8fafc; padding: 18px 20px; margin-bottom: 24px; }
+      .eyebrow { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
+      .subject { margin: 0 0 24px; font-size: 30px; line-height: 1.2; font-weight: 700; color: hsl(var(--foreground)); }
+      .meta-card { border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 16px; background: hsl(var(--subtle)); padding: 18px 20px; margin-bottom: 24px; }
       .meta-row { display: flex; gap: 16px; padding: 6px 0; align-items: flex-start; }
-      .meta-label { width: 68px; flex-shrink: 0; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; font-weight: 700; }
-      .meta-value { flex: 1; min-width: 0; color: #0f172a; font-size: 14px; line-height: 1.6; word-break: break-word; }
-      .body { color: #0f172a; font-size: 15px; line-height: 1.7; }
+      .meta-label { width: 68px; flex-shrink: 0; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: hsl(var(--muted-foreground)); font-weight: 700; }
+      .meta-value { flex: 1; min-width: 0; color: hsl(var(--foreground)); font-size: 14px; line-height: 1.6; word-break: break-word; }
+      .body { color: hsl(var(--foreground)); font-size: 15px; line-height: 1.7; }
       .body img { max-width: 100%; height: auto; }
       .body table { width: 100% !important; max-width: 100%; border-collapse: collapse; }
       .body pre { white-space: pre-wrap; word-break: break-word; }
-      .body blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid #cbd5e1; color: #475569; }
+      .body blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid hsl(var(--border)); color: hsl(var(--body-text)); }
       .attachments { margin-top: 28px; border-top: 1px solid rgba(15, 23, 42, 0.08); padding-top: 18px; }
-      .attachments-title { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #64748b; font-weight: 700; }
-      .attachment-list { margin: 0; padding-left: 18px; color: #475569; }
+      .attachments-title { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: hsl(var(--muted-foreground)); font-weight: 700; }
+      .attachment-list { margin: 0; padding-left: 18px; color: hsl(var(--body-text)); }
       .attachment-list li { margin: 6px 0; }
       @page { size: auto; margin: 12mm; }
       @media print {

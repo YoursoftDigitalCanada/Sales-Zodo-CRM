@@ -23,14 +23,14 @@ function ScoringResult({ leadId, available }: { leadId: string; available: boole
       <Button onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
         {mutation.isPending ? "Scoring..." : "Re-score Lead"}
       </Button>
-      {mutation.isError ? <p role="alert" className="text-sm text-red-700">Unable to score this lead. Please try again.</p> : null}
+      {mutation.isError ? <p role="alert" className="text-sm text-destructive">Unable to score this lead. Please try again.</p> : null}
       {result ? (
-        <section className="space-y-4 border-t border-[#E2E8F0] pt-5">
-          <div><p className="text-4xl font-semibold text-[#0891B2]">{formatLeadScore(result.score, result.scoreMax)}</p><p className="mt-1 text-sm font-medium text-[#0F172A]">{result.temperature}</p></div>
-          <p className="text-sm text-[#334155]">{result.recommendedNextAction}</p>
-          <ul className="list-disc space-y-2 pl-5 text-sm text-[#64748B]">{(result.reasons || []).map((reason: string) => <li key={reason}>{reason}</li>)}</ul>
+        <section className="space-y-4 border-t border-border pt-5">
+          <div><p className="text-4xl font-semibold text-primary">{formatLeadScore(result.score, result.scoreMax)}</p><p className="mt-1 text-sm font-medium text-foreground">{result.temperature}</p></div>
+          <p className="text-sm text-muted-foreground">{result.recommendedNextAction}</p>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">{(result.reasons || []).map((reason: string) => <li key={reason}>{reason}</li>)}</ul>
           {canUpdate ? <Button onClick={() => mutation.mutate(true)} disabled={mutation.isPending || (mutation.isSuccess && mutation.variables === true)}>Apply Score to Lead</Button> : null}
-          {mutation.isSuccess && mutation.variables === true ? <p role="status" className="text-sm text-emerald-700">Score applied to lead.</p> : null}
+          {mutation.isSuccess && mutation.variables === true ? <p role="status" className="text-sm text-success">Score applied to lead.</p> : null}
         </section>
       ) : null}
     </div>
@@ -55,17 +55,17 @@ export default function AILeadScoringPage() {
   } satisfies AiRecordOption));
   const backLabel = leadId ? "Back to lead" : "Back to leads";
   return (
-    <div className="min-h-screen bg-[#F8FAFC] px-4 py-8">
+    <div className="page-shell">
       <div className="mx-auto max-w-3xl space-y-5">
         <div className="flex items-center gap-3">
           <Button asChild variant="ghost" size="icon" className="shrink-0" title={backLabel}><Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} aria-label={backLabel}><ArrowLeft className="h-5 w-5" /></Link></Button>
-          <Target className="h-6 w-6 shrink-0 text-[#0891B2]" />
-          <h1 className="text-2xl font-semibold text-[#0F172A]">Lead Scoring</h1>
+          <Target className="h-6 w-6 shrink-0 text-primary" />
+          <h1 className="crm-toolbar-title">Lead Scoring</h1>
         </div>
         <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
           setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });
         }} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading && !selectedLeadQuery.data} />
-        {leadsQuery.isError || selectedLeadQuery.isError ? <p role="alert" className="text-sm text-red-700">Unable to load lead information. Please refresh and try again.</p> : null}
+        {leadsQuery.isError || selectedLeadQuery.isError ? <p role="alert" className="text-sm text-destructive">Unable to load lead information. Please refresh and try again.</p> : null}
         <ScoringResult key={leadId} leadId={leadId} available={Boolean(selectedLeadQuery.data)} />
       </div>
     </div>

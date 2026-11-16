@@ -29,10 +29,10 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
             {/* Referral Types */}
             <div>
                 <div className="flex items-center gap-2 mb-3">
-                    <Users size={16} className="text-[#10B981]" />
-                    <h4 className="font-semibold text-sm text-[#0F172A]">Referral Types</h4>
+                    <Users size={16} className="text-success" />
+                    <h4 className="font-semibold text-sm text-foreground">Referral Types</h4>
                 </div>
-                <p className="text-xs text-[#94A3B8] mb-3">Select which types of referrals you accept</p>
+                <p className="text-xs text-muted-foreground mb-3">Select which types of referrals you accept</p>
                 <div className="grid grid-cols-2 gap-2">
                     {referralTypeOptions.map((opt) => {
                         const checked = (cfg.referral_types || []).includes(opt.value);
@@ -41,17 +41,17 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                 key={opt.value}
                                 className={cn(
                                     "flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all",
-                                    checked ? "bg-green-50 border-green-200" : "border-[rgba(15,23,42,0.06)] hover:bg-[#F7F7FB]"
+                                    checked ? "bg-success border-success" : "border-border hover:bg-background"
                                 )}
                             >
                                 <Checkbox
                                     checked={checked}
                                     onCheckedChange={() => toggleReferralType(opt.value)}
-                                    className="border-slate-300 data-[state=checked]:bg-[#10B981]"
+                                    className="border-border data-[state=checked]:bg-success"
                                 />
                                 <div>
-                                    <p className="text-sm font-medium text-[#0F172A]">{opt.label}</p>
-                                    {opt.desc && <p className="text-[10px] text-[#94A3B8]">{opt.desc}</p>}
+                                    <p className="text-sm font-medium text-foreground">{opt.label}</p>
+                                    {opt.desc && <p className="text-[10px] text-muted-foreground">{opt.desc}</p>}
                                 </div>
                             </label>
                         );
@@ -63,21 +63,21 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
             <div>
                 <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                        <Gift size={16} className="text-[#F59E0B]" />
-                        <h4 className="font-semibold text-sm text-[#0F172A]">Referral Rewards</h4>
+                        <Gift size={16} className="text-warning" />
+                        <h4 className="font-semibold text-sm text-foreground">Referral Rewards</h4>
                     </div>
                     <Checkbox
                         checked={cfg.rewards_enabled || false}
                         onCheckedChange={(c) => update("rewards_enabled", c)}
-                        className="border-slate-300 data-[state=checked]:bg-[#6637F4]"
+                        className="border-border data-[state=checked]:bg-primary"
                     />
                 </div>
 
                 {cfg.rewards_enabled && (
-                    <div className="pl-4 border-l-2 border-[#F59E0B]/20 space-y-4">
+                    <div className="pl-4 border-l-2 border-warning/20 space-y-4">
                         {/* Reward Type */}
                         <div className="space-y-2">
-                            <Label className="text-sm text-[#475569]">Reward Type</Label>
+                            <Label className="text-sm text-muted-foreground">Reward Type</Label>
                             <div className="grid grid-cols-2 gap-2">
                                 {[
                                     { value: "fixed", label: "Fixed Amount" },
@@ -90,8 +90,8 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                         className={cn(
                                             "flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer text-sm transition-all",
                                             cfg.reward_type === opt.value
-                                                ? "bg-amber-50 border-amber-200 text-amber-800"
-                                                : "border-[rgba(15,23,42,0.06)] hover:bg-[#F7F7FB]"
+                                                ? "bg-warning border-warning text-warning"
+                                                : "border-border hover:bg-background"
                                         )}
                                     >
                                         <input
@@ -99,7 +99,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                             name="reward_type"
                                             checked={cfg.reward_type === opt.value}
                                             onChange={() => update("reward_type", opt.value)}
-                                            className="accent-amber-500"
+                                            className="accent-warning"
                                         />
                                         {opt.label}
                                     </label>
@@ -110,26 +110,26 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         {/* Conditional value inputs */}
                         {cfg.reward_type === "fixed" && (
                             <div className="space-y-1">
-                                <Label className="text-sm text-[#475569]">Reward Amount ($)</Label>
+                                <Label className="text-sm text-muted-foreground">Reward Amount ($)</Label>
                                 <Input type="number" value={cfg.reward_amount || ""} onChange={(e) => update("reward_amount", e.target.value)} placeholder="100.00" className="h-10 rounded-xl" />
-                                <p className="text-[10px] text-[#94A3B8]">Amount paid to referrer when lead converts</p>
+                                <p className="text-[10px] text-muted-foreground">Amount paid to referrer when lead converts</p>
                             </div>
                         )}
                         {cfg.reward_type === "percentage" && (
                             <div className="space-y-1">
-                                <Label className="text-sm text-[#475569]">Reward Percentage (%)</Label>
+                                <Label className="text-sm text-muted-foreground">Reward Percentage (%)</Label>
                                 <Input type="number" min={0} max={50} value={cfg.reward_percentage || ""} onChange={(e) => update("reward_percentage", e.target.value)} placeholder="5" className="h-10 rounded-xl" />
-                                <p className="text-[10px] text-[#94A3B8]">Percentage of job value paid to referrer</p>
+                                <p className="text-[10px] text-muted-foreground">Percentage of job value paid to referrer</p>
                             </div>
                         )}
                         {cfg.reward_type === "gift_card" && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1">
-                                    <Label className="text-sm text-[#475569]">Gift Card Value ($)</Label>
+                                    <Label className="text-sm text-muted-foreground">Gift Card Value ($)</Label>
                                     <Input type="number" value={cfg.gift_card_value || ""} onChange={(e) => update("gift_card_value", e.target.value)} placeholder="50.00" className="h-10 rounded-xl" />
                                 </div>
                                 <div className="space-y-1">
-                                    <Label className="text-sm text-[#475569]">Gift Card Type</Label>
+                                    <Label className="text-sm text-muted-foreground">Gift Card Type</Label>
                                     <Select value={cfg.gift_card_type || "Amazon"} onValueChange={(v) => update("gift_card_type", v)}>
                                         <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
                                         <SelectContent className="rounded-xl">
@@ -142,7 +142,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         {cfg.reward_type === "discount" && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1">
-                                    <Label className="text-sm text-[#475569]">Discount Type</Label>
+                                    <Label className="text-sm text-muted-foreground">Discount Type</Label>
                                     <Select value={cfg.discount_type || "fixed"} onValueChange={(v) => update("discount_type", v)}>
                                         <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
                                         <SelectContent className="rounded-xl">
@@ -152,7 +152,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                     </Select>
                                 </div>
                                 <div className="space-y-1">
-                                    <Label className="text-sm text-[#475569]">Discount Value</Label>
+                                    <Label className="text-sm text-muted-foreground">Discount Value</Label>
                                     <Input type="number" value={cfg.discount_value || ""} onChange={(e) => update("discount_value", e.target.value)} placeholder={cfg.discount_type === "percentage" ? "10" : "50.00"} className="h-10 rounded-xl" />
                                 </div>
                             </div>
@@ -160,7 +160,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
 
                         {/* Reward Trigger */}
                         <div className="space-y-1">
-                            <Label className="text-sm text-[#475569]">When is reward paid?</Label>
+                            <Label className="text-sm text-muted-foreground">When is reward paid?</Label>
                             <Select value={cfg.reward_trigger || "payment_received"} onValueChange={(v) => update("reward_trigger", v)}>
                                 <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
                                 <SelectContent className="rounded-xl">
@@ -176,24 +176,24 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
             <div>
                 <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                        <Link2 size={16} className="text-[#6637F4]" />
-                        <h4 className="font-semibold text-sm text-[#0F172A]">Referral Links</h4>
+                        <Link2 size={16} className="text-primary" />
+                        <h4 className="font-semibold text-sm text-foreground">Referral Links</h4>
                     </div>
                     <Checkbox
                         checked={cfg.referral_links_enabled !== false}
                         onCheckedChange={(c) => update("referral_links_enabled", c)}
-                        className="border-slate-300 data-[state=checked]:bg-[#6637F4]"
+                        className="border-border data-[state=checked]:bg-primary"
                     />
                 </div>
                 {cfg.referral_links_enabled !== false && (
-                    <div className="pl-4 border-l-2 border-[#6637F4]/20 space-y-3">
-                        <div className="p-3 bg-[#F0EEFF] rounded-xl text-xs text-[#6637F4] font-mono">
+                    <div className="pl-4 border-l-2 border-primary/20 space-y-3">
+                        <div className="p-3 bg-brand-surface rounded-xl text-xs text-primary font-mono">
                             https://yourcompany.com/refer/&#123;customer-name&#125;-&#123;code&#125;
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-sm text-[#475569]">Custom Landing Page (optional)</Label>
+                            <Label className="text-sm text-muted-foreground">Custom Landing Page (optional)</Label>
                             <Input value={cfg.landing_page_url || ""} onChange={(e) => update("landing_page_url", e.target.value)} placeholder="https://yourcompany.com/referral-program" className="h-10 rounded-xl" />
-                            <p className="text-[10px] text-[#94A3B8]">Where referral links redirect to (leave empty for default form)</p>
+                            <p className="text-[10px] text-muted-foreground">Where referral links redirect to (leave empty for default form)</p>
                         </div>
                     </div>
                 )}

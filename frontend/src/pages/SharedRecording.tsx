@@ -44,21 +44,21 @@ export default function SharedRecordingPage() {
   const recording = recordingQuery.data;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="border-b border-[#E2E8F0] bg-white px-6 py-5">
+    <div className="min-h-full">
+      <header className="border-b border-border bg-card px-6 py-5">
         <div className="mx-auto flex max-w-6xl items-center gap-3">
-          <div className="rounded-lg bg-[#0891B2]/10 p-2 text-[#0891B2]"><Globe2 size={22} /></div>
+          <div className="rounded-lg bg-primary/10 p-2 text-primary"><Globe2 size={22} /></div>
           <div>
-            <h1 className="text-2xl font-semibold text-[#0F172A]">Shared Website Recording</h1>
-            <p className="text-sm text-[#64748B]">Read-only replay shared from Zodo Sales CRM.</p>
+            <h1 className="text-2xl font-semibold text-foreground">Shared Website Recording</h1>
+            <p className="text-sm text-muted-foreground">Read-only replay shared from Zodo Sales CRM.</p>
           </div>
         </div>
       </header>
       <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <section className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
-          {events.length >= 2 ? <div ref={playerRef} className="min-h-[560px]" /> : <div className="p-12 text-center text-[#64748B]">This recording does not have enough replay data yet.</div>}
+        <section className="overflow-hidden rounded-card border border-border bg-card">
+          {events.length >= 2 ? <div ref={playerRef} className="min-h-[560px]" /> : <div className="p-12 text-center text-muted-foreground">This recording does not have enough replay data yet.</div>}
         </section>
-        <aside className="rounded-lg border border-[#E2E8F0] bg-white p-5 text-sm text-[#334155]">
+        <aside className="rounded-card border border-border bg-card p-5 text-sm text-muted-foreground">
           {recording ? (
             <div className="space-y-3">
               <Badge variant="outline">{recording.status}</Badge>

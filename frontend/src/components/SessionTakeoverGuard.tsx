@@ -109,20 +109,20 @@ export function SessionTakeoverGuard() {
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0F172A]/55 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-[rgba(255,255,255,0.12)] bg-white p-6 shadow-2xl dark:bg-[#0F172A] dark:text-[#E2E8F0]">
+      <div className="w-full max-w-md rounded-2xl border border-[rgba(255,255,255,0.12)] bg-card p-6 shadow-2xl dark:bg-[#0F172A] dark:text-[#E2E8F0]">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-[#F97316]/10 text-[#F97316]">
             <AlertTriangle size={24} />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold text-[#0F172A] dark:text-[#E2E8F0]">
+            <h2 className="text-lg font-semibold text-foreground dark:text-[#E2E8F0]">
               Another device signed in
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[#475569] dark:text-[#CBD5E1]">
+            <p className="mt-2 text-sm leading-6 text-muted-foreground dark:text-muted-foreground">
               Your account was just used on another device. This device will be logged out automatically in{" "}
-              <span className="font-semibold text-[#DC2626]">{secondsRemaining ?? 30}s</span>.
+              <span className="font-semibold text-destructive">{secondsRemaining ?? 30}s</span>.
             </p>
-            <p className="mt-3 text-xs text-[#94A3B8] dark:text-[#94A3B8]">
+            <p className="mt-3 text-xs text-muted-foreground dark:text-muted-foreground">
               To keep one account on one device only, the newer login is being kept active.
             </p>
           </div>
@@ -132,7 +132,7 @@ export function SessionTakeoverGuard() {
           <Button
             type="button"
             onClick={performForcedLogout}
-            className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+            className="bg-destructive text-white hover:bg-[#B91C1C]"
           >
             <LogOut size={16} className="mr-2" />
             Log out now

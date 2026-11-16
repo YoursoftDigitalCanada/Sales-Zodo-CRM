@@ -64,7 +64,7 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.3, delay: index * 0.05 }}
-              className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 hover:shadow-md transition-shadow"
+              className="bg-card rounded-card border border-border p-5 hover:shadow-md transition-shadow"
             >
               <div className="flex items-center gap-4">
                 {/* Department Icon/Color */}
@@ -83,20 +83,20 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                 {/* Department Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-1">
-                    <h3 className="font-semibold text-[#0F172A] truncate">
+                    <h3 className="font-semibold text-foreground truncate">
                       {department.name}
                     </h3>
                     <Badge
                       variant={department.isActive ? 'default' : 'secondary'}
                       className={department.isActive
-                        ? 'bg-emerald-100 text-emerald-700 border-0'
-                        : 'bg-white/5 text-[#475569]'
+                        ? 'bg-success text-success border-0'
+                        : 'bg-subtle text-muted-foreground'
                       }
                     >
                       {department.isActive ? 'Active' : 'Inactive'}
                     </Badge>
                   </div>
-                  <p className="text-sm text-[#475569] truncate mb-2">
+                  <p className="text-sm text-muted-foreground truncate mb-2">
                     {department.description}
                   </p>
                   
@@ -106,7 +106,7 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                       value={employeePercentage}
                       className="h-2 flex-1 max-w-xs"
                     />
-                    <span className="text-xs text-[#475569]">
+                    <span className="text-xs text-muted-foreground">
                       {employeePercentage}% of workforce
                     </span>
                   </div>
@@ -115,28 +115,28 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                 {/* Stats */}
                 <div className="flex items-center gap-6 flex-shrink-0">
                   <div className="text-center">
-                    <div className="flex items-center gap-1 text-[#94A3B8] mb-1">
+                    <div className="flex items-center gap-1 text-muted-foreground mb-1">
                       <Users className="w-4 h-4" />
                     </div>
-                    <p className="text-lg font-bold text-[#0F172A]">
+                    <p className="text-lg font-bold text-foreground">
                       {department.employeeCount}
                     </p>
-                    <p className="text-xs text-[#475569]">Employees</p>
+                    <p className="text-xs text-muted-foreground">Employees</p>
                   </div>
 
                   <div className="text-center">
-                    <div className="flex items-center gap-1 text-[#94A3B8] mb-1">
+                    <div className="flex items-center gap-1 text-muted-foreground mb-1">
                       <DollarSign className="w-4 h-4" />
                     </div>
-                    <p className="text-lg font-bold text-[#0F172A]">
+                    <p className="text-lg font-bold text-foreground">
                       {formatCurrency(department.budget / 1000)}k
                     </p>
-                    <p className="text-xs text-[#475569]">Budget</p>
+                    <p className="text-xs text-muted-foreground">Budget</p>
                   </div>
 
                   {/* Department Head */}
                   {department.headId && (
-                    <div className="flex items-center gap-2 pl-4 border-l border-[rgba(15,23,42,0.06)]">
+                    <div className="flex items-center gap-2 pl-4 border-l border-border">
                       <Avatar className="h-10 w-10">
                         <AvatarImage src={department.headAvatar} />
                         <AvatarFallback
@@ -155,10 +155,10 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                         </AvatarFallback>
                       </Avatar>
                       <div>
-                        <p className="text-sm font-medium text-[#0F172A]">
+                        <p className="text-sm font-medium text-foreground">
                           {department.headName}
                         </p>
-                        <p className="text-xs text-[#475569]">Head</p>
+                        <p className="text-xs text-muted-foreground">Head</p>
                       </div>
                     </div>
                   )}
@@ -197,7 +197,7 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => onDelete(department)}
-                            className="text-red-600"
+                            className="text-destructive"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             Delete
@@ -217,10 +217,10 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
 
   // Table View
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-white/5/50">
+          <TableRow className="bg-subtle/50">
             <TableHead>Department</TableHead>
             <TableHead>Head</TableHead>
             <TableHead className="text-center">Employees</TableHead>
@@ -252,8 +252,8 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                       </span>
                     </div>
                     <div>
-                      <p className="font-medium text-[#0F172A]">{department.name}</p>
-                      <p className="text-sm text-[#475569] truncate max-w-[200px]">
+                      <p className="font-medium text-foreground">{department.name}</p>
+                      <p className="text-sm text-muted-foreground truncate max-w-[200px]">
                         {department.description}
                       </p>
                     </div>
@@ -274,36 +274,36 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                           }
                         </AvatarFallback>
                       </Avatar>
-                      <span className="text-sm text-slate-200">
+                      <span className="text-sm text-border">
                         {department.headName}
                       </span>
                     </div>
                   ) : (
-                    <span className="text-sm text-[#94A3B8]">Not assigned</span>
+                    <span className="text-sm text-muted-foreground">Not assigned</span>
                   )}
                 </TableCell>
                 <TableCell className="text-center">
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="font-semibold text-foreground">
                     {department.employeeCount}
                   </span>
                 </TableCell>
                 <TableCell className="text-center">
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="font-semibold text-foreground">
                     {formatCurrency(department.budget)}
                   </span>
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Progress value={employeePercentage} className="h-2 w-20" />
-                    <span className="text-sm text-[#475569]">{employeePercentage}%</span>
+                    <span className="text-sm text-muted-foreground">{employeePercentage}%</span>
                   </div>
                 </TableCell>
                 <TableCell className="text-center">
                   <Badge
                     variant={department.isActive ? 'default' : 'secondary'}
                     className={department.isActive
-                      ? 'bg-emerald-100 text-emerald-700 border-0'
-                      : 'bg-white/5 text-[#475569]'
+                      ? 'bg-success text-success border-0'
+                      : 'bg-subtle text-muted-foreground'
                     }
                   >
                     {department.isActive ? 'Active' : 'Inactive'}
@@ -332,7 +332,7 @@ export const DepartmentList: React.FC<DepartmentListProps> = ({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => onDelete(department)}
-                            className="text-red-600"
+                            className="text-destructive"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             Delete

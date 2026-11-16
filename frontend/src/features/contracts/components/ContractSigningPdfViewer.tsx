@@ -159,36 +159,36 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
       : { ...start, x: clamp(start.x + dx, 0, 1 - start.width), y: clamp(start.y + dy, 0, 1 - start.height) });
   };
 
-  return <div className="flex w-full min-w-0 flex-col bg-[#e9eef1]" ref={pageContainerRef}>
-    <div className="flex min-h-14 items-center justify-between gap-2 border-b border-[#d5e0e4] bg-white px-3 sm:px-5">
-      <div className="text-xs font-semibold uppercase text-[#52646f]">Document preview</div>
-      {pdf && <div className="flex items-center gap-1 text-sm text-[#243842]">
+  return <div className="flex w-full min-w-0 flex-col bg-muted" ref={pageContainerRef}>
+    <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-5">
+      <div className="text-xs font-semibold uppercase text-muted-foreground">Document preview</div>
+      {pdf && <div className="flex items-center gap-1 text-sm text-foreground">
         <Button type="button" variant="ghost" size="icon" aria-label="Previous page" title="Previous page" disabled={pageNumber <= 1} onClick={() => setPageNumber((value) => value - 1)}><ChevronLeft className="h-4 w-4" /></Button>
         <span className="w-24 text-center tabular-nums">{pageNumber} / {pdf.numPages}</span>
         <Button type="button" variant="ghost" size="icon" aria-label="Next page" title="Next page" disabled={pageNumber >= pdf.numPages} onClick={() => setPageNumber((value) => value + 1)}><ChevronRight className="h-4 w-4" /></Button>
       </div>}
     </div>
     <div className="flex min-h-[440px] min-w-0 flex-1 flex-col items-center overflow-auto px-3 py-5 sm:px-5 sm:py-7">
-      {loading && <div className="flex items-center gap-2 py-20 text-sm text-[#52646f]"><Loader2 className="h-4 w-4 animate-spin" />Loading the contract PDF...</div>}
-      {error && <div role="alert" className="max-w-md border border-red-200 bg-white p-5 text-sm text-red-700">
+      {loading && <div className="flex items-center gap-2 py-20 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading the contract PDF...</div>}
+      {error && <div role="alert" className="max-w-md border border-destructive bg-card p-5 text-sm text-destructive">
         <p>{error}</p>
         <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="mt-3 inline-block font-medium underline">Open the PDF in your browser</a>
       </div>}
       <div ref={pageRef} role="group" tabIndex={pdf && !loading ? 0 : -1} aria-label={`Place ${activeTool} on document page ${pageNumber}`} onKeyDown={onPageKeyDown}
         onClick={(event) => { if (pdf && (event.target === event.currentTarget || event.target === canvasRef.current)) placeAt(event.clientX, event.clientY); }}
         onPointerMove={updateInteraction} onPointerUp={() => { interactionRef.current = null; }} onPointerCancel={() => { interactionRef.current = null; }}
-        className={`relative mx-auto block shrink-0 bg-white shadow-[0_5px_28px_rgba(25,42,51,.14)] ${pdf ? "cursor-crosshair" : "hidden"}`}
+        className={`relative mx-auto block shrink-0 bg-card shadow-panel ${pdf ? "cursor-crosshair" : "hidden"}`}
         style={{ width: pageWidth, height: pageHeight || undefined }}>
         <canvas ref={canvasRef} className="block" />
         {placement?.page === pageNumber && signaturePreview && <div role="group" aria-label="Placed signature. Drag to move it or use the corner handle to resize it." onPointerDown={(event) => startInteraction(event, "move")}
           onClick={(event) => event.stopPropagation()}
-          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent shadow-none touch-none hover:border-[#377fa8] hover:bg-white/80 hover:shadow-sm focus-within:border-[#377fa8] focus-within:bg-white/80 focus-within:shadow-sm"
+          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent shadow-none touch-none hover:border-info hover:bg-card hover:shadow-sm focus-within:border-info focus-within:bg-card focus-within:shadow-sm"
           style={{ left: `${placement.x * 100}%`, top: `${placement.y * 100}%`, width: `${placement.width * 100}%`, height: `${placement.height * 100}%` }}>
           {signaturePreview.kind === "DRAWN"
             ? <img src={signaturePreview.dataUrl} alt="" className="h-full w-full object-contain" />
-            : <span className="max-w-full truncate px-2 font-serif italic text-[#192a33]"
+            : <span className="max-w-full truncate px-2 font-serif italic text-foreground"
                 style={{ fontSize: `${Math.max(10, Math.min(52, pageWidth * placement.width * 0.085, pageHeight * placement.height * 0.45))}px` }}>{signaturePreview.text}</span>}
-          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#377fa8] p-0.5 text-white opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
+          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-info p-0.5 text-info-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
           <button type="button" aria-label="Drag to resize signature" title="Drag to resize signature" onPointerDown={(event) => startInteraction(event, "resize")}
             onKeyDown={(event) => {
               const arrows: Record<string, [number, number]> = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] };
@@ -198,19 +198,19 @@ export function ContractSigningPdfViewer({ url, placement, signaturePreview, onP
               event.stopPropagation();
               onPlace({ ...placement, width: clamp(placement.width + delta[0], MIN_WIDTH, Math.min(0.8, 1 - placement.x)), height: clamp(placement.height + delta[1], MIN_HEIGHT, Math.min(0.4, 1 - placement.y)) });
             }}
-            onClick={(event) => event.stopPropagation()} className="absolute -bottom-3 -right-3 flex h-7 w-7 touch-none items-center justify-center rounded-sm bg-[#377fa8] text-white shadow-sm cursor-nwse-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100">
+            onClick={(event) => event.stopPropagation()} className="absolute -bottom-3 -right-3 flex h-7 w-7 touch-none items-center justify-center rounded-sm bg-info text-info-foreground shadow-sm cursor-nwse-resize opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100">
             <MoveDiagonal2 aria-hidden="true" className="h-4 w-4" />
           </button>
         </div>}
         {datePlacement?.page === pageNumber && datePreview && <div role="group" aria-label="Placed date. Drag to move it." onPointerDown={(event) => startInteraction(event, "move", "date")}
           onClick={(event) => event.stopPropagation()}
-          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent px-1 text-[#192a33] shadow-none touch-none hover:border-[#4f8b38] hover:bg-white/90 hover:shadow-sm"
+          className="group absolute flex cursor-move items-center justify-center border-2 border-transparent bg-transparent px-1 text-foreground shadow-none touch-none hover:border-success hover:bg-card/90 hover:shadow-sm"
           style={{ left: `${datePlacement.x * 100}%`, top: `${datePlacement.y * 100}%`, width: `${datePlacement.width * 100}%`, height: `${datePlacement.height * 100}%` }}>
           <span className="max-w-full truncate text-center text-xs font-medium">{datePreview}</span>
-          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-[#4f8b38] p-0.5 text-white opacity-0 group-hover:opacity-100" />
+          <Move aria-hidden="true" className="absolute -right-2 -top-2 h-4 w-4 rounded-sm bg-success p-0.5 text-success-foreground opacity-0 group-hover:opacity-100" />
         </div>}
       </div>
-      {pdf && <p className="mt-4 text-center text-xs text-[#52646f]">Select a page to place your {activeTool}. Drag to move it{activeTool === "signature" ? "; drag the corner to resize it" : ""}.</p>}
+      {pdf && <p className="mt-4 text-center text-xs text-muted-foreground">Select a page to place your {activeTool}. Drag to move it{activeTool === "signature" ? "; drag the corner to resize it" : ""}.</p>}
     </div>
   </div>;
 }

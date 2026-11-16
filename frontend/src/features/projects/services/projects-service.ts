@@ -228,24 +228,24 @@ export interface ProjectNoteEntity {
 }
 
 const STATUS_COLOR_MAP: Partial<Record<ProjectStatus, string>> = {
-  DRAFT: "#64748B",
-  PENDING: "#F59E0B",
-  APPROVED: "#3B82F6",
-  SCHEDULED: "#6366F1",
-  IN_PROGRESS: "#0891B2",
-  PLANNING: "#A855F7",
-  ACTIVE: "#14B8A6",
+  DRAFT: "hsl(var(--muted-foreground))",
+  PENDING: "hsl(var(--warning))",
+  APPROVED: "hsl(var(--info))",
+  SCHEDULED: "hsl(var(--primary))",
+  IN_PROGRESS: "hsl(var(--primary))",
+  PLANNING: "hsl(var(--primary))",
+  ACTIVE: "hsl(var(--primary))",
   ON_HOLD: "#FB923C",
-  COMPLETED: "#10B981",
-  CANCELLED: "#EF4444",
-  ARCHIVED: "#334155",
-  WARRANTY_WORK: "#0EA5E9",
+  COMPLETED: "hsl(var(--success))",
+  CANCELLED: "hsl(var(--destructive))",
+  ARCHIVED: "hsl(var(--foreground))",
+  WARRANTY_WORK: "hsl(var(--info))",
 };
 
 const DEFAULT_STAGE_FALLBACKS: Array<{ id: ProjectStatus; name: string; color: string }> = ProjectStatusValues.map((status) => ({
   id: status,
   name: status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase()),
-  color: STATUS_COLOR_MAP[status] || "#6B7280",
+  color: STATUS_COLOR_MAP[status] || "hsl(var(--muted-foreground))",
 }));
 
 export async function getProjects(params?: Record<string, unknown>): Promise<ProjectEntity[]> {

@@ -19,11 +19,11 @@ export function ContractSignaturePad({ onChange }: { onChange: (dataUrl: string 
     if (!context) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = pointFromEvent(event);
-    context.fillStyle = "#192a33";
+    context.fillStyle = "hsl(var(--foreground))";
     context.beginPath();
     context.arc(point.x, point.y, 3, 0, Math.PI * 2);
     context.fill();
-    context.strokeStyle = "#192a33";
+    context.strokeStyle = "hsl(var(--foreground))";
     context.lineWidth = 5;
     context.lineCap = "round";
     context.lineJoin = "round";
@@ -57,7 +57,7 @@ export function ContractSignaturePad({ onChange }: { onChange: (dataUrl: string 
   return <div>
     <canvas ref={canvasRef} width={640} height={180} aria-label="Draw your signature" role="img"
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
-      className="block aspect-[32/9] w-full touch-none rounded-sm border border-[#cbd7db] bg-white" />
+      className="block aspect-[32/9] w-full touch-none rounded-sm border border-border bg-card" />
     <div className="mt-2 flex justify-end"><Button type="button" variant="ghost" size="sm" onClick={clear}><RotateCcw className="mr-2 h-4 w-4" />Clear signature</Button></div>
   </div>;
 }

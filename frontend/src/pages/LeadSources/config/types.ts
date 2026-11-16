@@ -38,7 +38,7 @@ export const emailPlatformOptions = [
     { value: "sendgrid", label: "SendGrid", icon: "🔷", color: "#1A82E2" },
     { value: "hubspot", label: "HubSpot", icon: "🟠", color: "#FF7A59" },
     { value: "activecampaign", label: "ActiveCampaign", icon: "💙", color: "#356AE6" },
-    { value: "other", label: "Other / Webhook", icon: "🔗", color: "#64748B" },
+    { value: "other", label: "Other / Webhook", icon: "🔗", color: "hsl(var(--muted-foreground))" },
 ];
 
 export const socialPlatformOptions = [

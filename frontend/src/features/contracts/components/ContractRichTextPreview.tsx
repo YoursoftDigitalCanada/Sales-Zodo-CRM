@@ -29,7 +29,7 @@ function renderNode(node: JSONContent, fields: PreviewFields, key: number | stri
       }
       if (mark.type === "link") {
         const href = safeHref(mark.attrs?.href);
-        if (href) content = <a key={index} href={href} target="_blank" rel="noopener noreferrer" className="text-teal-700 underline">{content}</a>;
+        if (href) content = <a key={index} href={href} target="_blank" rel="noopener noreferrer" className="text-success underline">{content}</a>;
       }
     }
     return content;
@@ -45,15 +45,15 @@ function renderNode(node: JSONContent, fields: PreviewFields, key: number | stri
       return <p key={key} className={className} style={{ textAlign: alignment }}>{children}</p>;
     }
     case "hardBreak": return <br key={key} />;
-    case "horizontalRule": return <hr key={key} className="border-slate-300" />;
+    case "horizontalRule": return <hr key={key} className="border-border" />;
     case "bulletList": return <ul key={key} className="list-disc pl-6">{children}</ul>;
     case "orderedList": return <ol key={key} start={Number(node.attrs?.start) || 1} className="list-decimal pl-6">{children}</ol>;
     case "listItem": return <li key={key}>{children}</li>;
-    case "blockquote": return <blockquote key={key} className="border-l-2 border-teal-600 pl-3 text-slate-700">{children}</blockquote>;
+    case "blockquote": return <blockquote key={key} className="border-l-2 border-success pl-3 text-body-text">{children}</blockquote>;
     case "table": return <div key={key} className="overflow-x-auto"><table className="w-full border-collapse text-left">{children}</table></div>;
     case "tableRow": return <tr key={key}>{children}</tr>;
-    case "tableCell": return <td key={key} className="border border-slate-300 p-2 align-top">{children}</td>;
-    case "tableHeader": return <th key={key} className="border border-slate-300 bg-slate-100 p-2 text-left align-top">{children}</th>;
+    case "tableCell": return <td key={key} className="border border-border p-2 align-top">{children}</td>;
+    case "tableHeader": return <th key={key} className="border border-border bg-sunken p-2 text-left align-top">{children}</th>;
     default: return null;
   }
 }

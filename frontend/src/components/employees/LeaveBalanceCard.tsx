@@ -13,9 +13,9 @@ export const LeaveBalanceCard: React.FC<LeaveBalanceCardProps> = ({ balances }) 
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6"
+      className="bg-card rounded-card border border-border p-6"
     >
-      <h3 className="text-lg font-semibold text-[#0F172A] mb-6">Leave Balance</h3>
+      <h3 className="text-lg font-semibold text-foreground mb-6">Leave Balance</h3>
       
       <div className="space-y-5">
         {balances.map((balance) => {
@@ -28,20 +28,20 @@ export const LeaveBalanceCard: React.FC<LeaveBalanceCardProps> = ({ balances }) 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-lg">{config.icon}</span>
-                  <span className="font-medium text-slate-200">{config.label}</span>
+                  <span className="font-medium text-border">{config.label}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-lg font-bold text-[#0F172A]">
+                  <span className="text-lg font-bold text-foreground">
                     {balance.available}
                   </span>
-                  <span className="text-[#94A3B8] text-sm"> / {balance.total} days</span>
+                  <span className="text-muted-foreground text-sm"> / {balance.total} days</span>
                 </div>
               </div>
               
               <div className="relative">
                 <Progress value={usedPercentage + pendingPercentage} className="h-2" />
                 <div 
-                  className="absolute top-0 left-0 h-2 bg-amber-400 rounded-full"
+                  className="absolute top-0 left-0 h-2 bg-warning rounded-full"
                   style={{ 
                     width: `${pendingPercentage}%`,
                     marginLeft: `${usedPercentage}%`
@@ -49,19 +49,19 @@ export const LeaveBalanceCard: React.FC<LeaveBalanceCardProps> = ({ balances }) 
                 />
               </div>
               
-              <div className="flex items-center gap-4 text-xs text-[#475569]">
+              <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <div className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#0891B2]" />
+                  <span className="w-2 h-2 rounded-full bg-primary" />
                   <span>Used: {balance.used}</span>
                 </div>
                 {balance.pending > 0 && (
                   <div className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    <span className="w-2 h-2 rounded-full bg-warning" />
                     <span>Pending: {balance.pending}</span>
                   </div>
                 )}
                 <div className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-gray-200" />
+                  <span className="w-2 h-2 rounded-full bg-border" />
                   <span>Available: {balance.available}</span>
                 </div>
               </div>

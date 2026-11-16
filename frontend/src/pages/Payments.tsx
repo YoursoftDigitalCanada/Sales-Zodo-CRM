@@ -180,11 +180,11 @@ const effectiveAmount = (payment: BillingRecord) => {
 };
 
 const statusClasses: Record<string, string> = {
-  SUCCESSFUL: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  PARTIALLY_REFUNDED: "border-amber-200 bg-amber-50 text-amber-700",
-  REFUNDED: "border-blue-200 bg-blue-50 text-blue-700",
-  FAILED: "border-red-200 bg-red-50 text-red-700",
-  VOIDED: "border-slate-200 bg-slate-100 text-slate-600",
+  SUCCESSFUL: "border-success bg-success text-success",
+  PARTIALLY_REFUNDED: "border-warning bg-warning text-warning",
+  REFUNDED: "border-info bg-info text-info",
+  FAILED: "border-destructive bg-destructive text-destructive",
+  VOIDED: "border-border bg-sunken text-body-text",
 };
 
 const getClientName = (payment: BillingRecord) =>
@@ -237,7 +237,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#0F766E]/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-brand-active/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div
         className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
@@ -246,8 +246,8 @@ const StatCard = ({
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-xl sm:text-2xl font-bold text-foreground">
             {prefix}
             {typeof value === "number" ? value.toLocaleString() : value}
             {suffix}
@@ -580,19 +580,19 @@ export default function PaymentsPage() {
   const saving = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="min-h-screen bg-[#F7F7FB]">
+    <div className="min-h-full">
       <main className="flex-1 pb-24 md:pb-0">
         {/* ── Header ── */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
                 <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-[#0F766E]">
+                  <Link to="/dashboard" className="hover:text-brand-active">
                     Dashboard
                   </Link>
                   <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current" style={{ color: "#0F766E" }}>Payments</span>
+                  <span className="crm-toolbar-breadcrumb-current" style={{ color: "hsl(var(--brand-active))" }}>Payments</span>
                 </div>
                 <h1 className="crm-toolbar-title text-lg sm:text-[clamp(1.35rem,1.12rem+0.48vw,1.75rem)]">Payments</h1>
               </div>
@@ -604,10 +604,10 @@ export default function PaymentsPage() {
                     className="crm-toolbar-button gap-2"
                     size="sm"
                     style={{
-                      background: "#0F766E",
-                      color: "#FFFFFF",
-                      border: "1px solid rgba(15,118,110,0.16)",
-                      boxShadow: "0 8px 20px rgba(15,118,110,0.16)",
+                      background: "hsl(var(--brand-active))",
+                      color: "hsl(var(--card))",
+                      border: "1px solid hsl(var(--primary) / 0.16)",
+                      boxShadow: "0 8px 20px hsl(var(--primary) / 0.16)",
                     }}
                   >
                     <Plus size={16} />
@@ -620,21 +620,21 @@ export default function PaymentsPage() {
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className="page-shell">
           {/* ── Stats Cards ── */}
           {!paymentsQuery.isError && <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
             <StatCard
               title="Total Payments"
               value={baseFilteredPayments.length}
               icon={Receipt}
-              color="#0F766E"
+              color="hsl(var(--brand-active))"
               sparklineData={paymentCountTrend}
             />
             <StatCard
               title="Net Collected"
               value={money(total)}
               icon={DollarSign}
-              color="#FBBF24"
+              color="hsl(var(--warning))"
               delay={0.1}
               sparklineData={netCollectedTrend}
             />
@@ -642,7 +642,7 @@ export default function PaymentsPage() {
               title="Open Invoices"
               value={filteredInvoices.length}
               icon={CreditCard}
-              color="#3B82F6"
+              color="hsl(var(--info))"
               delay={0.2}
               sparklineData={openInvoiceTrend}
             />
@@ -650,7 +650,7 @@ export default function PaymentsPage() {
               title="Successful"
               value={successfulCount}
               icon={ArrowUpRight}
-              color="#10B981"
+              color="hsl(var(--success))"
               delay={0.3}
               sparklineData={successfulTrend}
             />
@@ -660,28 +660,28 @@ export default function PaymentsPage() {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+            className="bg-card rounded-card border border-border overflow-hidden"
           >
             {/* Tabs & Filters */}
-            <div className="p-3 sm:p-4 border-b border-[rgba(15,23,42,0.06)]">
+            <div className="p-3 sm:p-4 border-b border-border">
               <Tabs value={activeTab} onValueChange={setActiveTab}>
                 <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                   <div className="overflow-x-auto -mx-1 px-1 flex-1 min-w-0">
-                    <TabsList className="bg-white/5 rounded-md p-1 inline-flex w-max">
-                      <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                    <TabsList className="bg-subtle rounded-md p-1 inline-flex w-max">
+                      <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         All ({baseFilteredPayments.length})
                       </TabsTrigger>
-                      <TabsTrigger value="successful" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="successful" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         Successful ({successfulCount})
                       </TabsTrigger>
-                      <TabsTrigger value="refunded" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="refunded" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         Refunded ({refundedCount})
                       </TabsTrigger>
-                      <TabsTrigger value="voided" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="voided" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         Voided ({voidedCount})
                       </TabsTrigger>
                       {failedCount > 0 && (
-                        <TabsTrigger value="failed" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                        <TabsTrigger value="failed" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                           Failed ({failedCount})
                         </TabsTrigger>
                       )}
@@ -692,19 +692,19 @@ export default function PaymentsPage() {
                 {/* Search & Filter Dropdowns */}
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                   <div className="relative flex-1 sm:max-w-md">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search payments, clients, invoices..."
-                      className="pl-9 h-10 rounded-md border-[rgba(15,23,42,0.06)] w-full"
+                      className="pl-9 h-10 rounded-md border-border w-full"
                     />
                   </div>
 
                   <div className="flex items-center gap-2 overflow-x-auto">
                     {/* Status Filter */}
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                      <SelectTrigger className="w-[120px] sm:w-[150px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
+                      <SelectTrigger className="w-[120px] sm:w-[150px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -716,11 +716,11 @@ export default function PaymentsPage() {
                                 className="w-2 h-2 rounded-full"
                                 style={{
                                   backgroundColor:
-                                    status === "SUCCESSFUL" ? "#10B981" :
-                                    status === "PARTIALLY_REFUNDED" ? "#F59E0B" :
-                                    status === "REFUNDED" ? "#3B82F6" :
-                                    status === "FAILED" ? "#EF4444" :
-                                    "#64748B",
+                                    status === "SUCCESSFUL" ? "hsl(var(--success))" :
+                                    status === "PARTIALLY_REFUNDED" ? "hsl(var(--warning))" :
+                                    status === "REFUNDED" ? "hsl(var(--info))" :
+                                    status === "FAILED" ? "hsl(var(--destructive))" :
+                                    "hsl(var(--muted-foreground))",
                                 }}
                               />
                               {methodLabel(status)}
@@ -732,7 +732,7 @@ export default function PaymentsPage() {
 
                     {/* Client Name Filter */}
                     <Select value={nameFilter} onValueChange={setNameFilter}>
-                      <SelectTrigger className="w-[120px] sm:w-[160px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
+                      <SelectTrigger className="w-[120px] sm:w-[160px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
                         <SelectValue placeholder="Client" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md max-h-64">
@@ -740,7 +740,7 @@ export default function PaymentsPage() {
                         {uniqueClientNames.map((name) => (
                           <SelectItem key={name} value={name} className="rounded-md">
                             <div className="flex items-center gap-2">
-                              <User size={14} className="text-[#94A3B8]" />
+                              <User size={14} className="text-muted-foreground" />
                               {name}
                             </div>
                           </SelectItem>
@@ -750,7 +750,7 @@ export default function PaymentsPage() {
 
                     {/* Year Filter */}
                     <Select value={yearFilter} onValueChange={setYearFilter}>
-                      <SelectTrigger className="w-[100px] sm:w-[120px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
+                      <SelectTrigger className="w-[100px] sm:w-[120px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
                         <SelectValue placeholder="Year" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -758,7 +758,7 @@ export default function PaymentsPage() {
                         {uniqueYears.map((year) => (
                           <SelectItem key={year} value={String(year)} className="rounded-md">
                             <div className="flex items-center gap-2">
-                              <Calendar size={14} className="text-[#94A3B8]" />
+                              <Calendar size={14} className="text-muted-foreground" />
                               {year}
                             </div>
                           </SelectItem>
@@ -785,7 +785,7 @@ export default function PaymentsPage() {
                         >
                           <Calendar size={14} className="mr-2" />
                           Date
-                          {sortBy === "date" && <Check size={14} className="ml-auto text-[#0F766E]" />}
+                          {sortBy === "date" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => {
@@ -796,7 +796,7 @@ export default function PaymentsPage() {
                         >
                           <DollarSign size={14} className="mr-2" />
                           Amount
-                          {sortBy === "amount" && <Check size={14} className="ml-auto text-[#0F766E]" />}
+                          {sortBy === "amount" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => {
@@ -807,7 +807,7 @@ export default function PaymentsPage() {
                         >
                           <User size={14} className="mr-2" />
                           Client Name
-                          {sortBy === "name" && <Check size={14} className="ml-auto text-[#0F766E]" />}
+                          {sortBy === "name" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -817,36 +817,36 @@ export default function PaymentsPage() {
                 {/* Active Filter Chips */}
                 {hasActiveFilters && (
                   <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    <span className="text-xs text-[#94A3B8] font-medium">Active filters:</span>
+                    <span className="text-xs text-muted-foreground font-medium">Active filters:</span>
                     {search && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         <Search size={10} />
                         "{search}"
-                        <button onClick={() => setSearch("")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setSearch("")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {statusFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Status: {methodLabel(statusFilter)}
-                        <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {nameFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Client: {nameFilter}
-                        <button onClick={() => setNameFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setNameFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {yearFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Year: {yearFilter}
-                        <button onClick={() => setYearFilter("ALL")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setYearFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-xs text-[#94A3B8] hover:text-red-500 h-7 px-2"
+                      className="text-xs text-muted-foreground hover:text-destructive h-7 px-2"
                       onClick={clearAllFilters}
                     >
                       <X size={12} className="mr-1" />
@@ -862,16 +862,16 @@ export default function PaymentsPage() {
               <div className="p-6">
                 <div className="space-y-3">
                   {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="h-14 bg-[#F1F5F9] rounded-md animate-pulse" />
+                    <div key={i} className="h-14 bg-subtle rounded-md animate-pulse" />
                   ))}
                 </div>
               </div>
             ) : paymentsQuery.isError ? (
               <div className="p-6">
-                <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-center">
-                  <Receipt size={28} className="mx-auto mb-3 text-red-500" />
-                  <p className="font-semibold text-red-900">Couldn't load payments</p>
-                  <p className="mt-1 text-sm text-red-700">Please try refreshing the page.</p>
+                <div className="rounded-2xl border border-destructive bg-destructive p-5 text-center">
+                  <Receipt size={28} className="mx-auto mb-3 text-destructive" />
+                  <p className="font-semibold text-destructive">Couldn't load payments</p>
+                  <p className="mt-1 text-sm text-destructive">Please try refreshing the page.</p>
                   <Button variant="outline" className="mt-4" onClick={() => void paymentsQuery.refetch()}>Retry payments</Button>
                 </div>
               </div>
@@ -894,11 +894,11 @@ export default function PaymentsPage() {
                       <TableRow>
                         <TableCell colSpan={7} className="text-center py-12">
                           <div className="flex flex-col items-center">
-                            <Receipt size={48} className="text-[#94A3B8] mb-3" />
-                            <p className="text-[#94A3B8] font-medium">
+                            <Receipt size={48} className="text-muted-foreground mb-3" />
+                            <p className="text-muted-foreground font-medium">
                               {hasActiveFilters ? "No matching payments" : "No payments yet"}
                             </p>
-                            <p className="text-[#475569] text-sm mt-1">
+                            <p className="text-muted-foreground text-sm mt-1">
                               {hasActiveFilters
                                 ? "Try clearing a filter or changing your search."
                                 : "Record your first payment to get started."}
@@ -926,31 +926,31 @@ export default function PaymentsPage() {
                             onClick={() => setViewPaymentId(payment.id)}
                           >
                             <TableCell>
-                              <span className="font-medium text-[#0F172A]">
+                              <span className="font-medium text-foreground">
                                 {payment.paymentNumber || payment.reference || payment.id?.slice(0, 8)}
                               </span>
                             </TableCell>
                             <TableCell>
                               <div>
-                                <p className="text-sm font-medium text-[#0F172A]">{getClientName(payment)}</p>
-                                <p className="text-xs text-[#94A3B8]">Invoice {payment.invoice?.invoiceNumber || "-"}</p>
+                                <p className="text-sm font-medium text-foreground">{getClientName(payment)}</p>
+                                <p className="text-xs text-muted-foreground">Invoice {payment.invoice?.invoiceNumber || "-"}</p>
                               </div>
                             </TableCell>
                             <TableCell>
-                              <span className="font-semibold text-[#0F766E]">
+                              <span className="font-semibold text-brand-active">
                                 {money(payment.amount, payment.invoice?.currency || "CAD")}
                               </span>
                             </TableCell>
                             <TableCell>
-                              <span className="text-sm text-[#475569]">{methodLabel(payment.paymentMethod)}</span>
+                              <span className="text-sm text-muted-foreground">{methodLabel(payment.paymentMethod)}</span>
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className={statusClasses[status] || "border-slate-200 bg-slate-50 text-slate-700"}>
+                              <Badge variant="outline" className={statusClasses[status] || "border-border bg-subtle text-body-text"}>
                                 {methodLabel(status)}
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              <span className="text-sm text-[#94A3B8]">{dateLabel(payment.paymentDate)}</span>
+                              <span className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)}</span>
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -963,7 +963,7 @@ export default function PaymentsPage() {
                                         className="h-8 w-8 rounded-md"
                                         onClick={() => setViewPaymentId(payment.id)}
                                       >
-                                        <Eye size={16} className="text-[#475569]" />
+                                        <Eye size={16} className="text-muted-foreground" />
                                       </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>View Details</TooltipContent>
@@ -977,7 +977,7 @@ export default function PaymentsPage() {
                                           className="h-8 w-8 rounded-md"
                                           onClick={() => openEdit(payment)}
                                         >
-                                          <Pencil size={16} className="text-[#475569]" />
+                                          <Pencil size={16} className="text-muted-foreground" />
                                         </Button>
                                       </TooltipTrigger>
                                       <TooltipContent>Edit</TooltipContent>
@@ -987,7 +987,7 @@ export default function PaymentsPage() {
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                                      <MoreHorizontal size={16} className="text-[#475569]" />
+                                      <MoreHorizontal size={16} className="text-muted-foreground" />
                                     </Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end" className="w-48 rounded-md">
@@ -1002,7 +1002,7 @@ export default function PaymentsPage() {
                                     {canDelete && status !== "VOIDED" ? (
                                       <DropdownMenuItem
                                         onClick={() => setVoidTarget(payment)}
-                                        className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+                                        className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
                                       >
                                         <Trash2 size={14} className="mr-2" />Delete Payment
                                       </DropdownMenuItem>
@@ -1022,7 +1022,7 @@ export default function PaymentsPage() {
 
             {/* Results Count Footer */}
             {!paymentsQuery.isLoading && !paymentsQuery.isError && filteredPayments.length > 0 && (
-              <div className="px-4 py-3 border-t border-[rgba(15,23,42,0.06)] text-xs text-[#94A3B8]">
+              <div className="px-4 py-3 border-t border-border text-xs text-muted-foreground">
                 Showing {filteredPayments.length} of {baseFilteredPayments.length} payment{baseFilteredPayments.length !== 1 ? "s" : ""}
               </div>
             )}
@@ -1047,14 +1047,14 @@ export default function PaymentsPage() {
                 <SelectTrigger><SelectValue placeholder="Select invoice" /></SelectTrigger>
                 <SelectContent>{invoices.map((invoice) => <SelectItem key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(invoice.amountDue, invoice.currency)}</SelectItem>)}</SelectContent>
               </Select>
-              {editorMode === "create" && invoicesQuery.isLoading ? <p className="text-sm text-[#64748B]">Loading open invoices...</p> : null}
+              {editorMode === "create" && invoicesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading open invoices...</p> : null}
               {editorMode === "create" && invoicesQuery.isError ? (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive bg-destructive px-3 py-2 text-sm text-destructive">
                   <span>Could not load open invoices.</span>
                   <Button variant="outline" size="sm" onClick={() => void invoicesQuery.refetch()}>Retry invoices</Button>
                 </div>
               ) : null}
-              {editorMode === "create" && invoicesQuery.isSuccess && invoices.length === 0 ? <p className="text-sm text-[#64748B]">No open invoices are available.</p> : null}
+              {editorMode === "create" && invoicesQuery.isSuccess && invoices.length === 0 ? <p className="text-sm text-muted-foreground">No open invoices are available.</p> : null}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label>Amount *</Label><Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} /></div>
@@ -1072,7 +1072,7 @@ export default function PaymentsPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeEditor}>Cancel</Button>
-            <Button onClick={submitPayment} disabled={saving || (editorMode === "create" && (invoicesQuery.isLoading || invoicesQuery.isError || invoices.length === 0))} style={{ background: "#0F766E", color: "#fff" }} className="hover:opacity-90">{saving ? "Saving..." : editorMode === "edit" ? "Save Changes" : "Record Payment"}</Button>
+            <Button onClick={submitPayment} disabled={saving || (editorMode === "create" && (invoicesQuery.isLoading || invoicesQuery.isError || invoices.length === 0))} style={{ background: "hsl(var(--brand-active))", color: "hsl(var(--primary-foreground))" }} className="hover:opacity-90">{saving ? "Saving..." : editorMode === "edit" ? "Save Changes" : "Record Payment"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1084,9 +1084,9 @@ export default function PaymentsPage() {
             <DialogTitle>Payment Details</DialogTitle>
             <DialogDescription>Customer payment, invoice, and transaction information.</DialogDescription>
           </DialogHeader>
-          {paymentDetailQuery.isLoading ? <p className="py-8 text-center text-sm text-[#64748B]">Loading payment...</p> : null}
+          {paymentDetailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading payment...</p> : null}
           {paymentDetailQuery.isError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive bg-destructive px-3 py-2 text-sm text-destructive">
               <span>Could not load payment details.</span>
               <Button variant="outline" size="sm" onClick={() => void paymentDetailQuery.refetch()}>Retry payment details</Button>
             </div>
@@ -1102,8 +1102,8 @@ export default function PaymentsPage() {
                 ["Invoice", selectedPayment.invoice?.invoiceNumber || "-"],
                 ["Customer", selectedPayment.client?.clientName || "-"],
                 ["Reference", selectedPayment.reference || "-"],
-              ].map(([label, value]) => <div key={label} className="rounded-md bg-[#F8FAFC] p-3"><p className="text-xs font-medium uppercase text-[#64748B]">{label}</p><p className="mt-1 break-words text-sm font-medium text-[#0F172A]">{value}</p></div>)}
-              {selectedPayment.notes ? <div className="sm:col-span-2"><Label>Notes</Label><p className="mt-2 whitespace-pre-wrap rounded-md bg-[#F8FAFC] p-3 text-sm text-[#475569]">{selectedPayment.notes}</p></div> : null}
+              ].map(([label, value]) => <div key={label} className="rounded-md bg-background p-3"><p className="text-xs font-medium uppercase text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium text-foreground">{value}</p></div>)}
+              {selectedPayment.notes ? <div className="sm:col-span-2"><Label>Notes</Label><p className="mt-2 whitespace-pre-wrap rounded-md bg-background p-3 text-sm text-muted-foreground">{selectedPayment.notes}</p></div> : null}
             </div>
           ) : null}
         </DialogContent>
@@ -1121,7 +1121,7 @@ export default function PaymentsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => voidTarget && voidMutation.mutate(voidTarget.id)} className="bg-red-600 hover:bg-red-700 text-white">
+            <AlertDialogAction onClick={() => voidTarget && voidMutation.mutate(voidTarget.id)} className="bg-destructive hover:bg-destructive text-destructive-foreground">
               Delete Payment
             </AlertDialogAction>
           </AlertDialogFooter>

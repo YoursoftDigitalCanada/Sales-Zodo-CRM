@@ -360,24 +360,24 @@ export function ImportTransactionsDialog({
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { setOpen(isOpen); if (!isOpen) resetState(); }}>
       <DialogTrigger asChild>
-        <Button className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">
+        <Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground">
           <Upload className="mr-2 h-4 w-4" /> Import CSV
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[640px] rounded-2xl">
         <DialogHeader>
-          <DialogTitle className="text-xl text-[#0F172A]">Import Transactions</DialogTitle>
+          <DialogTitle className="text-xl text-foreground">Import Transactions</DialogTitle>
           <DialogDescription className="sr-only">Upload your CSV to import transactions</DialogDescription>
         </DialogHeader>
 
         {step === "UPLOAD" && (
-          <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-[#0891B2]/20 rounded-xl bg-[#F8FAFC]">
-            <FileText className="h-12 w-12 text-[#0891B2] mb-4 opacity-80" />
-            <h3 className="text-lg font-semibold text-[#0F172A] mb-1">Upload your bank statement</h3>
-            <p className="text-sm text-[#64748B] text-center mb-6 max-w-sm">
+          <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-primary/20 rounded-xl bg-background">
+            <FileText className="h-12 w-12 text-primary mb-4 opacity-80" />
+            <h3 className="text-lg font-semibold text-foreground mb-1">Upload your bank statement</h3>
+            <p className="text-sm text-muted-foreground text-center mb-6 max-w-sm">
               We accept CSV files with Account Type, Transaction Date, Description, and Amount columns. We'll automatically categorize and create everything for you.
             </p>
-            <Button onClick={() => fileInputRef.current?.click()} className="rounded-xl bg-white border border-[rgba(15,23,42,0.06)] text-[#0F172A] hover:bg-slate-50 shadow-sm">
+            <Button onClick={() => fileInputRef.current?.click()} className="rounded-xl bg-card border border-border text-foreground hover:bg-subtle shadow-sm">
               Select CSV File
             </Button>
             <input type="file" accept=".csv" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
@@ -386,33 +386,33 @@ export function ImportTransactionsDialog({
 
         {step === "PREVIEW" && previewData && (
           <div className="space-y-6">
-            <div className="bg-[#F8FAFC] rounded-xl p-4 border border-[rgba(15,23,42,0.06)]">
-              <h3 className="font-semibold text-[#0F172A] mb-3">Import Summary</h3>
+            <div className="bg-background rounded-xl p-4 border border-border">
+              <h3 className="font-semibold text-foreground mb-3">Import Summary</h3>
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">Total Transactions</span><span className="font-medium">{previewData.transactions.length}</span></div>
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">Date Range</span><span className="font-medium text-[#0F172A]">{previewData.dateRange.from} → {previewData.dateRange.to}</span></div>
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">New Accounts</span><span className="font-medium text-[#0891B2]">{previewData.accounts.length}</span></div>
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">New Vendors</span><span className="font-medium text-[#0891B2]">{previewData.vendors.length}</span></div>
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">New Categories</span><span className="font-medium text-[#0891B2]">{previewData.categories.length}</span></div>
-                <div className="flex justify-between border-b pb-2"><span className="text-[#64748B]">Duplicates</span><span className="font-medium text-amber-600">{previewData.duplicates.length}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">Total Transactions</span><span className="font-medium">{previewData.transactions.length}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">Date Range</span><span className="font-medium text-foreground">{previewData.dateRange.from} → {previewData.dateRange.to}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">New Accounts</span><span className="font-medium text-primary">{previewData.accounts.length}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">New Vendors</span><span className="font-medium text-primary">{previewData.vendors.length}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">New Categories</span><span className="font-medium text-primary">{previewData.categories.length}</span></div>
+                <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">Duplicates</span><span className="font-medium text-warning">{previewData.duplicates.length}</span></div>
               </div>
             </div>
 
             {/* Preview all transactions */}
             {previewData.transactions.length > 0 && (
-              <div className="bg-white rounded-xl border border-[rgba(15,23,42,0.06)] overflow-hidden flex flex-col max-h-[300px]">
-                <div className="p-3 bg-slate-50 border-b border-[rgba(15,23,42,0.06)]">
-                  <h4 className="text-sm font-semibold text-[#0F172A]">Preview ({previewData.transactions.length} rows)</h4>
+              <div className="bg-card rounded-card border border-border overflow-hidden flex flex-col max-h-[300px]">
+                <div className="p-3 bg-subtle border-b border-border">
+                  <h4 className="text-sm font-semibold text-foreground">Preview ({previewData.transactions.length} rows)</h4>
                 </div>
                 <div className="overflow-y-auto p-4 space-y-2 text-xs flex-1">
                   {previewData.transactions.map((tx: any, i: number) => (
-                    <div key={i} className="flex justify-between items-center py-2 border-b border-slate-50 last:border-0">
+                    <div key={i} className="flex justify-between items-center py-2 border-b border-subtle last:border-0">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${tx.type === "EXPENSE" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{tx.type}</span>
-                        <span className="text-[#64748B] w-20 flex-shrink-0">{tx.transactionDate.slice(0, 10)}</span>
-                        <span className="text-[#0F172A] truncate">{tx.description}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${tx.type === "EXPENSE" ? "bg-destructive text-destructive" : "bg-success text-success"}`}>{tx.type}</span>
+                        <span className="text-muted-foreground w-20 flex-shrink-0">{tx.transactionDate.slice(0, 10)}</span>
+                        <span className="text-foreground truncate">{tx.description}</span>
                       </div>
-                      <span className={`font-medium flex-shrink-0 ml-2 ${tx.type === "EXPENSE" ? "text-rose-600" : "text-emerald-600"}`}>
+                      <span className={`font-medium flex-shrink-0 ml-2 ${tx.type === "EXPENSE" ? "text-destructive" : "text-success"}`}>
                         {tx.type === "EXPENSE" ? "-" : "+"}${tx.amount.toFixed(2)}
                       </span>
                     </div>
@@ -422,12 +422,12 @@ export function ImportTransactionsDialog({
             )}
 
             {previewData.duplicates.length > 0 && (
-              <div className="bg-amber-50 rounded-xl p-4 border border-amber-200">
+              <div className="bg-warning rounded-xl p-4 border border-warning">
                 <div className="flex items-start">
-                  <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" />
+                  <AlertTriangle className="h-5 w-5 text-warning mt-0.5 mr-3 flex-shrink-0" />
                   <div>
-                    <h4 className="text-sm font-semibold text-amber-900">Duplicate Transactions Detected</h4>
-                    <p className="text-xs text-amber-700 mt-1">
+                    <h4 className="text-sm font-semibold text-warning">Duplicate Transactions Detected</h4>
+                    <p className="text-xs text-warning mt-1">
                       We found {previewData.duplicates.length} transactions that match existing records. How would you like to handle them?
                     </p>
                   </div>
@@ -439,15 +439,15 @@ export function ImportTransactionsDialog({
               <Button variant="outline" onClick={() => { resetState(); }} className="rounded-xl">Cancel</Button>
               {previewData.duplicates.length > 0 ? (
                 <>
-                  <Button variant="outline" onClick={() => handleImport("SKIP")} className="rounded-xl text-[#0891B2] border-[#0891B2]/30 hover:bg-[#0891B2]/5">
+                  <Button variant="outline" onClick={() => handleImport("SKIP")} className="rounded-xl text-primary border-primary/30 hover:bg-primary/5">
                     Skip Duplicates
                   </Button>
-                  <Button onClick={() => handleImport("IMPORT_ALL")} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">
+                  <Button onClick={() => handleImport("IMPORT_ALL")} className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground">
                     Import All Anyway
                   </Button>
                 </>
               ) : (
-                <Button onClick={() => handleImport("SKIP")} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white">
+                <Button onClick={() => handleImport("SKIP")} className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground">
                   Confirm Import <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               )}
@@ -457,8 +457,8 @@ export function ImportTransactionsDialog({
 
         {step === "IMPORTING" && (
           <div className="flex flex-col items-center justify-center p-8 space-y-4">
-            <h3 className="text-lg font-medium text-[#0F172A]">Processing your transactions...</h3>
-            <p className="text-sm text-[#64748B]">Creating accounts, vendors, categories, and posting transactions.</p>
+            <h3 className="text-lg font-medium text-foreground">Processing your transactions...</h3>
+            <p className="text-sm text-muted-foreground">Creating accounts, vendors, categories, and posting transactions.</p>
             <div className="w-full max-w-sm mt-4">
               <Progress value={progress} className="h-2" />
             </div>
@@ -467,22 +467,22 @@ export function ImportTransactionsDialog({
 
         {step === "SUCCESS" && importResult && (
           <div className="flex flex-col items-center justify-center p-6">
-            <div className="h-16 w-16 bg-emerald-100 rounded-full flex items-center justify-center mb-4">
-              <CheckCircle className="h-8 w-8 text-emerald-600" />
+            <div className="h-16 w-16 bg-success rounded-full flex items-center justify-center mb-4">
+              <CheckCircle className="h-8 w-8 text-success" />
             </div>
-            <h3 className="text-xl font-semibold text-[#0F172A] mb-4">Import Successful</h3>
+            <h3 className="text-xl font-semibold text-foreground mb-4">Import Successful</h3>
 
-            <div className="w-full bg-[#F8FAFC] rounded-xl p-4 border border-[rgba(15,23,42,0.06)] mb-6">
+            <div className="w-full bg-background rounded-xl p-4 border border-border mb-6">
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="flex justify-between"><span className="text-[#64748B]">Transactions Created</span><span className="font-semibold text-emerald-600">{importResult.createdCount ?? 0}</span></div>
-                <div className="flex justify-between"><span className="text-[#64748B]">Duplicates Skipped</span><span className="font-semibold text-amber-600">{importResult.skippedCount ?? 0}</span></div>
-                <div className="flex justify-between"><span className="text-[#64748B]">Accounts Created</span><span className="font-semibold text-[#0891B2]">{importResult.newAccounts}</span></div>
-                <div className="flex justify-between"><span className="text-[#64748B]">Vendors Created</span><span className="font-semibold text-[#0891B2]">{importResult.newVendors}</span></div>
-                <div className="flex justify-between"><span className="text-[#64748B]">Categories Created</span><span className="font-semibold text-[#0891B2]">{importResult.newCategories}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Transactions Created</span><span className="font-semibold text-success">{importResult.createdCount ?? 0}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Duplicates Skipped</span><span className="font-semibold text-warning">{importResult.skippedCount ?? 0}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Accounts Created</span><span className="font-semibold text-primary">{importResult.newAccounts}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Vendors Created</span><span className="font-semibold text-primary">{importResult.newVendors}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Categories Created</span><span className="font-semibold text-primary">{importResult.newCategories}</span></div>
               </div>
             </div>
 
-            <Button onClick={() => { setOpen(false); resetState(); }} className="rounded-xl bg-[#0891B2] hover:bg-[#0E7490] text-white w-full max-w-xs">
+            <Button onClick={() => { setOpen(false); resetState(); }} className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground w-full max-w-xs">
               Go to Dashboard
             </Button>
           </div>

@@ -39,18 +39,18 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
         <div className="space-y-6">
             {/* Website URL */}
             <div className="space-y-1">
-                <Label className="text-sm text-[#475569]">Your Website URL</Label>
+                <Label className="text-sm text-muted-foreground">Your Website URL</Label>
                 <Input value={cfg.website_url || ""} onChange={(e) => update("website_url", e.target.value)} placeholder="https://yourcompany.com" className="h-10 rounded-xl" />
-                <p className="text-[10px] text-[#94A3B8]">For reference only</p>
+                <p className="text-[10px] text-muted-foreground">For reference only</p>
             </div>
 
             {/* Webhook Info */}
-            <div className="p-4 bg-cyan-50 border border-cyan-100 rounded-xl space-y-3">
+            <div className="p-4 bg-info border border-info rounded-xl space-y-3">
                 <div className="flex items-center gap-2">
-                    <Webhook size={16} className="text-cyan-700" />
-                    <h4 className="font-semibold text-sm text-cyan-800">Webhook Configuration</h4>
+                    <Webhook size={16} className="text-info" />
+                    <h4 className="font-semibold text-sm text-info">Webhook Configuration</h4>
                 </div>
-                <p className="text-xs text-cyan-600">
+                <p className="text-xs text-info">
                     A unique webhook URL and secret will be auto-generated when you create this source. You'll be able to copy them from the source detail page.
                 </p>
             </div>
@@ -58,23 +58,23 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
             {/* Integration Instructions */}
             <div>
                 <div className="flex items-center gap-2 mb-3">
-                    <Code size={16} className="text-[#6366F1]" />
-                    <h4 className="font-semibold text-sm text-[#0F172A]">Integration Instructions</h4>
+                    <Code size={16} className="text-primary" />
+                    <h4 className="font-semibold text-sm text-foreground">Integration Instructions</h4>
                 </div>
 
                 <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <TabsList className="bg-[#F1F5F9] rounded-xl p-1 h-auto flex-wrap">
-                        <TabsTrigger value="wordpress" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-white">WordPress</TabsTrigger>
-                        <TabsTrigger value="webflow" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-white">Webflow</TabsTrigger>
-                        <TabsTrigger value="squarespace" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-white">Squarespace</TabsTrigger>
-                        <TabsTrigger value="html" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-white">Custom HTML</TabsTrigger>
-                        <TabsTrigger value="zapier" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-white">Zapier</TabsTrigger>
+                    <TabsList className="bg-subtle rounded-xl p-1 h-auto flex-wrap">
+                        <TabsTrigger value="wordpress" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-card">WordPress</TabsTrigger>
+                        <TabsTrigger value="webflow" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-card">Webflow</TabsTrigger>
+                        <TabsTrigger value="squarespace" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-card">Squarespace</TabsTrigger>
+                        <TabsTrigger value="html" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-card">Custom HTML</TabsTrigger>
+                        <TabsTrigger value="zapier" className="rounded-lg text-xs px-3 py-1.5 data-[state=active]:bg-card">Zapier</TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="wordpress" className="mt-3 p-4 bg-[#F7F7FB] rounded-xl text-xs text-[#475569] space-y-3">
-                        <p className="font-semibold text-[#0F172A]">WordPress Integration</p>
+                    <TabsContent value="wordpress" className="mt-3 p-4 bg-background rounded-xl text-xs text-muted-foreground space-y-3">
+                        <p className="font-semibold text-foreground">WordPress Integration</p>
                         <div className="space-y-2">
-                            <p className="font-medium text-[#0F172A]">Option A: Contact Form 7</p>
+                            <p className="font-medium text-foreground">Option A: Contact Form 7</p>
                             <ol className="list-decimal pl-4 space-y-1">
                                 <li>Install "Contact Form 7 - Webhook" plugin</li>
                                 <li>Go to Contact → your form → Additional Settings</li>
@@ -83,7 +83,7 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                             </ol>
                         </div>
                         <div className="space-y-2">
-                            <p className="font-medium text-[#0F172A]">Option B: Gravity Forms</p>
+                            <p className="font-medium text-foreground">Option B: Gravity Forms</p>
                             <ol className="list-decimal pl-4 space-y-1">
                                 <li>Go to Forms → Settings → Webhooks</li>
                                 <li>Add new webhook with your URL</li>
@@ -91,7 +91,7 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                             </ol>
                         </div>
                         <div className="space-y-2">
-                            <p className="font-medium text-[#0F172A]">Option C: WPForms</p>
+                            <p className="font-medium text-foreground">Option C: WPForms</p>
                             <ol className="list-decimal pl-4 space-y-1">
                                 <li>Install WPForms Webhooks addon</li>
                                 <li>Go to your form → Settings → Webhooks</li>
@@ -100,8 +100,8 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         </div>
                     </TabsContent>
 
-                    <TabsContent value="webflow" className="mt-3 p-4 bg-[#F7F7FB] rounded-xl text-xs text-[#475569] space-y-2">
-                        <p className="font-semibold text-[#0F172A]">Webflow Integration</p>
+                    <TabsContent value="webflow" className="mt-3 p-4 bg-background rounded-xl text-xs text-muted-foreground space-y-2">
+                        <p className="font-semibold text-foreground">Webflow Integration</p>
                         <ol className="list-decimal pl-4 space-y-1">
                             <li>In Webflow, go to your form settings</li>
                             <li>Under "Form Settings", add a webhook</li>
@@ -110,8 +110,8 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         </ol>
                     </TabsContent>
 
-                    <TabsContent value="squarespace" className="mt-3 p-4 bg-[#F7F7FB] rounded-xl text-xs text-[#475569] space-y-2">
-                        <p className="font-semibold text-[#0F172A]">Squarespace Integration</p>
+                    <TabsContent value="squarespace" className="mt-3 p-4 bg-background rounded-xl text-xs text-muted-foreground space-y-2">
+                        <p className="font-semibold text-foreground">Squarespace Integration</p>
                         <p>Squarespace requires Zapier for webhook integration:</p>
                         <ol className="list-decimal pl-4 space-y-1">
                             <li>Create a Zap with trigger "New Form Submission in Squarespace"</li>
@@ -121,10 +121,10 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         </ol>
                     </TabsContent>
 
-                    <TabsContent value="html" className="mt-3 p-4 bg-[#F7F7FB] rounded-xl text-xs text-[#475569] space-y-2">
-                        <p className="font-semibold text-[#0F172A]">Custom HTML Form</p>
+                    <TabsContent value="html" className="mt-3 p-4 bg-background rounded-xl text-xs text-muted-foreground space-y-2">
+                        <p className="font-semibold text-foreground">Custom HTML Form</p>
                         <p>Use this JavaScript snippet (replace placeholders after source is created):</p>
-                        <pre className="bg-[#1E293B] text-green-400 p-3 rounded-lg overflow-x-auto text-[11px] mt-2">
+                        <pre className="bg-foreground text-success p-3 rounded-lg overflow-x-auto text-[11px] mt-2">
                             {`document.getElementById('your-form')
   .addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -143,8 +143,8 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         </pre>
                     </TabsContent>
 
-                    <TabsContent value="zapier" className="mt-3 p-4 bg-[#F7F7FB] rounded-xl text-xs text-[#475569] space-y-2">
-                        <p className="font-semibold text-[#0F172A]">Zapier Integration</p>
+                    <TabsContent value="zapier" className="mt-3 p-4 bg-background rounded-xl text-xs text-muted-foreground space-y-2">
+                        <p className="font-semibold text-foreground">Zapier Integration</p>
                         <ol className="list-decimal pl-4 space-y-1">
                             <li>Create a new Zap</li>
                             <li>Choose your trigger app (any form builder)</li>
@@ -158,12 +158,12 @@ const WebsiteConfig = ({ formData, setFormData }: SourceConfigProps) => {
 
             {/* Expected Payload */}
             <div>
-                <button onClick={() => setShowPayload(!showPayload)} className="flex items-center gap-2 text-sm font-semibold text-[#0F172A] hover:text-[#6637F4] transition-colors">
+                <button onClick={() => setShowPayload(!showPayload)} className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary transition-colors">
                     {showPayload ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                     Expected Payload Format
                 </button>
                 {showPayload && (
-                    <pre className="mt-2 bg-[#1E293B] text-green-400 p-4 rounded-xl overflow-x-auto text-[11px]">
+                    <pre className="mt-2 bg-foreground text-success p-4 rounded-xl overflow-x-auto text-[11px]">
                         {samplePayload}
                     </pre>
                 )}

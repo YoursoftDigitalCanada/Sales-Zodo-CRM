@@ -361,13 +361,13 @@ const getDaysUntilDue = (dueDate?: string) => {
 
 const getStatusConfig = (status: string) => {
   const configs: Record<string, { bg: string; text: string; dot: string; icon: LucideIcon }> = {
-    draft: { bg: "bg-white/5", text: "text-[#475569]", dot: "bg-slate-400", icon: FileText },
-    sent: { bg: "bg-blue-100", text: "text-[#0891B2]", dot: "bg-[#0891B2]", icon: Send },
-    viewed: { bg: "bg-purple-100", text: "text-purple-600", dot: "bg-purple-500", icon: Eye },
-    paid: { bg: "bg-green-100", text: "text-green-600", dot: "bg-green-500", icon: CheckCircle2 },
-    partial: { bg: "bg-amber-100", text: "text-amber-600", dot: "bg-amber-500", icon: Clock3 },
-    overdue: { bg: "bg-red-100", text: "text-red-600", dot: "bg-red-500", icon: AlertTriangle },
-    cancelled: { bg: "bg-white/5", text: "text-[#94A3B8]", dot: "bg-slate-400", icon: XCircle },
+    draft: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground", icon: FileText },
+    sent: { bg: "bg-info", text: "text-primary", dot: "bg-primary", icon: Send },
+    viewed: { bg: "bg-primary", text: "text-primary", dot: "bg-primary", icon: Eye },
+    paid: { bg: "bg-success", text: "text-success", dot: "bg-success", icon: CheckCircle2 },
+    partial: { bg: "bg-warning", text: "text-warning", dot: "bg-warning", icon: Clock3 },
+    overdue: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive", icon: AlertTriangle },
+    cancelled: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground", icon: XCircle },
   };
   return configs[status?.toLowerCase()] || configs.draft;
 };
@@ -613,13 +613,13 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    navy: { bg: "bg-[#F8FAFC]", light: "bg-[#F8FAFC]/10", text: "text-[#0F172A]" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
-    blue: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-blue-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
+    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
+    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
   };
 
   const colors = colorClasses[color];
@@ -631,26 +631,26 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
           <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{value}</p>
+            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
             {trend && (
               <span className={cn(
                 "flex items-center text-xs font-semibold",
-                trend.positive ? "text-green-600" : "text-red-600"
+                trend.positive ? "text-success" : "text-destructive"
               )}>
                 {trend.positive ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
                 {trend.value}%
               </span>
             )}
           </div>
-          <p className="text-xs text-[#475569] mt-1">{subtitle}</p>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
         </div>
         <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
           <Icon size={18} className={colors.text} />
@@ -715,8 +715,8 @@ const InvoiceRow = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className={cn(
-        "group hover:bg-[#F8FAFC]/80 transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-        isSelected && "bg-[#0891B2]/5"
+        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
+        isSelected && "bg-primary/5"
       )}
       onClick={onView}
     >
@@ -725,7 +725,7 @@ const InvoiceRow = ({
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
-          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </td>
 
@@ -734,15 +734,15 @@ const InvoiceRow = ({
         <div className="flex items-center gap-3">
           <div className={cn(
             "w-10 h-10 rounded-md flex items-center justify-center",
-            overdue ? "bg-red-100" : "bg-[#0891B2]/10"
+            overdue ? "bg-destructive" : "bg-primary/10"
           )}>
-            <Receipt size={18} className={overdue ? "text-red-600" : "text-[#0891B2]"} />
+            <Receipt size={18} className={overdue ? "text-destructive" : "text-primary"} />
           </div>
           <div>
-            <p className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+            <p className="font-semibold text-foreground group-hover:text-primary transition-colors">
               {invoice.invoiceNumber}
             </p>
-            <p className="text-xs text-[#475569]">{formatDate(invoice.invoiceDate)}</p>
+            <p className="text-xs text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
           </div>
         </div>
       </td>
@@ -750,13 +750,13 @@ const InvoiceRow = ({
       {/* Client */}
       <td className="py-4 px-4">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] text-xs font-semibold">
+          <div className="w-8 h-8 rounded-md bg-subtle flex items-center justify-center text-foreground text-xs font-semibold">
             {getInitials(invoice.clientName)}
           </div>
           <div>
-            <p className="text-sm font-medium text-slate-200">{invoice.clientName}</p>
+            <p className="text-sm font-medium text-border">{invoice.clientName}</p>
             {invoice.clientEmail && (
-              <p className="text-xs text-[#475569]">{invoice.clientEmail}</p>
+              <p className="text-xs text-muted-foreground">{invoice.clientEmail}</p>
             )}
           </div>
         </div>
@@ -766,15 +766,15 @@ const InvoiceRow = ({
       <td className="py-4 px-4">
         <div className={cn(
           "flex items-center gap-2",
-          overdue ? "text-red-600" : "text-[#475569]"
+          overdue ? "text-destructive" : "text-muted-foreground"
         )}>
-          <CalendarDays size={14} className={overdue ? "text-red-400" : "text-[#475569]"} />
+          <CalendarDays size={14} className={overdue ? "text-destructive" : "text-muted-foreground"} />
           <div>
             <p className="text-sm">{invoice.dueDate ? formatDate(invoice.dueDate) : "-"}</p>
             {daysUntilDue !== null && invoice.status !== "Paid" && (
               <p className={cn(
                 "text-xs",
-                overdue ? "text-red-500 font-semibold" : "text-[#475569]"
+                overdue ? "text-destructive font-semibold" : "text-muted-foreground"
               )}>
                 {overdue
                   ? `${Math.abs(daysUntilDue)} days overdue`
@@ -791,7 +791,7 @@ const InvoiceRow = ({
       <td className="py-4 px-4">
         <span className={cn(
           "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold",
-          overdue && invoice.status !== "Paid" ? "bg-red-100 text-red-600" : statusConfig.bg,
+          overdue && invoice.status !== "Paid" ? "bg-destructive text-destructive" : statusConfig.bg,
           overdue && invoice.status !== "Paid" ? "" : statusConfig.text
         )}>
           {overdue && invoice.status !== "Paid" ? (
@@ -806,9 +806,9 @@ const InvoiceRow = ({
       {/* Amount */}
       <td className="py-4 px-4 text-right">
         <div>
-          <p className="font-bold text-[#0F172A]">{formatCurrency(invoice.total)}</p>
+          <p className="font-bold text-foreground">{formatCurrency(invoice.total)}</p>
           {invoice.amountPaid && invoice.amountPaid > 0 && invoice.amountPaid < invoice.total && (
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-warning">
               Due: {formatCurrency(amountDue)}
             </p>
           )}
@@ -823,7 +823,7 @@ const InvoiceRow = ({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={onSend}
-              className="p-2 rounded-md hover:bg-[#0891B2]/10 text-[#0891B2] transition-colors"
+              className="p-2 rounded-md hover:bg-primary/10 text-primary transition-colors"
               title="Send Invoice"
             >
               <Send size={16} />
@@ -834,7 +834,7 @@ const InvoiceRow = ({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={onRecordPayment}
-              className="p-2 rounded-md hover:bg-green-100 text-green-600 transition-colors"
+              className="p-2 rounded-md hover:bg-success text-success transition-colors"
               title="Record Payment"
             >
               <CreditCard size={16} />
@@ -844,7 +844,7 @@ const InvoiceRow = ({
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={onDownload}
-            className="p-2 rounded-md hover:bg-white/10 text-[#94A3B8] transition-colors"
+            className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors"
             title="Download PDF"
           >
             <FileDown size={16} />
@@ -852,7 +852,7 @@ const InvoiceRow = ({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors">
+              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
                 <MoreVertical size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -907,7 +907,7 @@ const InvoiceRow = ({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+                    className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
                     onClick={onDelete}
                   >
                     <Trash2 size={14} className="mr-2" />
@@ -965,17 +965,17 @@ const InvoiceCard = ({
       exit={{ opacity: 0, scale: 0.9 }}
       whileHover={{ y: -4 }}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden cursor-pointer group",
-        "hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all",
-        isSelected && "border-[#22D3EE] bg-[#0891B2]/5",
-        overdue && "border-red-200"
+        "bg-card rounded-card border border-border overflow-hidden cursor-pointer group",
+        "hover:border-primary/30 hover:shadow-lg  transition-all",
+        isSelected && "border-primary bg-primary/5",
+        overdue && "border-destructive"
       )}
       onClick={onView}
     >
       {/* Status Bar */}
       <div className={cn(
         "h-1",
-        overdue ? "bg-red-500" : statusConfig.dot.replace("bg-", "bg-")
+        overdue ? "bg-destructive" : statusConfig.dot.replace("bg-", "bg-")
       )} />
 
       <div className="p-5">
@@ -986,19 +986,19 @@ const InvoiceCard = ({
               checked={isSelected}
               onCheckedChange={onSelect}
               onClick={(e) => e.stopPropagation()}
-              className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
             />
             <div className={cn(
               "w-11 h-11 rounded-md flex items-center justify-center",
-              overdue ? "bg-red-100" : "bg-[#F1F5F9]"
+              overdue ? "bg-destructive" : "bg-subtle"
             )}>
-              <Receipt size={20} className={overdue ? "text-red-600" : "text-[#0891B2]"} />
+              <Receipt size={20} className={overdue ? "text-destructive" : "text-primary"} />
             </div>
           </div>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-              <button className="p-1.5 rounded-md hover:bg-white/10 text-[#475569] opacity-0 group-hover:opacity-100 transition-all">
+              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground opacity-0 group-hover:opacity-100 transition-all">
                 <MoreHorizontal size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -1031,7 +1031,7 @@ const InvoiceCard = ({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-md text-red-600"
+                    className="rounded-md text-destructive"
                     onClick={onDelete}
                   >
                     <Trash2 size={14} className="mr-2" />
@@ -1046,12 +1046,12 @@ const InvoiceCard = ({
         {/* Invoice Info */}
         <div className="mb-3">
           <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-bold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+            <h3 className="font-bold text-foreground group-hover:text-primary transition-colors">
               {invoice.invoiceNumber}
             </h3>
             <span className={cn(
               "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold",
-              overdue && invoice.status !== "Paid" ? "bg-red-100 text-red-600" : statusConfig.bg,
+              overdue && invoice.status !== "Paid" ? "bg-destructive text-destructive" : statusConfig.bg,
               overdue && invoice.status !== "Paid" ? "" : statusConfig.text
             )}>
               {overdue && invoice.status !== "Paid" ? (
@@ -1062,29 +1062,29 @@ const InvoiceCard = ({
               {overdue && invoice.status !== "Paid" ? "Overdue" : invoice.status}
             </span>
           </div>
-          <p className="text-xs text-[#475569]">{formatDate(invoice.invoiceDate)}</p>
+          <p className="text-xs text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
         </div>
 
         {/* Client */}
         <div className="flex items-center gap-2 mb-4">
-          <div className="w-7 h-7 rounded-md bg-white/5 flex items-center justify-center text-[#475569] text-xs font-semibold">
+          <div className="w-7 h-7 rounded-md bg-subtle flex items-center justify-center text-muted-foreground text-xs font-semibold">
             {getInitials(invoice.clientName)}
           </div>
-          <span className="text-sm text-[#475569]">{invoice.clientName}</span>
+          <span className="text-sm text-muted-foreground">{invoice.clientName}</span>
         </div>
 
         {/* Amount */}
-        <div className="flex items-center justify-between pt-4 border-t border-[rgba(15,23,42,0.06)]">
+        <div className="flex items-center justify-between pt-4 border-t border-border">
           <div>
-            <p className="text-xs text-[#475569]">Total Amount</p>
-            <p className="text-lg font-bold text-[#0F172A]">{formatCurrency(invoice.total)}</p>
+            <p className="text-xs text-muted-foreground">Total Amount</p>
+            <p className="text-lg font-bold text-foreground">{formatCurrency(invoice.total)}</p>
           </div>
           {invoice.dueDate && (
             <div className="text-right">
-              <p className="text-xs text-[#475569]">Due Date</p>
+              <p className="text-xs text-muted-foreground">Due Date</p>
               <p className={cn(
                 "text-sm font-medium",
-                overdue ? "text-red-600" : "text-[#475569]"
+                overdue ? "text-destructive" : "text-muted-foreground"
               )}>
                 {formatDate(invoice.dueDate)}
               </p>
@@ -1094,13 +1094,13 @@ const InvoiceCard = ({
 
         {/* Quick Actions */}
         <div
-          className="flex gap-2 mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]"
+          className="flex gap-2 mt-4 pt-4 border-t border-border"
           onClick={(e) => e.stopPropagation()}
         >
           <Button
             size="sm"
             onClick={onSend}
-            className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md h-9"
+            className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md h-9"
           >
             <Send size={14} className="mr-1.5" />
             Send
@@ -1109,7 +1109,7 @@ const InvoiceCard = ({
             size="sm"
             variant="outline"
             onClick={onDownload}
-            className="flex-1 rounded-md h-9 border-[rgba(15,23,42,0.06)]"
+            className="flex-1 rounded-md h-9 border-border"
           >
             <FileDown size={14} className="mr-1.5" />
             PDF
@@ -1153,19 +1153,19 @@ const MobileInvoiceCard = ({
       animate={{ opacity: 1, y: 0 }}
       onClick={onTap}
       className={cn(
-        "w-full rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 text-left shadow-sm transition-all",
-        isSelected && "border-[#22D3EE] bg-[#0891B2]/5"
+        "w-full rounded-2xl border border-border bg-card p-4 text-left shadow-sm transition-all",
+        isSelected && "border-primary bg-primary/5"
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", overdue ? "bg-red-100" : "bg-[#0891B2]/10")}>
-            <Receipt size={18} className={overdue ? "text-red-600" : "text-[#0891B2]"} />
+          <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", overdue ? "bg-destructive" : "bg-primary/10")}>
+            <Receipt size={18} className={overdue ? "text-destructive" : "text-primary"} />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#0F172A]">{invoice.invoiceNumber}</p>
-            <p className="truncate text-sm text-[#475569]">{invoice.clientName}</p>
-            <p className="mt-1 text-xs text-[#94A3B8]">
+            <p className="truncate text-sm font-semibold text-foreground">{invoice.invoiceNumber}</p>
+            <p className="truncate text-sm text-muted-foreground">{invoice.clientName}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
               Due {invoice.dueDate ? formatDate(invoice.dueDate) : "-"}
             </p>
           </div>
@@ -1183,22 +1183,22 @@ const MobileInvoiceCard = ({
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-          <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">Amount</p>
-          <p className="mt-1 text-base font-semibold text-[#0F172A]">{formatCurrency(invoice.total, invoice.currency)}</p>
+        <div className="rounded-xl bg-background px-3 py-2">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Amount</p>
+          <p className="mt-1 text-base font-semibold text-foreground">{formatCurrency(invoice.total, invoice.currency)}</p>
         </div>
-        <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-          <p className="text-[11px] uppercase tracking-wide text-[#94A3B8]">Outstanding</p>
-          <p className={cn("mt-1 text-base font-semibold", amountDue > 0 ? "text-[#0F172A]" : "text-green-600")}>
+        <div className="rounded-xl bg-background px-3 py-2">
+          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Outstanding</p>
+          <p className={cn("mt-1 text-base font-semibold", amountDue > 0 ? "text-foreground" : "text-success")}>
             {formatCurrency(amountDue, invoice.currency)}
           </p>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.06)] pt-3">
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
         <div className="min-w-0">
-          <p className="text-xs text-[#94A3B8]">Invoice date</p>
-          <p className="truncate text-sm font-medium text-[#475569]">{formatDate(invoice.invoiceDate)}</p>
+          <p className="text-xs text-muted-foreground">Invoice date</p>
+          <p className="truncate text-sm font-medium text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
         </div>
         <Button
           type="button"
@@ -1211,8 +1211,8 @@ const MobileInvoiceCard = ({
           className={cn(
             "h-9 shrink-0 rounded-xl px-3",
             quickActionLabel === "View"
-              ? "border-[rgba(15,23,42,0.06)]"
-              : "bg-[#0891B2] text-white hover:bg-[#0891B2]/90"
+              ? "border-border"
+              : "bg-primary text-primary-foreground hover:bg-brand-active"
           )}
         >
           {quickActionLabel}
@@ -1299,12 +1299,12 @@ const RecordPaymentDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)]  from-green-500/10 to-transparent">
+        <div className="p-6 border-b border-border from-success/10 to-transparent">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               Record Payment
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               {selectedInvoice
                 ? `Record a payment for invoice ${selectedInvoice.invoiceNumber}`
                 : "Select an invoice and record its payment."}
@@ -1315,11 +1315,11 @@ const RecordPaymentDialog = ({
         <div className="p-6 space-y-5">
           {!invoice && (
             <div className="space-y-2">
-              <label className="text-sm font-medium text-[#475569]">
-                Select Invoice <span className="text-red-500">*</span>
+              <label className="text-sm font-medium text-muted-foreground">
+                Select Invoice <span className="text-destructive">*</span>
               </label>
               <Select value={selectedInvoiceId} onValueChange={setSelectedInvoiceId}>
-                <SelectTrigger className="h-12 rounded-md border-[rgba(15,23,42,0.06)]">
+                <SelectTrigger className="h-12 rounded-md border-border">
                   <SelectValue placeholder="Choose an invoice" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1337,22 +1337,22 @@ const RecordPaymentDialog = ({
           )}
 
           {/* Invoice Summary */}
-          <div className="p-4 bg-[#F8FAFC] rounded-md">
+          <div className="p-4 bg-background rounded-md">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-[#94A3B8]">Invoice Total</span>
-              <span className="font-semibold text-[#0F172A]">
+              <span className="text-sm text-muted-foreground">Invoice Total</span>
+              <span className="font-semibold text-foreground">
                 {formatCurrency(selectedInvoice?.total, selectedInvoice?.currency)}
               </span>
             </div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm text-[#94A3B8]">Already Paid</span>
-              <span className="font-semibold text-green-600">
+              <span className="text-sm text-muted-foreground">Already Paid</span>
+              <span className="font-semibold text-success">
                 {formatCurrency(selectedInvoice?.amountPaid || 0, selectedInvoice?.currency)}
               </span>
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-[rgba(15,23,42,0.06)]">
-              <span className="text-sm font-medium text-slate-200">Amount Due</span>
-              <span className="font-bold text-[#0891B2]">
+            <div className="flex items-center justify-between pt-2 border-t border-border">
+              <span className="text-sm font-medium text-border">Amount Due</span>
+              <span className="font-bold text-primary">
                 {formatCurrency(amountDue, selectedInvoice?.currency)}
               </span>
             </div>
@@ -1360,22 +1360,22 @@ const RecordPaymentDialog = ({
 
           {/* Amount */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">
-              Payment Amount <span className="text-red-500">*</span>
+            <label className="text-sm font-medium text-muted-foreground">
+              Payment Amount <span className="text-destructive">*</span>
             </label>
             <div className="relative">
-              <IndianRupee size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <IndianRupee size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 text-lg font-semibold"
+                className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 text-lg font-semibold"
               />
             </div>
             <button
               onClick={() => setAmount(String(amountDue))}
-              className="text-xs text-[#0891B2] hover:underline"
+              className="text-xs text-primary hover:underline"
             >
               Pay full amount ({formatCurrency(amountDue, selectedInvoice?.currency)})
             </button>
@@ -1383,7 +1383,7 @@ const RecordPaymentDialog = ({
 
           {/* Payment Method */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">Payment Method</label>
+            <label className="text-sm font-medium text-muted-foreground">Payment Method</label>
             <div className="grid grid-cols-2 gap-2">
               {paymentMethods.map((pm) => (
                 <motion.button
@@ -1395,14 +1395,14 @@ const RecordPaymentDialog = ({
                   className={cn(
                     "flex items-center gap-2 p-3 rounded-md border transition-all text-left",
                     method === pm.value
-                      ? "border-[#22D3EE] bg-[#0891B2]/5"
-                      : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:border-border"
                   )}
                 >
-                  <pm.icon size={16} className={method === pm.value ? "text-[#0891B2]" : "text-[#475569]"} />
+                  <pm.icon size={16} className={method === pm.value ? "text-primary" : "text-muted-foreground"} />
                   <span className={cn(
                     "text-sm font-medium",
-                    method === pm.value ? "text-[#0891B2]" : "text-[#475569]"
+                    method === pm.value ? "text-primary" : "text-muted-foreground"
                   )}>
                     {pm.label}
                   </span>
@@ -1413,12 +1413,12 @@ const RecordPaymentDialog = ({
 
           {/* Notes */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">Notes (optional)</label>
+            <label className="text-sm font-medium text-muted-foreground">Notes (optional)</label>
             <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Transaction ID, reference number, etc."
-              className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+              className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
         </div>
@@ -1430,7 +1430,7 @@ const RecordPaymentDialog = ({
           <Button
             onClick={handleSubmit}
             disabled={isSubmitting || !selectedInvoice || !amount || parseFloat(amount) <= 0}
-            className="bg-green-600 hover:bg-green-700 text-[#0F172A] rounded-md"
+            className="bg-success hover:bg-success text-foreground rounded-md"
           >
             {isSubmitting ? (
               <Loader2 size={16} className="animate-spin mr-2" />
@@ -1483,12 +1483,12 @@ const SendInvoiceDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
+        <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               Send Invoice
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Send invoice {invoice?.invoiceNumber} to the client
             </DialogDescription>
           </DialogHeader>
@@ -1496,50 +1496,50 @@ const SendInvoiceDialog = ({
 
         <div className="p-6 space-y-5">
           {/* Invoice Preview */}
-          <div className="p-4 bg-[#F8FAFC] rounded-md flex items-center gap-4">
-            <div className="w-12 h-12 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-              <Receipt size={24} className="text-[#0891B2]" />
+          <div className="p-4 bg-background rounded-md flex items-center gap-4">
+            <div className="w-12 h-12 rounded-md bg-primary/10 flex items-center justify-center">
+              <Receipt size={24} className="text-primary" />
             </div>
             <div className="flex-1">
-              <p className="font-semibold text-[#0F172A]">{invoice?.invoiceNumber}</p>
-              <p className="text-sm text-[#94A3B8]">{invoice?.clientName}</p>
+              <p className="font-semibold text-foreground">{invoice?.invoiceNumber}</p>
+              <p className="text-sm text-muted-foreground">{invoice?.clientName}</p>
             </div>
-            <p className="text-lg font-bold text-[#0891B2]">{formatCurrency(invoice?.total)}</p>
+            <p className="text-lg font-bold text-primary">{formatCurrency(invoice?.total)}</p>
           </div>
 
           {/* Email */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">
-              Recipient Email <span className="text-red-500">*</span>
+            <label className="text-sm font-medium text-muted-foreground">
+              Recipient Email <span className="text-destructive">*</span>
             </label>
             <div className="relative">
-              <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="client@example.com"
-                className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           {/* Custom Message */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-[#475569]">Personal Message (optional)</label>
+            <label className="text-sm font-medium text-muted-foreground">Personal Message (optional)</label>
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Add a personal note to include in the email..."
               rows={3}
-              className="w-full px-3 py-2 rounded-md border border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 resize-none text-sm"
+              className="w-full px-3 py-2 rounded-md border border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none text-sm"
             />
           </div>
 
           {/* Info */}
-          <div className="flex items-start gap-3 p-3 bg-blue-50 rounded-md">
-            <AlertCircle size={18} className="text-blue-500 mt-0.5" />
-            <p className="text-xs text-blue-700">
+          <div className="flex items-start gap-3 p-3 bg-info rounded-md">
+            <AlertCircle size={18} className="text-info mt-0.5" />
+            <p className="text-xs text-info">
               A PDF copy of the invoice will be attached to the email automatically.
             </p>
           </div>
@@ -1552,7 +1552,7 @@ const SendInvoiceDialog = ({
           <Button
             onClick={handleSend}
             disabled={isSending || !email}
-            className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md "
+            className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md "
           >
             {isSending ? (
               <Loader2 size={16} className="animate-spin mr-2" />
@@ -1577,17 +1577,17 @@ const EmptyState = ({ onAdd, canCreate }: { onAdd: () => void; canCreate: boolea
     animate={{ opacity: 1, y: 0 }}
     className="flex flex-col items-center justify-center py-16 px-4"
   >
-    <div className="w-20 h-20 rounded-md bg-[#F1F5F9] flex items-center justify-center mb-6">
-      <Receipt size={40} className="text-[#0891B2]" />
+    <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-6">
+      <Receipt size={40} className="text-primary" />
     </div>
-    <h3 className="text-xl font-semibold text-[#0F172A] mb-2">No invoices found</h3>
-    <p className="text-[#94A3B8] text-center max-w-sm mb-6">
+    <h3 className="text-xl font-semibold text-foreground mb-2">No invoices found</h3>
+    <p className="text-muted-foreground text-center max-w-sm mb-6">
       Create your first invoice to start tracking payments and revenue.
     </p>
     {canCreate ? (
       <Button
         onClick={onAdd}
-        className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md "
+        className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md "
       >
         <Plus size={18} className="mr-2" />
         Create Your First Invoice
@@ -1669,9 +1669,9 @@ function InvoiceImportDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="rounded-xl border border-[rgba(15,23,42,0.08)] bg-slate-50 p-4">
-            <label className="text-sm font-semibold text-[#0F172A]">Invoice CSV</label>
-            <p className="mt-1 text-xs text-[#64748B]">
+          <div className="rounded-xl border border-border bg-subtle p-4">
+            <label className="text-sm font-semibold text-foreground">Invoice CSV</label>
+            <p className="mt-1 text-xs text-muted-foreground">
               Accepted columns include invoiceNumber, company, clientEmail, clientPhone, issueDate, dueDate, currency, description, quantity, unitPrice, lineTotal, total, taxRate, discount, status, amountPaid, notes, and terms. Use the same invoiceNumber on multiple rows to import multiple line items.
             </p>
             <Input
@@ -1682,9 +1682,9 @@ function InvoiceImportDialog({
             />
           </div>
 
-          <div className="rounded-xl border border-[rgba(15,23,42,0.08)] bg-white p-4">
-            <label className="text-sm font-semibold text-[#0F172A]">Invoice PDFs</label>
-            <p className="mt-1 text-xs text-[#64748B]">
+          <div className="rounded-card border border-border bg-card p-4">
+            <label className="text-sm font-semibold text-foreground">Invoice PDFs</label>
+            <p className="mt-1 text-xs text-muted-foreground">
               Upload up to 10 PDFs. We extract details from text and page images where possible, create or match invoice drafts, save the original PDF, and generate a clean CRM-format invoice PDF.
             </p>
             <Input
@@ -1697,7 +1697,7 @@ function InvoiceImportDialog({
           </div>
 
           {importIssues.length ? (
-            <div className="max-h-44 overflow-auto rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+            <div className="max-h-44 overflow-auto rounded-xl border border-warning bg-warning p-4 text-xs text-warning">
               <div className="mb-2 font-semibold">Rows needing review</div>
               <div className="space-y-1">
                 {importIssues.slice(0, 12).map((issue, index) => (
@@ -2200,7 +2200,7 @@ const InvoicePage = () => {
       PAYPAL: "PayPal",
       OTHER: "Other",
     };
-    const methodColors = ["bg-[#0891B2]", "bg-[#D97706]", "bg-purple-500", "bg-green-500", "bg-slate-400", "bg-blue-500"];
+    const methodColors = ["bg-primary", "bg-warning", "bg-primary", "bg-success", "bg-muted-foreground", "bg-info"];
     const paymentMethods = Object.entries(paymentTotals)
       .map(([method, amount], index) => ({
         method: methodLabels[method] || method.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase()),
@@ -2421,7 +2421,7 @@ const InvoicePage = () => {
   // ============================================
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
       <main
         className={cn(
           "flex-1 transition-all duration-300"
@@ -2433,23 +2433,23 @@ const InvoicePage = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
           <div className="crm-toolbar-row px-6">
             <div className="crm-toolbar-breadcrumb">
-              <span className="text-[#475569]">Dashboard</span>
-              <ChevronRight size={16} className="text-[#475569]" />
+              <span className="text-muted-foreground">Dashboard</span>
+              <ChevronRight size={16} className="text-muted-foreground" />
               <span className="crm-toolbar-breadcrumb-current">Invoices</span>
             </div>
 
             <div className="crm-toolbar-actions">
               <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-[#475569] hover:bg-white/10"
-                iconClassName="text-[#475569]"
+                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
+                iconClassName="text-muted-foreground"
                 iconSize={20}
               />
 
-              <div className="flex items-center gap-3 pl-3 border-l border-[rgba(15,23,42,0.06)]">
-                <div className="w-9 h-9 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+              <div className="flex items-center gap-3 pl-3 border-l border-border">
+                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                   {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
                 </div>
               </div>
@@ -2460,14 +2460,14 @@ const InvoicePage = () => {
         {/* ============================================ */}
         {/* CONTENT */}
         {/* ============================================ */}
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell">
           <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
 
           {isOffline && (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+              className="flex items-center gap-3 rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning"
             >
               <AlertTriangle size={16} className="shrink-0" />
               You&apos;re offline. Showing the latest loaded invoice data until the connection comes back.
@@ -2480,12 +2480,12 @@ const InvoicePage = () => {
             className={cn("flex items-center justify-between", isMobile && "items-start gap-3")}
           >
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-[#F1F5F9] flex items-center justify-center ">
-                <Receipt size={24} className="text-[#0F172A]" />
+              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
+                <Receipt size={24} className="text-foreground" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Invoices</h1>
-                <p className="text-[#94A3B8]">Manage billing and payments</p>
+                <h1 className="crm-toolbar-title">Invoices</h1>
+                <p className="text-muted-foreground">Manage billing and payments</p>
               </div>
             </div>
 
@@ -2494,7 +2494,7 @@ const InvoicePage = () => {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={loadInvoices}
-                className="p-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
               >
                 <RefreshCw size={18} />
               </motion.button>
@@ -2504,7 +2504,7 @@ const InvoicePage = () => {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setIsFilterDrawerOpen(true)}
-                  className="p-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                  className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                 >
                   <Filter size={18} />
                 </motion.button>
@@ -2515,7 +2515,7 @@ const InvoicePage = () => {
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
                       onClick={() => setImportDialogOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                     >
                       <Upload size={18} />
                       <span className="font-medium">Import</span>
@@ -2526,7 +2526,7 @@ const InvoicePage = () => {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={handleExport}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                   >
                     <Download size={18} />
                     <span className="font-medium">Export</span>
@@ -2535,7 +2535,7 @@ const InvoicePage = () => {
                   {canCreateInvoices ? (
                     <Button
                       onClick={() => navigate("/invoice/create")}
-                      className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md  px-5"
+                      className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
                     >
                       <Plus size={18} className="mr-2" />
                       New Invoice
@@ -2609,22 +2609,22 @@ const InvoicePage = () => {
 
           {isMobile ? (
             <div className="space-y-4 pb-24">
-              <div className="space-y-3 rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+              <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
                 <div className="relative">
                   <Search
                     size={18}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                   />
                   <Input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search invoices..."
-                    className="h-11 rounded-xl border-[rgba(15,23,42,0.06)] pl-10"
+                    className="h-11 rounded-xl border-border pl-10"
                   />
                   {searchTerm && (
                     <button
                       onClick={() => setSearchTerm("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8]"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                     >
                       <X size={16} />
                     </button>
@@ -2634,7 +2634,7 @@ const InvoicePage = () => {
                 <div className="flex items-center justify-between gap-3">
                   <div className="overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <Tabs value={mobileStatusTab} onValueChange={(value) => setMobileStatusTab(value as (typeof mobileStatusTabs)[number]["value"])}>
-                      <TabsList className="inline-flex w-max rounded-2xl bg-[#F8FAFC] p-1">
+                      <TabsList className="inline-flex w-max rounded-2xl bg-background p-1">
                         {mobileStatusTabs.map((tab) => (
                           <TabsTrigger key={tab.value} value={tab.value} className="rounded-xl px-4 text-xs">
                             {tab.label}
@@ -2647,33 +2647,33 @@ const InvoicePage = () => {
                     type="button"
                     variant="outline"
                     onClick={() => setIsFilterDrawerOpen(true)}
-                    className="h-10 rounded-xl border-[rgba(15,23,42,0.06)] px-3"
+                    className="h-10 rounded-xl border-border px-3"
                   >
                     <Filter size={16} className="mr-2" />
                     Filter
                   </Button>
                 </div>
 
-                <p className="text-xs text-[#94A3B8]">
+                <p className="text-xs text-muted-foreground">
                   Swipe right to view, swipe left to delete, and long press any invoice to start multi-select.
                 </p>
               </div>
 
               {selectedInvoices.length > 0 && (
-                <div className="sticky top-[88px] z-20 rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-3 shadow-sm">
+                <div className="sticky top-[88px] z-20 rounded-2xl border border-border bg-card p-3 shadow-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-[#0F172A]">
+                    <span className="text-sm font-medium text-foreground">
                       {selectedInvoices.length} selected
                     </span>
                     <div className="flex items-center gap-2">
                       {canSendInvoices ? (
-                        <Button size="sm" onClick={handleBulkSend} className="h-9 rounded-xl bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                        <Button size="sm" onClick={handleBulkSend} className="h-9 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
                           <Send size={14} className="mr-1.5" />
                           Send
                         </Button>
                       ) : null}
                       {canDeleteInvoices ? (
-                        <Button size="sm" variant="outline" onClick={handleBulkDelete} className="h-9 rounded-xl border-red-200 text-red-600 hover:bg-red-50">
+                        <Button size="sm" variant="outline" onClick={handleBulkDelete} className="h-9 rounded-xl border-destructive text-destructive hover:bg-destructive">
                           <Trash2 size={14} className="mr-1.5" />
                           Delete
                         </Button>
@@ -2686,7 +2686,7 @@ const InvoicePage = () => {
               {isLoading ? (
                 <ListCardSkeleton rows={4} />
               ) : filteredInvoices.length === 0 ? (
-                <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white">
+                <div className="rounded-2xl border border-border bg-card">
                   <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
                 </div>
               ) : (
@@ -2722,7 +2722,7 @@ const InvoicePage = () => {
                 </div>
               )}
 
-              <div className="flex items-center justify-between rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white px-4 py-3 text-sm text-[#475569] shadow-sm">
+              <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground shadow-sm">
                 <span>
                   Showing {filteredInvoices.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}-
                   {Math.min(currentPage * pageSize, filteredInvoices.length)} of {filteredInvoices.length}
@@ -2734,7 +2734,7 @@ const InvoicePage = () => {
                       variant="outline"
                       onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                       disabled={currentPage === 1}
-                      className="h-9 rounded-xl border-[rgba(15,23,42,0.06)] px-3"
+                      className="h-9 rounded-xl border-border px-3"
                     >
                       <ChevronLeft size={16} />
                     </Button>
@@ -2743,7 +2743,7 @@ const InvoicePage = () => {
                       variant="outline"
                       onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
                       disabled={currentPage === totalPages}
-                      className="h-9 rounded-xl border-[rgba(15,23,42,0.06)] px-3"
+                      className="h-9 rounded-xl border-border px-3"
                     >
                       <ChevronRight size={16} />
                     </Button>
@@ -2755,7 +2755,7 @@ const InvoicePage = () => {
                 <Button
                   type="button"
                   onClick={() => navigate("/invoice/create")}
-                  className="mobile-create-fab fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-[#0891B2] p-0 text-white shadow-lg hover:bg-[#0891B2]/90"
+                  className="mobile-create-fab fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-primary p-0 text-primary-foreground shadow-lg hover:bg-brand-active"
                 >
                   <Plus size={22} />
                 </Button>
@@ -2770,7 +2770,7 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4"
+                className="bg-card rounded-card border border-border p-4"
               >
                 <div className="flex items-center justify-between gap-4">
                   {/* Left Side - Search & Filters */}
@@ -2779,18 +2779,18 @@ const InvoicePage = () => {
                     <div className="relative max-w-sm flex-1">
                       <Search
                         size={18}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                       />
                       <Input
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search invoices..."
-                        className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                        className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
                       {searchTerm && (
                         <button
                           onClick={() => setSearchTerm("")}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] hover:text-[#475569]"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                         >
                           <X size={16} />
                         </button>
@@ -2799,7 +2799,7 @@ const InvoicePage = () => {
 
                     {/* Status Filter */}
                     <Select value={filterStatus} onValueChange={setFilterStatus}>
-                      <SelectTrigger className="h-11 w-[150px] rounded-md border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 w-[150px] rounded-md border-border">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2817,7 +2817,7 @@ const InvoicePage = () => {
 
                     {/* Date Filter */}
                     <Select value={filterDate} onValueChange={setFilterDate}>
-                      <SelectTrigger className="h-11 w-[140px] rounded-md border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-11 w-[140px] rounded-md border-border">
                         <SelectValue placeholder="Period" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2840,8 +2840,8 @@ const InvoicePage = () => {
 
                     {/* Sort */}
                     <Select value={sortBy} onValueChange={(value) => setSortBy(value as InvoiceSort)}>
-                      <SelectTrigger className="h-11 w-[190px] rounded-md border-[rgba(15,23,42,0.06)]">
-                        <ArrowUpDown size={15} className="mr-2 text-[#64748B]" />
+                      <SelectTrigger className="h-11 w-[190px] rounded-md border-border">
+                        <ArrowUpDown size={15} className="mr-2 text-muted-foreground" />
                         <SelectValue placeholder="Sort invoices" />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2864,7 +2864,7 @@ const InvoicePage = () => {
                           setFilterDate("all");
                           setSortBy("date-desc");
                         }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-[#94A3B8] hover:text-[#0891B2] hover:bg-[#0891B2]/5 transition-colors"
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
                       >
                         <X size={14} />
                         Clear
@@ -2881,16 +2881,16 @@ const InvoicePage = () => {
                           initial={{ opacity: 0, x: 20 }}
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: 20 }}
-                          className="flex items-center gap-2 pr-3 mr-3 border-r border-[rgba(15,23,42,0.06)]"
+                          className="flex items-center gap-2 pr-3 mr-3 border-r border-border"
                         >
-                          <span className="text-sm text-[#94A3B8]">
+                          <span className="text-sm text-muted-foreground">
                             {selectedInvoices.length} selected
                           </span>
                           {canSendInvoices ? (
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-9 rounded-md border-[rgba(15,23,42,0.06)]"
+                              className="h-9 rounded-md border-border"
                               onClick={handleBulkSend}
                             >
                               <Send size={14} className="mr-1" />
@@ -2902,7 +2902,7 @@ const InvoicePage = () => {
                               size="sm"
                               variant="outline"
                               onClick={handleBulkDelete}
-                              className="h-9 rounded-md border-red-200 text-red-600 hover:bg-red-50"
+                              className="h-9 rounded-md border-destructive text-destructive hover:bg-destructive"
                             >
                               <Trash2 size={14} className="mr-1" />
                               Delete
@@ -2913,14 +2913,14 @@ const InvoicePage = () => {
                     </AnimatePresence>
 
                     {/* View Toggle */}
-                    <div className="flex items-center p-1 bg-white/5 rounded-md">
+                    <div className="flex items-center p-1 bg-subtle rounded-md">
                       <button
                         onClick={() => setViewMode("table")}
                         className={cn(
                           "p-2 rounded-md transition-all",
                           viewMode === "table"
-                            ? "bg-white text-[#0891B2] shadow-sm"
-                            : "text-[#94A3B8] hover:text-slate-200"
+                            ? "bg-card text-primary shadow-sm"
+                            : "text-muted-foreground hover:text-border"
                         )}
                       >
                         <List size={18} />
@@ -2930,8 +2930,8 @@ const InvoicePage = () => {
                         className={cn(
                           "p-2 rounded-md transition-all",
                           viewMode === "grid"
-                            ? "bg-white text-[#0891B2] shadow-sm"
-                            : "text-[#94A3B8] hover:text-slate-200"
+                            ? "bg-card text-primary shadow-sm"
+                            : "text-muted-foreground hover:text-border"
                         )}
                       >
                         <LayoutGrid size={18} />
@@ -2946,12 +2946,12 @@ const InvoicePage = () => {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.3 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+                className="bg-card rounded-card border border-border overflow-hidden"
               >
                 {isLoading ? (
                   <div className="flex flex-col items-center justify-center py-20">
-                    <Loader2 size={40} className="animate-spin text-[#0891B2] mb-4" />
-                    <p className="text-[#94A3B8]">Loading invoices...</p>
+                    <Loader2 size={40} className="animate-spin text-primary mb-4" />
+                    <p className="text-muted-foreground">Loading invoices...</p>
                   </div>
                 ) : filteredInvoices.length === 0 ? (
                   <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
@@ -2961,7 +2961,7 @@ const InvoicePage = () => {
                     <div className="responsive-table">
                       <table className="w-full">
                         <thead>
-                          <tr className="border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/50">
+                          <tr className="border-b border-border bg-background/50">
                             <th className="py-4 px-4 text-left">
                               <Checkbox
                                 checked={
@@ -2969,25 +2969,25 @@ const InvoicePage = () => {
                                   paginatedInvoices.length > 0
                                 }
                                 onCheckedChange={handleSelectAll}
-                                className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                                className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                               />
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Invoice
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Client
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Due Date
                             </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Status
                             </th>
-                            <th className="py-4 px-4 text-right text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Amount
                             </th>
-                            <th className="py-4 px-4 text-right text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+                            <th className="py-4 px-4 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                               Actions
                             </th>
                           </tr>
@@ -3023,8 +3023,8 @@ const InvoicePage = () => {
                     </div>
 
                     {/* Pagination */}
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-[rgba(15,23,42,0.06)]">
-                      <div className="flex items-center gap-2 text-sm text-[#94A3B8]">
+                    <div className="flex items-center justify-between px-6 py-4 border-t border-border">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <span>
                           Showing {((currentPage - 1) * pageSize) + 1} to{" "}
                           {Math.min(currentPage * pageSize, filteredInvoices.length)} of{" "}
@@ -3091,8 +3091,8 @@ const InvoicePage = () => {
                                 className={cn(
                                   "h-9 w-9 rounded-md text-sm font-medium transition-all",
                                   currentPage === pageNum
-                                    ? "bg-[#0891B2] text-white "
-                                    : "text-[#475569] hover:bg-white/10"
+                                    ? "bg-primary text-primary-foreground "
+                                    : "text-muted-foreground hover:bg-brand-hover"
                                 )}
                               >
                                 {pageNum}
@@ -3186,8 +3186,8 @@ const InvoicePage = () => {
                                 className={cn(
                                   "h-9 w-9 rounded-md text-sm font-medium transition-all",
                                   currentPage === pageNum
-                                    ? "bg-[#0891B2] text-white "
-                                    : "text-[#475569] hover:bg-white/10"
+                                    ? "bg-primary text-primary-foreground "
+                                    : "text-muted-foreground hover:bg-brand-hover"
                                 )}
                               >
                                 {pageNum}
@@ -3220,13 +3220,13 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.4 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-[#0F172A]">Revenue</h3>
+                  <h3 className="font-semibold text-foreground">Revenue</h3>
                   <div className="flex items-center gap-1">
                     <Select value={String(revenueMonth)} onValueChange={(v) => setRevenueMonth(Number(v))}>
-                      <SelectTrigger className="h-7 text-xs border border-[rgba(15,23,42,0.06)] hover:bg-slate-50 focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
+                      <SelectTrigger className="h-7 text-xs border border-border hover:bg-subtle focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -3236,7 +3236,7 @@ const InvoicePage = () => {
                       </SelectContent>
                     </Select>
                     <Select value={String(revenueYear)} onValueChange={(v) => setRevenueYear(Number(v))}>
-                      <SelectTrigger className="h-7 text-xs border border-[rgba(15,23,42,0.06)] hover:bg-slate-50 focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
+                      <SelectTrigger className="h-7 text-xs border border-border hover:bg-subtle focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -3249,15 +3249,15 @@ const InvoicePage = () => {
                 </div>
 
                 <div className="text-center py-4">
-                  <p className="text-3xl font-bold text-[#0F172A]">{formatCurrency(invoiceAnalytics.currentMonthCollected)}</p>
-                  <p className="text-sm text-[#94A3B8] mt-1">Collected</p>
+                  <p className="text-3xl font-bold text-foreground">{formatCurrency(invoiceAnalytics.currentMonthCollected)}</p>
+                  <p className="text-sm text-muted-foreground mt-1">Collected</p>
                   <div className="flex items-center justify-center gap-1 mt-2">
                     {invoiceAnalytics.monthTrend >= 0 ? (
-                      <TrendingUp size={14} className="text-green-500" />
+                      <TrendingUp size={14} className="text-success" />
                     ) : (
-                      <TrendingDown size={14} className="text-red-500" />
+                      <TrendingDown size={14} className="text-destructive" />
                     )}
-                    <span className={cn("text-xs font-semibold", invoiceAnalytics.monthTrend >= 0 ? "text-green-600" : "text-red-600")}>
+                    <span className={cn("text-xs font-semibold", invoiceAnalytics.monthTrend >= 0 ? "text-success" : "text-destructive")}>
                       {invoiceAnalytics.previousMonthCollected > 0
                         ? `${invoiceAnalytics.monthTrend >= 0 ? "+" : "-"}${Math.abs(invoiceAnalytics.monthTrend).toFixed(0)}% from last month`
                         : invoiceAnalytics.currentMonthCollected > 0
@@ -3277,14 +3277,14 @@ const InvoicePage = () => {
                       transition={{ delay: 0.5 + index * 0.1 }}
                       className={cn(
                         "flex-1 rounded-t-lg",
-                        index === 6 ? "bg-[#0891B2]" : "bg-[#0891B2]/20"
+                        index === 6 ? "bg-primary" : "bg-primary/20"
                       )}
                     />
                   ))}
                 </div>
                 <div className="flex justify-between mt-2">
                   {invoiceAnalytics.weeklyCollected.map((entry, index) => (
-                    <span key={index} className="text-[10px] text-[#475569] flex-1 text-center">
+                    <span key={index} className="text-[10px] text-muted-foreground flex-1 text-center">
                       {entry.label}
                     </span>
                   ))}
@@ -3296,22 +3296,22 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.45 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-[#0F172A]">Taxes</h3>
-                  <span className="text-xs text-[#475569]">From invoices</span>
+                  <h3 className="font-semibold text-foreground">Taxes</h3>
+                  <span className="text-xs text-muted-foreground">From invoices</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   {[
-                    { label: "GST", amount: invoiceAnalytics.taxTotals.GST, color: "text-[#0891B2]" },
-                    { label: "PST", amount: invoiceAnalytics.taxTotals.PST, color: "text-[#D97706]" },
-                    { label: "HST", amount: invoiceAnalytics.taxTotals.HST, color: "text-purple-600" },
-                    { label: "QST / Other", amount: invoiceAnalytics.taxTotals.QST + invoiceAnalytics.taxTotals.Other, color: "text-[#475569]" },
+                    { label: "GST", amount: invoiceAnalytics.taxTotals.GST, color: "text-primary" },
+                    { label: "PST", amount: invoiceAnalytics.taxTotals.PST, color: "text-warning" },
+                    { label: "HST", amount: invoiceAnalytics.taxTotals.HST, color: "text-primary" },
+                    { label: "QST / Other", amount: invoiceAnalytics.taxTotals.QST + invoiceAnalytics.taxTotals.Other, color: "text-muted-foreground" },
                   ].map((taxItem) => (
-                    <div key={taxItem.label} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-3">
-                      <p className="text-xs text-[#64748B]">{taxItem.label}</p>
+                    <div key={taxItem.label} className="rounded-md border border-border bg-background p-3">
+                      <p className="text-xs text-muted-foreground">{taxItem.label}</p>
                       <p className={cn("mt-1 text-base font-bold", taxItem.color)}>{formatCurrency(taxItem.amount)}</p>
                     </div>
                   ))}
@@ -3324,22 +3324,22 @@ const InvoicePage = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.5 }}
-                  className="bg-red-50 rounded-md border border-red-200 p-5"
+                  className="bg-destructive rounded-md border border-destructive p-5"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-md bg-red-100 flex items-center justify-center">
-                      <AlertTriangle size={20} className="text-red-600" />
+                    <div className="w-10 h-10 rounded-md bg-destructive flex items-center justify-center">
+                      <AlertTriangle size={20} className="text-destructive" />
                     </div>
                     <div className="flex-1">
-                      <h3 className="font-semibold text-red-800">Overdue Invoices</h3>
-                      <p className="text-sm text-red-600 mt-1">
+                      <h3 className="font-semibold text-destructive">Overdue Invoices</h3>
+                      <p className="text-sm text-destructive mt-1">
                         {stats.overdueCount} invoice{stats.overdueCount > 1 ? "s" : ""} overdue totaling{" "}
                         <span className="font-bold">{formatCurrency(stats.overdue)}</span>
                       </p>
                       <Button
                         size="sm"
                         onClick={() => setFilterStatus("overdue")}
-                        className="mt-3 bg-red-600 hover:bg-red-700 text-[#0F172A] rounded-md h-8"
+                        className="mt-3 bg-destructive hover:bg-destructive text-foreground rounded-md h-8"
                       >
                         View Overdue
                       </Button>
@@ -3353,9 +3353,9 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.6 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
-                <h3 className="font-semibold text-[#0F172A] mb-4">Quick Actions</h3>
+                <h3 className="font-semibold text-foreground mb-4">Quick Actions</h3>
 
                 <div className="space-y-2">
                   {[
@@ -3384,11 +3384,11 @@ const InvoicePage = () => {
                     { icon: Settings, label: "Invoice Settings", color: "slate", action: () => navigate("/settings/billing") },
                   ].filter(Boolean).map((action, index) => {
                     const colorClasses: Record<string, string> = {
-                      teal: "bg-[#0891B2]/10 text-[#0891B2]",
-                      gold: "bg-[#D97706]/10 text-[#D97706]",
-                      green: "bg-green-500/10 text-green-500",
-                      purple: "bg-purple-500/10 text-purple-500",
-                      slate: "bg-white/5 text-[#475569]",
+                      teal: "bg-primary/10 text-primary",
+                      gold: "bg-warning/10 text-warning",
+                      green: "bg-success/10 text-success",
+                      purple: "bg-primary/10 text-primary",
+                      slate: "bg-subtle text-muted-foreground",
                     };
 
                     return (
@@ -3396,15 +3396,15 @@ const InvoicePage = () => {
                         key={index}
                         whileHover={{ x: 4 }}
                         onClick={action.action}
-                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-[#F8FAFC] transition-colors text-left group"
+                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-background transition-colors text-left group"
                       >
                         <div className={cn("w-9 h-9 rounded-md flex items-center justify-center", colorClasses[action.color])}>
                           <action.icon size={18} />
                         </div>
-                        <span className="font-medium text-[#475569] group-hover:text-[#0F172A] transition-colors">
+                        <span className="font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                           {action.label}
                         </span>
-                        <ChevronRight size={16} className="ml-auto text-[#475569] group-hover:text-[#475569] transition-colors" />
+                        <ChevronRight size={16} className="ml-auto text-muted-foreground group-hover:text-muted-foreground transition-colors" />
                       </motion.button>
                     );
                   })}
@@ -3416,19 +3416,19 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.7 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-[#0F172A]">Recent Activity</h3>
-                  <button onClick={() => navigate("/notifications")} className="text-xs text-[#0891B2] hover:underline">View All</button>
+                  <h3 className="font-semibold text-foreground">Recent Activity</h3>
+                  <button onClick={() => navigate("/notifications")} className="text-xs text-primary hover:underline">View All</button>
                 </div>
 
                 <div className="space-y-4">
                   {recentInvoiceActivities.map((activity, index) => {
                     const typeIcons: Record<string, { icon: LucideIcon; color: string }> = {
-                      payment: { icon: CheckCircle2, color: "text-green-500 bg-green-100" },
-                      sent: { icon: Send, color: "text-blue-500 bg-blue-100" },
-                      created: { icon: FilePlus, color: "text-[#0891B2] bg-[#0891B2]/10" },
+                      payment: { icon: CheckCircle2, color: "text-success bg-success" },
+                      sent: { icon: Send, color: "text-info bg-info" },
+                      created: { icon: FilePlus, color: "text-primary bg-primary/10" },
                     };
                     const { icon: Icon, color } = typeIcons[activity.type];
 
@@ -3444,19 +3444,19 @@ const InvoicePage = () => {
                           <Icon size={14} className={color.split(" ")[0]} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm text-slate-200">{activity.action}</p>
+                          <p className="text-sm text-border">{activity.action}</p>
                           <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs font-medium text-[#0891B2]">{activity.invoice}</span>
-                            <span className="text-xs text-[#475569]">•</span>
-                            <span className="text-xs text-[#94A3B8]">{formatCurrency(activity.amount)}</span>
+                            <span className="text-xs font-medium text-primary">{activity.invoice}</span>
+                            <span className="text-xs text-muted-foreground">•</span>
+                            <span className="text-xs text-muted-foreground">{formatCurrency(activity.amount)}</span>
                           </div>
                         </div>
-                        <span className="text-xs text-[#475569]">{getRelativeTime(activity.timestamp)}</span>
+                        <span className="text-xs text-muted-foreground">{getRelativeTime(activity.timestamp)}</span>
                       </motion.div>
                     );
                   })}
                   {recentInvoiceActivities.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.08)] px-4 py-6 text-center text-sm text-[#64748B]">
+                    <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
                       No invoice activity yet.
                     </div>
                   ) : null}
@@ -3468,22 +3468,22 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.8 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+                className="bg-card rounded-card border border-border p-5"
               >
-                <h3 className="font-semibold text-[#0F172A] mb-4">Payment Methods</h3>
+                <h3 className="font-semibold text-foreground mb-4">Payment Methods</h3>
 
                 <div className="space-y-3">
                   {(invoiceAnalytics.paymentMethods.length > 0 ? invoiceAnalytics.paymentMethods : [
-                    { method: "No payments recorded", percentage: 0, amount: 0, color: "bg-slate-300" },
+                    { method: "No payments recorded", percentage: 0, amount: 0, color: "bg-border" },
                   ]).map((item, index) => (
                     <div key={index}>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm text-[#475569]">{item.method}</span>
-                        <span className="text-sm font-semibold text-[#0F172A]">
+                        <span className="text-sm text-muted-foreground">{item.method}</span>
+                        <span className="text-sm font-semibold text-foreground">
                           {item.percentage}% · {formatCurrency(item.amount)}
                         </span>
                       </div>
-                      <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+                      <div className="h-2 bg-subtle rounded-full overflow-hidden">
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${item.percentage}%` }}
@@ -3501,18 +3501,18 @@ const InvoicePage = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.9 }}
-                className="p-4 bg-[#F1F5F9] rounded-md border border-[#22D3EE]/20"
+                className="p-4 bg-subtle rounded-md border border-primary/20"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center flex-shrink-0">
-                    <Sparkles size={16} className="text-[#0891B2]" />
+                  <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <Sparkles size={16} className="text-primary" />
                   </div>
                   <div>
-                    <p className="font-medium text-[#0F172A] text-sm mb-1">Pro Tip</p>
-                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    <p className="font-medium text-foreground text-sm mb-1">Pro Tip</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
                       Set up automatic payment reminders to reduce overdue invoices by up to 30%.
                     </p>
-                    <button onClick={() => navigate("/settings/notifications")} className="mt-2 text-xs font-medium text-[#0891B2] hover:underline">
+                    <button onClick={() => navigate("/settings/notifications")} className="mt-2 text-xs font-medium text-primary hover:underline">
                       Configure Reminders →
                     </button>
                   </div>
@@ -3524,18 +3524,18 @@ const InvoicePage = () => {
         </div>
 
         <Drawer open={isMobile && isFilterDrawerOpen} onOpenChange={setIsFilterDrawerOpen}>
-          <DrawerContent className="max-h-[85dvh] rounded-t-[24px] border-none bg-white px-0">
+          <DrawerContent className="max-h-[85dvh] rounded-t-[24px] border-none bg-card px-0">
             <DrawerHeader className="px-5 pb-2 text-left">
-              <DrawerTitle className="text-[#0F172A]">Filter Invoices</DrawerTitle>
+              <DrawerTitle className="text-foreground">Filter Invoices</DrawerTitle>
               <DrawerDescription>
                 Refine the invoice list by time period and switch the mobile card style.
               </DrawerDescription>
             </DrawerHeader>
             <div className="space-y-5 px-5 pb-6 pt-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#475569]">Date range</label>
+                <label className="text-sm font-medium text-muted-foreground">Date range</label>
                 <Select value={filterDate} onValueChange={setFilterDate}>
-                  <SelectTrigger className="h-11 rounded-xl border-[rgba(15,23,42,0.06)]">
+                  <SelectTrigger className="h-11 rounded-xl border-border">
                     <SelectValue placeholder="Period" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -3554,9 +3554,9 @@ const InvoicePage = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#475569]">Sort invoices</label>
+                <label className="text-sm font-medium text-muted-foreground">Sort invoices</label>
                 <Select value={sortBy} onValueChange={(value) => setSortBy(value as InvoiceSort)}>
-                  <SelectTrigger className="h-11 rounded-xl border-[rgba(15,23,42,0.06)]">
+                  <SelectTrigger className="h-11 rounded-xl border-border">
                     <SelectValue placeholder="Sort invoices" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -3570,12 +3570,12 @@ const InvoicePage = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-[#475569]">Export</label>
+                <label className="text-sm font-medium text-muted-foreground">Export</label>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={handleExport}
-                  className="h-11 w-full rounded-xl border-[rgba(15,23,42,0.06)]"
+                  className="h-11 w-full rounded-xl border-border"
                 >
                   <Download size={16} className="mr-2" />
                   Export current results
@@ -3584,7 +3584,7 @@ const InvoicePage = () => {
 
               {canCreateInvoices ? (
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-[#475569]">Import</label>
+                  <label className="text-sm font-medium text-muted-foreground">Import</label>
                   <Button
                     type="button"
                     variant="outline"
@@ -3592,7 +3592,7 @@ const InvoicePage = () => {
                       setIsFilterDrawerOpen(false);
                       setImportDialogOpen(true);
                     }}
-                    className="h-11 w-full rounded-xl border-[rgba(15,23,42,0.06)]"
+                    className="h-11 w-full rounded-xl border-border"
                   >
                     <Upload size={16} className="mr-2" />
                     Import CSV or PDFs
@@ -3600,7 +3600,7 @@ const InvoicePage = () => {
                 </div>
               ) : null}
             </div>
-            <DrawerFooter className="border-t border-[rgba(15,23,42,0.06)] bg-white px-5 pb-6 pt-4">
+            <DrawerFooter className="border-t border-border bg-card px-5 pb-6 pt-4">
               <Button
                 type="button"
                 variant="outline"
@@ -3614,7 +3614,7 @@ const InvoicePage = () => {
               </Button>
               <Button
                 type="button"
-                className="h-11 rounded-xl bg-[#0891B2] text-white hover:bg-[#0891B2]/90"
+                className="h-11 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"
                 onClick={() => setIsFilterDrawerOpen(false)}
               >
                 Apply
@@ -3637,15 +3637,15 @@ const InvoicePage = () => {
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
-                <Trash2 size={24} className="text-red-600" />
+              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+                <Trash2 size={24} className="text-destructive" />
               </div>
-              <AlertDialogTitle className="text-center text-[#0F172A]">
+              <AlertDialogTitle className="text-center text-foreground">
                 Delete Invoice
               </AlertDialogTitle>
               <AlertDialogDescription className="text-center">
                 Are you sure you want to delete invoice{" "}
-                <span className="font-semibold text-[#0F172A]">
+                <span className="font-semibold text-foreground">
                   {invoiceToDelete?.invoiceNumber}
                 </span>
                 ? This action cannot be undone.
@@ -3656,7 +3656,7 @@ const InvoicePage = () => {
               <AlertDialogAction
                 onClick={handleDeleteInvoice}
                 disabled={isDeleting}
-                className="bg-red-600 hover:bg-red-700 rounded-md"
+                className="bg-destructive hover:bg-destructive rounded-md"
               >
                 {isDeleting ? (
                   <>

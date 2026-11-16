@@ -82,7 +82,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
       {onDelete ? (
         <Button
           variant="ghost"
-          className="w-full justify-start rounded-md text-red-600 hover:bg-red-50 hover:text-red-700"
+          className="w-full justify-start rounded-md text-destructive hover:bg-destructive hover:text-destructive"
           onClick={() => {
             onDelete(employee);
             setIsActionsOpen(false);
@@ -100,13 +100,13 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
       whileHover={isMobile ? undefined : { y: -4 }}
-      className="group flex h-full flex-col overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white shadow-sm"
+      className="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-card shadow-sm"
     >
       {/* Header with gradient */}
       <div 
         className="h-20 relative"
         style={{ 
-          background: `linear-gradient(135deg, #22D3EE 0%, #22D3EE/70 100%)` 
+          background: `linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary))/70 100%)` 
         }}
       >
         <div className="absolute top-3 right-3">
@@ -115,7 +115,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 bg-white/30 hover:bg-white/40 text-[#0F172A]"
+                className="h-8 w-8 bg-white/30 hover:bg-card/40 text-foreground"
                 onClick={() => setIsActionsOpen(true)}
               >
                 <MoreVertical className="w-4 h-4" />
@@ -123,7 +123,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
               <Sheet open={isActionsOpen} onOpenChange={setIsActionsOpen}>
                 <SheetContent
                   side="bottom"
-                  className="rounded-t-3xl border-[rgba(15,23,42,0.06)] px-5 pb-8 pt-10"
+                  className="rounded-t-3xl border-border px-5 pb-8 pt-10"
                 >
                   <SheetHeader className="mb-4 text-left">
                     <SheetTitle>
@@ -143,7 +143,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
                 <Button 
                   variant="ghost" 
                   size="icon" 
-                  className="h-8 w-8 bg-white/20 hover:bg-white/30 text-[#0F172A]"
+                  className="h-8 w-8 bg-white/20 hover:bg-white/30 text-foreground"
                 >
                   <MoreVertical className="w-4 h-4" />
                 </Button>
@@ -162,7 +162,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => onDelete(employee)}
-                      className="text-red-600"
+                      className="text-destructive"
                     >
                       Delete
                     </DropdownMenuItem>
@@ -177,19 +177,19 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
       {/* Profile Info */}
       <div className="relative -mt-10 flex flex-1 flex-col px-6 pb-6">
         <div className="flex flex-col items-center">
-          <Avatar className="w-20 h-20 border-4 border-white card-shadow">
+          <Avatar className="w-20 h-20 border-4 border-card shadow-card">
             <AvatarImage src={employee.avatar} alt={`${employee.firstName} ${employee.lastName}`} />
-            <AvatarFallback className="text-lg bg-[#0891B2] text-white">
+            <AvatarFallback className="text-lg bg-primary text-primary-foreground">
               {getInitials(employee.firstName, employee.lastName)}
             </AvatarFallback>
           </Avatar>
           
           <div className="mt-3 text-center">
-            <h3 className="font-semibold text-[#0F172A]">
+            <h3 className="font-semibold text-foreground">
               {employee.firstName} {employee.lastName}
             </h3>
-            <p className="text-sm text-[#475569]">{employee.position}</p>
-            <p className="text-xs text-[#94A3B8] mt-1">{employee.employeeId}</p>
+            <p className="text-sm text-muted-foreground">{employee.position}</p>
+            <p className="text-xs text-muted-foreground mt-1">{employee.employeeId}</p>
           </div>
 
           {/* Status & Type Badges */}
@@ -206,32 +206,32 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
 
         {/* Info Grid */}
         <div className="mt-4 space-y-2">
-          <div className="flex items-center gap-2 text-sm text-[#475569]">
-            <Briefcase className="w-4 h-4 text-[#94A3B8]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Briefcase className="w-4 h-4 text-muted-foreground" />
             <span>{employee.departmentName}</span>
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#475569]">
-            <Mail className="w-4 h-4 text-[#94A3B8]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Mail className="w-4 h-4 text-muted-foreground" />
             <span className="truncate">{employee.email}</span>
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#475569]">
-            <Phone className="w-4 h-4 text-[#94A3B8]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Phone className="w-4 h-4 text-muted-foreground" />
             <span>{employee.phone}</span>
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#475569]">
-            <Calendar className="w-4 h-4 text-[#94A3B8]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Calendar className="w-4 h-4 text-muted-foreground" />
             <span>Joined {format(employee.joinDate, 'MMM d, yyyy')}</span>
           </div>
         </div>
 
         {/* Performance Rating */}
         {employee.performance.rating > 0 && (
-          <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+          <div className="mt-4 pt-4 border-t border-border">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-[#475569]">Performance</span>
+              <span className="text-sm text-muted-foreground">Performance</span>
               <div className="flex items-center gap-1">
-                <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
-                <span className="font-medium text-[#0F172A]">
+                <Star className="w-4 h-4 text-warning fill-warning" />
+                <span className="font-medium text-foreground">
                   {employee.performance.rating.toFixed(1)}
                 </span>
               </div>
@@ -244,13 +244,13 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
           {employee.skills.slice(0, 3).map((skill) => (
             <span 
               key={skill}
-              className="px-2 py-0.5 text-xs bg-white/5 text-[#475569] rounded-full"
+              className="px-2 py-0.5 text-xs bg-subtle text-muted-foreground rounded-full"
             >
               {skill}
             </span>
           ))}
           {employee.skills.length > 3 && (
-            <span className="px-2 py-0.5 text-xs bg-white/5 text-[#475569] rounded-full">
+            <span className="px-2 py-0.5 text-xs bg-subtle text-muted-foreground rounded-full">
               +{employee.skills.length - 3}
             </span>
           )}
@@ -260,7 +260,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({
         <div className="mt-auto pt-4">
         <Button 
           variant="outline" 
-          className="w-full transition-colors group-hover:border-[#22D3EE] group-hover:bg-[#0891B2] group-hover:text-[#0F172A]"
+          className="w-full transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-foreground"
           onClick={() => onView?.(employee)}
         >
           View Profile

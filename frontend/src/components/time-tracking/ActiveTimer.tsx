@@ -91,10 +91,10 @@ export function ActiveTimer({
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "bg-white rounded-md border-2 p-6 transition-all",
+        "bg-card rounded-md border-2 p-6 transition-all",
         timerState.isRunning
-          ? "border-[#22D3EE] "
-          : "border-[rgba(15,23,42,0.06)]"
+          ? "border-primary "
+          : "border-border"
       )}
     >
       <div className="flex flex-col lg:flex-row lg:items-center gap-4">
@@ -106,7 +106,7 @@ export function ActiveTimer({
             value={timerState.description}
             onChange={(e) => onUpdateTimer({ description: e.target.value })}
             disabled={timerState.isRunning}
-            className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 placeholder:text-[#94A3B8]"
+            className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 placeholder:text-muted-foreground"
           />
         </div>
 
@@ -125,14 +125,14 @@ export function ActiveTimer({
                 <div className="flex items-center gap-2">
                   <div
                     className={cn("w-2 h-2 rounded-full")}
-                    style={{ backgroundColor: selectedProject.color === "teal" ? "#22D3EE" : selectedProject.color }}
+                    style={{ backgroundColor: selectedProject.color === "teal" ? "hsl(var(--primary))" : selectedProject.color }}
                   />
                   <span className="truncate">{selectedProject.name}</span>
                 </div>
               ) : (
-                <span className="text-[#94A3B8]">Select Deal</span>
+                <span className="text-muted-foreground">Select Deal</span>
               )}
-              <ChevronDown size={16} className="ml-2 text-[#94A3B8]" />
+              <ChevronDown size={16} className="ml-2 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
@@ -146,7 +146,7 @@ export function ActiveTimer({
                 >
                   <div
                     className="w-3 h-3 rounded-full"
-                    style={{ backgroundColor: project.color === "teal" ? "#22D3EE" : project.color }}
+                    style={{ backgroundColor: project.color === "teal" ? "hsl(var(--primary))" : project.color }}
                   />
                   <span>{project.name}</span>
                 </DropdownMenuItem>
@@ -163,9 +163,9 @@ export function ActiveTimer({
                 {selectedTask ? (
                   <span className="truncate">{selectedTask.name}</span>
                 ) : (
-                  <span className="text-[#94A3B8]">Select Task</span>
+                  <span className="text-muted-foreground">Select Task</span>
                 )}
-                <ChevronDown size={16} className="ml-2 text-[#94A3B8]" />
+                <ChevronDown size={16} className="ml-2 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
@@ -182,16 +182,16 @@ export function ActiveTimer({
         )}
 
         {/* Billable Toggle */}
-        <div className="flex items-center gap-2 rounded-md bg-[#F8FAFC] px-3 py-2">
+        <div className="flex items-center gap-2 rounded-md bg-background px-3 py-2">
           <DollarSign
             size={16}
-            className={timerState.isBillable ? "text-[#0891B2]" : "text-[#94A3B8]"}
+            className={timerState.isBillable ? "text-primary" : "text-muted-foreground"}
           />
             <Switch
               checked={timerState.isBillable}
               disabled={timerState.isRunning}
               onCheckedChange={(checked) => onUpdateTimer({ isBillable: checked })}
-              className="data-[state=checked]:bg-[#0891B2]"
+              className="data-[state=checked]:bg-primary"
           />
         </div>
 
@@ -202,7 +202,7 @@ export function ActiveTimer({
             transition={{ repeat: Infinity, duration: 1 }}
             className={cn(
               "text-3xl font-mono font-bold min-w-[140px] text-center",
-              timerState.isRunning ? "text-[#0891B2]" : "text-[#94A3B8]"
+              timerState.isRunning ? "text-primary" : "text-muted-foreground"
             )}
           >
             {formatDuration(elapsedTime)}
@@ -218,9 +218,9 @@ export function ActiveTimer({
                 "w-12 h-12 rounded-md flex items-center justify-center transition-all",
                 timerState.isRunning
                   ? timerState.isPaused
-                    ? "bg-[#0891B2] text-white "
-                    : "bg-yellow-500 text-[#0F172A] card-shadow shadow-yellow-500/30"
-                  : "bg-[#0891B2] text-white "
+                    ? "bg-primary text-primary-foreground "
+                    : "bg-warning text-foreground shadow-warning/30"
+                  : "bg-primary text-primary-foreground "
               )}
             >
               {timerState.isRunning ? (
@@ -241,7 +241,7 @@ export function ActiveTimer({
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={onStop}
-                className="w-12 h-12 rounded-md bg-red-500 text-white flex items-center justify-center card-shadow shadow-red-500/30"
+                className="w-12 h-12 rounded-md bg-destructive text-destructive-foreground flex items-center justify-center shadow-destructive/30"
               >
                 <Square size={18} />
               </motion.button>
@@ -257,15 +257,15 @@ export function ActiveTimer({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]"
+            className="mt-4 pt-4 border-t border-border"
           >
             <div className="flex items-center gap-2">
               <motion.div
                 animate={{ opacity: [1, 0.5, 1] }}
                 transition={{ repeat: Infinity, duration: 1.5 }}
-                className="w-2 h-2 bg-[#0891B2] rounded-full"
+                className="w-2 h-2 bg-primary rounded-full"
               />
-              <span className="text-sm text-[#475569]">
+              <span className="text-sm text-muted-foreground">
                 Timer is running
                 {selectedProject && ` for ${selectedProject.name}`}
                 {selectedTask && ` - ${selectedTask.name}`}

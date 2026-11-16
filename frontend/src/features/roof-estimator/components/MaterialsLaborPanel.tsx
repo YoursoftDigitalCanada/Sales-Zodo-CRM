@@ -247,12 +247,12 @@ const MaterialsLaborPanel: React.FC = () => {
     return (
         <div className="space-y-4">
             {/* Tab switcher */}
-            <div className="flex bg-[#F1F5F9] rounded-lg p-1 gap-0.5">
+            <div className="flex bg-subtle rounded-lg p-1 gap-0.5">
                 <button
                     onClick={() => setTab("materials")}
                     className={cn(
                         "flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-medium transition-all",
-                        tab === "materials" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#64748B] hover:text-[#334155]"
+                        tab === "materials" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                     )}
                 >
                     <Package className="w-3.5 h-3.5" /> Supplier Materials ({materials.length})
@@ -261,7 +261,7 @@ const MaterialsLaborPanel: React.FC = () => {
                     onClick={() => setTab("labor")}
                     className={cn(
                         "flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-medium transition-all",
-                        tab === "labor" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#64748B] hover:text-[#334155]"
+                        tab === "labor" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
                     )}
                 >
                     <Hammer className="w-3.5 h-3.5" /> Labor Rates ({laborRates.length})
@@ -285,31 +285,31 @@ const MaterialsLaborPanel: React.FC = () => {
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <Button size="sm" onClick={() => openMaterialForm()} className="h-8 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white text-xs">
+                            <Button size="sm" onClick={() => openMaterialForm()} className="h-8 bg-primary hover:bg-brand-active text-primary-foreground text-xs">
                                 <Plus className="w-3.5 h-3.5 mr-1" /> Add Material
                             </Button>
                         </div>
 
                         {/* Table */}
                         {loadingMaterials ? (
-                            <div className="flex items-center justify-center py-12 text-sm text-[#94A3B8]">
+                            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                                 <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading materials...
                             </div>
                         ) : filtered.length === 0 ? (
-                            <div className="text-center py-12 text-sm text-[#94A3B8]">
-                                <Package className="w-10 h-10 mx-auto mb-3 text-[#CBD5E1]" />
+                            <div className="text-center py-12 text-sm text-muted-foreground">
+                                <Package className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
                                 <p>No materials yet. Add your first material to get started.</p>
                             </div>
                         ) : (
                             <div className="border rounded-lg overflow-hidden">
                                 <Table>
                                     <TableHeader>
-                                        <TableRow className="bg-[#F8FAFC]">
-                                            <TableHead className="text-[10px] font-semibold text-[#64748B]">Material</TableHead>
-                                            <TableHead className="text-[10px] font-semibold text-[#64748B]">Category</TableHead>
-                                            <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Coverage</TableHead>
-                                            <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Price</TableHead>
-                                            <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Actions</TableHead>
+                                        <TableRow className="bg-background">
+                                            <TableHead className="text-[10px] font-semibold text-muted-foreground">Material</TableHead>
+                                            <TableHead className="text-[10px] font-semibold text-muted-foreground">Category</TableHead>
+                                            <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Coverage</TableHead>
+                                            <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Price</TableHead>
+                                            <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Actions</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -317,8 +317,8 @@ const MaterialsLaborPanel: React.FC = () => {
                                             <TableRow key={mat.id} className="text-xs">
                                                 <TableCell className="py-2">
                                                     <div>
-                                                        <p className="font-medium text-[#334155]">{mat.name}</p>
-                                                        {mat.supplier && <p className="text-[10px] text-[#94A3B8]">{mat.supplier}{mat.sku ? ` · ${mat.sku}` : ""}</p>}
+                                                        <p className="font-medium text-muted-foreground">{mat.name}</p>
+                                                        {mat.supplier && <p className="text-[10px] text-muted-foreground">{mat.supplier}{mat.sku ? ` · ${mat.sku}` : ""}</p>}
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
@@ -326,18 +326,18 @@ const MaterialsLaborPanel: React.FC = () => {
                                                         {mat.category.replace(/_/g, " ")}
                                                     </Badge>
                                                 </TableCell>
-                                                <TableCell className="text-right text-[#475569]">
+                                                <TableCell className="text-right text-muted-foreground">
                                                     {mat.coveragePerUnit} {mat.unit === "bundle" ? "sqft/bdl" : mat.unit}
                                                 </TableCell>
-                                                <TableCell className="text-right font-medium text-[#0F172A]">
+                                                <TableCell className="text-right font-medium text-foreground">
                                                     {fmtCurrency(mat.defaultPrice)}
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <div className="flex justify-end gap-1">
-                                                        <Button size="sm" variant="ghost" onClick={() => openMaterialForm(mat)} className="h-7 w-7 p-0 text-[#64748B] hover:text-[#0891B2]">
+                                                        <Button size="sm" variant="ghost" onClick={() => openMaterialForm(mat)} className="h-7 w-7 p-0 text-muted-foreground hover:text-primary">
                                                             <Pencil className="w-3.5 h-3.5" />
                                                         </Button>
-                                                        <Button size="sm" variant="ghost" onClick={() => handleDeleteMaterial(mat.id)} className="h-7 w-7 p-0 text-[#64748B] hover:text-red-500">
+                                                        <Button size="sm" variant="ghost" onClick={() => handleDeleteMaterial(mat.id)} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
                                                             <Trash2 className="w-3.5 h-3.5" />
                                                         </Button>
                                                     </div>
@@ -355,42 +355,42 @@ const MaterialsLaborPanel: React.FC = () => {
                 {tab === "labor" && (
                     <motion.div key="labor" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 8 }}>
                         <div className="flex items-center justify-end mb-4">
-                            <Button size="sm" onClick={() => openRateForm()} className="h-8 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white text-xs">
+                            <Button size="sm" onClick={() => openRateForm()} className="h-8 bg-primary hover:bg-brand-active text-primary-foreground text-xs">
                                 <Plus className="w-3.5 h-3.5 mr-1" /> Add Labor Rate
                             </Button>
                         </div>
 
                         {loadingRates ? (
-                            <div className="flex items-center justify-center py-12 text-sm text-[#94A3B8]">
+                            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                                 <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading rates...
                             </div>
                         ) : laborRates.length === 0 ? (
-                            <div className="text-center py-12 text-sm text-[#94A3B8]">
-                                <Hammer className="w-10 h-10 mx-auto mb-3 text-[#CBD5E1]" />
+                            <div className="text-center py-12 text-sm text-muted-foreground">
+                                <Hammer className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
                                 <p>No labor rates configured. Add rates to customize your labor costing.</p>
                             </div>
                         ) : (
                             <div className="space-y-2">
                                 {laborRates.map(rate => (
-                                    <div key={rate.id} className="flex items-center justify-between p-3 bg-[#F8FAFC] rounded-lg border border-[rgba(15,23,42,0.06)] hover:border-[#0891B2]/20 transition-all">
+                                    <div key={rate.id} className="flex items-center justify-between p-3 bg-background rounded-lg border border-border hover:border-primary/20 transition-all">
                                         <div>
-                                            <p className="text-sm font-medium text-[#334155]">{rate.description}</p>
+                                            <p className="text-sm font-medium text-muted-foreground">{rate.description}</p>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <Badge variant="outline" className="text-[10px]">
                                                     {RATE_TYPES.find(rt => rt.value === rate.rateType)?.label || rate.rateType}
                                                 </Badge>
                                                 {rate.condition && (
-                                                    <span className="text-[10px] text-[#94A3B8]">When: {rate.condition}</span>
+                                                    <span className="text-[10px] text-muted-foreground">When: {rate.condition}</span>
                                                 )}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="text-base font-bold text-[#0891B2]">{fmtCurrency(rate.rate)}</span>
+                                            <span className="text-base font-bold text-primary">{fmtCurrency(rate.rate)}</span>
                                             <div className="flex gap-1">
-                                                <Button size="sm" variant="ghost" onClick={() => openRateForm(rate)} className="h-7 w-7 p-0 text-[#64748B] hover:text-[#0891B2]">
+                                                <Button size="sm" variant="ghost" onClick={() => openRateForm(rate)} className="h-7 w-7 p-0 text-muted-foreground hover:text-primary">
                                                     <Pencil className="w-3.5 h-3.5" />
                                                 </Button>
-                                                <Button size="sm" variant="ghost" onClick={() => handleDeleteRate(rate.id)} className="h-7 w-7 p-0 text-[#64748B] hover:text-red-500">
+                                                <Button size="sm" variant="ghost" onClick={() => handleDeleteRate(rate.id)} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </Button>
                                             </div>
@@ -411,7 +411,7 @@ const MaterialsLaborPanel: React.FC = () => {
                     </DialogHeader>
                     <div className="space-y-4 pt-2">
                         <div>
-                            <Label className="text-xs text-[#64748B]">Material Name *</Label>
+                            <Label className="text-xs text-muted-foreground">Material Name *</Label>
                             <Input
                                 value={materialForm.name}
                                 onChange={(e) => setMaterialForm({ ...materialForm, name: e.target.value })}
@@ -421,7 +421,7 @@ const MaterialsLaborPanel: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B]">Category</Label>
+                                <Label className="text-xs text-muted-foreground">Category</Label>
                                 <Select value={materialForm.category} onValueChange={(v) => setMaterialForm({ ...materialForm, category: v })}>
                                     <SelectTrigger className="mt-1 h-9 text-sm"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -432,7 +432,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 </Select>
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B]">Unit</Label>
+                                <Label className="text-xs text-muted-foreground">Unit</Label>
                                 <Select value={materialForm.unit} onValueChange={(v) => setMaterialForm({ ...materialForm, unit: v })}>
                                     <SelectTrigger className="mt-1 h-9 text-sm"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -445,7 +445,7 @@ const MaterialsLaborPanel: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B]">Coverage per Unit</Label>
+                                <Label className="text-xs text-muted-foreground">Coverage per Unit</Label>
                                 <Input
                                     type="number" step="0.1" min={0}
                                     value={materialForm.coveragePerUnit}
@@ -454,7 +454,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 />
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B]">Default Price ($)</Label>
+                                <Label className="text-xs text-muted-foreground">Default Price ($)</Label>
                                 <Input
                                     type="number" step="0.01" min={0}
                                     value={materialForm.defaultPrice}
@@ -465,7 +465,7 @@ const MaterialsLaborPanel: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B]">Supplier</Label>
+                                <Label className="text-xs text-muted-foreground">Supplier</Label>
                                 <Input
                                     value={materialForm.supplier}
                                     onChange={(e) => setMaterialForm({ ...materialForm, supplier: e.target.value })}
@@ -474,7 +474,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 />
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B]">SKU</Label>
+                                <Label className="text-xs text-muted-foreground">SKU</Label>
                                 <Input
                                     value={materialForm.sku}
                                     onChange={(e) => setMaterialForm({ ...materialForm, sku: e.target.value })}
@@ -483,7 +483,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 />
                             </div>
                         </div>
-                        <Button onClick={handleSaveMaterial} disabled={savingMaterial} className="w-full bg-[#0891B2] hover:bg-[#0891B2]/90 text-white">
+                        <Button onClick={handleSaveMaterial} disabled={savingMaterial} className="w-full bg-primary hover:bg-brand-active text-primary-foreground">
                             {savingMaterial ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                             {editingMaterial ? "Update Material" : "Add Material"}
                         </Button>
@@ -499,7 +499,7 @@ const MaterialsLaborPanel: React.FC = () => {
                     </DialogHeader>
                     <div className="space-y-4 pt-2">
                         <div>
-                            <Label className="text-xs text-[#64748B]">Description *</Label>
+                            <Label className="text-xs text-muted-foreground">Description *</Label>
                             <Input
                                 value={rateForm.description}
                                 onChange={(e) => setRateForm({ ...rateForm, description: e.target.value })}
@@ -509,7 +509,7 @@ const MaterialsLaborPanel: React.FC = () => {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B]">Rate Type</Label>
+                                <Label className="text-xs text-muted-foreground">Rate Type</Label>
                                 <Select value={rateForm.rateType} onValueChange={(v) => setRateForm({ ...rateForm, rateType: v })}>
                                     <SelectTrigger className="mt-1 h-9 text-sm"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -520,7 +520,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 </Select>
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B]">Rate ($)</Label>
+                                <Label className="text-xs text-muted-foreground">Rate ($)</Label>
                                 <Input
                                     type="number" step="0.01" min={0}
                                     value={rateForm.rate}
@@ -530,7 +530,7 @@ const MaterialsLaborPanel: React.FC = () => {
                             </div>
                         </div>
                         <div>
-                            <Label className="text-xs text-[#64748B]">Condition (optional)</Label>
+                            <Label className="text-xs text-muted-foreground">Condition (optional)</Label>
                             <Input
                                 value={rateForm.condition}
                                 onChange={(e) => setRateForm({ ...rateForm, condition: e.target.value })}
@@ -538,7 +538,7 @@ const MaterialsLaborPanel: React.FC = () => {
                                 className="mt-1"
                             />
                         </div>
-                        <Button onClick={handleSaveRate} disabled={savingRate} className="w-full bg-[#0891B2] hover:bg-[#0891B2]/90 text-white">
+                        <Button onClick={handleSaveRate} disabled={savingRate} className="w-full bg-primary hover:bg-brand-active text-primary-foreground">
                             {savingRate ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                             {editingRate ? "Update Rate" : "Add Rate"}
                         </Button>

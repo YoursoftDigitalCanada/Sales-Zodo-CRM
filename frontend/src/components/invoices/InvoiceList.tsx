@@ -59,27 +59,27 @@ export default function InvoiceList() {
   };
 
   return (
-    <div className="p-6 min-h-screen" onClick={() => setOpenMenuId(null)}>
+    <div className="page-shell" onClick={() => setOpenMenuId(null)}>
       {/* ^^^ clicking anywhere else closes the menu */}
 
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h2 className="text-3xl font-bold text-[#0F172A]">Invoices</h2>
-          <p className="text-[#475569] mt-1">Manage your billing and payments</p>
+          <h1 className="page-title">Invoices</h1>
+          <p className="page-subtitle">Manage your billing and payments</p>
         </div>
         <button
           onClick={(e) => { e.stopPropagation(); navigate('/invoice/create'); }}
-          className="bg-red-600 text-[#0F172A] px-4 py-2 rounded-md flex items-center gap-2 hover:bg-red-700 shadow-sm transition-colors"
+          className="inline-flex h-9 items-center gap-2 rounded-control bg-primary px-3 text-[13px] font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-brand-active"
         >
           <Plus size={20} /> Create New Invoice
         </button>
       </div>
 
-      <div className="bg-white rounded-md shadow-sm border border-[rgba(15,23,42,0.06)] overflow-visible">
+      <div className="surface-card overflow-visible">
         {/* overflow-visible is important for dropdowns to show! */}
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-white/5/50 text-[#475569] text-sm border-b border-[rgba(15,23,42,0.06)]">
+            <tr className="bg-subtle/50 text-muted-foreground text-sm border-b border-border">
               <th className="p-4 font-semibold">Invoice #</th>
               <th className="p-4 font-semibold">Client</th>
               <th className="p-4 font-semibold">Date</th>
@@ -90,16 +90,16 @@ export default function InvoiceList() {
           </thead>
           <tbody>
             {invoices.map((inv) => (
-              <tr key={inv.id} className="border-b border-[rgba(15,23,42,0.06)] hover:bg-white/5 transition-colors">
-                <td className="p-4 font-medium text-[#0891B2]">{inv.invoiceNumber}</td>
-                <td className="p-4 text-[#0F172A]">{inv.clientName}</td>
-                <td className="p-4 text-[#475569] text-sm">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
+              <tr key={inv.id} className="border-b border-border hover:bg-subtle transition-colors">
+                <td className="p-4 font-medium text-primary">{inv.invoiceNumber}</td>
+                <td className="p-4 text-foreground">{inv.clientName}</td>
+                <td className="p-4 text-muted-foreground text-sm">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
                 <td className="p-4">
-                  <span className="px-3 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                  <span className="px-3 py-1 rounded-full text-xs font-medium bg-info text-info border border-info">
                     {inv.status || 'Saved'}
                   </span>
                 </td>
-                <td className="p-4 text-right font-semibold text-[#0F172A]">
+                <td className="p-4 text-right font-semibold text-foreground">
                   {new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(inv.total)}
                 </td>
 
@@ -109,7 +109,7 @@ export default function InvoiceList() {
                     {/* Download Icon */}
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDownload(inv); }}
-                      className="p-2 text-[#0891B2] hover:bg-[#0891B2]/10 rounded transition-colors"
+                      className="p-2 text-primary hover:bg-primary/10 rounded transition-colors"
                     >
                       <Download size={18} />
                     </button>
@@ -121,24 +121,24 @@ export default function InvoiceList() {
                           e.stopPropagation(); // Prevent closing immediately
                           setOpenMenuId(openMenuId === inv.id ? null : inv.id);
                         }}
-                        className="p-2 text-[#94A3B8] hover:text-[#475569] hover:bg-white/10 rounded transition-colors"
+                        className="p-2 text-muted-foreground hover:text-muted-foreground hover:bg-brand-hover rounded transition-colors"
                       >
                         <MoreVertical size={18} />
                       </button>
 
                       {/* --- THE DROPDOWN MENU --- */}
                       {openMenuId === inv.id && (
-                        <div className="absolute right-0 mt-2 w-48 bg-white rounded-md card-shadow z-50 border border-[rgba(15,23,42,0.06)] animate-in fade-in zoom-in-95 duration-100 origin-top-right">
+                        <div className="absolute right-0 mt-2 w-48 bg-card rounded-md shadow-card z-50 border border-border animate-in fade-in zoom-in-95 duration-100 origin-top-right">
                           <div className="py-1">
                             <button
                               onClick={(e) => { e.stopPropagation(); handleEdit(inv.id); }}
-                              className="w-full text-left px-4 py-2 text-sm text-slate-200 hover:bg-white/5 flex items-center"
+                              className="w-full text-left px-4 py-2 text-sm text-border hover:bg-subtle flex items-center"
                             >
-                              <Edit size={16} className="mr-2 text-blue-500" /> Update
+                              <Edit size={16} className="mr-2 text-info" /> Update
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); handleDelete(inv.id); }}
-                              className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center"
+                              className="w-full text-left px-4 py-2 text-sm text-destructive hover:bg-destructive flex items-center"
                             >
                               <Trash2 size={16} className="mr-2" /> Delete
                             </button>

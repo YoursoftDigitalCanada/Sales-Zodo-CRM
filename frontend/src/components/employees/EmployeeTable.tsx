@@ -77,10 +77,10 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
   );
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-white/5/50">
+          <TableRow className="bg-subtle/50">
             <TableHead className="w-12">
               <Checkbox 
                 checked={allSelected}
@@ -120,7 +120,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
             return (
               <TableRow 
                 key={employee.id}
-                className={isSelected ? 'bg-[#0891B2]/5' : ''}
+                className={isSelected ? 'bg-primary/5' : ''}
               >
                 <TableCell>
                   <Checkbox 
@@ -132,20 +132,20 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                   <div className="flex items-center gap-3">
                     <Avatar className="h-10 w-10">
                       <AvatarImage src={employee.avatar} />
-                      <AvatarFallback className="bg-[#0891B2]/10 text-[#0891B2]">
+                      <AvatarFallback className="bg-primary/10 text-primary">
                         {getInitials(employee.firstName, employee.lastName)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="font-medium text-[#0F172A]">
+                      <p className="font-medium text-foreground">
                         {employee.firstName} {employee.lastName}
                       </p>
-                      <p className="text-sm text-[#475569]">{employee.position}</p>
+                      <p className="text-sm text-muted-foreground">{employee.position}</p>
                     </div>
                   </div>
                 </TableCell>
                 <TableCell>
-                  <span className="text-slate-200">{employee.departmentName}</span>
+                  <span className="text-border">{employee.departmentName}</span>
                 </TableCell>
                 <TableCell>
                   <Badge className={`${statusConfig.color} border-0`}>
@@ -158,16 +158,16 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                     {employmentConfig.label}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-[#475569]">
+                <TableCell className="text-muted-foreground">
                   {format(employee.joinDate, 'MMM d, yyyy')}
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <Mail className="h-4 w-4 text-[#94A3B8]" />
+                      <Mail className="h-4 w-4 text-muted-foreground" />
                     </Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <Phone className="h-4 w-4 text-[#94A3B8]" />
+                      <Phone className="h-4 w-4 text-muted-foreground" />
                     </Button>
                   </div>
                 </TableCell>
@@ -194,7 +194,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => onDelete(employee)}
-                            className="text-red-600"
+                            className="text-destructive"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             Delete

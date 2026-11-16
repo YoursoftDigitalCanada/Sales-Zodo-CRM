@@ -39,7 +39,7 @@ const providerCards = [
     title: "Connect via Meta",
     subtitle: "Recommended",
     description: "Direct integration using WhatsApp Business Cloud API",
-    accent: "from-[#D1FAE5] via-[#ECFEFF] to-white",
+    accent: "from-success/15 via-brand-hover to-card",
     points: ["Direct Meta credentials", "Cloud API workflow", "Fastest path for approved numbers"],
   },
   {
@@ -47,7 +47,7 @@ const providerCards = [
     title: "Connect via Twilio",
     subtitle: "Provider option",
     description: "Use Twilio to connect your WhatsApp Business number",
-    accent: "from-[#DBEAFE] via-[#EEF2FF] to-white",
+    accent: "from-info/15 via-primary/10 to-card",
     points: ["Twilio-hosted sending", "Existing Twilio billing", "Ideal for teams already on Twilio"],
   },
 ];
@@ -56,21 +56,21 @@ const planCopy = {
   basic: {
     label: "Basic Plan",
     badge: "Locked",
-    color: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
+    color: "bg-destructive/10 text-destructive border-destructive/10",
     headline: "WhatsApp is disabled on Basic.",
     description: "Upgrade to Standard or Premium to connect your own WhatsApp Business provider and unlock CRM chat.",
   },
   standard: {
     label: "Standard Plan",
     badge: "Manual messaging",
-    color: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+    color: "bg-info/10 text-info border-info/10",
     headline: "Connect one WhatsApp number.",
     description: "Perfect for sales teams that want provider-owned WhatsApp messaging inside CRM without automations.",
   },
   premium: {
     label: "Premium Plan",
     badge: "Automation ready",
-    color: "bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]",
+    color: "bg-primary/10 text-primary border-primary/10",
     headline: "Run WhatsApp at full scale.",
     description: "Premium unlocks multiple numbers, team assignment, analytics, and automation-ready messaging workflows.",
   },
@@ -183,17 +183,17 @@ export default function WhatsAppIntegrationPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(13,148,136,0.10),_transparent_38%),linear-gradient(180deg,#F8FAFC_0%,#F3F7FB_100%)]">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <div className="space-y-6">
-          <section className="overflow-hidden rounded-[32px] border border-[rgba(15,23,42,0.08)] bg-white shadow-[0_30px_80px_rgba(15,23,42,0.10)]">
+    <div className="min-h-full">
+      <div className="page-shell max-w-[1400px]">
+        <div className="space-y-4">
+          <section className="surface-card overflow-hidden">
             <div className="grid gap-8 px-6 py-7 lg:grid-cols-[1.45fr,0.85fr] lg:px-8 lg:py-8">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#0F766E]">
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-brand-active">
                   Settings / Integrations / WhatsApp
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <h1 className="text-3xl font-semibold tracking-tight text-[#0F172A]">
+                  <h1 className="page-title">
                     WhatsApp Integration
                   </h1>
                   <Badge
@@ -203,41 +203,41 @@ export default function WhatsAppIntegrationPage() {
                     {currentPlan.label}
                   </Badge>
                 </div>
-                <p className="mt-4 max-w-2xl text-base leading-7 text-[#475569]">
+                <p className="mt-4 max-w-2xl text-[13px] leading-6 text-muted-foreground">
                   Connect your WhatsApp Business account and chat with leads directly inside CRM.
                 </p>
               </div>
 
-              <div className="rounded-[28px] border border-[rgba(15,23,42,0.08)] bg-[linear-gradient(135deg,#F0FDFA_0%,#FFFFFF_100%)] p-5">
+              <div className="rounded-card border border-border bg-subtle p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-[#0F172A]">Workspace access</p>
-                    <p className="mt-1 text-sm text-[#64748B]">{currentPlan.headline}</p>
+                    <p className="text-sm font-medium text-foreground">Workspace access</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{currentPlan.headline}</p>
                   </div>
                   {plan === "premium" ? (
-                    <Crown className="text-[#7C3AED]" />
+                    <Crown className="text-primary" />
                   ) : plan === "basic" ? (
-                    <Lock className="text-[#B91C1C]" />
+                    <Lock className="text-destructive" />
                   ) : (
-                    <ShieldCheck className="text-[#0F766E]" />
+                    <ShieldCheck className="text-brand-active" />
                   )}
                 </div>
-                <p className="mt-3 text-sm leading-6 text-[#475569]">
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">
                   {currentPlan.description}
                 </p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   {planHighlights.map((item) => (
                     <div
                       key={item.label}
-                      className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white/80 p-4"
+                      className="rounded-2xl border border-border bg-card p-4"
                     >
-                      <div className="flex items-center gap-2 text-[#0F766E]">
+                      <div className="flex items-center gap-2 text-brand-active">
                         <item.icon size={16} />
-                        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
+                        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                           {item.label}
                         </span>
                       </div>
-                      <p className="mt-3 text-sm font-medium text-[#0F172A]">{item.value}</p>
+                      <p className="mt-3 text-sm font-medium text-foreground">{item.value}</p>
                     </div>
                   ))}
                 </div>
@@ -245,7 +245,7 @@ export default function WhatsAppIntegrationPage() {
             </div>
           </section>
 
-          <Alert className="rounded-[28px] border-[#FDE68A] bg-[#FFFBEB] px-5 py-4 text-[#92400E] [&>svg]:text-[#D97706]">
+          <Alert className="rounded-card border-warning/10 bg-warning/10 px-5 py-4 text-warning [&>svg]:text-warning">
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle className="text-sm font-semibold">We do not provide WhatsApp numbers.</AlertTitle>
             <AlertDescription className="text-sm leading-6">
@@ -254,17 +254,17 @@ export default function WhatsAppIntegrationPage() {
           </Alert>
 
           <section className="grid gap-6 xl:grid-cols-[1.35fr,0.65fr]">
-            <div className="rounded-[30px] border border-[rgba(15,23,42,0.08)] bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
+            <div className="rounded-card border border-border bg-card p-6 shadow-card">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0F766E]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-active">
                     Provider selection
                   </p>
-                  <h2 className="mt-2 text-2xl font-semibold text-[#0F172A]">
+                  <h2 className="mt-2 text-lg font-semibold text-foreground">
                     Choose your WhatsApp provider
                   </h2>
                 </div>
-                <p className="text-sm text-[#64748B]">Upgrade anytime to unlock more numbers and automation.</p>
+                <p className="text-sm text-muted-foreground">Upgrade anytime to unlock more numbers and automation.</p>
               </div>
 
               <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -275,32 +275,32 @@ export default function WhatsAppIntegrationPage() {
                     <div
                       key={card.id}
                       className={cn(
-                        "rounded-[28px] border border-[rgba(15,23,42,0.08)] bg-gradient-to-br p-5",
+                        "rounded-card border border-border bg-gradient-to-br p-5",
                         card.accent,
                       )}
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <div className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/80 px-3 py-1 text-xs font-semibold text-[#0F172A]">
+                          <div className="inline-flex items-center gap-2 rounded-full border border-card/70 bg-card px-3 py-1 text-xs font-semibold text-foreground">
                             {card.subtitle}
                           </div>
-                          <h3 className="mt-4 text-xl font-semibold text-[#0F172A]">
+                          <h3 className="mt-4 text-xl font-semibold text-foreground">
                             {card.title}
                           </h3>
-                          <p className="mt-2 text-sm leading-6 text-[#475569]">
+                          <p className="mt-2 text-sm leading-6 text-muted-foreground">
                             {card.description}
                           </p>
                         </div>
-                        <PlugZap className="text-[#0F766E]" />
+                        <PlugZap className="text-brand-active" />
                       </div>
 
                       <div className="mt-5 space-y-2">
                         {card.points.map((point) => (
                           <div
                             key={point}
-                            className="flex items-start gap-2 text-sm text-[#334155]"
+                            className="flex items-start gap-2 text-sm text-muted-foreground"
                           >
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#16A34A]" />
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
                             <span>{point}</span>
                           </div>
                         ))}
@@ -308,7 +308,7 @@ export default function WhatsAppIntegrationPage() {
 
                       <Button
                         type="button"
-                        className="mt-6 h-11 rounded-xl bg-[#0F766E] px-5 text-white hover:bg-[#115E59] disabled:bg-[#94A3B8]"
+                        className="mt-6 h-11 rounded-xl bg-brand-active px-5 text-primary-foreground hover:bg-success disabled:bg-muted-foreground"
                         disabled={disabled}
                         onClick={() =>
                           card.id === "meta" ? setMetaOpen(true) : setTwilioOpen(true)
@@ -322,52 +322,52 @@ export default function WhatsAppIntegrationPage() {
               </div>
             </div>
 
-            <div className="rounded-[30px] border border-[rgba(15,23,42,0.08)] bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0F766E]">
+            <div className="rounded-card border border-border bg-card p-6 shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-active">
                 Plan-aware access
               </p>
-              <h2 className="mt-2 text-2xl font-semibold text-[#0F172A]">
+              <h2 className="mt-2 text-lg font-semibold text-foreground">
                 What this workspace can do
               </h2>
               <div className="mt-5 space-y-4">
-                <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <p className="text-sm font-medium text-[#0F172A]">Basic</p>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                <div className="rounded-2xl border border-border bg-background p-4">
+                  <p className="text-sm font-medium text-foreground">Basic</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     WhatsApp integration disabled until plan upgrade.
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <p className="text-sm font-medium text-[#0F172A]">Standard</p>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                <div className="rounded-2xl border border-border bg-background p-4">
+                  <p className="text-sm font-medium text-foreground">Standard</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     One WhatsApp number and manual messaging from CRM records.
                   </p>
                 </div>
-                <div className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                  <p className="text-sm font-medium text-[#0F172A]">Premium</p>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                <div className="rounded-2xl border border-border bg-background p-4">
+                  <p className="text-sm font-medium text-foreground">Premium</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Multiple numbers, automation support, team assignment, and analytics.
                   </p>
                 </div>
               </div>
 
               {!access.enabled ? (
-                <div className="mt-5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4">
-                  <p className="font-medium text-[#991B1B]">Upgrade required</p>
-                  <p className="mt-1 text-sm text-[#B91C1C]">
+                <div className="mt-5 rounded-2xl border border-destructive/10 bg-destructive/10 p-4">
+                  <p className="font-medium text-destructive">Upgrade required</p>
+                  <p className="mt-1 text-sm text-destructive">
                     Switch to Standard or Premium before you connect a provider-owned WhatsApp number.
                   </p>
                 </div>
               ) : limitReached ? (
-                <div className="mt-5 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4">
-                  <p className="font-medium text-[#92400E]">Connection cap reached</p>
-                  <p className="mt-1 text-sm text-[#A16207]">
+                <div className="mt-5 rounded-2xl border border-warning/10 bg-warning/10 p-4">
+                  <p className="font-medium text-warning">Connection cap reached</p>
+                  <p className="mt-1 text-sm text-warning">
                     Disconnect an existing number or upgrade your plan for more capacity.
                   </p>
                 </div>
               ) : (
-                <div className="mt-5 rounded-2xl border border-[#D1FAE5] bg-[#F0FDFA] p-4">
-                  <p className="font-medium text-[#0F766E]">Ready to connect</p>
-                  <p className="mt-1 text-sm text-[#0F766E]">
+                <div className="mt-5 rounded-2xl border border-success/30 bg-success/10 p-4">
+                  <p className="font-medium text-brand-active">Ready to connect</p>
+                  <p className="mt-1 text-sm text-brand-active">
                     Your workspace can connect a provider-owned WhatsApp Business number right now.
                   </p>
                 </div>
@@ -378,14 +378,14 @@ export default function WhatsAppIntegrationPage() {
           <section className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0F766E]">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-active">
                   Connection status
                 </p>
-                <h2 className="mt-2 text-2xl font-semibold text-[#0F172A]">
+                <h2 className="mt-2 text-lg font-semibold text-foreground">
                   Active WhatsApp numbers
                 </h2>
               </div>
-              <p className="text-sm text-[#64748B]">
+              <p className="text-sm text-muted-foreground">
                 {connections.length > 0
                   ? `${connections.length} connected number${connections.length === 1 ? "" : "s"}`
                   : "No active provider connection yet"}
@@ -405,14 +405,14 @@ export default function WhatsAppIntegrationPage() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-[30px] border border-dashed border-[rgba(15,23,42,0.12)] bg-white/70 px-6 py-10 text-center shadow-[0_18px_50px_rgba(15,23,42,0.05)]">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#ECFDF5] text-[#0F766E]">
+              <div className="rounded-card border border-dashed border-border bg-card px-6 py-10 text-center shadow-card">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-brand-active">
                   <MessageSquare />
                 </div>
-                <h3 className="mt-4 text-xl font-semibold text-[#0F172A]">
+                <h3 className="mt-4 text-xl font-semibold text-foreground">
                   No WhatsApp connection yet
                 </h3>
-                <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#64748B]">
+                <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
                   Connect Meta or Twilio to activate WhatsApp messaging inside your CRM chat module. Once connected, the button on lead and client profiles becomes available instantly.
                 </p>
               </div>
@@ -420,31 +420,31 @@ export default function WhatsAppIntegrationPage() {
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[1.1fr,0.9fr]">
-            <div className="rounded-[30px] border border-[rgba(15,23,42,0.08)] bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0F766E]">
+            <div className="rounded-card border border-border bg-card p-6 shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-active">
                 Chat module preview
               </p>
               <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="text-2xl font-semibold text-[#0F172A]">
+                  <h2 className="text-lg font-semibold text-foreground">
                     Lead and client actions
                   </h2>
-                  <p className="mt-2 text-sm leading-6 text-[#64748B]">
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
                     WhatsApp only becomes clickable when a provider is connected. The same button now lives inside lead and client profile headers.
                   </p>
                 </div>
-                <Badge variant="outline" className="border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]">
+                <Badge variant="outline" className="border-success/10 bg-success/10 text-success">
                   Right-side chat panel
                 </Badge>
               </div>
 
-              <div className="mt-6 rounded-[28px] border border-[rgba(15,23,42,0.08)] bg-[linear-gradient(135deg,#F8FAFC_0%,#FFFFFF_100%)] p-5">
+              <div className="mt-6 rounded-card border border-border bg-subtle p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-semibold text-[#0F172A]">Priya Sharma</p>
-                    <p className="mt-1 text-sm text-[#64748B]">Lead • +91 98765 43210</p>
+                    <p className="text-sm font-semibold text-foreground">Priya Sharma</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Lead • +91 98765 43210</p>
                   </div>
-                  <Badge variant="outline" className="border-[#E2E8F0] bg-white text-[#475569]">
+                  <Badge variant="outline" className="border-border bg-card text-muted-foreground">
                     CRM profile actions
                   </Badge>
                 </div>
@@ -454,18 +454,18 @@ export default function WhatsAppIntegrationPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-auto rounded-lg border-[#E5E7EB] px-3 py-2 text-xs font-medium text-[#374151]"
+                    className="h-auto rounded-lg border-border px-3 py-2 text-xs font-medium text-foreground"
                   >
-                    <PhoneCall className="text-[#14B8A6]" />
+                    <PhoneCall className="text-primary" />
                     Call
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-auto rounded-lg border-[#E5E7EB] px-3 py-2 text-xs font-medium text-[#374151]"
+                    className="h-auto rounded-lg border-border px-3 py-2 text-xs font-medium text-foreground"
                   >
-                    <Mail className="text-[#14B8A6]" />
+                    <Mail className="text-primary" />
                     Email
                   </Button>
                   <WhatsAppActionButton
@@ -477,11 +477,11 @@ export default function WhatsAppIntegrationPage() {
               </div>
             </div>
 
-            <div className="rounded-[30px] border border-[rgba(15,23,42,0.08)] bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0F766E]">
+            <div className="rounded-card border border-border bg-card p-6 shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-active">
                 Smart behaviors
               </p>
-              <h2 className="mt-2 text-2xl font-semibold text-[#0F172A]">
+              <h2 className="mt-2 text-lg font-semibold text-foreground">
                 CRM-ready message handling
               </h2>
 
@@ -505,22 +505,22 @@ export default function WhatsAppIntegrationPage() {
                 ].map((item) => (
                   <div
                     key={item.title}
-                    className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4"
+                    className="rounded-2xl border border-border bg-background p-4"
                   >
                     <div className="flex items-start gap-3">
-                      <div className="rounded-2xl bg-white p-3 text-[#0F766E] shadow-sm">
+                      <div className="rounded-2xl bg-card p-3 text-brand-active shadow-sm">
                         <item.icon size={18} />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold text-[#0F172A]">{item.title}</p>
-                        <p className="mt-1 text-sm leading-6 text-[#64748B]">{item.copy}</p>
+                        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                        <p className="mt-1 text-sm leading-6 text-muted-foreground">{item.copy}</p>
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-6 rounded-[24px] border border-[rgba(15,23,42,0.08)] bg-[linear-gradient(135deg,#0F172A_0%,#134E4A_100%)] p-5 text-white">
+              <div className="mt-6 rounded-card border border-border bg-section-dark p-5 text-white">
                 <div className="flex items-center gap-2">
                   <ShieldCheck size={18} />
                   <p className="text-sm font-semibold">Provider-owned billing</p>

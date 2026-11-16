@@ -72,10 +72,10 @@ interface TakeoffPanelProps {
 // ── Constants ────────────────────────────────────────────────────────────
 
 const MATERIAL_TYPES = [
-    { value: "asphalt", label: "Asphalt Shingles", icon: "🏠", color: "bg-amber-50 text-amber-700" },
-    { value: "metal", label: "Standing Seam Metal", icon: "🔩", color: "bg-slate-50 text-slate-700" },
-    { value: "tile", label: "Concrete / Clay Tile", icon: "🧱", color: "bg-orange-50 text-orange-700" },
-    { value: "tpo", label: "TPO Membrane (Flat)", icon: "📋", color: "bg-blue-50 text-blue-700" },
+    { value: "asphalt", label: "Asphalt Shingles", icon: "🏠", color: "bg-warning text-warning" },
+    { value: "metal", label: "Standing Seam Metal", icon: "🔩", color: "bg-subtle text-body-text" },
+    { value: "tile", label: "Concrete / Clay Tile", icon: "🧱", color: "bg-warning text-warning" },
+    { value: "tpo", label: "TPO Membrane (Flat)", icon: "📋", color: "bg-info text-info" },
 ];
 
 const PITCH_OPTIONS = [
@@ -260,7 +260,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
     return (
         <div className="space-y-4">
             {/* Sub-tab navigation */}
-            <div className="flex bg-[#F1F5F9] rounded-lg p-1 gap-0.5">
+            <div className="flex bg-subtle rounded-lg p-1 gap-0.5">
                 {subTabs.map((tab) => (
                     <button
                         key={tab.id}
@@ -268,8 +268,8 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         className={cn(
                             "flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium transition-all",
                             activeSubTab === tab.id
-                                ? "bg-white text-[#0891B2] shadow-sm"
-                                : "text-[#64748B] hover:text-[#334155]"
+                                ? "bg-card text-primary shadow-sm"
+                                : "text-muted-foreground hover:text-muted-foreground"
                         )}
                     >
                         <tab.icon className="w-3.5 h-3.5" />
@@ -285,9 +285,9 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                 {activeSubTab === "measure" && (
                     <motion.div key="measure" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-4">
                         {/* Plan vs True Area */}
-                        <div className="bg-gradient-to-r from-[#0891B2]/5 to-[#22D3EE]/5 rounded-lg p-4 border border-[#0891B2]/10">
+                        <div className="bg-gradient-to-r from-primary/5 to-primary/5 rounded-lg p-4 border border-primary/10">
                             <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-sm font-semibold text-[#0F172A]">Roof Measurements</h4>
+                                <h4 className="text-sm font-semibold text-foreground">Roof Measurements</h4>
                                 <Badge variant="outline" className="text-[10px]">
                                     {estimate.measurementSource === "manual" ? "Manual Entry" :
                                         estimate.measurementSource === "ai_photo" ? "AI Photo" :
@@ -295,20 +295,20 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 </Badge>
                             </div>
                             <div className="grid grid-cols-3 gap-3">
-                                <div className="bg-white rounded-md p-3 text-center border border-[rgba(15,23,42,0.06)]">
-                                    <p className="text-[10px] text-[#94A3B8] mb-1">Plan Area</p>
-                                    <p className="text-lg font-bold text-[#0F172A]">{fmtNumber(estimate.roofAreaSqft, 0)}</p>
-                                    <p className="text-[10px] text-[#94A3B8]">sq ft</p>
+                                <div className="bg-card rounded-md p-3 text-center border border-border">
+                                    <p className="text-[10px] text-muted-foreground mb-1">Plan Area</p>
+                                    <p className="text-lg font-bold text-foreground">{fmtNumber(estimate.roofAreaSqft, 0)}</p>
+                                    <p className="text-[10px] text-muted-foreground">sq ft</p>
                                 </div>
-                                <div className="bg-white rounded-md p-3 text-center border border-[#0891B2]/20">
-                                    <p className="text-[10px] text-[#0891B2] mb-1">True Surface</p>
-                                    <p className="text-lg font-bold text-[#0891B2]">{fmtNumber(trueArea, 0)}</p>
-                                    <p className="text-[10px] text-[#94A3B8]">sq ft ({fmtNumber(multiplier, 3)}×)</p>
+                                <div className="bg-card rounded-md p-3 text-center border border-primary/20">
+                                    <p className="text-[10px] text-primary mb-1">True Surface</p>
+                                    <p className="text-lg font-bold text-primary">{fmtNumber(trueArea, 0)}</p>
+                                    <p className="text-[10px] text-muted-foreground">sq ft ({fmtNumber(multiplier, 3)}×)</p>
                                 </div>
-                                <div className="bg-white rounded-md p-3 text-center border border-[rgba(15,23,42,0.06)]">
-                                    <p className="text-[10px] text-[#94A3B8] mb-1">Confidence</p>
-                                    <p className="text-lg font-bold text-green-600">{estimate.confidence}%</p>
-                                    <p className="text-[10px] text-[#94A3B8]">{estimate.aiModel}</p>
+                                <div className="bg-card rounded-md p-3 text-center border border-border">
+                                    <p className="text-[10px] text-muted-foreground mb-1">Confidence</p>
+                                    <p className="text-lg font-bold text-success">{estimate.confidence}%</p>
+                                    <p className="text-[10px] text-muted-foreground">{estimate.aiModel}</p>
                                 </div>
                             </div>
                         </div>
@@ -316,7 +316,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         {/* Pitch & Roof Type selectors */}
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B] mb-1.5 block">Roof Pitch</Label>
+                                <Label className="text-xs text-muted-foreground mb-1.5 block">Roof Pitch</Label>
                                 <Select value={pitch} onValueChange={setPitch}>
                                     <SelectTrigger className="h-9 text-sm">
                                         <SelectValue />
@@ -329,7 +329,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 </Select>
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B] mb-1.5 block">Roof Type</Label>
+                                <Label className="text-xs text-muted-foreground mb-1.5 block">Roof Type</Label>
                                 <Select value={roofType} onValueChange={setRoofType}>
                                     <SelectTrigger className="h-9 text-sm">
                                         <SelectValue />
@@ -345,7 +345,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
 
                         <div className="grid grid-cols-3 gap-3">
                             <div>
-                                <Label className="text-xs text-[#64748B] mb-1.5 block">Stories</Label>
+                                <Label className="text-xs text-muted-foreground mb-1.5 block">Stories</Label>
                                 <Select value={String(stories)} onValueChange={(v) => setStories(Number(v))}>
                                     <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -356,7 +356,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 </Select>
                             </div>
                             <div>
-                                <Label className="text-xs text-[#64748B] mb-1.5 block">Existing Layers</Label>
+                                <Label className="text-xs text-muted-foreground mb-1.5 block">Existing Layers</Label>
                                 <Select value={String(layers)} onValueChange={(v) => setLayers(Number(v))}>
                                     <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -372,16 +372,16 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                         type="checkbox"
                                         checked={tearOff}
                                         onChange={(e) => setTearOff(e.target.checked)}
-                                        className="w-4 h-4 rounded border-gray-300 text-[#0891B2] focus:ring-[#0891B2]"
+                                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary"
                                     />
-                                    <span className="text-xs text-[#475569]">Tear-off needed</span>
+                                    <span className="text-xs text-muted-foreground">Tear-off needed</span>
                                 </label>
                             </div>
                         </div>
 
                         <Button
                             onClick={() => setActiveSubTab("takeoff")}
-                            className="w-full bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                            className="w-full bg-primary hover:bg-brand-active text-primary-foreground"
                         >
                             Continue to Takeoff <ArrowRight className="ml-2 w-4 h-4" />
                         </Button>
@@ -395,7 +395,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                     <motion.div key="takeoff" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-4">
                         {/* Material type selector */}
                         <div>
-                            <Label className="text-xs text-[#64748B] mb-2 block">Material Type</Label>
+                            <Label className="text-xs text-muted-foreground mb-2 block">Material Type</Label>
                             <div className="grid grid-cols-2 gap-2">
                                 {MATERIAL_TYPES.map(mt => (
                                     <button
@@ -404,12 +404,12 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                         className={cn(
                                             "p-3 rounded-lg border-2 text-left transition-all",
                                             selectedMaterialType === mt.value
-                                                ? "border-[#0891B2] bg-[#0891B2]/5"
-                                                : "border-transparent bg-[#F8FAFC] hover:bg-[#F1F5F9]"
+                                                ? "border-primary bg-primary/5"
+                                                : "border-transparent bg-background hover:bg-subtle"
                                         )}
                                     >
                                         <span className="text-lg mr-2">{mt.icon}</span>
-                                        <span className="text-xs font-medium text-[#334155]">{mt.label}</span>
+                                        <span className="text-xs font-medium text-muted-foreground">{mt.label}</span>
                                     </button>
                                 ))}
                             </div>
@@ -418,7 +418,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         {/* Waste factor slider */}
                         <div>
                             <div className="flex justify-between items-center mb-2">
-                                <Label className="text-xs text-[#64748B]">Waste Factor</Label>
+                                <Label className="text-xs text-muted-foreground">Waste Factor</Label>
                                 <Badge variant="outline" className="text-xs">{wasteFactor}%</Badge>
                             </div>
                             <Slider
@@ -429,7 +429,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 step={1}
                                 className="w-full"
                             />
-                            <div className="flex justify-between text-[10px] text-[#94A3B8] mt-1">
+                            <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                                 <span>5% (simple)</span>
                                 <span>15% (avg)</span>
                                 <span>30% (complex)</span>
@@ -440,7 +440,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         <Button
                             onClick={handleGenerateTakeoff}
                             disabled={generatingTakeoff}
-                            className="w-full bg-[#0891B2] hover:bg-[#0891B2]/90 text-white font-medium"
+                            className="w-full bg-primary hover:bg-brand-active text-primary-foreground font-medium"
                         >
                             {generatingTakeoff ? (
                                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Calculating...</>
@@ -453,8 +453,8 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         {currentTakeoff && (
                             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <h4 className="text-sm font-semibold text-[#0F172A]">{currentTakeoff.scenarioName}</h4>
-                                    <Badge className="bg-[#0891B2]/10 text-[#0891B2] text-[10px]">
+                                    <h4 className="text-sm font-semibold text-foreground">{currentTakeoff.scenarioName}</h4>
+                                    <Badge className="bg-primary/10 text-primary text-[10px]">
                                         {currentTakeoff.items.length} items
                                     </Badge>
                                 </div>
@@ -462,11 +462,11 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 <div className="border rounded-lg overflow-hidden">
                                     <Table>
                                         <TableHeader>
-                                            <TableRow className="bg-[#F8FAFC]">
-                                                <TableHead className="text-[10px] font-semibold text-[#64748B]">Material</TableHead>
-                                                <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Qty</TableHead>
-                                                <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Unit $</TableHead>
-                                                <TableHead className="text-[10px] font-semibold text-[#64748B] text-right">Total</TableHead>
+                                            <TableRow className="bg-background">
+                                                <TableHead className="text-[10px] font-semibold text-muted-foreground">Material</TableHead>
+                                                <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Qty</TableHead>
+                                                <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Unit $</TableHead>
+                                                <TableHead className="text-[10px] font-semibold text-muted-foreground text-right">Total</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -474,19 +474,19 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                                 <TableRow key={i} className="text-xs">
                                                     <TableCell className="py-2">
                                                         <div>
-                                                            <p className="font-medium text-[#334155]">{item.description}</p>
-                                                            <p className="text-[10px] text-[#94A3B8]">
+                                                            <p className="font-medium text-muted-foreground">{item.description}</p>
+                                                            <p className="text-[10px] text-muted-foreground">
                                                                 {item.category} · +{item.wasteFactor}% waste
                                                             </p>
                                                         </div>
                                                     </TableCell>
-                                                    <TableCell className="text-right text-[#475569]">
+                                                    <TableCell className="text-right text-muted-foreground">
                                                         {fmtNumber(item.totalQuantity, 0)} {item.unit}
                                                     </TableCell>
-                                                    <TableCell className="text-right text-[#475569]">
+                                                    <TableCell className="text-right text-muted-foreground">
                                                         {fmtCurrency(item.unitPrice)}
                                                     </TableCell>
-                                                    <TableCell className="text-right font-medium text-[#0F172A]">
+                                                    <TableCell className="text-right font-medium text-foreground">
                                                         {fmtCurrency(item.totalPrice)}
                                                     </TableCell>
                                                 </TableRow>
@@ -496,34 +496,34 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 </div>
 
                                 {/* Cost summary */}
-                                <div className="bg-[#F8FAFC] rounded-lg p-3 space-y-2 text-xs">
-                                    <div className="flex justify-between text-[#64748B]">
+                                <div className="bg-background rounded-lg p-3 space-y-2 text-xs">
+                                    <div className="flex justify-between text-muted-foreground">
                                         <span>Materials</span>
                                         <span>{fmtCurrency(currentTakeoff.materialCost)}</span>
                                     </div>
-                                    <div className="flex justify-between text-[#64748B]">
+                                    <div className="flex justify-between text-muted-foreground">
                                         <span>Accessories</span>
                                         <span>{fmtCurrency(currentTakeoff.accessoryCost)}</span>
                                     </div>
-                                    <div className="flex justify-between text-[#64748B]">
+                                    <div className="flex justify-between text-muted-foreground">
                                         <span>Labor ({fmtNumber(currentTakeoff.laborHours)} hrs)</span>
                                         <span>{fmtCurrency(currentTakeoff.laborCost)}</span>
                                     </div>
                                     {currentTakeoff.tearOffCost > 0 && (
-                                        <div className="flex justify-between text-[#64748B]">
+                                        <div className="flex justify-between text-muted-foreground">
                                             <span>Tear-off</span>
                                             <span>{fmtCurrency(currentTakeoff.tearOffCost)}</span>
                                         </div>
                                     )}
-                                    <div className="border-t border-[rgba(15,23,42,0.08)] pt-2 flex justify-between text-[#475569] font-medium">
+                                    <div className="border-t border-border pt-2 flex justify-between text-muted-foreground font-medium">
                                         <span>Subtotal</span>
                                         <span>{fmtCurrency(currentTakeoff.subtotal)}</span>
                                     </div>
-                                    <div className="flex justify-between text-green-600 font-medium">
+                                    <div className="flex justify-between text-success font-medium">
                                         <span>Profit ({currentTakeoff.markupPercent}% markup)</span>
                                         <span>+{fmtCurrency(currentTakeoff.profit)}</span>
                                     </div>
-                                    <div className="border-t border-[rgba(15,23,42,0.08)] pt-2 flex justify-between text-[#0F172A] font-bold text-sm">
+                                    <div className="border-t border-border pt-2 flex justify-between text-foreground font-bold text-sm">
                                         <span>Total Price</span>
                                         <span>{fmtCurrency(currentTakeoff.totalPrice)}</span>
                                     </div>
@@ -539,13 +539,13 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                 {activeSubTab === "price" && (
                     <motion.div key="price" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-4">
                         {/* Markup slider */}
-                        <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-100">
+                        <div className="bg-gradient-to-r from-success to-success rounded-lg p-4 border border-success">
                             <div className="flex justify-between items-center mb-3">
-                                <h4 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
-                                    <TrendingUp className="w-4 h-4 text-green-600" />
+                                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                                    <TrendingUp className="w-4 h-4 text-success" />
                                     Markup & Profit
                                 </h4>
-                                <Badge variant="outline" className="text-xs bg-white">{markupPercent}%</Badge>
+                                <Badge variant="outline" className="text-xs bg-card">{markupPercent}%</Badge>
                             </div>
                             <Slider
                                 value={[markupPercent]}
@@ -555,7 +555,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                 step={1}
                                 className="w-full"
                             />
-                            <div className="flex justify-between text-[10px] text-[#94A3B8] mt-1">
+                            <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
                                 <span>0% (cost)</span>
                                 <span>20% (standard)</span>
                                 <span>60% (premium)</span>
@@ -563,10 +563,10 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         </div>
 
                         {/* Labor calculator */}
-                        <div className="bg-white rounded-lg p-4 border border-[rgba(15,23,42,0.06)]">
+                        <div className="bg-card rounded-lg p-4 border border-border">
                             <div className="flex items-center justify-between mb-3">
-                                <h4 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
-                                    <Hammer className="w-4 h-4 text-[#0891B2]" />
+                                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                                    <Hammer className="w-4 h-4 text-primary" />
                                     Labor Calculator
                                 </h4>
                                 <Button
@@ -583,28 +583,28 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                             {laborResult && (
                                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-2 text-xs">
                                     <div className="grid grid-cols-2 gap-2">
-                                        <div className="bg-[#F8FAFC] rounded-md p-2.5 text-center">
-                                            <p className="text-[10px] text-[#94A3B8]">Crew Hours</p>
-                                            <p className="text-sm font-bold text-[#0F172A]">{laborResult.crewHours}h</p>
+                                        <div className="bg-background rounded-md p-2.5 text-center">
+                                            <p className="text-[10px] text-muted-foreground">Crew Hours</p>
+                                            <p className="text-sm font-bold text-foreground">{laborResult.crewHours}h</p>
                                         </div>
-                                        <div className="bg-[#F8FAFC] rounded-md p-2.5 text-center">
-                                            <p className="text-[10px] text-[#94A3B8]">Rate / sqft</p>
-                                            <p className="text-sm font-bold text-[#0F172A]">{fmtCurrency(laborResult.laborRatePerSqft)}</p>
+                                        <div className="bg-background rounded-md p-2.5 text-center">
+                                            <p className="text-[10px] text-muted-foreground">Rate / sqft</p>
+                                            <p className="text-sm font-bold text-foreground">{fmtCurrency(laborResult.laborRatePerSqft)}</p>
                                         </div>
                                     </div>
-                                    <div className="flex justify-between bg-[#F8FAFC] rounded-md p-2.5">
-                                        <span className="text-[#64748B]">Install Labor</span>
-                                        <span className="font-medium text-[#0F172A]">{fmtCurrency(laborResult.laborCost)}</span>
+                                    <div className="flex justify-between bg-background rounded-md p-2.5">
+                                        <span className="text-muted-foreground">Install Labor</span>
+                                        <span className="font-medium text-foreground">{fmtCurrency(laborResult.laborCost)}</span>
                                     </div>
                                     {laborResult.tearOff && (
-                                        <div className="flex justify-between bg-orange-50 rounded-md p-2.5">
-                                            <span className="text-orange-700">Tear-off + disposal</span>
-                                            <span className="font-medium text-orange-700">{fmtCurrency(laborResult.tearOff.total)}</span>
+                                        <div className="flex justify-between bg-warning rounded-md p-2.5">
+                                            <span className="text-warning">Tear-off + disposal</span>
+                                            <span className="font-medium text-warning">{fmtCurrency(laborResult.tearOff.total)}</span>
                                         </div>
                                     )}
-                                    <div className="flex justify-between bg-[#0891B2]/5 rounded-md p-2.5 font-semibold">
-                                        <span className="text-[#0891B2]">Total Labor</span>
-                                        <span className="text-[#0891B2]">{fmtCurrency(laborResult.grossTotalLabor)}</span>
+                                    <div className="flex justify-between bg-primary/5 rounded-md p-2.5 font-semibold">
+                                        <span className="text-primary">Total Labor</span>
+                                        <span className="text-primary">{fmtCurrency(laborResult.grossTotalLabor)}</span>
                                     </div>
                                 </motion.div>
                             )}
@@ -612,27 +612,27 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
 
                         {/* Saved takeoffs */}
                         {savedTakeoffs.length > 0 && (
-                            <div className="bg-white rounded-lg p-4 border border-[rgba(15,23,42,0.06)]">
-                                <h4 className="text-sm font-semibold text-[#0F172A] mb-3 flex items-center gap-2">
-                                    <Package className="w-4 h-4 text-[#0891B2]" />
+                            <div className="bg-card rounded-lg p-4 border border-border">
+                                <h4 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+                                    <Package className="w-4 h-4 text-primary" />
                                     Saved Takeoffs
                                 </h4>
                                 <div className="space-y-2">
                                     {savedTakeoffs.map(t => (
-                                        <div key={t.id} className="flex items-center justify-between p-2.5 bg-[#F8FAFC] rounded-md">
+                                        <div key={t.id} className="flex items-center justify-between p-2.5 bg-background rounded-md">
                                             <div>
-                                                <p className="text-xs font-medium text-[#334155]">{t.scenarioName}</p>
-                                                <p className="text-[10px] text-[#94A3B8]">
+                                                <p className="text-xs font-medium text-muted-foreground">{t.scenarioName}</p>
+                                                <p className="text-[10px] text-muted-foreground">
                                                     {t.items?.length || 0} items · {t.wasteFactor}% waste
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                <span className="text-sm font-bold text-[#0F172A]">{fmtCurrency(t.totalPrice || 0)}</span>
+                                                <span className="text-sm font-bold text-foreground">{fmtCurrency(t.totalPrice || 0)}</span>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
                                                     onClick={() => handleDeleteTakeoff(t.id)}
-                                                    className="h-7 w-7 p-0 text-red-400 hover:text-red-600"
+                                                    className="h-7 w-7 p-0 text-destructive hover:text-destructive"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                 </Button>
@@ -651,7 +651,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                 {activeSubTab === "compare" && (
                     <motion.div key="compare" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} className="space-y-4">
                         <div>
-                            <Label className="text-xs text-[#64748B] mb-2 block">Select Materials to Compare</Label>
+                            <Label className="text-xs text-muted-foreground mb-2 block">Select Materials to Compare</Label>
                             <div className="grid grid-cols-2 gap-2">
                                 {MATERIAL_TYPES.map(mt => (
                                     <button
@@ -660,12 +660,12 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                         className={cn(
                                             "p-2.5 rounded-lg border-2 text-left text-xs transition-all flex items-center gap-2",
                                             selectedScenarios.includes(mt.value)
-                                                ? "border-[#0891B2] bg-[#0891B2]/5"
-                                                : "border-transparent bg-[#F8FAFC]"
+                                                ? "border-primary bg-primary/5"
+                                                : "border-transparent bg-background"
                                         )}
                                     >
                                         {selectedScenarios.includes(mt.value) && (
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-[#0891B2]" />
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
                                         )}
                                         <span>{mt.icon} {mt.label}</span>
                                     </button>
@@ -676,7 +676,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                         <Button
                             onClick={handleGenerateScenarios}
                             disabled={generatingScenarios || selectedScenarios.length < 2}
-                            className="w-full bg-[#0891B2] hover:bg-[#0891B2]/90 text-white font-medium"
+                            className="w-full bg-primary hover:bg-brand-active text-primary-foreground font-medium"
                         >
                             {generatingScenarios ? (
                                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Comparing...</>
@@ -698,34 +698,34 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                             transition={{ delay: i * 0.1 }}
                                             className={cn(
                                                 "rounded-lg p-4 border-2 transition-all",
-                                                isLowest ? "border-green-300 bg-green-50/50" : "border-[rgba(15,23,42,0.06)] bg-white"
+                                                isLowest ? "border-success bg-success/50" : "border-border bg-card"
                                             )}
                                         >
                                             <div className="flex items-center justify-between mb-3">
                                                 <div className="flex items-center gap-2">
-                                                    <h4 className="text-sm font-bold text-[#0F172A]">{s.scenarioName}</h4>
+                                                    <h4 className="text-sm font-bold text-foreground">{s.scenarioName}</h4>
                                                     {isLowest && (
-                                                        <Badge className="bg-green-100 text-green-700 text-[10px]">Best Value</Badge>
+                                                        <Badge className="bg-success text-success text-[10px]">Best Value</Badge>
                                                     )}
                                                 </div>
-                                                <span className="text-lg font-bold text-[#0891B2]">{fmtCurrency(s.totalPrice)}</span>
+                                                <span className="text-lg font-bold text-primary">{fmtCurrency(s.totalPrice)}</span>
                                             </div>
                                             <div className="grid grid-cols-4 gap-2 text-center text-[10px]">
-                                                <div className="bg-[#F8FAFC] rounded p-1.5">
-                                                    <p className="text-[#94A3B8]">Material</p>
-                                                    <p className="font-semibold text-[#334155]">{fmtCurrency(s.materialCost)}</p>
+                                                <div className="bg-background rounded p-1.5">
+                                                    <p className="text-muted-foreground">Material</p>
+                                                    <p className="font-semibold text-muted-foreground">{fmtCurrency(s.materialCost)}</p>
                                                 </div>
-                                                <div className="bg-[#F8FAFC] rounded p-1.5">
-                                                    <p className="text-[#94A3B8]">Labor</p>
-                                                    <p className="font-semibold text-[#334155]">{fmtCurrency(s.laborCost)}</p>
+                                                <div className="bg-background rounded p-1.5">
+                                                    <p className="text-muted-foreground">Labor</p>
+                                                    <p className="font-semibold text-muted-foreground">{fmtCurrency(s.laborCost)}</p>
                                                 </div>
-                                                <div className="bg-[#F8FAFC] rounded p-1.5">
-                                                    <p className="text-[#94A3B8]">Profit</p>
-                                                    <p className="font-semibold text-green-600">+{fmtCurrency(s.profit)}</p>
+                                                <div className="bg-background rounded p-1.5">
+                                                    <p className="text-muted-foreground">Profit</p>
+                                                    <p className="font-semibold text-success">+{fmtCurrency(s.profit)}</p>
                                                 </div>
-                                                <div className="bg-[#F8FAFC] rounded p-1.5">
-                                                    <p className="text-[#94A3B8]">Items</p>
-                                                    <p className="font-semibold text-[#334155]">{s.items.length}</p>
+                                                <div className="bg-background rounded p-1.5">
+                                                    <p className="text-muted-foreground">Items</p>
+                                                    <p className="font-semibold text-muted-foreground">{s.items.length}</p>
                                                 </div>
                                             </div>
                                         </motion.div>

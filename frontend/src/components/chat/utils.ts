@@ -41,10 +41,10 @@ export const formatFullTime = (date: Date): string => {
 
 export const getStatusColor = (status: User["status"]): string => {
   const colors = {
-    online: "bg-green-500",
-    away: "bg-yellow-500",
-    busy: "bg-red-500",
-    offline: "bg-gray-400",
+    online: "bg-success",
+    away: "bg-warning",
+    busy: "bg-destructive",
+    offline: "bg-muted-foreground",
   };
   return colors[status];
 };

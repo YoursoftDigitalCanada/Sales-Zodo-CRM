@@ -111,9 +111,9 @@ function copyText(text: string, toast: ReturnType<typeof useToast>["toast"], lab
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-[rgba(15,23,42,0.08)] bg-white p-3 dark:border-white/10 dark:bg-slate-950">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-[#64748B] dark:text-slate-400">{label}</div>
-      <div className="mt-1 truncate text-lg font-semibold text-[#0F172A] dark:text-slate-100">{value}</div>
+    <div className="rounded-card border border-border bg-card p-3">
+      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="mt-1 truncate text-lg font-semibold text-foreground">{value}</div>
     </div>
   );
 }
@@ -121,15 +121,15 @@ function Metric({ label, value }: { label: string; value: string }) {
 function NumberField({ label, value, onChange, suffix }: { label: string; value: string; onChange: (value: string) => void; suffix?: string }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-[#64748B] dark:text-slate-400">{label}</Label>
+      <Label className="text-xs text-muted-foreground">{label}</Label>
       <div className="relative">
         <Input
           type="number"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-10 rounded-md border-[rgba(15,23,42,0.08)] bg-white pr-10 text-sm dark:border-white/10 dark:bg-slate-950"
+          className="h-10 rounded-md border-border bg-card pr-10 text-sm"
         />
-        {suffix ? <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#64748B]">{suffix}</span> : null}
+        {suffix ? <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{suffix}</span> : null}
       </div>
     </div>
   );
@@ -289,9 +289,9 @@ export function GlobalFloatingCalculator() {
       <button
         type="button"
         onClick={restoreCalculator}
-        className="fixed bottom-6 right-6 z-[9999] flex h-12 items-center gap-2 rounded-md border border-[#0891B2]/20 bg-white px-4 text-sm font-semibold text-[#0F172A] shadow-xl transition hover:bg-[#ECFEFF] dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+        className="fixed bottom-6 right-6 z-[9999] flex h-12 items-center gap-2 rounded-md border border-primary/20 bg-card px-4 text-sm font-semibold text-foreground shadow-pop transition hover:bg-brand-hover"
       >
-        <Calculator size={18} className="text-[#0891B2]" />
+        <Calculator size={18} className="text-primary" />
         Calculator
       </button>
     );
@@ -316,12 +316,12 @@ export function GlobalFloatingCalculator() {
       }}
       className="z-[9999]"
     >
-      <section className="flex h-full flex-col overflow-hidden rounded-md border border-[rgba(15,23,42,0.10)] bg-[#F8FAFC] shadow-2xl dark:border-white/10 dark:bg-slate-900">
-        <header className="calculator-drag-handle flex h-12 cursor-move items-center justify-between border-b border-[rgba(15,23,42,0.08)] bg-white px-3 dark:border-white/10 dark:bg-slate-950">
+      <section className="flex h-full flex-col overflow-hidden rounded-md border border-border bg-background shadow-panel">
+        <header className="calculator-drag-handle flex h-12 cursor-move items-center justify-between border-b border-border bg-card px-3">
           <div className="flex min-w-0 items-center gap-2">
-            <Calculator size={18} className="text-[#0891B2]" />
-            <div className="truncate text-sm font-semibold text-[#0F172A] dark:text-slate-100">Sales Calculator</div>
-            <GripHorizontal size={14} className="text-[#94A3B8]" />
+            <Calculator size={18} className="text-primary" />
+            <div className="truncate text-sm font-semibold text-foreground">Sales Calculator</div>
+            <GripHorizontal size={14} className="text-muted-foreground" />
           </div>
           <div className="flex items-center gap-1">
             <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={togglePinned} title={pinned ? "Unpin" : "Pin to screen"}>
@@ -340,9 +340,9 @@ export function GlobalFloatingCalculator() {
         </header>
 
         <Tabs value={mode} onValueChange={(value) => setMode(value as CalculatorMode)} className="flex min-h-0 flex-1 flex-col">
-          <div className="border-b border-[rgba(15,23,42,0.08)] bg-white p-2 dark:border-white/10 dark:bg-slate-950">
+          <div className="border-b border-border bg-card p-2">
             <ScrollArea className="w-full whitespace-nowrap">
-              <TabsList className="h-9 justify-start rounded-md bg-[#F1F5F9] p-1 dark:bg-slate-800">
+              <TabsList className="h-9 justify-start rounded-md bg-subtle p-1">
                 {modeLabels.map((item) => (
                   <TabsTrigger key={item.value} value={item.value} className="rounded-md px-3 text-xs">
                     {item.label}
@@ -356,9 +356,9 @@ export function GlobalFloatingCalculator() {
             {(["standard", "scientific"] as CalculatorMode[]).map((tab) => (
               <TabsContent key={tab} value={tab} className="m-0 h-full">
                 <div className="flex h-full flex-col p-3">
-                  <div className="rounded-md border border-[rgba(15,23,42,0.08)] bg-white p-3 text-right dark:border-white/10 dark:bg-slate-950">
-                    <div className="min-h-6 truncate text-sm text-[#64748B] dark:text-slate-400">{expression || "0"}</div>
-                    <div className="truncate text-3xl font-semibold text-[#0F172A] dark:text-slate-100">{display}</div>
+                  <div className="rounded-card border border-border bg-card p-3 text-right">
+                    <div className="min-h-6 truncate text-sm text-muted-foreground">{expression || "0"}</div>
+                    <div className="truncate text-3xl font-semibold text-foreground">{display}</div>
                   </div>
                   <div className="mt-3 grid grid-cols-4 gap-2">
                     {tab === "scientific" ? ["sin(", "cos(", "tan(", "log(", "ln(", "sqrt(", "^", "!", "(", ")", "π", "MR"].map((token) => (
@@ -371,7 +371,7 @@ export function GlobalFloatingCalculator() {
                         key={token}
                         type="button"
                         variant={token === "=" ? "default" : "outline"}
-                        className={cn("h-11 rounded-md", token === "=" && "bg-[#0891B2] text-white hover:bg-[#0891B2]/90")}
+                        className={cn("h-11 rounded-md", token === "=" && "bg-primary text-primary-foreground hover:bg-brand-active")}
                         onClick={() => {
                           if (token === "=") return calculate();
                           if (token === "C") {
@@ -426,9 +426,9 @@ export function GlobalFloatingCalculator() {
           </div>
         </Tabs>
 
-        <footer className="border-t border-[rgba(15,23,42,0.08)] bg-white p-2 dark:border-white/10 dark:bg-slate-950">
+        <footer className="border-t border-border bg-card p-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 text-xs text-[#64748B]">
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <History size={14} />
               {history.length}/100 history
             </div>
@@ -437,13 +437,13 @@ export function GlobalFloatingCalculator() {
               Clear
             </Button>
           </div>
-          <ScrollArea className="mt-2 h-28 rounded-md border border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] dark:border-white/10 dark:bg-slate-900">
-            <div className="divide-y divide-[rgba(15,23,42,0.06)] dark:divide-white/10">
+          <ScrollArea className="mt-2 h-28 rounded-md border border-border bg-background">
+            <div className="divide-y divide-border dark:divide-white/10">
               {history.length ? history.map((entry) => (
                 <div key={entry.id} className="grid grid-cols-[1fr_auto] gap-2 p-2 text-xs">
                   <button type="button" className="min-w-0 text-left" onClick={() => { setExpression(entry.result); setDisplay(entry.result); }}>
-                    <div className="truncate text-[#0F172A] dark:text-slate-100">{entry.expression}</div>
-                    <div className="truncate font-semibold text-[#0891B2]">{entry.result}</div>
+                    <div className="truncate text-foreground">{entry.expression}</div>
+                    <div className="truncate font-semibold text-primary">{entry.result}</div>
                   </button>
                   <div className="flex items-center gap-1">
                     <Button type="button" variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={() => copyText(entry.result, toast, "Result copied")}>
@@ -454,7 +454,7 @@ export function GlobalFloatingCalculator() {
                     </Button>
                   </div>
                 </div>
-              )) : <div className="p-4 text-center text-xs text-[#64748B]">No calculations yet.</div>}
+              )) : <div className="p-4 text-center text-xs text-muted-foreground">No calculations yet.</div>}
             </div>
           </ScrollArea>
         </footer>

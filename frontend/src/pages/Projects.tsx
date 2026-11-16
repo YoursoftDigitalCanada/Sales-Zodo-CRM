@@ -134,12 +134,12 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    navy: { bg: "bg-[#F8FAFC]", light: "bg-[#F8FAFC]/10", text: "text-[#0F172A]" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-emerald-500", light: "bg-emerald-500/10", text: "text-emerald-500" },
-    red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
+    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
   };
 
   const colors = colorClasses[color];
@@ -150,15 +150,15 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{value}</p>
-          <p className="text-xs text-[#475569] mt-1">{subtitle}</p>
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
@@ -167,7 +167,7 @@ const StatCard = ({
           {trend !== undefined && (
             <div className={cn(
               "flex items-center gap-1 text-xs font-medium",
-              trend >= 0 ? "text-emerald-600" : "text-red-600"
+              trend >= 0 ? "text-success" : "text-destructive"
             )}>
               {trend >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
               {Math.abs(trend)}%
@@ -221,8 +221,8 @@ const ProjectRow = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className={cn(
-        "group hover:bg-[#F8FAFC]/80 transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-        isSelected && "bg-[#0891B2]/5"
+        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
+        isSelected && "bg-primary/5"
       )}
       onClick={onView}
     >
@@ -231,7 +231,7 @@ const ProjectRow = ({
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
-          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </td>
 
@@ -239,27 +239,27 @@ const ProjectRow = ({
       <td className="py-4 px-4">
         <div className="flex items-center gap-3">
           <div className="relative">
-            <div className="w-10 h-10 rounded-md bg-[#F1F5F9]/70 flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+            <div className="w-10 h-10 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold text-sm">
               {getInitials(project.name || "P")}
             </div>
             <div
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white",
-                stage === "completed" || stage === "invoiced" ? "bg-emerald-500" :
-                stage === "production" ? "bg-[#0891B2]" :
-                "bg-slate-400"
+                "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card",
+                stage === "completed" || stage === "invoiced" ? "bg-success" :
+                stage === "production" ? "bg-primary" :
+                "bg-muted-foreground"
               )}
             />
           </div>
           <div>
-            <div className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+            <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
               {project.name}
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#475569]">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
               {clientName && (
                 <>
-                  <Building2 size={12} className="text-[#0891B2]" />
-                  <span className="font-medium text-[#0F172A]">{clientName}</span>
+                  <Building2 size={12} className="text-primary" />
+                  <span className="font-medium text-foreground">{clientName}</span>
                   <span>•</span>
                 </>
               )}
@@ -285,10 +285,10 @@ const ProjectRow = ({
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
           priorityLabel === "High"
-            ? "bg-red-100 text-red-700"
+            ? "bg-destructive text-destructive"
             : priorityLabel === "Medium"
-            ? "bg-[#D97706]/10 text-[#D97706]"
-            : "bg-[#F1F5F9] text-[#475569]"
+            ? "bg-warning/10 text-warning"
+            : "bg-subtle text-muted-foreground"
         )}>
           {priorityLabel}
         </span>
@@ -296,28 +296,28 @@ const ProjectRow = ({
 
       {/* Contract Value */}
       <td className="py-4 px-4">
-        <span className="font-medium text-[#0F172A]">{formatCurrency(contractVal)}</span>
+        <span className="font-medium text-foreground">{formatCurrency(contractVal)}</span>
       </td>
 
       {/* Profit */}
       <td className="py-4 px-4">
-        <span className={cn("font-semibold", profit > 0 ? "text-emerald-600" : profit < 0 ? "text-red-600" : "text-[#475569]")}>
+        <span className={cn("font-semibold", profit > 0 ? "text-success" : profit < 0 ? "text-destructive" : "text-muted-foreground")}>
           {formatCurrency(profit)}
         </span>
       </td>
 
       {/* Site */}
       <td className="py-4 px-4">
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <MapPin size={14} className="text-[#475569] shrink-0" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <MapPin size={14} className="text-muted-foreground shrink-0" />
           <span className="truncate max-w-[140px]">{site || "-"}</span>
         </div>
       </td>
 
       {/* Due Date */}
       <td className="py-4 px-4">
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <Calendar size={14} className="text-[#475569]" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Calendar size={14} className="text-muted-foreground" />
           <span>{formatTimelineDate(dueDate)}</span>
         </div>
       </td>
@@ -325,13 +325,13 @@ const ProjectRow = ({
       {/* Progress */}
       <td className="py-4 px-4">
         <div className="flex items-center gap-2">
-          <div className="w-16 h-1.5 bg-[#F1F5F9] rounded-full overflow-hidden">
+          <div className="w-16 h-1.5 bg-subtle rounded-full overflow-hidden">
             <div
-              className={cn("h-full rounded-full", progress >= 100 ? "bg-emerald-500" : "bg-[#0891B2]")}
+              className={cn("h-full rounded-full", progress >= 100 ? "bg-success" : "bg-primary")}
               style={{ width: `${Math.min(progress, 100)}%` }}
             />
           </div>
-          <span className="text-xs text-[#475569] font-medium">{progress}%</span>
+          <span className="text-xs text-muted-foreground font-medium">{progress}%</span>
         </div>
       </td>
 
@@ -342,7 +342,7 @@ const ProjectRow = ({
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={onView}
-            className="p-2 rounded-md hover:bg-[#0891B2]/10 text-[#0891B2] transition-colors"
+            className="p-2 rounded-md hover:bg-primary/10 text-primary transition-colors"
             title="View"
           >
             <Eye size={16} />
@@ -352,7 +352,7 @@ const ProjectRow = ({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={onEdit}
-              className="p-2 rounded-md hover:bg-[#D97706]/10 text-[#D97706] transition-colors"
+              className="p-2 rounded-md hover:bg-warning/10 text-warning transition-colors"
               title="Edit"
             >
               <Pencil size={16} />
@@ -360,7 +360,7 @@ const ProjectRow = ({
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors">
+              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
                 <MoreVertical size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -376,7 +376,7 @@ const ProjectRow = ({
               {canDelete ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50" onClick={onDelete}>
+                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive focus:bg-destructive" onClick={onDelete}>
                     <Trash2 size={14} className="mr-2" /> Archive
                   </DropdownMenuItem>
                 </>
@@ -432,9 +432,9 @@ const ProjectCard = ({
       exit={{ opacity: 0, scale: 0.9 }}
       whileHover={{ y: -4 }}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 cursor-pointer group",
-        "hover:border-[#22D3EE]/30 hover:shadow-lg transition-all",
-        isSelected && "border-[#22D3EE] bg-[#0891B2]/5"
+        "bg-card rounded-card border border-border p-5 cursor-pointer group",
+        "hover:border-primary/30 hover:shadow-lg transition-all",
+        isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
     >
@@ -445,18 +445,18 @@ const ProjectCard = ({
             checked={isSelected}
             onCheckedChange={onSelect}
             onClick={(e) => e.stopPropagation()}
-            className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+            className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
           />
           <div className="relative">
-            <div className="w-12 h-12 rounded-md bg-[#F1F5F9]/70 flex items-center justify-center text-[#0F172A] font-semibold">
+            <div className="w-12 h-12 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold">
               {getInitials(project.name || "P")}
             </div>
             <div
               className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white",
-                stage === "completed" || stage === "invoiced" ? "bg-emerald-500" :
-                stage === "production" ? "bg-[#0891B2]" :
-                "bg-slate-400"
+                "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-card",
+                stage === "completed" || stage === "invoiced" ? "bg-success" :
+                stage === "production" ? "bg-primary" :
+                "bg-muted-foreground"
               )}
             />
           </div>
@@ -465,7 +465,7 @@ const ProjectCard = ({
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-1.5 rounded-md hover:bg-white/10 text-[#475569]">
+              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground">
                 <MoreHorizontal size={16} />
               </button>
             </DropdownMenuTrigger>
@@ -481,7 +481,7 @@ const ProjectCard = ({
               {canDelete ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="rounded-md text-red-600 focus:text-red-600" onClick={onDelete}>
+                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive" onClick={onDelete}>
                     <Trash2 size={14} className="mr-2" /> Archive
                   </DropdownMenuItem>
                 </>
@@ -493,14 +493,14 @@ const ProjectCard = ({
 
       {/* Project Info */}
       <div className="mb-4">
-        <h3 className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors mb-1">
+        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-1">
           {project.name}
         </h3>
-        <div className="flex items-center gap-2 text-xs text-[#475569]">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {clientName && (
             <>
-              <Building2 size={12} className="text-[#0891B2]" />
-              <span className="font-medium text-[#0F172A]">{clientName}</span>
+              <Building2 size={12} className="text-primary" />
+              <span className="font-medium text-foreground">{clientName}</span>
               <span>•</span>
             </>
           )}
@@ -520,10 +520,10 @@ const ProjectCard = ({
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
           priorityLabel === "High"
-            ? "bg-red-100 text-red-700"
+            ? "bg-destructive text-destructive"
             : priorityLabel === "Medium"
-            ? "bg-[#D97706]/10 text-[#D97706]"
-            : "bg-[#F1F5F9] text-[#475569]"
+            ? "bg-warning/10 text-warning"
+            : "bg-subtle text-muted-foreground"
         )}>
           {priorityLabel}
         </span>
@@ -531,39 +531,39 @@ const ProjectCard = ({
 
       {/* Details Grid */}
       <div className="space-y-2 mb-4">
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <MapPin size={14} className="text-[#475569] shrink-0" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <MapPin size={14} className="text-muted-foreground shrink-0" />
           <span className="truncate">{site || "-"}</span>
         </div>
-        <div className="flex items-center gap-2 text-sm text-[#475569]">
-          <Calendar size={14} className="text-[#475569]" />
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Calendar size={14} className="text-muted-foreground" />
           <span>{formatTimelineDate(dueDate)} ({formatRelativeTimeline(dueDate)})</span>
         </div>
       </div>
 
       {/* Bottom Section: Financial & Progress */}
-      <div className="pt-3 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="pt-3 border-t border-border">
         <div className="grid grid-cols-2 gap-3 mb-3">
           <div>
-            <p className="text-xs text-[#94A3B8]">Contract</p>
-            <p className="text-sm font-semibold text-[#0F172A]">{formatCurrency(contractVal)}</p>
+            <p className="text-xs text-muted-foreground">Contract</p>
+            <p className="text-sm font-semibold text-foreground">{formatCurrency(contractVal)}</p>
           </div>
           <div>
-            <p className="text-xs text-[#94A3B8]">Gross Profit</p>
-            <p className={cn("text-sm font-semibold", profit > 0 ? "text-emerald-600" : profit < 0 ? "text-red-600" : "text-[#475569]")}>
+            <p className="text-xs text-muted-foreground">Gross Profit</p>
+            <p className={cn("text-sm font-semibold", profit > 0 ? "text-success" : profit < 0 ? "text-destructive" : "text-muted-foreground")}>
               {formatCurrency(profit)}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex-1 h-1.5 bg-[#F1F5F9] rounded-full overflow-hidden">
+          <div className="flex-1 h-1.5 bg-subtle rounded-full overflow-hidden">
             <div
-              className={cn("h-full rounded-full transition-all", progress >= 100 ? "bg-emerald-500" : "bg-[#0891B2]")}
+              className={cn("h-full rounded-full transition-all", progress >= 100 ? "bg-success" : "bg-primary")}
               style={{ width: `${Math.min(progress, 100)}%` }}
             />
           </div>
-          <span className="text-xs text-[#475569] font-medium">{progress}%</span>
+          <span className="text-xs text-muted-foreground font-medium">{progress}%</span>
         </div>
       </div>
     </motion.div>
@@ -588,13 +588,13 @@ const MobileJobCard = ({
 
   const content = (
       <div
-        className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm"
+        className="rounded-2xl border border-border bg-card p-4 shadow-sm"
         onClick={onView}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-[#0F172A]">{project.name}</p>
-            <p className="mt-1 truncate text-sm text-[#475569]">{clientName || "No client assigned"}</p>
+            <p className="truncate text-base font-semibold text-foreground">{project.name}</p>
+            <p className="mt-1 truncate text-sm text-muted-foreground">{clientName || "No client assigned"}</p>
           </div>
           <Badge className={cn("rounded-full border px-2.5 py-1 text-[11px] font-semibold", stageMeta.border, stageMeta.softBg, stageMeta.accentText)}>
             {stageMeta.label}
@@ -602,13 +602,13 @@ const MobileJobCard = ({
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Status</p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">{getProjectPriorityLabel(project)}</p>
+          <div className="rounded-xl bg-background px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Status</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">{getProjectPriorityLabel(project)}</p>
           </div>
-          <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-            <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Due Date</p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">{formatTimelineDate(dueDate)}</p>
+          <div className="rounded-xl bg-background px-3 py-2">
+            <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Due Date</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">{formatTimelineDate(dueDate)}</p>
           </div>
         </div>
       </div>
@@ -636,7 +636,7 @@ function ProjectsLoadingGrid() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {Array.from({ length: 6 }).map((_, index) => (
-        <div key={index} className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5">
+        <div key={index} className="bg-card rounded-card border border-border p-5">
           <Skeleton className="h-12 w-12 rounded-md" />
           <Skeleton className="h-5 w-3/5 rounded-md mt-3" />
           <Skeleton className="h-4 w-1/2 rounded-md mt-2" />
@@ -651,16 +651,16 @@ function ProjectsLoadingGrid() {
 
 function EmptyState({ onCreate, canCreate }: { onCreate: () => void; canCreate: boolean }) {
   return (
-    <div className="bg-white rounded-md border border-dashed border-[rgba(15,23,42,0.18)] p-16 text-center">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-md bg-[#0891B2]/10 text-[#0891B2]">
+    <div className="bg-card rounded-md border border-dashed border-border p-16 text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-md bg-primary/10 text-primary">
         <HardHat className="h-6 w-6" />
       </div>
-      <h3 className="mt-5 text-lg font-semibold text-[#0F172A]">No roofing jobs match this view</h3>
-      <p className="mx-auto mt-2 max-w-xl text-sm text-[#64748B]">
+      <h3 className="mt-5 text-lg font-semibold text-foreground">No roofing jobs match this view</h3>
+      <p className="mx-auto mt-2 max-w-xl text-sm text-muted-foreground">
         Adjust the stage filters or create a new roofing job to start tracking inspections, permits, production, and profit.
       </p>
       {canCreate ? (
-        <Button onClick={onCreate} className="mt-5 rounded-md bg-[#0891B2] hover:bg-[#0E7490]">
+        <Button onClick={onCreate} className="mt-5 rounded-md bg-primary hover:bg-brand-active">
           <Plus className="mr-2 h-4 w-4" />
           Create Deal
         </Button>
@@ -859,17 +859,17 @@ export default function ProjectsPage() {
   const allSelected = orderedProjects.length > 0 && selectedProjects.size === orderedProjects.length;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-24 md:pb-0">
+    <div className="min-h-full pb-24 md:pb-0">
       <main className="flex-1 transition-all duration-300">
         {/* ============================================ */}
         {/* HEADER — matches Client List header */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
           <div className="crm-toolbar-row px-6">
             <div className="flex items-center gap-4">
               <div className="crm-toolbar-breadcrumb">
-                <span className="text-[#475569]">CRM</span>
-                <ChevronRight size={16} className="text-[#475569]" />
+                <span className="text-muted-foreground">CRM</span>
+                <ChevronRight size={16} className="text-muted-foreground" />
                 <span className="crm-toolbar-breadcrumb-current">Deals</span>
               </div>
             </div>
@@ -878,7 +878,7 @@ export default function ProjectsPage() {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => queryClient.invalidateQueries({ queryKey: ["projects"] })}
-                className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button text-[#475569]"
+                className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button text-muted-foreground"
                 title="Refresh"
               >
                 <RefreshCw size={18} />
@@ -902,12 +902,12 @@ export default function ProjectsPage() {
           {/* ============================================ */}
           <div className="mb-6">
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                <HardHat size={20} className="text-[#0891B2]" />
+              <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                <HardHat size={20} className="text-primary" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Deals</h1>
-                <p className="text-sm text-[#94A3B8]">
+                <h1 className="crm-toolbar-title">Deals</h1>
+                <p className="text-sm text-muted-foreground">
                   {allProjects.length} total deals - track stage, value, owner, probability, and close date
                 </p>
               </div>
@@ -917,7 +917,7 @@ export default function ProjectsPage() {
           {isMobile && (
             <div className="mb-4 overflow-x-auto">
               <Tabs value={jobsTab} onValueChange={(value) => setJobsTab(value as JobsTab)}>
-                <TabsList className="inline-flex w-max rounded-2xl bg-white p-1">
+                <TabsList className="inline-flex w-max rounded-2xl bg-card p-1">
                   <TabsTrigger value="active" className="rounded-xl px-4">
                     Active ({tabCounts.active})
                   </TabsTrigger>
@@ -956,18 +956,18 @@ export default function ProjectsPage() {
           {/* ============================================ */}
           {/* TOOLBAR — matches Client List toolbar */}
           {/* ============================================ */}
-          <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4 mb-6">
+          <div className="bg-card rounded-card border border-border p-4 mb-6">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
 
               {/* Left side: Search + Filters */}
               <div className="flex flex-1 flex-col gap-3 md:flex-row md:items-center">
                 <div className="relative flex-1 max-w-md">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search jobs, clients, codes..."
-                    className="pl-9 rounded-md border-[rgba(15,23,42,0.1)]"
+                    className="pl-9 rounded-md border-border"
                   />
                 </div>
 
@@ -980,7 +980,7 @@ export default function ProjectsPage() {
                   ) : (
                     <>
                       <Select value={stageFilter} onValueChange={setStageFilter}>
-                        <SelectTrigger className="w-[140px] rounded-md border-[rgba(15,23,42,0.1)]">
+                        <SelectTrigger className="w-[140px] rounded-md border-border">
                           <SelectValue placeholder="Stage" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
@@ -994,7 +994,7 @@ export default function ProjectsPage() {
                       </Select>
 
                       <Select value={jobTypeFilter} onValueChange={setJobTypeFilter}>
-                        <SelectTrigger className="w-[140px] rounded-md border-[rgba(15,23,42,0.1)]">
+                        <SelectTrigger className="w-[140px] rounded-md border-border">
                           <SelectValue placeholder="Deal Type" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
@@ -1007,7 +1007,7 @@ export default function ProjectsPage() {
                       </Select>
 
                       <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                        <SelectTrigger className="w-[140px] rounded-md border-[rgba(15,23,42,0.1)]">
+                        <SelectTrigger className="w-[140px] rounded-md border-border">
                           <SelectValue placeholder="Priority" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
@@ -1025,7 +1025,7 @@ export default function ProjectsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="rounded-md text-[#0891B2] border-[#0891B2]/30 hover:bg-[#0891B2]/5"
+                      className="rounded-md text-primary border-primary/30 hover:bg-primary/5"
                       onClick={() => {
                         setSearch("");
                         setStageFilter("ALL");
@@ -1041,14 +1041,14 @@ export default function ProjectsPage() {
 
               {/* Right side: View toggle */}
               <div className={cn("flex items-center gap-2", isMobile && "hidden")}>
-                <div className="flex items-center border border-[rgba(15,23,42,0.1)] rounded-md overflow-hidden">
+                <div className="flex items-center border border-border rounded-md overflow-hidden">
                   <button
                     onClick={() => setViewMode("grid")}
                     className={cn(
                       "p-2 transition-colors",
                       viewMode === "grid"
-                        ? "bg-[#0891B2] text-white"
-                        : "bg-white text-[#475569] hover:bg-[#F1F5F9]"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card text-muted-foreground hover:bg-subtle"
                     )}
                   >
                     <LayoutGrid size={16} />
@@ -1058,8 +1058,8 @@ export default function ProjectsPage() {
                     className={cn(
                       "p-2 transition-colors",
                       viewMode === "table"
-                        ? "bg-[#0891B2] text-white"
-                        : "bg-white text-[#475569] hover:bg-[#F1F5F9]"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card text-muted-foreground hover:bg-subtle"
                     )}
                   >
                     <List size={16} />
@@ -1075,15 +1075,15 @@ export default function ProjectsPage() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="mt-3 pt-3 border-t border-[rgba(15,23,42,0.06)] flex items-center gap-3"
+                  className="mt-3 pt-3 border-t border-border flex items-center gap-3"
                 >
-                  <span className="text-sm font-medium text-[#0891B2]">
+                  <span className="text-sm font-medium text-primary">
                     {selectedProjects.size} selected
                   </span>
                   <Button
                     size="sm"
                     variant="outline"
-                    className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
+                    className="rounded-md text-destructive border-destructive hover:bg-destructive"
                     onClick={() => {
                       // Could add bulk delete
                       setSelectedProjects(new Set());
@@ -1099,7 +1099,7 @@ export default function ProjectsPage() {
           {/* ============================================ */}
           {/* PROJECT LIST / GRID */}
           {/* ============================================ */}
-          <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+          <div className="bg-card rounded-card border border-border overflow-hidden">
             {projectsQuery.isLoading ? (
               <div className="p-6">
                 <ProjectsLoadingGrid />
@@ -1125,22 +1125,22 @@ export default function ProjectsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/60">
+                    <tr className="border-b border-border bg-background/60">
                       <th className="py-3 px-4 text-left">
                         <Checkbox
                           checked={allSelected}
                           onCheckedChange={toggleSelectAll}
-                          className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                         />
                       </th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Deal</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Stage</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Priority</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Contract</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Profit</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Site</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Due</th>
-                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">Progress</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Deal</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Stage</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Priority</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contract</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Profit</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Site</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Due</th>
+                      <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Progress</th>
                       <th className="py-3 px-4"></th>
                     </tr>
                   </thead>
@@ -1187,7 +1187,7 @@ export default function ProjectsPage() {
             )}
 
             {/* Footer / Results count */}
-            <div className="px-4 py-3 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/60 flex items-center justify-between text-sm text-[#64748B]">
+            <div className="px-4 py-3 border-t border-border bg-background/60 flex items-center justify-between text-sm text-muted-foreground">
               <span>Showing {orderedProjects.length} of {allProjects.length} deals</span>
               <span>{selectedProjects.size > 0 ? `${selectedProjects.size} selected` : ""}</span>
             </div>
@@ -1199,7 +1199,7 @@ export default function ProjectsPage() {
         <MobileCreateFab
           onClick={() => navigate("/projects/add")}
           ariaLabel="Add Deal"
-          className="bg-[#0891B2] shadow-[0_16px_36px_rgba(8,145,178,0.35)] hover:bg-[#0E7490]"
+          className="bg-primary shadow-[0_16px_36px_hsl(var(--primary) / 0.35)] hover:bg-brand-active"
         >
           <Plus size={22} />
         </MobileCreateFab>
@@ -1213,7 +1213,7 @@ export default function ProjectsPage() {
           </DrawerHeader>
           <div className="space-y-4 px-4 pb-4">
             <div className="space-y-2">
-              <label className="text-xs font-medium text-[#475569]">Stage</label>
+              <label className="text-xs font-medium text-muted-foreground">Stage</label>
               <Select value={stageFilter} onValueChange={setStageFilter}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="Stage" />
@@ -1229,7 +1229,7 @@ export default function ProjectsPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-[#475569]">Deal Type</label>
+              <label className="text-xs font-medium text-muted-foreground">Deal Type</label>
               <Select value={jobTypeFilter} onValueChange={setJobTypeFilter}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="Deal Type" />
@@ -1244,7 +1244,7 @@ export default function ProjectsPage() {
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium text-[#475569]">Priority</label>
+              <label className="text-xs font-medium text-muted-foreground">Priority</label>
               <Select value={priorityFilter} onValueChange={setPriorityFilter}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="Priority" />
@@ -1259,7 +1259,7 @@ export default function ProjectsPage() {
               </Select>
             </div>
           </div>
-          <DrawerFooter className="border-t bg-white">
+          <DrawerFooter className="border-t bg-card">
             <Button
               variant="outline"
               className="rounded-md"
@@ -1272,7 +1272,7 @@ export default function ProjectsPage() {
             >
               Clear Filters
             </Button>
-            <Button className="rounded-md bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => setFiltersOpen(false)}>
+            <Button className="rounded-md bg-primary hover:bg-brand-active" onClick={() => setFiltersOpen(false)}>
               Apply Filters
             </Button>
           </DrawerFooter>
@@ -1293,7 +1293,7 @@ export default function ProjectsPage() {
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="rounded-md bg-rose-600 hover:bg-rose-700"
+              className="rounded-md bg-destructive hover:bg-destructive"
               onClick={() => pendingDelete && archiveMutation.mutate(pendingDelete.id)}
             >
               {archiveMutation.isPending ? "Archiving..." : "Archive Deal"}

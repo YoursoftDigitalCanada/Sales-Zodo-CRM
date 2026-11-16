@@ -40,18 +40,18 @@ const StatCard: React.FC<StatCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay }}
       whileHover={{ y: -2 }}
-      className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm transition-colors hover:border-[#22D3EE]/30 hover:shadow-lg"
+      className="rounded-card border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/30 hover:shadow-lg"
     >
       <div className="flex items-start justify-between">
         <div className="space-y-2">
-          <p className="text-sm font-medium text-[#475569]">{title}</p>
-          <p className="text-3xl font-bold text-[#0F172A]">{value}</p>
+          <p className="text-sm font-medium text-muted-foreground">{title}</p>
+          <p className="text-3xl font-bold text-foreground">{value}</p>
           {subtitle && (
-            <p className="text-sm text-[#475569]">{subtitle}</p>
+            <p className="text-sm text-muted-foreground">{subtitle}</p>
           )}
           {trend && (
             <div className={`flex items-center gap-1 text-sm ${
-              trend.isPositive ? 'text-emerald-600' : 'text-red-600'
+              trend.isPositive ? 'text-success' : 'text-destructive'
             }`}>
               <TrendingUp className={`w-4 h-4 ${!trend.isPositive && 'rotate-180'}`} />
               <span>{trend.value}% from last week</span>
@@ -96,28 +96,28 @@ export const AttendanceStatsCards: React.FC<AttendanceStatsCardsProps> = ({
       title: 'Present Today',
       value: presentToday,
       subtitle: `${attendanceRate}% attendance rate`,
-      icon: <UserCheck className="w-6 h-6 text-emerald-600" />,
-      color: 'bg-emerald-100',
+      icon: <UserCheck className="w-6 h-6 text-success" />,
+      color: 'bg-success',
       trend: { value: 5, isPositive: true },
     },
     {
       title: 'Absent Today',
       value: absentToday,
-      icon: <UserX className="w-6 h-6 text-red-600" />,
-      color: 'bg-red-100',
+      icon: <UserX className="w-6 h-6 text-destructive" />,
+      color: 'bg-destructive',
     },
     {
       title: 'Late Arrivals',
       value: lateToday,
       subtitle: averageCheckIn ? `Avg check-in: ${averageCheckIn}` : undefined,
-      icon: <AlertTriangle className="w-6 h-6 text-amber-600" />,
-      color: 'bg-amber-100',
+      icon: <AlertTriangle className="w-6 h-6 text-warning" />,
+      color: 'bg-warning',
     },
     {
       title: 'On Leave',
       value: onLeaveToday,
-      icon: <Calendar className="w-6 h-6 text-blue-600" />,
-      color: 'bg-blue-100',
+      icon: <Calendar className="w-6 h-6 text-info" />,
+      color: 'bg-info',
     },
   ];
 
@@ -157,78 +157,78 @@ export const AttendanceSummaryCard: React.FC<AttendanceSummaryCardProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm transition-colors hover:border-[#22D3EE]/30"
+      className="rounded-card border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/30"
     >
-      <h3 className="text-lg font-semibold text-[#0F172A] mb-6">Monthly Summary</h3>
+      <h3 className="text-lg font-semibold text-foreground mb-6">Monthly Summary</h3>
 
       {/* Attendance Rate */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm text-[#475569]">Attendance Rate</span>
-          <span className="text-2xl font-bold text-[#0891B2]">{attendanceRate}%</span>
+          <span className="text-sm text-muted-foreground">Attendance Rate</span>
+          <span className="text-2xl font-bold text-primary">{attendanceRate}%</span>
         </div>
         <Progress value={attendanceRate} className="h-3" />
       </div>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-md border border-emerald-100 bg-emerald-50 p-4">
+        <div className="rounded-md border border-success bg-success p-4">
           <div className="flex items-center gap-2 mb-1">
-            <UserCheck className="w-4 h-4 text-emerald-600" />
-            <span className="text-xs text-[#475569]">Present</span>
+            <UserCheck className="w-4 h-4 text-success" />
+            <span className="text-xs text-muted-foreground">Present</span>
           </div>
-          <p className="text-xl font-bold text-[#0F172A]">{presentDays} days</p>
+          <p className="text-xl font-bold text-foreground">{presentDays} days</p>
         </div>
 
-        <div className="rounded-md border border-red-100 bg-red-50 p-4">
+        <div className="rounded-md border border-destructive bg-destructive p-4">
           <div className="flex items-center gap-2 mb-1">
-            <UserX className="w-4 h-4 text-red-600" />
-            <span className="text-xs text-[#475569]">Absent</span>
+            <UserX className="w-4 h-4 text-destructive" />
+            <span className="text-xs text-muted-foreground">Absent</span>
           </div>
-          <p className="text-xl font-bold text-[#0F172A]">{absentDays} days</p>
+          <p className="text-xl font-bold text-foreground">{absentDays} days</p>
         </div>
 
-        <div className="rounded-md border border-amber-100 bg-amber-50 p-4">
+        <div className="rounded-md border border-warning bg-warning p-4">
           <div className="flex items-center gap-2 mb-1">
-            <Clock className="w-4 h-4 text-amber-600" />
-            <span className="text-xs text-[#475569]">Late</span>
+            <Clock className="w-4 h-4 text-warning" />
+            <span className="text-xs text-muted-foreground">Late</span>
           </div>
-          <p className="text-xl font-bold text-[#0F172A]">{lateDays} days</p>
+          <p className="text-xl font-bold text-foreground">{lateDays} days</p>
         </div>
 
-        <div className="rounded-md border border-orange-100 bg-orange-50 p-4">
+        <div className="rounded-md border border-warning bg-warning p-4">
           <div className="flex items-center gap-2 mb-1">
-            <Timer className="w-4 h-4 text-orange-600" />
-            <span className="text-xs text-[#475569]">Half Days</span>
+            <Timer className="w-4 h-4 text-warning" />
+            <span className="text-xs text-muted-foreground">Half Days</span>
           </div>
-          <p className="text-xl font-bold text-[#0F172A]">{halfDays} days</p>
+          <p className="text-xl font-bold text-foreground">{halfDays} days</p>
         </div>
       </div>
 
       {/* Additional Stats */}
-      <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)] space-y-4">
+      <div className="mt-6 pt-6 border-t border-border space-y-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[#475569]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <Clock className="w-4 h-4" />
             <span className="text-sm">Average Work Hours</span>
           </div>
-          <span className="font-semibold text-[#0F172A]">{averageWorkHours.toFixed(1)}h / day</span>
+          <span className="font-semibold text-foreground">{averageWorkHours.toFixed(1)}h / day</span>
         </div>
 
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[#475569]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <TrendingUp className="w-4 h-4" />
             <span className="text-sm">Total Overtime</span>
           </div>
-          <span className="font-semibold text-[#0891B2]">+{totalOvertime.toFixed(1)}h</span>
+          <span className="font-semibold text-primary">+{totalOvertime.toFixed(1)}h</span>
         </div>
 
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-[#475569]">
+          <div className="flex items-center gap-2 text-muted-foreground">
             <Calendar className="w-4 h-4" />
             <span className="text-sm">Working Days</span>
           </div>
-          <span className="font-semibold text-[#0F172A]">{totalWorkingDays} days</span>
+          <span className="font-semibold text-foreground">{totalWorkingDays} days</span>
         </div>
       </div>
     </motion.div>

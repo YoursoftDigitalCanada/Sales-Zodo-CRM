@@ -79,13 +79,13 @@ export function ChatWindow({
   // No conversation selected state
   if (!conversation) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-white/5">
+      <div className="flex-1 flex items-center justify-center bg-subtle">
         <div className="text-center">
-          <div className="w-24 h-24 bg-[#0891B2]/10 rounded-full flex items-center justify-center mx-auto mb-6">
-            <MessageSquare size={40} className="text-[#0891B2]" />
+          <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
+            <MessageSquare size={40} className="text-primary" />
           </div>
-          <h3 className="text-xl font-semibold text-[#0F172A] mb-2">Welcome to Messages</h3>
-          <p className="text-[#475569] max-w-sm">
+          <h3 className="text-xl font-semibold text-foreground mb-2">Welcome to Messages</h3>
+          <p className="text-muted-foreground max-w-sm">
             {canCreate
               ? "Select a conversation from the left or start a new chat to begin messaging."
               : "Select a conversation from the left to read its messages."}
@@ -95,7 +95,7 @@ export function ChatWindow({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={onNewChat}
-              className="mt-6 px-6 py-3 bg-[#0891B2] text-white rounded-md font-medium hover:bg-[#0891B2]/90 transition-all "
+              className="mt-6 px-6 py-3 bg-primary text-primary-foreground rounded-md font-medium hover:bg-brand-active transition-all "
             >
               <Plus size={18} className="inline mr-2" />
               Start New Chat
@@ -109,7 +109,7 @@ export function ChatWindow({
   const otherParticipant = getOtherParticipant(conversation, currentUser.id);
 
   return (
-    <div className="flex-1 flex flex-col bg-white/5">
+    <div className="flex-1 flex flex-col bg-subtle">
       {/* Header */}
       <ChatHeader
         conversation={conversation}
@@ -133,7 +133,7 @@ export function ChatWindow({
         <div className={cn("mx-auto space-y-4", isMobile ? "max-w-full" : "max-w-3xl")}>
           {/* Date Separator */}
           <div className="flex items-center justify-center my-4">
-            <div className="bg-white px-4 py-1.5 rounded-full text-xs text-[#475569] shadow-sm border border-[rgba(15,23,42,0.06)]">
+            <div className="bg-card px-4 py-1.5 rounded-full text-xs text-muted-foreground shadow-sm border border-border">
               Today
             </div>
           </div>
@@ -173,11 +173,11 @@ export function ChatWindow({
               className="flex gap-3"
             >
               <Avatar className="w-8 h-8 rounded-md">
-                <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] text-xs rounded-md">
+                <AvatarFallback className="bg-subtle text-foreground text-xs rounded-md">
                   {getInitials(otherParticipant.name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="bg-white rounded-md rounded-bl-md px-4 py-3 shadow-sm border border-[rgba(15,23,42,0.06)]">
+              <div className="bg-card rounded-md rounded-bl-md px-4 py-3 shadow-sm border border-border">
                 <TypingIndicator />
               </div>
             </motion.div>

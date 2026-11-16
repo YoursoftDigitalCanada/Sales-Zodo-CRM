@@ -102,9 +102,9 @@ function RecordPicker<T extends Choice>({ label, value, selected, items, search,
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label={label} disabled={disabled}
-          className="h-10 w-full justify-between gap-2 border-slate-200 bg-white px-3 font-normal text-slate-800">
+          className="h-10 w-full justify-between gap-2 border-border bg-card px-3 font-normal text-foreground">
           <span className="truncate">{selected?.label || (value ? "Loading selection..." : `Select ${label.toLowerCase()}`)}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(360px,calc(100vw-2rem))] p-0">
@@ -114,14 +114,14 @@ function RecordPicker<T extends Choice>({ label, value, selected, items, search,
             <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandItem value="none" onSelect={() => { onSelect(null); setOpen(false); }}>None</CommandItem>
             {choices.map((item) => <CommandItem key={item.id} value={item.id} onSelect={() => { onSelect(item); setOpen(false); }}>
-              <Check className={`mr-2 h-4 w-4 ${value === item.id ? "text-teal-700" : "text-transparent"}`} />
+              <Check className={`mr-2 h-4 w-4 ${value === item.id ? "text-success" : "text-transparent"}`} />
               <span className="truncate">{item.label}</span>
             </CommandItem>)}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
-    {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
   </div>;
 }
 
@@ -748,45 +748,45 @@ export default function ContractCreator() {
   };
   const importedKindConflicts = Boolean(importedFields?.kind && importedFields.kind !== draft.kind &&
     (draft.clientId || draft.contactId || draft.projectId || draft.quoteId));
-  const preview = <div className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
-    <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 text-sm font-medium text-slate-700">
+  const preview = <div className="overflow-hidden rounded-card border border-border bg-card shadow-sm">
+    <div className="flex items-center justify-between border-b border-border px-4 py-3 text-sm font-medium text-body-text">
       <span>{documentMode === "ready" ? "Original PDF" : "Live document preview (layout approximation)"}</span>
       {pdfUrl && step === "review" && <div className="flex flex-wrap items-center gap-3">
-        <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-teal-700 hover:underline">Open PDF</a>
-        <a href={pdfUrl} download={`${record?.contractNumber || "contract"}.pdf`} className="inline-flex items-center gap-1 text-teal-700 hover:underline"><Download className="h-4 w-4" />Download</a>
+        <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-success hover:underline">Open PDF</a>
+        <a href={pdfUrl} download={`${record?.contractNumber || "contract"}.pdf`} className="inline-flex items-center gap-1 text-success hover:underline"><Download className="h-4 w-4" />Download</a>
       </div>}
     </div>
     {documentMode === "ready" ? (pdfUrl
       ? <iframe title="Ready-made contract PDF" src={pdfUrl} className="h-[min(75vh,780px)] w-full" />
-      : <p className="px-4 py-10 text-center text-sm text-slate-500">Upload a PDF, add recipient initials, then preview the copy recipients will sign.</p>)
+      : <p className="px-4 py-10 text-center text-sm text-muted-foreground">Upload a PDF, add recipient initials, then preview the copy recipients will sign.</p>)
       : <ContractDocumentPreview design={design} fields={previewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} />}
   </div>;
 
   const isBusy = Boolean(busy || importBusy);
-  return <div className="min-h-screen bg-[#F7F7FB] pb-20 text-slate-900">
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+  return <div className="min-h-full pb-20 text-foreground">
+    <header className="sticky top-0 z-30 border-b border-border bg-card backdrop-blur">
       <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <div className="min-w-0"><Link to="/contracts" className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-teal-700"><ArrowLeft className="h-3.5 w-3.5" />Contracts</Link><h1 className="mt-1 truncate text-xl font-semibold">{routeId ? "Edit contract" : "Create contract"}</h1></div>
-        <div className="flex items-center gap-2"><span className="hidden text-xs text-slate-500 sm:inline">{record?.contractNumber || "Unsaved draft"}</span><Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)}><Save className="mr-2 h-4 w-4" />Save draft</Button></div>
+        <div className="min-w-0"><Link to="/contracts" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-success"><ArrowLeft className="h-3.5 w-3.5" />Contracts</Link><h1 className="mt-1 truncate text-xl font-semibold">{routeId ? "Edit contract" : "Create contract"}</h1></div>
+        <div className="flex items-center gap-2"><span className="hidden text-xs text-muted-foreground sm:inline">{record?.contractNumber || "Unsaved draft"}</span><Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)}><Save className="mr-2 h-4 w-4" />Save draft</Button></div>
       </div>
     </header>
     <div className="mx-auto max-w-[1480px] px-4 py-5 sm:px-6 lg:px-8">
-      {lookupError && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{lookupError}</span>{prefillBlocked && <Button type="button" variant="outline" size="sm" onClick={() => { setPrefillBlocked(false); setLookupError(null); setDraft(emptyDraft()); setSelectedCompany(null); setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); activeDealIdRef.current = null; activeProposalIdRef.current = null; navigate("/contracts/new", { replace: true }); }}>Start without links</Button>}</div>}
-      <nav aria-label="Contract creation" className="mb-6 flex max-w-2xl border-b border-slate-200">
+      {lookupError && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{lookupError}</span>{prefillBlocked && <Button type="button" variant="outline" size="sm" onClick={() => { setPrefillBlocked(false); setLookupError(null); setDraft(emptyDraft()); setSelectedCompany(null); setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); activeDealIdRef.current = null; activeProposalIdRef.current = null; navigate("/contracts/new", { replace: true }); }}>Start without links</Button>}</div>}
+      <nav aria-label="Contract creation" className="mb-6 flex max-w-2xl border-b border-border">
         {(["details", "agreement", "document", "review"] as Step[]).map((item, index) => <button key={item} type="button" onClick={() => setStep(item)}
-          className={`min-w-0 flex-1 border-b-2 px-2 py-3 text-center text-sm font-medium capitalize transition-colors ${step === item ? "border-teal-700 text-teal-800" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
-          <span className="mr-2 hidden text-xs text-slate-400 sm:inline">0{index + 1}</span>{item}
+          className={`min-w-0 flex-1 border-b-2 px-2 py-3 text-center text-sm font-medium capitalize transition-colors ${step === item ? "border-success text-success" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+          <span className="mr-2 hidden text-xs text-muted-foreground sm:inline">0{index + 1}</span>{item}
         </button>)}
       </nav>
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.88fr)]">
         <main className="min-w-0">
-          {busy === "loading" && !record && <div role="status" className="flex items-center gap-2 py-8 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
+          {busy === "loading" && !record && <div role="status" className="flex items-center gap-2 py-8 text-sm text-body-text"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
           {step === "details" && <section aria-labelledby="contract-details-heading" className="space-y-6">
             <div><h2 id="contract-details-heading" className="text-base font-semibold">Contract details</h2></div>
-            <div className="space-y-2"><Label>Agreement type</Label><div role="group" aria-label="Agreement type" className="inline-flex max-w-full rounded-md border border-slate-200 bg-white p-1">
-              {([['SALES', 'Sales agreement'], ['CONTRACTOR', 'Contractor agreement']] as const).map(([kind, label]) => <button key={kind} type="button" aria-pressed={draft.kind === kind} onClick={() => selectKind(kind)} className={`min-w-0 rounded px-3 py-1.5 text-sm font-medium ${draft.kind === kind ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>{label}</button>)}
+            <div className="space-y-2"><Label>Agreement type</Label><div role="group" aria-label="Agreement type" className="inline-flex max-w-full rounded-card border border-border bg-card p-1">
+              {([['SALES', 'Sales agreement'], ['CONTRACTOR', 'Contractor agreement']] as const).map(([kind, label]) => <button key={kind} type="button" aria-pressed={draft.kind === kind} onClick={() => selectKind(kind)} className={`min-w-0 rounded px-3 py-1.5 text-sm font-medium ${draft.kind === kind ? "bg-success text-success-foreground" : "text-body-text hover:bg-sunken"}`}>{label}</button>)}
             </div></div>
-            <div className="space-y-2"><Label htmlFor="contract-title">Title *</Label><Input id="contract-title" value={draft.title} maxLength={200} onChange={(event) => change({ title: event.target.value })} placeholder="e.g. Software services agreement" />{showErrors && errors.title && <p role="alert" className="text-xs text-red-700">{errors.title}</p>}</div>
+            <div className="space-y-2"><Label htmlFor="contract-title">Title *</Label><Input id="contract-title" value={draft.title} maxLength={200} onChange={(event) => change({ title: event.target.value })} placeholder="e.g. Software services agreement" />{showErrors && errors.title && <p role="alert" className="text-xs text-destructive">{errors.title}</p>}</div>
             {draft.kind === "SALES" ? <div className="grid gap-5 sm:grid-cols-2">
               <RecordPicker label="Company *" value={draft.clientId} selected={selectedCompany} items={companies} search={companySearch} onSearch={setCompanySearch} onSelect={selectCompany} emptyText="No companies found" error={showErrors ? errors.clientId : undefined} />
               <RecordPicker label="Primary contact" value={draft.contactId} selected={selectedContact} items={contacts} search={contactSearch} onSearch={setContactSearch} onSelect={selectContact} disabled={!draft.clientId} emptyText="No contacts found" />
@@ -795,82 +795,82 @@ export default function ContractCreator() {
             </div> : <div className="max-w-lg space-y-3"><RecordPicker label="Contractor *" value={draft.contactId} selected={selectedContact} items={contacts} search={contactSearch} onSearch={setContactSearch} onSelect={selectContact} emptyText="No contacts found" error={showErrors ? errors.contactId : undefined} />
               {canCreateContacts && <Button type="button" variant="outline" size="sm" onClick={() => setContractorOpen(true)}><Plus className="mr-2 h-4 w-4" />Add contractor</Button>}
             </div>}
-            <div className="border-t border-slate-200 pt-5"><Button type="button" onClick={() => setStep("agreement")} className="bg-teal-700 hover:bg-teal-800">Continue <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
+            <div className="border-t border-border pt-5"><Button type="button" onClick={() => setStep("agreement")} className="bg-success hover:bg-success">Continue <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
           {step === "agreement" && <section aria-labelledby="contract-agreement-heading" className="space-y-6">
             <div><h2 id="contract-agreement-heading" className="text-base font-semibold">Agreement</h2></div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <div className="flex items-center gap-3 sm:col-span-2"><Switch id="contract-show-value" checked={draft.showValue} onCheckedChange={(showValue) => change({ showValue })} className="data-[state=checked]:bg-teal-700" /><Label htmlFor="contract-show-value">Include contract value</Label></div>
-              {draft.showValue && <div className="space-y-2 sm:col-span-2 sm:max-w-md"><Label htmlFor="contract-value">Contract value *</Label><div className="flex gap-2"><Input id="contract-value" type="number" min="0" step="0.01" value={draft.value} onChange={(event) => change({ value: event.target.value })} className="min-w-0 flex-1" /><Select value={draft.currency} onValueChange={(value) => change({ currency: value })}><SelectTrigger aria-label="Currency" className="w-24 shrink-0"><SelectValue /></SelectTrigger><SelectContent>{["CAD", "USD", "EUR", "GBP"].map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>{showErrors && errors.value && <p role="alert" className="text-xs text-red-700">{errors.value}</p>}</div>}
-              <div className="space-y-2"><Label htmlFor="contract-start">Start date *</Label><Input id="contract-start" type="date" value={draft.startDate} onChange={(event) => change({ startDate: event.target.value })} />{showErrors && errors.startDate && <p role="alert" className="text-xs text-red-700">{errors.startDate}</p>}</div>
-              <div className="space-y-2"><Label htmlFor="contract-end">End date *</Label><Input id="contract-end" type="date" min={draft.startDate} value={draft.endDate} onChange={(event) => change({ endDate: event.target.value })} />{showErrors && errors.endDate && <p role="alert" className="text-xs text-red-700">{errors.endDate}</p>}</div>
+              <div className="flex items-center gap-3 sm:col-span-2"><Switch id="contract-show-value" checked={draft.showValue} onCheckedChange={(showValue) => change({ showValue })} className="data-[state=checked]:bg-success" /><Label htmlFor="contract-show-value">Include contract value</Label></div>
+              {draft.showValue && <div className="space-y-2 sm:col-span-2 sm:max-w-md"><Label htmlFor="contract-value">Contract value *</Label><div className="flex gap-2"><Input id="contract-value" type="number" min="0" step="0.01" value={draft.value} onChange={(event) => change({ value: event.target.value })} className="min-w-0 flex-1" /><Select value={draft.currency} onValueChange={(value) => change({ currency: value })}><SelectTrigger aria-label="Currency" className="w-24 shrink-0"><SelectValue /></SelectTrigger><SelectContent>{["CAD", "USD", "EUR", "GBP"].map((currency) => <SelectItem key={currency} value={currency}>{currency}</SelectItem>)}</SelectContent></Select></div>{showErrors && errors.value && <p role="alert" className="text-xs text-destructive">{errors.value}</p>}</div>}
+              <div className="space-y-2"><Label htmlFor="contract-start">Start date *</Label><Input id="contract-start" type="date" value={draft.startDate} onChange={(event) => change({ startDate: event.target.value })} />{showErrors && errors.startDate && <p role="alert" className="text-xs text-destructive">{errors.startDate}</p>}</div>
+              <div className="space-y-2"><Label htmlFor="contract-end">End date *</Label><Input id="contract-end" type="date" min={draft.startDate} value={draft.endDate} onChange={(event) => change({ endDate: event.target.value })} />{showErrors && errors.endDate && <p role="alert" className="text-xs text-destructive">{errors.endDate}</p>}</div>
             </div>
-            <div className="flex gap-2 border-t border-slate-200 pt-5"><Button type="button" variant="outline" onClick={() => setStep("details")}>Back</Button><Button type="button" onClick={() => setStep("document")} className="bg-teal-700 hover:bg-teal-800">Document <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
+            <div className="flex gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setStep("details")}>Back</Button><Button type="button" onClick={() => setStep("document")} className="bg-success hover:bg-success">Document <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
           {step === "document" && <section aria-labelledby="contract-document-heading" className="space-y-5">
             <div><h2 id="contract-document-heading" className="text-base font-semibold">Document</h2></div>
-            <div role="group" aria-label="Contract document method" className="inline-flex max-w-full rounded-md border border-slate-200 bg-white p-1">
+            <div role="group" aria-label="Contract document method" className="inline-flex max-w-full rounded-card border border-border bg-card p-1">
               <button type="button" aria-pressed={documentMode === "edit"} onClick={() => { if (documentMode !== "edit") { setDocumentMode("edit"); setUploadedPdf(null); setDirty(true); clearPdf(); } }}
-                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "edit" ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Parse and edit</button>
+                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "edit" ? "bg-success text-success-foreground" : "text-body-text hover:bg-sunken"}`}>Parse and edit</button>
               <button type="button" aria-pressed={documentMode === "ready"} onClick={() => { if (documentMode !== "ready") { setDocumentMode("ready"); setDirty(true); clearPdf(); } }}
-                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "ready" ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"}`}>Send ready PDF</button>
+                className={`rounded px-3 py-1.5 text-sm font-medium ${documentMode === "ready" ? "bg-success text-success-foreground" : "text-body-text hover:bg-sunken"}`}>Send ready PDF</button>
             </div>
             {documentMode === "edit" ? <>
-            <div className="space-y-3 border-y border-slate-200 py-5">
-              <div><h3 className="text-sm font-semibold">Upload a contract to edit</h3><p className="mt-1 text-xs text-slate-600">PDF, DOCX, or TXT, up to 10 MB. Text is extracted and sent to the CRM's configured AI provider for a review-only draft. Applying it creates a reflowed editable document; original pages, positioning, tables, and images are not edited in place and source layout is not preserved. Check every clause before sending.</p></div>
+            <div className="space-y-3 border-y border-border py-5">
+              <div><h3 className="text-sm font-semibold">Upload a contract to edit</h3><p className="mt-1 text-xs text-body-text">PDF, DOCX, or TXT, up to 10 MB. Text is extracted and sent to the CRM's configured AI provider for a review-only draft. Applying it creates a reflowed editable document; original pages, positioning, tables, and images are not edited in place and source layout is not preserved. Check every clause before sending.</p></div>
               <Input ref={importFileRef} type="file" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" aria-label="Contract file" className="sr-only"
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadImport(file); }} />
               <Button type="button" variant="outline" disabled={isBusy || !canCreateContracts || Boolean(routeId && !canUpdateContracts)} onClick={() => importFileRef.current?.click()}>
                 {importBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}{importBusy ? "Importing contract..." : "Choose PDF, DOCX, or TXT"}
               </Button>
-              {importBusy && <div role="status" className="text-xs text-slate-600">{importProgress < 99 ? `Uploading ${importProgress}%` : "Analyzing contract..."}</div>}
-              {importError && <p role="alert" className="text-sm text-red-700">{importError}</p>}
-              {importResult && <div aria-label="Imported contract review" className="space-y-4 border-t border-slate-200 pt-4">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-semibold">Review {importResult.sourceFileName}</h4><p className="mt-1 text-xs text-slate-600">Check every clause and extracted field. The current document stays unchanged until you apply this draft.</p></div>
-                  <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setImportResult(null)}>Discard import</Button><Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={() => setImportConfirmOpen(true)}>Apply imported draft</Button></div>
+              {importBusy && <div role="status" className="text-xs text-body-text">{importProgress < 99 ? `Uploading ${importProgress}%` : "Analyzing contract..."}</div>}
+              {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
+              {importResult && <div aria-label="Imported contract review" className="space-y-4 border-t border-border pt-4">
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-sm font-semibold">Review {importResult.sourceFileName}</h4><p className="mt-1 text-xs text-body-text">Check every clause and extracted field. The current document stays unchanged until you apply this draft.</p></div>
+                  <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => setImportResult(null)}>Discard import</Button><Button type="button" className="bg-success hover:bg-success" onClick={() => setImportConfirmOpen(true)}>Apply imported draft</Button></div>
                 </div>
-                {importResult.warnings.length > 0 && <div role="alert" className="border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-950"><p className="font-medium">Import review notes</p><ul className="mt-1 list-disc pl-5">{importResult.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
-                {importedKindConflicts && <p role="status" className="text-xs text-amber-900">The imported agreement type differs from this linked contract. Its current type and CRM links will be kept.</p>}
+                {importResult.warnings.length > 0 && <div role="alert" className="border-l-2 border-warning bg-warning px-3 py-2 text-sm text-warning"><p className="font-medium">Import review notes</p><ul className="mt-1 list-disc pl-5">{importResult.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
+                {importedKindConflicts && <p role="status" className="text-xs text-warning">The imported agreement type differs from this linked contract. Its current type and CRM links will be kept.</p>}
                 <dl className="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-2">{([
                   ["Title", importedFields?.title], ["Agreement type", importedFields?.kind], ["Value", importedFields?.value],
                   ["Currency", importedFields?.currency], ["Start date", importedFields?.startDate], ["End date", importedFields?.endDate],
-                ] as [string, string | number | undefined][]).filter(([, value]) => value !== undefined && value !== "").map(([label, value]) => <div key={label} className="min-w-0 border-b border-slate-100 py-2"><dt className="text-xs text-slate-500">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}</dl>
-                <div className="max-h-[32rem] overflow-auto border border-slate-200"><ContractDocumentPreview design={importResult.design} fields={importPreviewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} /></div>
+                ] as [string, string | number | undefined][]).filter(([, value]) => value !== undefined && value !== "").map(([label, value]) => <div key={label} className="min-w-0 border-b border-sunken py-2"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}</dl>
+                <div className="max-h-[32rem] overflow-auto border border-border"><ContractDocumentPreview design={importResult.design} fields={importPreviewFields} companyName={companyName} logoUrl={branding?.logoUrl || tenant?.logo} counterpartyLabel={draft.kind === "CONTRACTOR" ? "Contractor" : "Client"} showValue={draft.showValue} /></div>
               </div>}
             </div>
             <div className="space-y-2"><h3 className="text-sm font-semibold">Edit document</h3><ContractContinuousEditor design={design} onChange={changeDesign} /></div>
-            {!draft.showValue && <p className="text-xs text-slate-600">Amounts already written in the document remain part of its text until you remove them.</p>}
-            </> : <div className="space-y-3 border-y border-slate-200 py-5">
+            {!draft.showValue && <p className="text-xs text-body-text">Amounts already written in the document remain part of its text until you remove them.</p>}
+            </> : <div className="space-y-3 border-y border-border py-5">
               <div><h3 className="text-sm font-semibold">Upload the finished contract</h3>
-                <p className="mt-1 text-xs text-slate-600">PDF only, up to 10 MB. Its original pages and layout are preserved. The recipient and company owner will sign this same document in sequence.</p></div>
+                <p className="mt-1 text-xs text-body-text">PDF only, up to 10 MB. Its original pages and layout are preserved. The recipient and company owner will sign this same document in sequence.</p></div>
               <Input ref={readyFileRef} type="file" accept=".pdf,application/pdf" aria-label="Ready-made contract PDF" className="sr-only"
                 onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadReadyPdf(file); }} />
               <Button type="button" variant="outline" disabled={isBusy || !canUpdateContracts} onClick={() => readyFileRef.current?.click()}>
                 {importBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
                 {importBusy ? "Uploading PDF..." : uploadedPdf ? "Replace PDF" : "Choose ready PDF"}
               </Button>
-              {importBusy && <p role="status" className="text-xs text-slate-600">Uploading {importProgress}%</p>}
-              {uploadedPdf && <p className="text-sm text-slate-700">Current PDF: <strong>{uploadedPdf.fileName}</strong></p>}
+              {importBusy && <p role="status" className="text-xs text-body-text">Uploading {importProgress}%</p>}
+              {uploadedPdf && <p className="text-sm text-body-text">Current PDF: <strong>{uploadedPdf.fileName}</strong></p>}
               {uploadedPdf && <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2"><Label htmlFor="initials-recipient-name">Recipient full name *</Label><Input id="initials-recipient-name" value={recipientName} onChange={(event) => { setRecipientName(event.target.value); clearPdf(); }} placeholder="Abhishek Rai" /></div>
                 <div className="space-y-2"><Label htmlFor="initials-recipient-email">Recipient email *</Label><Input id="initials-recipient-email" type="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); clearPdf(); }} /></div>
                 <div className="space-y-2"><Label htmlFor="initials-side">Footer side</Label><Select value={initialsSide} onValueChange={(value: "left" | "right") => { setInitialsSide(value); clearPdf(); }}><SelectTrigger id="initials-side"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="left">Left</SelectItem><SelectItem value="right">Right</SelectItem></SelectContent></Select></div>
-                <p className="self-end text-xs text-slate-600">The initials identify the intended recipient; they are not a signature. Review every page for footer overlap.</p>
+                <p className="self-end text-xs text-body-text">The initials identify the intended recipient; they are not a signature. Review every page for footer overlap.</p>
               </div>}
-              {importError && <p role="alert" className="text-sm text-red-700">{importError}</p>}
+              {importError && <p role="alert" className="text-sm text-destructive">{importError}</p>}
             </div>}
             <div className="xl:hidden">{preview}</div>
-            <div className="flex gap-2 border-t border-slate-200 pt-5"><Button type="button" variant="outline" onClick={() => setStep("agreement")}>Back</Button><Button type="button" onClick={() => setStep("review")} className="bg-teal-700 hover:bg-teal-800">Review <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
+            <div className="flex gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setStep("agreement")}>Back</Button><Button type="button" onClick={() => setStep("review")} className="bg-success hover:bg-success">Review <ArrowRight className="ml-2 h-4 w-4" /></Button></div>
           </section>}
           {step === "review" && <section aria-labelledby="contract-review-heading" className="space-y-5">
             <div><h2 id="contract-review-heading" className="text-base font-semibold">Review and send</h2></div>
-            <dl className="divide-y divide-slate-200 border-y border-slate-200 text-sm">
-              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", money(draft.value, draft.currency)]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-slate-500">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
+            <dl className="divide-y divide-border border-y border-border text-sm">
+              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", money(draft.value, draft.currency)]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
             </dl>
-            {sendDesignError && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{sendDesignError}</div>}
-            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>{documentMode === "ready" ? "Change PDF" : "Edit document"}</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record) || documentMode === "ready" && !uploadedPdf} className="bg-teal-700 hover:bg-teal-800">{busy === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
+            {sendDesignError && <div role="alert" className="rounded-md border border-warning bg-warning px-4 py-3 text-sm text-warning">{sendDesignError}</div>}
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>{documentMode === "ready" ? "Change PDF" : "Edit document"}</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record) || documentMode === "ready" && !uploadedPdf} className="bg-success hover:bg-success">{busy === "preview" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
             <div className="xl:hidden">{preview}</div>
-            <div className="border-t border-slate-200 pt-5"><Button type="button" onClick={() => setSendOpen(true)} disabled={!canSend || isBusy} className="bg-teal-700 hover:bg-teal-800"><Send className="mr-2 h-4 w-4" />Send for signature</Button></div>
+            <div className="border-t border-border pt-5"><Button type="button" onClick={() => setSendOpen(true)} disabled={!canSend || isBusy} className="bg-success hover:bg-success"><Send className="mr-2 h-4 w-4" />Send for signature</Button></div>
           </section>}
         </main>
         <aside aria-label="Contract preview" className="hidden min-w-0 xl:sticky xl:top-28 xl:block">{preview}</aside>
@@ -880,15 +880,15 @@ export default function ContractCreator() {
       <DialogContent className="max-h-[calc(100svh-2rem)] max-w-md overflow-y-auto rounded-md"><DialogHeader><DialogTitle>Send for signature</DialogTitle><DialogDescription>We email the customer or contractor first. After they sign, the company Owner receives a separate signing link.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2"><Label htmlFor="contract-recipient">Customer / Contractor email *</Label><Input id="contract-recipient" type="email" autoComplete="email" value={recipientEmail} onChange={(event) => { setRecipientEmail(event.target.value); requestIdRef.current = null; if (documentMode === "ready") clearPdf(); }} /></div>
-          {documentMode === "ready" && !canSend && <p role="status" className="text-xs text-amber-800">Recipient changed. Return to Document, then save and preview the initialed PDF again.</p>}
-          <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-slate-500">This address will receive the private company-signing link after the customer signs. Check it carefully.</p></div>
+          {documentMode === "ready" && !canSend && <p role="status" className="text-xs text-warning">Recipient changed. Return to Document, then save and preview the initialed PDF again.</p>}
+          <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-muted-foreground">This address will receive the private company-signing link after the customer signs. Check it carefully.</p></div>
         </div>
-        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !canSend || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-teal-700 hover:bg-teal-800">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !canSend || !recipientEmail.trim() || !ownerEmail.trim()} className="bg-success hover:bg-success">{busy === "sending" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send contract</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={importConfirmOpen} onOpenChange={setImportConfirmOpen}>
       <DialogContent className="max-w-md rounded-md"><DialogHeader><DialogTitle>Replace current draft?</DialogTitle><DialogDescription>Applying the import will replace unsaved document sections and extracted contract details. Linked company, contact, deal, and proposal records will stay attached. The imported text must be reviewed and saved, then its PDF previewed before sending.</DialogDescription></DialogHeader>
-        <DialogFooter><Button type="button" variant="outline" onClick={() => setImportConfirmOpen(false)}>Keep current draft</Button><Button type="button" className="bg-teal-700 hover:bg-teal-800" onClick={applyImport}>Replace with import</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setImportConfirmOpen(false)}>Keep current draft</Button><Button type="button" className="bg-success hover:bg-success" onClick={applyImport}>Replace with import</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={contractorOpen} onOpenChange={(open) => { if (!contractorBusy) setContractorOpen(open); }}>
@@ -896,7 +896,7 @@ export default function ContractCreator() {
         <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="contractor-first-name">First name *</Label><Input id="contractor-first-name" value={contractorDetails.firstName} onChange={(event) => setContractorDetails((current) => ({ ...current, firstName: event.target.value }))} /></div><div className="space-y-2"><Label htmlFor="contractor-last-name">Last name *</Label><Input id="contractor-last-name" value={contractorDetails.lastName} onChange={(event) => setContractorDetails((current) => ({ ...current, lastName: event.target.value }))} /></div></div>
         <div className="space-y-2"><Label htmlFor="contractor-email">Email *</Label><Input id="contractor-email" type="email" value={contractorDetails.email} onChange={(event) => setContractorDetails((current) => ({ ...current, email: event.target.value }))} /></div>
         <div className="space-y-2"><Label htmlFor="contractor-phone">Phone *</Label><Input id="contractor-phone" type="tel" value={contractorDetails.phone} onChange={(event) => setContractorDetails((current) => ({ ...current, phone: event.target.value }))} /></div>
-        <DialogFooter><Button type="button" variant="outline" disabled={contractorBusy} onClick={() => setContractorOpen(false)}>Cancel</Button><Button type="button" disabled={contractorBusy} onClick={() => void createContractor()} className="bg-teal-700 hover:bg-teal-800">{contractorBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add contractor</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" disabled={contractorBusy} onClick={() => setContractorOpen(false)}>Cancel</Button><Button type="button" disabled={contractorBusy} onClick={() => void createContractor()} className="bg-success hover:bg-success">{contractorBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Add contractor</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>;

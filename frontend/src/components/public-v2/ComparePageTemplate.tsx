@@ -76,7 +76,7 @@ function FeatureRow({
           {group.modules.map((module) => (
             <span
               key={`${group.title}-${module.label}`}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_6px_18px_rgba(15,23,42,0.04)]"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_6px_18px_rgba(15,23,42,0.04)]"
             >
               <span>{module.label}</span>
               {module.badge ? (
@@ -132,8 +132,8 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
                   className={cn(
                     "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition",
                     content.slug === page.slug
-                      ? "border-brand-cyan bg-white text-foreground shadow-[0_10px_24px_rgba(15,23,42,0.06)]"
-                      : "border-border bg-white/70 text-muted-foreground hover:border-brand-cyan/40 hover:text-foreground",
+                      ? "border-brand-cyan bg-card text-foreground shadow-[0_10px_24px_rgba(15,23,42,0.06)]"
+                      : "border-border bg-card/70 text-muted-foreground hover:border-brand-cyan/40 hover:text-foreground",
                   )}
                 >
                   {page.label}
@@ -150,13 +150,13 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
             </p>
 
             <div className="mt-8 grid gap-4 md:grid-cols-2">
-              <div className="rounded-[1.6rem] border border-border/70 bg-white p-5 shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
+              <div className="rounded-[1.6rem] border border-border/70 bg-card p-5 shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-muted-foreground">
                   Best fit for {content.competitorName}
                 </p>
                 <p className="mt-3 text-sm leading-7 text-foreground">{content.competitorBestFor}</p>
               </div>
-              <div className="rounded-[1.6rem] border border-brand-cyan/20 bg-white p-5 shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
+              <div className="rounded-[1.6rem] border border-brand-cyan/20 bg-card p-5 shadow-[0_16px_40px_rgba(15,23,42,0.06)]">
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-brand-cyan">Best fit for ZODO</p>
                 <p className="mt-3 text-sm leading-7 text-foreground">{content.zodoBestFor}</p>
               </div>
@@ -192,7 +192,7 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
             className="rounded-[2rem] bg-section-dark p-5 text-section-dark-foreground shadow-[0_24px_60px_rgba(15,23,42,0.18)] md:p-7"
           >
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-[1.5rem] border border-white/10 bg-white/6 p-5">
+              <div className="rounded-[1.5rem] border border-card/10 bg-white/6 p-5">
                 <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-section-dark-foreground/78">
                   <Layers3 className="h-3.5 w-3.5 text-brand-orange" />
                   What {content.competitorName} highlights
@@ -207,7 +207,7 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
                 </div>
               </div>
 
-              <div className="rounded-[1.5rem] bg-white p-5 text-foreground">
+              <div className="rounded-[1.5rem] bg-card p-5 text-foreground">
                 <div className="inline-flex items-center gap-2 rounded-full bg-brand-cyan/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-cyan">
                   <Bot className="h-3.5 w-3.5" />
                   Where ZODO pulls ahead
@@ -245,7 +245,7 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
                   transition={{ duration: 0.45, delay: index * 0.08 }}
-                  className="rounded-[1.9rem] border border-border/60 bg-white p-7 shadow-[0_18px_46px_rgba(15,23,42,0.06)]"
+                  className="rounded-[1.9rem] border border-border/60 bg-card p-7 shadow-[0_18px_46px_rgba(15,23,42,0.06)]"
                 >
                   <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl border", tone.ring)}>
                     {index === 0 ? (
@@ -277,7 +277,7 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
             </p>
           </div>
 
-          <div className="mt-10 overflow-hidden rounded-[2rem] border border-border/60 bg-white shadow-[0_20px_54px_rgba(15,23,42,0.08)]">
+          <div className="mt-10 overflow-hidden rounded-[2rem] border border-border/60 bg-card shadow-[0_20px_54px_rgba(15,23,42,0.08)]">
             <div className="hidden border-b border-border bg-muted/35 px-6 py-4 text-sm font-semibold text-muted-foreground md:grid md:grid-cols-[1.2fr_0.9fr_0.9fr] lg:px-8">
               <div>Platform area</div>
               <div>ZODO</div>
@@ -297,7 +297,7 @@ export function ComparePageTemplate({ content }: { content: ComparePageContent }
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.45 }}
-            className="rounded-[2rem] border border-border/60 bg-white p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)] md:p-10"
+            className="rounded-[2rem] border border-border/60 bg-card p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)] md:p-10"
           >
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-cyan">Why this matters</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">

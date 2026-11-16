@@ -129,13 +129,13 @@ export const expenseRows: ExpenseRow[] = [
 ];
 
 export const expenseCategories: ExpenseCategory[] = [
-    { name: "Marketing", amount: 40500, budget: 50000, color: "#0891B2" },
-    { name: "Software", amount: 60000, budget: 65000, color: "#7C3AED" },
-    { name: "Travel", amount: 13250, budget: 20000, color: "#16A34A" },
-    { name: "Events", amount: 15000, budget: 25000, color: "#D97706" },
+    { name: "Marketing", amount: 40500, budget: 50000, color: "hsl(var(--primary))" },
+    { name: "Software", amount: 60000, budget: 65000, color: "hsl(var(--primary))" },
+    { name: "Travel", amount: 13250, budget: 20000, color: "hsl(var(--success))" },
+    { name: "Events", amount: 15000, budget: 25000, color: "hsl(var(--warning))" },
     { name: "Office", amount: 4200, budget: 8000, color: "#EC4899" },
-    { name: "Training", amount: 8500, budget: 12000, color: "#0EA5E9" },
-    { name: "Recruitment", amount: 5600, budget: 10000, color: "#F97316" },
+    { name: "Training", amount: 8500, budget: 12000, color: "hsl(var(--info))" },
+    { name: "Recruitment", amount: 5600, budget: 10000, color: "hsl(var(--warning))" },
 ];
 
 export const expenseKpis = [

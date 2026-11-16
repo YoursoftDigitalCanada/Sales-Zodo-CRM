@@ -25,19 +25,19 @@ const THEMES: Array<{
     key: "minimal",
     label: "Clean Minimal",
     desc: "Stripe / Linear",
-    color: "#475569",
+    color: "hsl(var(--muted-foreground))",
   },
   {
     key: "friendly",
     label: "Soft Friendly",
     desc: "Rounded CRM",
-    color: "#0891B2",
+    color: "hsl(var(--primary))",
   },
   {
     key: "enterprise",
     label: "Premium Enterprise",
     desc: "Structured",
-    color: "#0F172A",
+    color: "hsl(var(--foreground))",
   },
 ];
 
@@ -61,7 +61,7 @@ export default function SignupThemeSelector() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#F8FAFC",
+        backgroundColor: "hsl(var(--background))",
         fontFamily: "Urbanist, system-ui, sans-serif",
       }}
     >
@@ -72,19 +72,19 @@ export default function SignupThemeSelector() {
           gap: 10,
           padding: "12px 24px",
           borderRadius: 99,
-          backgroundColor: "#FFFFFF",
+          backgroundColor: "hsl(var(--card))",
           border: "1px solid rgba(15,23,42,0.06)",
           boxShadow: "0 4px 20px rgba(15,23,42,0.06)",
           fontSize: 14,
           fontWeight: 600,
-          color: "#475569",
+          color: "hsl(var(--muted-foreground))",
         }}
       >
         <Loader2
           style={{
             width: 16,
             height: 16,
-            color: "#0891B2",
+            color: "hsl(var(--primary))",
             animation: "spin 1s linear infinite",
           }}
         />
@@ -117,7 +117,7 @@ export default function SignupThemeSelector() {
           <div
             style={{
               marginBottom: 10,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: "hsl(var(--card))",
               borderRadius: 16,
               border: "1px solid rgba(15,23,42,0.08)",
               boxShadow: "0 12px 40px rgba(15,23,42,0.12), 0 4px 12px rgba(15,23,42,0.06)",
@@ -131,7 +131,7 @@ export default function SignupThemeSelector() {
                 fontWeight: 700,
                 letterSpacing: "0.1em",
                 textTransform: "uppercase",
-                color: "#94A3B8",
+                color: "hsl(var(--muted-foreground))",
                 marginBottom: 10,
                 paddingLeft: 4,
               }}
@@ -154,8 +154,8 @@ export default function SignupThemeSelector() {
                       gap: 10,
                       padding: "10px 12px",
                       borderRadius: 10,
-                      border: `1.5px solid ${active ? "#0891B2" : "transparent"}`,
-                      backgroundColor: active ? "rgba(8,145,178,0.06)" : "transparent",
+                      border: `1.5px solid ${active ? "hsl(var(--primary))" : "transparent"}`,
+                      backgroundColor: active ? "hsl(var(--primary) / 0.06)" : "transparent",
                       cursor: "pointer",
                       textAlign: "left",
                       width: "100%",
@@ -186,13 +186,13 @@ export default function SignupThemeSelector() {
                         style={{
                           fontSize: 13,
                           fontWeight: 600,
-                          color: "#0F172A",
+                          color: "hsl(var(--foreground))",
                           lineHeight: 1.2,
                         }}
                       >
                         {t.label}
                       </p>
-                      <p style={{ fontSize: 11, color: "#94A3B8" }}>{t.desc}</p>
+                      <p style={{ fontSize: 11, color: "hsl(var(--muted-foreground))" }}>{t.desc}</p>
                     </div>
                   </button>
                 );
@@ -210,13 +210,13 @@ export default function SignupThemeSelector() {
             height: 48,
             borderRadius: "50%",
             border: "none",
-            background: "linear-gradient(135deg, #0891B2, #0E7490)",
-            color: "#FFFFFF",
+            background: "linear-gradient(135deg, hsl(var(--primary)), hsl(var(--brand-active)))",
+            color: "hsl(var(--card))",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             cursor: "pointer",
-            boxShadow: "0 4px 16px rgba(8,145,178,0.3)",
+            boxShadow: "0 4px 16px hsl(var(--primary) / 0.3)",
             transition: "all 250ms ease",
           }}
         >

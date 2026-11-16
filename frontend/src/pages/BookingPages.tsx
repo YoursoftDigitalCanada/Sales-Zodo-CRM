@@ -173,14 +173,14 @@ interface AppUser {
 // ============================================
 
 const themeOptions: ThemeOption[] = [
-  { id: "default", name: "Default", primaryColor: "#22D3EE", secondaryColor: "#FBBF24", preview: "bg-[#F1F5F9]" },
-  { id: "ocean", name: "Ocean", primaryColor: "#0EA5E9", secondaryColor: "#06B6D4", preview: "r from-sky-500 to-cyan-500" },
-  { id: "forest", name: "Forest", primaryColor: "#22C55E", secondaryColor: "#10B981", preview: "r from-green-500 to-emerald-500" },
-  { id: "sunset", name: "Sunset", primaryColor: "#F97316", secondaryColor: "#EAB308", preview: "r from-orange-500 to-yellow-500" },
-  { id: "purple", name: "Purple", primaryColor: "#8B5CF6", secondaryColor: "#A855F7", preview: "r from-violet-500 to-purple-500" },
-  { id: "rose", name: "Rose", primaryColor: "#F43F5E", secondaryColor: "#EC4899", preview: "r from-rose-500 to-pink-500" },
-  { id: "slate", name: "Slate", primaryColor: "#64748B", secondaryColor: "#475569", preview: "r from-slate-500 to-slate-600" },
-  { id: "midnight", name: "Midnight", primaryColor: "#1a1a2e", secondaryColor: "#1E3A5F", preview: "bg-[#F1F5F9]" },
+  { id: "default", name: "Default", primaryColor: "hsl(var(--primary))", secondaryColor: "hsl(var(--warning))", preview: "bg-subtle" },
+  { id: "ocean", name: "Ocean", primaryColor: "hsl(var(--info))", secondaryColor: "hsl(var(--info))", preview: "r from-info to-info" },
+  { id: "forest", name: "Forest", primaryColor: "hsl(var(--success))", secondaryColor: "hsl(var(--success))", preview: "r from-success to-success" },
+  { id: "sunset", name: "Sunset", primaryColor: "hsl(var(--warning))", secondaryColor: "hsl(var(--warning))", preview: "r from-warning to-warning" },
+  { id: "purple", name: "Purple", primaryColor: "hsl(var(--primary))", secondaryColor: "hsl(var(--primary))", preview: "r from-primary to-primary" },
+  { id: "rose", name: "Rose", primaryColor: "hsl(var(--destructive))", secondaryColor: "#EC4899", preview: "r from-destructive to-primary" },
+  { id: "slate", name: "Slate", primaryColor: "hsl(var(--muted-foreground))", secondaryColor: "hsl(var(--body-text))", preview: "r from-muted-foreground to-body-text" },
+  { id: "midnight", name: "Midnight", primaryColor: "hsl(var(--foreground))", secondaryColor: "hsl(var(--foreground))", preview: "bg-subtle" },
 ];
 
 const layoutOptions: LayoutOption[] = [
@@ -251,12 +251,12 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    navy: { bg: "bg-[#F8FAFC]", light: "bg-[#F8FAFC]/10", text: "text-[#0F172A]" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    blue: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-blue-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
+    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
   };
 
   const colors = colorClasses[color];
@@ -267,26 +267,26 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
           <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{value}</p>
+            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
             {trend && (
               <span className={cn(
                 "flex items-center text-xs font-semibold",
-                trend.positive ? "text-green-600" : "text-red-600"
+                trend.positive ? "text-success" : "text-destructive"
               )}>
                 <TrendingUp size={12} className={!trend.positive ? "rotate-180" : ""} />
                 {trend.value}%
               </span>
             )}
           </div>
-          <p className="text-xs text-[#475569] mt-1">{subtitle}</p>
+          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
         </div>
         <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
           <Icon size={18} className={colors.text} />
@@ -322,24 +322,24 @@ const WorkspaceBookingCard = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all"
+      className="bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg transition-all"
     >
       {/* Header with gradient */}
-      <div className="relative h-24 bg-[#F1F5F9] p-5">
+      <div className="relative h-24 bg-subtle p-5">
         <div className="absolute inset-0 bg-[url('/grid-pattern.svg')] opacity-10" />
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-md bg-white/20 backdrop-blur-sm flex items-center justify-center text-[#0F172A] font-bold text-xl border border-white/30">
+            <div className="w-14 h-14 rounded-md bg-white/20 backdrop-blur-sm flex items-center justify-center text-foreground font-bold text-xl border border-card/30">
               ZS
             </div>
             <div>
-              <h2 className="text-xl font-bold text-[#0F172A]">Zylker Sales</h2>
-              <p className="text-[#0F172A]/80 text-sm">Workspace Booking Page</p>
+              <h2 className="text-xl font-bold text-foreground">Zylker Sales</h2>
+              <p className="text-foreground/80 text-sm">Workspace Booking Page</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-[#0F172A] text-xs font-medium border border-white/30">
-              <span className="w-2 h-2 rounded-full bg-green-400 inline-block mr-1.5 animate-pulse" />
+            <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm text-foreground text-xs font-medium border border-card/30">
+              <span className="w-2 h-2 rounded-full bg-success inline-block mr-1.5 animate-pulse" />
               Active
             </span>
           </div>
@@ -349,23 +349,23 @@ const WorkspaceBookingCard = ({
       {/* Content */}
       <div className="p-5">
         {/* Description */}
-        <p className="text-[#94A3B8] text-sm mb-5">
+        <p className="text-muted-foreground text-sm mb-5">
           This is the workspace booking page. It lists all the event types under this workspace and allows clients to book appointments.
         </p>
 
         {/* Quick Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-5">
-          <div className="bg-[#F8FAFC] rounded-md p-3 text-center">
-            <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">{pages.length}</p>
-            <p className="text-xs text-[#94A3B8]">Event Types</p>
+          <div className="bg-background rounded-md p-3 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-foreground">{pages.length}</p>
+            <p className="text-xs text-muted-foreground">Event Types</p>
           </div>
-          <div className="bg-[#F8FAFC] rounded-md p-3 text-center">
-            <p className="text-xl sm:text-2xl font-bold text-[#0891B2]">{totalViews}</p>
-            <p className="text-xs text-[#94A3B8]">Total Views</p>
+          <div className="bg-background rounded-md p-3 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-primary">{totalViews}</p>
+            <p className="text-xs text-muted-foreground">Total Views</p>
           </div>
-          <div className="bg-[#F8FAFC] rounded-md p-3 text-center">
-            <p className="text-xl sm:text-2xl font-bold text-[#D97706]">{totalBookings}</p>
-            <p className="text-xs text-[#94A3B8]">Bookings</p>
+          <div className="bg-background rounded-md p-3 text-center">
+            <p className="text-xl sm:text-2xl font-bold text-warning">{totalBookings}</p>
+            <p className="text-xs text-muted-foreground">Bookings</p>
           </div>
         </div>
 
@@ -373,7 +373,7 @@ const WorkspaceBookingCard = ({
         <div className="flex gap-2 mb-5">
           <Button
             onClick={onOpenPage}
-            className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md h-10"
+            className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md h-10"
           >
             <ExternalLink size={16} className="mr-2" />
             Open Page
@@ -381,7 +381,7 @@ const WorkspaceBookingCard = ({
           <Button
             variant="outline"
             onClick={onShare}
-            className="flex-1 rounded-md h-10 border-[rgba(15,23,42,0.06)]"
+            className="flex-1 rounded-md h-10 border-border"
           >
             <Share2 size={16} className="mr-2" />
             Share
@@ -389,7 +389,7 @@ const WorkspaceBookingCard = ({
           <Button
             variant="outline"
             onClick={onCustomize}
-            className="rounded-md h-10 w-10 p-0 border-[rgba(15,23,42,0.06)]"
+            className="rounded-md h-10 w-10 p-0 border-border"
           >
             <Palette size={16} />
           </Button>
@@ -397,12 +397,12 @@ const WorkspaceBookingCard = ({
 
         {/* Search */}
         <div className="relative mb-4">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchTerm}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search event types..."
-            className="h-10 pl-9 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+            className="h-10 pl-9 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
         </div>
 
@@ -417,29 +417,29 @@ const WorkspaceBookingCard = ({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: -20 }}
                   transition={{ delay: index * 0.05 }}
-                  className="flex items-center gap-3 p-3 rounded-md hover:bg-[#F8FAFC] cursor-pointer group transition-colors"
+                  className="flex items-center gap-3 p-3 rounded-md hover:bg-background cursor-pointer group transition-colors"
                 >
-                  <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center">
-                    <CalendarDays size={18} className="text-[#0891B2]" />
+                  <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+                    <CalendarDays size={18} className="text-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-[#0F172A] truncate group-hover:text-[#0891B2] transition-colors">
+                    <p className="font-medium text-foreground truncate group-hover:text-primary transition-colors">
                       {page.title}
                     </p>
-                    <p className="text-xs text-[#475569] truncate">
+                    <p className="text-xs text-muted-foreground truncate">
                       {page.description || "No description"}
                     </p>
                   </div>
                   <div className="flex items-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <span className="text-xs text-[#475569]">{page.bookings || 0} bookings</span>
-                    <ChevronRight size={16} className="text-[#475569]" />
+                    <span className="text-xs text-muted-foreground">{page.bookings || 0} bookings</span>
+                    <ChevronRight size={16} className="text-muted-foreground" />
                   </div>
                 </motion.div>
               ))
             ) : (
               <div className="text-center py-8">
-                <CalendarDays size={40} className="mx-auto text-[#475569] mb-3" />
-                <p className="text-[#94A3B8]">No event types found</p>
+                <CalendarDays size={40} className="mx-auto text-muted-foreground mb-3" />
+                <p className="text-muted-foreground">No event types found</p>
               </div>
             )}
           </AnimatePresence>
@@ -474,7 +474,7 @@ const UserBookingCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5 hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all group"
+      className="bg-card rounded-card border border-border p-5 hover:border-primary/30 hover:shadow-lg transition-all group"
     >
       <div className="flex items-start gap-4">
         {/* Avatar */}
@@ -486,29 +486,29 @@ const UserBookingCard = ({
               className="w-14 h-14 rounded-md object-cover"
             />
           ) : (
-            <div className="w-14 h-14 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-bold text-lg">
+            <div className="w-14 h-14 rounded-md bg-subtle flex items-center justify-center text-foreground font-bold text-lg">
               {getInitials(displayName)}
             </div>
           )}
           {user.isOnline && (
-            <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white" />
+            <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-success rounded-full border-2 border-card" />
           )}
         </div>
 
         {/* Info */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-semibold text-[#0F172A] truncate group-hover:text-[#0891B2] transition-colors">
+            <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
               {displayName}
             </h3>
             {user.role && (
-              <span className="px-2 py-0.5 rounded-md bg-white/5 text-[#94A3B8] text-xs">
+              <span className="px-2 py-0.5 rounded-md bg-subtle text-muted-foreground text-xs">
                 {user.role}
               </span>
             )}
           </div>
-          <p className="text-sm text-[#94A3B8] truncate">{user.email}</p>
-          <p className="text-xs text-[#475569] mt-2">
+          <p className="text-sm text-muted-foreground truncate">{user.email}</p>
+          <p className="text-xs text-muted-foreground mt-2">
             Your unique booking page with all your event types.
           </p>
         </div>
@@ -516,7 +516,7 @@ const UserBookingCard = ({
         {/* Actions Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="p-2 rounded-md hover:bg-white/10 text-[#475569] opacity-0 group-hover:opacity-100 transition-all">
+            <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground opacity-0 group-hover:opacity-100 transition-all">
               <MoreVertical size={16} />
             </button>
           </DropdownMenuTrigger>
@@ -543,14 +543,14 @@ const UserBookingCard = ({
       </div>
 
       {/* Stats Row */}
-      <div className="flex items-center gap-4 mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="flex items-center gap-4 mt-4 pt-4 border-t border-border">
         <div className="flex items-center gap-1.5 text-sm">
-          <CalendarDays size={14} className="text-[#0891B2]" />
-          <span className="text-[#475569]">{user.eventTypesCount || 0} Events</span>
+          <CalendarDays size={14} className="text-primary" />
+          <span className="text-muted-foreground">{user.eventTypesCount || 0} Events</span>
         </div>
         <div className="flex items-center gap-1.5 text-sm">
-          <CalendarCheck size={14} className="text-[#D97706]" />
-          <span className="text-[#475569]">{user.totalBookings || 0} Bookings</span>
+          <CalendarCheck size={14} className="text-warning" />
+          <span className="text-muted-foreground">{user.totalBookings || 0} Bookings</span>
         </div>
       </div>
 
@@ -559,7 +559,7 @@ const UserBookingCard = ({
         <Button
           onClick={onOpenPage}
           size="sm"
-          className="flex-1 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md h-9"
+          className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md h-9"
         >
           <ExternalLink size={14} className="mr-1.5" />
           Open Page
@@ -568,7 +568,7 @@ const UserBookingCard = ({
           onClick={onShare}
           size="sm"
           variant="outline"
-          className="flex-1 rounded-md h-9 border-[rgba(15,23,42,0.06)]"
+          className="flex-1 rounded-md h-9 border-border"
         >
           <Share2 size={14} className="mr-1.5" />
           Share
@@ -613,12 +613,12 @@ const ThemeCustomizationDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[700px] p-0 rounded-md overflow-hidden">
         {/* Header */}
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
+        <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               Customize Booking Page
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Choose a theme and layout for your booking page
             </DialogDescription>
           </DialogHeader>
@@ -626,12 +626,12 @@ const ThemeCustomizationDialog = ({
 
         <div className="p-6">
           <Tabs defaultValue="theme" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6 rounded-md bg-white/5 p-1">
-              <TabsTrigger value="theme" className="rounded-md data-[state=active]:bg-white">
+            <TabsList className="grid w-full grid-cols-2 mb-6 rounded-md bg-subtle p-1">
+              <TabsTrigger value="theme" className="rounded-md data-[state=active]:bg-card">
                 <Palette size={16} className="mr-2" />
                 Theme
               </TabsTrigger>
-              <TabsTrigger value="layout" className="rounded-md data-[state=active]:bg-white">
+              <TabsTrigger value="layout" className="rounded-md data-[state=active]:bg-card">
                 <Layout size={16} className="mr-2" />
                 Layout
               </TabsTrigger>
@@ -649,19 +649,19 @@ const ThemeCustomizationDialog = ({
                     className={cn(
                       "relative p-3 rounded-md border-2 transition-all",
                       selectedTheme === theme.id
-                        ? "border-[#22D3EE] bg-[#0891B2]/5"
-                        : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                        ? "border-primary bg-primary/5"
+                        : "border-border hover:border-border"
                     )}
                   >
                     <div className={cn("w-full h-12 rounded-md mb-2", theme.preview)} />
-                    <p className="text-sm font-medium text-[#0F172A]">{theme.name}</p>
+                    <p className="text-sm font-medium text-foreground">{theme.name}</p>
                     {selectedTheme === theme.id && (
                       <motion.div
                         initial={{ scale: 0 }}
                         animate={{ scale: 1 }}
-                        className="absolute -top-2 -right-2 w-6 h-6 bg-[#0891B2] rounded-full flex items-center justify-center"
+                        className="absolute -top-2 -right-2 w-6 h-6 bg-primary rounded-full flex items-center justify-center"
                       >
-                        <CheckCircle2 size={14} className="text-[#0F172A]" />
+                        <CheckCircle2 size={14} className="text-foreground" />
                       </motion.div>
                     )}
                   </motion.button>
@@ -683,22 +683,22 @@ const ThemeCustomizationDialog = ({
                       className={cn(
                         "relative p-4 rounded-md border-2 text-left transition-all",
                         selectedLayout === layout.id
-                          ? "border-[#22D3EE] bg-[#0891B2]/5"
-                          : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-border"
                       )}
                     >
-                      <div className="w-10 h-10 rounded-md bg-white/5 flex items-center justify-center mb-3">
-                        <Icon size={20} className="text-[#475569]" />
+                      <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center mb-3">
+                        <Icon size={20} className="text-muted-foreground" />
                       </div>
-                      <p className="font-medium text-[#0F172A] mb-1">{layout.name}</p>
-                      <p className="text-xs text-[#94A3B8]">{layout.description}</p>
+                      <p className="font-medium text-foreground mb-1">{layout.name}</p>
+                      <p className="text-xs text-muted-foreground">{layout.description}</p>
                       {selectedLayout === layout.id && (
                         <motion.div
                           initial={{ scale: 0 }}
                           animate={{ scale: 1 }}
-                          className="absolute -top-2 -right-2 w-6 h-6 bg-[#0891B2] rounded-full flex items-center justify-center"
+                          className="absolute -top-2 -right-2 w-6 h-6 bg-primary rounded-full flex items-center justify-center"
                         >
-                          <CheckCircle2 size={14} className="text-[#0F172A]" />
+                          <CheckCircle2 size={14} className="text-foreground" />
                         </motion.div>
                       )}
                     </motion.button>
@@ -709,15 +709,15 @@ const ThemeCustomizationDialog = ({
           </Tabs>
 
           {/* Preview Section */}
-          <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)]">
+          <div className="mt-6 pt-6 border-t border-border">
             <div className="flex items-center justify-between mb-4">
-              <h4 className="font-semibold text-[#0F172A]">Preview</h4>
-              <div className="flex items-center p-1 bg-white/5 rounded-md">
+              <h4 className="font-semibold text-foreground">Preview</h4>
+              <div className="flex items-center p-1 bg-subtle rounded-md">
                 <button
                   onClick={() => setPreviewMode("desktop")}
                   className={cn(
                     "p-1.5 rounded-md transition-all",
-                    previewMode === "desktop" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#94A3B8]"
+                    previewMode === "desktop" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                   )}
                 >
                   <Monitor size={16} />
@@ -726,7 +726,7 @@ const ThemeCustomizationDialog = ({
                   onClick={() => setPreviewMode("mobile")}
                   className={cn(
                     "p-1.5 rounded-md transition-all",
-                    previewMode === "mobile" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#94A3B8]"
+                    previewMode === "mobile" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                   )}
                 >
                   <Smartphone size={16} />
@@ -735,28 +735,28 @@ const ThemeCustomizationDialog = ({
             </div>
 
             <div className={cn(
-              "bg-[#F8FAFC] rounded-md p-4 flex items-center justify-center",
+              "bg-background rounded-md p-4 flex items-center justify-center",
               previewMode === "mobile" ? "max-w-[280px] mx-auto" : ""
             )}>
               <div className={cn(
-                "bg-white rounded-md card-shadow overflow-hidden w-full",
+                "bg-card rounded-md shadow-card overflow-hidden w-full",
                 previewMode === "mobile" ? "max-w-[240px]" : "max-w-[400px]"
               )}>
                 {/* Mini Preview Header */}
                 <div className={cn(
                   "h-12",
-                  themeOptions.find(t => t.id === selectedTheme)?.preview || "bg-[#F1F5F9]"
+                  themeOptions.find(t => t.id === selectedTheme)?.preview || "bg-subtle"
                 )} />
                 {/* Mini Preview Content */}
                 <div className="p-3">
-                  <div className="h-3 bg-slate-200 rounded w-3/4 mb-2" />
-                  <div className="h-2 bg-white/5 rounded w-1/2 mb-4" />
+                  <div className="h-3 bg-border rounded w-3/4 mb-2" />
+                  <div className="h-2 bg-subtle rounded w-1/2 mb-4" />
                   <div className={cn(
                     "gap-2",
                     selectedLayout === "grid" ? "grid grid-cols-2" : "space-y-2"
                   )}>
                     {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="h-8 bg-white/5 rounded" />
+                      <div key={i} className="h-8 bg-subtle rounded" />
                     ))}
                   </div>
                 </div>
@@ -772,7 +772,7 @@ const ThemeCustomizationDialog = ({
           </Button>
           <Button
             onClick={handleSave}
-            className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md"
+            className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
           >
             <Sparkles size={16} className="mr-2" />
             Save Changes
@@ -820,12 +820,12 @@ const ShareDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
+        <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               Share Booking Page
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Share your booking page link with others
             </DialogDescription>
           </DialogHeader>
@@ -834,14 +834,14 @@ const ShareDialog = ({
         <div className="p-6 space-y-5">
           {/* Copy Link */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Page Link</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Page Link</Label>
             <div className="flex gap-2">
               <div className="flex-1 relative">
-                <Link2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <Link2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={pageUrl}
                   readOnly
-                  className="h-11 pl-10 pr-4 rounded-md border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]"
+                  className="h-11 pl-10 pr-4 rounded-md border-border bg-background"
                 />
               </div>
               <Button
@@ -849,8 +849,8 @@ const ShareDialog = ({
                 className={cn(
                   "rounded-md h-11 px-4 transition-all",
                   copied
-                    ? "bg-green-500 hover:bg-green-500 text-[#0F172A]"
-                    : "bg-[#0891B2] hover:bg-[#0891B2]/90 text-white"
+                    ? "bg-success hover:bg-success text-foreground"
+                    : "bg-primary hover:bg-brand-active text-primary-foreground"
                 )}
               >
                 {copied ? (
@@ -870,7 +870,7 @@ const ShareDialog = ({
 
           {/* Share Options */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Share via</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Share via</Label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {shareOptions.map((option) => (
                 <motion.button
@@ -878,10 +878,10 @@ const ShareDialog = ({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={option.action}
-                  className="flex flex-col items-center gap-2 p-4 rounded-md border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:bg-[#0891B2]/5 transition-all"
+                  className="flex flex-col items-center gap-2 p-4 rounded-md border border-border hover:border-primary/30 hover:bg-primary/5 transition-all"
                 >
-                  <option.icon size={20} className="text-[#475569]" />
-                  <span className="text-sm text-[#475569]">{option.name}</span>
+                  <option.icon size={20} className="text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">{option.name}</span>
                 </motion.button>
               ))}
             </div>
@@ -889,13 +889,13 @@ const ShareDialog = ({
 
           {/* QR Code */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">QR Code</Label>
-            <div className="flex items-center gap-4 p-4 bg-[#F8FAFC] rounded-md">
-              <div className="w-24 h-24 bg-white rounded-md border border-[rgba(15,23,42,0.06)] flex items-center justify-center">
-                <QrCode size={60} className="text-[#0F172A]" />
+            <Label className="text-sm font-medium text-muted-foreground">QR Code</Label>
+            <div className="flex items-center gap-4 p-4 bg-background rounded-md">
+              <div className="w-24 h-24 bg-card rounded-card border border-border flex items-center justify-center">
+                <QrCode size={60} className="text-foreground" />
               </div>
               <div className="flex-1">
-                <p className="text-sm text-[#475569] mb-3">
+                <p className="text-sm text-muted-foreground mb-3">
                   Download the QR code and add it to your email signature or business card.
                 </p>
                 <Button variant="outline" size="sm" className="rounded-md">
@@ -957,12 +957,12 @@ const CreateBookingPageDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[500px] p-0 rounded-md overflow-hidden">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
+        <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               Create Booking Page
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Set up a new booking page for scheduling
             </DialogDescription>
           </DialogHeader>
@@ -971,48 +971,48 @@ const CreateBookingPageDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Title */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              Page Title <span className="text-red-500">*</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              Page Title <span className="text-destructive">*</span>
             </Label>
             <div className="relative">
-              <FileText size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <FileText size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="e.g., 30 Minute Meeting"
                 required
-                className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           {/* Description */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Description</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
             <Textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Describe what this booking is for..."
               rows={3}
-              className="rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 resize-none"
+              className="rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
             />
           </div>
 
           {/* Owner */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Assign To</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Assign To</Label>
             <Select
               value={formData.ownerUserId}
               onValueChange={(val) => setFormData({ ...formData, ownerUserId: val })}
             >
-              <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+              <SelectTrigger className="h-11 rounded-md border-border">
                 <SelectValue placeholder="Select team member" />
               </SelectTrigger>
               <SelectContent className="rounded-md">
                 {users.map((user) => (
                   <SelectItem key={user.id} value={String(user.id)} className="rounded-md">
                     <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] text-xs font-semibold">
+                      <div className="w-6 h-6 rounded-md bg-subtle flex items-center justify-center text-foreground text-xs font-semibold">
                         {getInitials(user.fullName || user.fullname || "")}
                       </div>
                       {user.fullName || user.fullname}
@@ -1025,23 +1025,23 @@ const CreateBookingPageDialog = ({
 
           {/* Custom Slug */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Custom URL (optional)</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Custom URL (optional)</Label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569] text-sm">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
                 /book/
               </span>
               <Input
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })}
                 placeholder={generateSlug(formData.title) || "custom-url"}
-                className="h-11 pl-14 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-11 pl-14 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           {/* Theme Selection */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Theme</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Theme</Label>
             <div className="grid grid-cols-4 gap-2">
               {themeOptions.slice(0, 4).map((theme) => (
                 <motion.button
@@ -1053,8 +1053,8 @@ const CreateBookingPageDialog = ({
                   className={cn(
                     "relative p-2 rounded-md border transition-all",
                     formData.themeName === theme.id
-                      ? "border-[#22D3EE] bg-[#0891B2]/5"
-                      : "border-[rgba(15,23,42,0.06)] hover:border-slate-300"
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:border-border"
                   )}
                 >
                   <div className={cn("w-full h-6 rounded", theme.preview)} />
@@ -1062,9 +1062,9 @@ const CreateBookingPageDialog = ({
                     <motion.div
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
-                      className="absolute -top-1 -right-1 w-4 h-4 bg-[#0891B2] rounded-full flex items-center justify-center"
+                      className="absolute -top-1 -right-1 w-4 h-4 bg-primary rounded-full flex items-center justify-center"
                     >
-                      <CheckCircle2 size={10} className="text-[#0F172A]" />
+                      <CheckCircle2 size={10} className="text-foreground" />
                     </motion.div>
                   )}
                 </motion.button>
@@ -1079,7 +1079,7 @@ const CreateBookingPageDialog = ({
             <Button
               type="submit"
               disabled={isLoading || !formData.title.trim()}
-              className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md "
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md "
             >
               {isLoading ? (
                 <Loader2 size={16} className="animate-spin mr-2" />
@@ -1105,16 +1105,16 @@ const EmptyState = ({ onAdd }: { onAdd: () => void }) => (
     animate={{ opacity: 1, y: 0 }}
     className="flex flex-col items-center justify-center py-16 px-4"
   >
-    <div className="w-20 h-20 rounded-md bg-[#F1F5F9] flex items-center justify-center mb-6">
-      <CalendarDays size={40} className="text-[#0891B2]" />
+    <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-6">
+      <CalendarDays size={40} className="text-primary" />
     </div>
-    <h3 className="text-xl font-semibold text-[#0F172A] mb-2">No booking pages yet</h3>
-    <p className="text-[#94A3B8] text-center max-w-sm mb-6">
+    <h3 className="text-xl font-semibold text-foreground mb-2">No booking pages yet</h3>
+    <p className="text-muted-foreground text-center max-w-sm mb-6">
       Create your first booking page to start accepting appointments and meetings from clients.
     </p>
     <Button
       onClick={onAdd}
-      className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md "
+      className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md "
     >
       <Plus size={18} className="mr-2" />
       Create Your First Booking Page
@@ -1291,7 +1291,7 @@ const BookingPagesPage = () => {
   // ============================================
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
 <main
         className={cn(
           "flex-1 transition-all duration-300"
@@ -1300,23 +1300,23 @@ const BookingPagesPage = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
           <div className="flex h-16 items-center justify-between px-6">
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-[#475569]">Dashboard</span>
-              <ChevronRight size={16} className="text-[#475569]" />
-              <span className="font-medium text-[#0F172A]">Booking Pages</span>
+              <span className="text-muted-foreground">Dashboard</span>
+              <ChevronRight size={16} className="text-muted-foreground" />
+              <span className="font-medium text-foreground">Booking Pages</span>
             </div>
 
             <div className="flex items-center gap-3">
               <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-[#475569] hover:bg-white/10"
-                iconClassName="text-[#475569]"
+                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
+                iconClassName="text-muted-foreground"
                 iconSize={20}
               />
 
-              <div className="flex items-center gap-3 pl-3 border-l border-[rgba(15,23,42,0.06)]">
-                <div className="w-9 h-9 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+              <div className="flex items-center gap-3 pl-3 border-l border-border">
+                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                   {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
                 </div>
               </div>
@@ -1327,7 +1327,7 @@ const BookingPagesPage = () => {
         {/* ============================================ */}
         {/* CONTENT */}
         {/* ============================================ */}
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell">
           {/* Page Title */}
           <motion.div
             initial={{ opacity: 0, y: -20 }}
@@ -1335,12 +1335,12 @@ const BookingPagesPage = () => {
             className="flex items-center justify-between"
           >
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-[#F1F5F9] flex items-center justify-center ">
-                <CalendarDays size={24} className="text-[#0F172A]" />
+              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
+                <CalendarDays size={24} className="text-foreground" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">Booking Pages</h1>
-                <p className="text-[#94A3B8]">Manage your scheduling pages and event types</p>
+                <h1 className="crm-toolbar-title">Booking Pages</h1>
+                <p className="text-muted-foreground">Manage your scheduling pages and event types</p>
               </div>
             </div>
 
@@ -1349,14 +1349,14 @@ const BookingPagesPage = () => {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={loadData}
-                className="p-2.5 rounded-md border border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC] text-[#475569] transition-colors"
+                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
               >
                 <RefreshCw size={18} />
               </motion.button>
 
               <Button
                 onClick={() => setCreateDialogOpen(true)}
-                className="bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md  px-5"
+                className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
               >
                 <Plus size={18} className="mr-2" />
                 New Booking Page
@@ -1406,8 +1406,8 @@ const BookingPagesPage = () => {
           {/* Main Content */}
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-20">
-              <Loader2 size={40} className="animate-spin text-[#0891B2] mb-4" />
-              <p className="text-[#94A3B8]">Loading booking pages...</p>
+              <Loader2 size={40} className="animate-spin text-primary mb-4" />
+              <p className="text-muted-foreground">Loading booking pages...</p>
             </div>
           ) : pages.length === 0 && users.length === 0 ? (
             <EmptyState onAdd={() => setCreateDialogOpen(true)} />
@@ -1426,8 +1426,8 @@ const BookingPagesPage = () => {
               {/* Right: User Booking Pages */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-lg font-semibold text-[#0F172A]">Team Members</h2>
-                  <span className="text-sm text-[#475569]">{users.length} members</span>
+                  <h2 className="text-lg font-semibold text-foreground">Team Members</h2>
+                  <span className="text-sm text-muted-foreground">{users.length} members</span>
                 </div>
 
                 <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
@@ -1450,10 +1450,10 @@ const BookingPagesPage = () => {
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="text-center py-8 bg-white rounded-md border border-[rgba(15,23,42,0.06)]"
+                        className="text-center py-8 bg-card rounded-card border border-border"
                       >
-                        <Users size={40} className="mx-auto text-[#475569] mb-3" />
-                        <p className="text-[#94A3B8]">No team members found</p>
+                        <Users size={40} className="mx-auto text-muted-foreground mb-3" />
+                        <p className="text-muted-foreground">No team members found</p>
                         <Button
                           variant="outline"
                           size="sm"
@@ -1479,10 +1479,10 @@ const BookingPagesPage = () => {
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4"
           >
             {/* Recent Bookings */}
-            <div className="col-span-2 bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5">
+            <div className="col-span-2 bg-card rounded-card border border-border p-5">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-semibold text-[#0F172A]">Recent Bookings</h3>
-                <Button variant="ghost" size="sm" className="text-[#0891B2] hover:text-[#0891B2]/80">
+                <h3 className="font-semibold text-foreground">Recent Bookings</h3>
+                <Button variant="ghost" size="sm" className="text-primary hover:text-primary/80">
                   View All
                   <ChevronRight size={16} className="ml-1" />
                 </Button>
@@ -1500,38 +1500,38 @@ const BookingPagesPage = () => {
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.1 }}
-                    className="flex items-center gap-4 p-3 rounded-md hover:bg-[#F8FAFC] cursor-pointer transition-colors group"
+                    className="flex items-center gap-4 p-3 rounded-md hover:bg-background cursor-pointer transition-colors group"
                   >
-                    <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0891B2] font-semibold text-sm">
+                    <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center text-primary font-semibold text-sm">
                       {getInitials(booking.name)}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="font-medium text-[#0F172A] truncate">{booking.name}</p>
+                        <p className="font-medium text-foreground truncate">{booking.name}</p>
                         <span className={cn(
                           "px-2 py-0.5 rounded-full text-[10px] font-semibold",
                           booking.status === "confirmed"
-                            ? "bg-green-100 text-green-600"
-                            : "bg-amber-100 text-amber-600"
+                            ? "bg-success text-success"
+                            : "bg-warning text-warning"
                         )}>
                           {booking.status}
                         </span>
                       </div>
-                      <p className="text-sm text-[#94A3B8]">{booking.event}</p>
+                      <p className="text-sm text-muted-foreground">{booking.event}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-medium text-[#0F172A]">{booking.time.split(", ")[0]}</p>
-                      <p className="text-xs text-[#475569]">{booking.time.split(", ")[1]}</p>
+                      <p className="text-sm font-medium text-foreground">{booking.time.split(", ")[0]}</p>
+                      <p className="text-xs text-muted-foreground">{booking.time.split(", ")[1]}</p>
                     </div>
-                    <ChevronRight size={16} className="text-[#475569] opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <ChevronRight size={16} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                   </motion.div>
                 ))}
               </div>
             </div>
 
             {/* Quick Links */}
-            <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5">
-              <h3 className="font-semibold text-[#0F172A] mb-4">Quick Actions</h3>
+            <div className="bg-card rounded-card border border-border p-5">
+              <h3 className="font-semibold text-foreground mb-4">Quick Actions</h3>
 
               <div className="space-y-2">
                 {[
@@ -1542,11 +1542,11 @@ const BookingPagesPage = () => {
                   { icon: BarChart3, label: "View Analytics", color: "gold", action: () => navigate("/analytics") },
                 ].map((action, index) => {
                   const colorClasses: Record<string, string> = {
-                    teal: "bg-[#0891B2]/10 text-[#0891B2]",
-                    purple: "bg-purple-500/10 text-purple-500",
-                    blue: "bg-[#0891B2]/10 text-blue-500",
-                    slate: "bg-white/5 text-[#475569]",
-                    gold: "bg-[#D97706]/10 text-[#D97706]",
+                    teal: "bg-primary/10 text-primary",
+                    purple: "bg-primary/10 text-primary",
+                    blue: "bg-primary/10 text-info",
+                    slate: "bg-subtle text-muted-foreground",
+                    gold: "bg-warning/10 text-warning",
                   };
 
                   return (
@@ -1554,29 +1554,29 @@ const BookingPagesPage = () => {
                       key={index}
                       whileHover={{ x: 4 }}
                       onClick={action.action}
-                      className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-[#F8FAFC] transition-colors text-left group"
+                      className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-background transition-colors text-left group"
                     >
                       <div className={cn("w-9 h-9 rounded-md flex items-center justify-center", colorClasses[action.color])}>
                         <action.icon size={18} />
                       </div>
-                      <span className="font-medium text-[#475569] group-hover:text-[#0F172A] transition-colors">
+                      <span className="font-medium text-muted-foreground group-hover:text-foreground transition-colors">
                         {action.label}
                       </span>
-                      <ChevronRight size={16} className="ml-auto text-[#475569] group-hover:text-[#475569] transition-colors" />
+                      <ChevronRight size={16} className="ml-auto text-muted-foreground group-hover:text-muted-foreground transition-colors" />
                     </motion.button>
                   );
                 })}
               </div>
 
               {/* Pro Tip */}
-              <div className="mt-5 p-4 bg-[#F1F5F9] rounded-md border border-[#22D3EE]/20">
+              <div className="mt-5 p-4 bg-subtle rounded-md border border-primary/20">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center flex-shrink-0">
-                    <Sparkles size={16} className="text-[#0891B2]" />
+                  <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <Sparkles size={16} className="text-primary" />
                   </div>
                   <div>
-                    <p className="font-medium text-[#0F172A] text-sm mb-1">Pro Tip</p>
-                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    <p className="font-medium text-foreground text-sm mb-1">Pro Tip</p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
                       Add your booking page link to your email signature to increase meeting requests by up to 40%.
                     </p>
                   </div>
@@ -1590,16 +1590,16 @@ const BookingPagesPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.5 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-5"
+            className="bg-card rounded-card border border-border p-5"
           >
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h3 className="font-semibold text-[#0F172A]">Booking Analytics</h3>
-                <p className="text-sm text-[#94A3B8]">Last 7 days performance</p>
+                <h3 className="font-semibold text-foreground">Booking Analytics</h3>
+                <p className="text-sm text-muted-foreground">Last 7 days performance</p>
               </div>
               <div className="flex items-center gap-2">
                 <Select defaultValue="7days">
-                  <SelectTrigger className="h-9 w-[130px] rounded-md border-[rgba(15,23,42,0.06)] text-sm">
+                  <SelectTrigger className="h-9 w-[130px] rounded-md border-border text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="rounded-md">
@@ -1618,55 +1618,55 @@ const BookingPagesPage = () => {
             {/* Chart Placeholder */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {/* Mini Stat Cards */}
-              <div className="bg-[#F8FAFC] rounded-md p-4">
+              <div className="bg-background rounded-md p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <MousePointerClick size={16} className="text-[#0891B2]" />
-                  <span className="text-sm text-[#94A3B8]">Page Visits</span>
+                  <MousePointerClick size={16} className="text-primary" />
+                  <span className="text-sm text-muted-foreground">Page Visits</span>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">1,247</p>
-                <span className="text-xs text-green-600">+18% vs last week</span>
+                <p className="text-xl sm:text-2xl font-bold text-foreground">1,247</p>
+                <span className="text-xs text-success">+18% vs last week</span>
               </div>
 
-              <div className="bg-[#F8FAFC] rounded-md p-4">
+              <div className="bg-background rounded-md p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <CalendarCheck size={16} className="text-[#D97706]" />
-                  <span className="text-sm text-[#94A3B8]">Bookings</span>
+                  <CalendarCheck size={16} className="text-warning" />
+                  <span className="text-sm text-muted-foreground">Bookings</span>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">89</p>
-                <span className="text-xs text-green-600">+12% vs last week</span>
+                <p className="text-xl sm:text-2xl font-bold text-foreground">89</p>
+                <span className="text-xs text-success">+12% vs last week</span>
               </div>
 
-              <div className="bg-[#F8FAFC] rounded-md p-4">
+              <div className="bg-background rounded-md p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Timer size={16} className="text-purple-500" />
-                  <span className="text-sm text-[#94A3B8]">Avg Duration</span>
+                  <Timer size={16} className="text-primary" />
+                  <span className="text-sm text-muted-foreground">Avg Duration</span>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">32m</p>
-                <span className="text-xs text-[#475569]">No change</span>
+                <p className="text-xl sm:text-2xl font-bold text-foreground">32m</p>
+                <span className="text-xs text-muted-foreground">No change</span>
               </div>
 
-              <div className="bg-[#F8FAFC] rounded-md p-4">
+              <div className="bg-background rounded-md p-4">
                 <div className="flex items-center gap-2 mb-2">
-                  <Activity size={16} className="text-blue-500" />
-                  <span className="text-sm text-[#94A3B8]">Show Rate</span>
+                  <Activity size={16} className="text-info" />
+                  <span className="text-sm text-muted-foreground">Show Rate</span>
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">94%</p>
-                <span className="text-xs text-green-600">+2% vs last week</span>
+                <p className="text-xl sm:text-2xl font-bold text-foreground">94%</p>
+                <span className="text-xs text-success">+2% vs last week</span>
               </div>
             </div>
 
             {/* Chart Area */}
-            <div className="mt-6 h-[200px] r from-slate-50 to-white rounded-md border border-[rgba(15,23,42,0.06)] flex items-center justify-center">
+            <div className="mt-6 h-[200px] r from-subtle to-card rounded-md border border-border flex items-center justify-center">
               <div className="text-center">
-                <BarChart3 size={40} className="mx-auto text-[#475569] mb-2" />
-                <p className="text-sm text-[#475569]">Chart visualization</p>
-                <p className="text-xs text-[#475569]">Integrate with your preferred charting library</p>
+                <BarChart3 size={40} className="mx-auto text-muted-foreground mb-2" />
+                <p className="text-sm text-muted-foreground">Chart visualization</p>
+                <p className="text-xs text-muted-foreground">Integrate with your preferred charting library</p>
               </div>
             </div>
 
             {/* Top Performing Events */}
-            <div className="mt-6 pt-6 border-t border-[rgba(15,23,42,0.06)]">
-              <h4 className="font-medium text-[#0F172A] mb-4">Top Performing Event Types</h4>
+            <div className="mt-6 pt-6 border-t border-border">
+              <h4 className="font-medium text-foreground mb-4">Top Performing Event Types</h4>
               <div className="space-y-3">
                 {[
                   { name: "30 Minute Meeting", bookings: 45, percentage: 50 },
@@ -1674,20 +1674,20 @@ const BookingPagesPage = () => {
                   { name: "Consultation Call", bookings: 16, percentage: 18 },
                 ].map((event, index) => (
                   <div key={index} className="flex items-center gap-4">
-                    <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center text-[#0891B2] font-semibold text-sm">
+                    <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm">
                       {index + 1}
                     </div>
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-medium text-[#0F172A]">{event.name}</span>
-                        <span className="text-sm text-[#94A3B8]">{event.bookings} bookings</span>
+                        <span className="text-sm font-medium text-foreground">{event.name}</span>
+                        <span className="text-sm text-muted-foreground">{event.bookings} bookings</span>
                       </div>
-                      <div className="h-2 bg-white/5 rounded-full overflow-hidden">
+                      <div className="h-2 bg-subtle rounded-full overflow-hidden">
                         <motion.div
                           initial={{ width: 0 }}
                           animate={{ width: `${event.percentage}%` }}
                           transition={{ duration: 0.5, delay: index * 0.1 }}
-                          className="h-full bg-[#F1F5F9] rounded-full"
+                          className="h-full bg-subtle rounded-full"
                         />
                       </div>
                     </div>

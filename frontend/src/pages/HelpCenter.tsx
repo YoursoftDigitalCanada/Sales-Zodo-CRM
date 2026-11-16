@@ -69,12 +69,12 @@ interface ShortcutItem {
 // ============================================
 
 const quickStartCards: QuickStartCard[] = [
-    { id: "getting-started", title: "Getting Started", description: "Workspace, team, and data setup", icon: Zap, color: "text-[#0891B2]", bgColor: "bg-[#0891B2]/8" },
-    { id: "crm-basics", title: "CRM Basics", description: "Leads, contacts, organizations, and deals", icon: Target, color: "text-[#16A34A]", bgColor: "bg-[#16A34A]/8" },
-    { id: "ai-features", title: "AI Features", description: "Sales Assistant, drafting, scoring, and insights", icon: Sparkles, color: "text-[#7C3AED]", bgColor: "bg-[#7C3AED]/8" },
-    { id: "integrations", title: "Integrations", description: "Connected services and email configuration", icon: Plug, color: "text-[#EA580C]", bgColor: "bg-[#EA580C]/8" },
-    { id: "billing", title: "Billing & Finance", description: "Invoices, payments, and bookkeeping", icon: CreditCard, color: "text-[#D97706]", bgColor: "bg-[#D97706]/8" },
-    { id: "security", title: "Access & Privacy", description: "Roles, permissions, and account security", icon: Shield, color: "text-[#DC2626]", bgColor: "bg-[#DC2626]/8" },
+    { id: "getting-started", title: "Getting Started", description: "Workspace, team, and data setup", icon: Zap, color: "text-primary", bgColor: "bg-primary/8" },
+    { id: "crm-basics", title: "CRM Basics", description: "Leads, contacts, organizations, and deals", icon: Target, color: "text-success", bgColor: "bg-success/8" },
+    { id: "ai-features", title: "AI Features", description: "Sales Assistant, drafting, scoring, and insights", icon: Sparkles, color: "text-primary", bgColor: "bg-primary/8" },
+    { id: "integrations", title: "Integrations", description: "Connected services and email configuration", icon: Plug, color: "text-warning", bgColor: "bg-warning/8" },
+    { id: "billing", title: "Billing & Finance", description: "Invoices, payments, and bookkeeping", icon: CreditCard, color: "text-warning", bgColor: "bg-warning/8" },
+    { id: "security", title: "Access & Privacy", description: "Roles, permissions, and account security", icon: Shield, color: "text-destructive", bgColor: "bg-destructive/8" },
 ];
 
 const kbCategories = ["General", "CRM", "AI", "Invoicing", "Integrations", "Security"] as const;
@@ -236,15 +236,15 @@ export default function HelpCenterPage() {
     const filteredKBArticles = kbArticles.filter((a) => a.category === activeKBCategory);
 
     return (
-        <div className="flex h-screen bg-[#F8FAFC]">
+        <div className="flex h-screen bg-background">
 
-            <div className="flex-1 flex flex-col min-h-screen overflow-hidden">
+            <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-module-header bg-white border-b border-[rgba(15,23,42,0.06)] px-6 py-4 flex-shrink-0">
+                <header className="crm-module-header bg-card border-b border-border px-6 py-4 flex-shrink-0">
                     <div className="crm-toolbar-row">
                         <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-[#0891B2]/10 flex items-center justify-center">
-                                <HelpCircle size={20} className="text-[#0891B2]" />
+                            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+                                <HelpCircle size={20} className="text-primary" />
                             </div>
                             <div className="crm-toolbar-meta">
                                 <h1 className="crm-toolbar-title">Help Center</h1>
@@ -272,7 +272,7 @@ export default function HelpCenterPage() {
                         {canCreateSupportTickets && <motion.div
                             initial={{ opacity: 0, y: 20 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="relative bg-gradient-to-br from-[#0891B2] via-[#0891B2] to-[#0E7490] rounded-xl p-8 overflow-hidden"
+                            className="relative bg-gradient-to-br from-primary via-primary to-brand-active rounded-xl p-8 overflow-hidden"
                         >
                             {/* Background decoration */}
                             <div className="absolute inset-0 opacity-10">
@@ -281,22 +281,22 @@ export default function HelpCenterPage() {
                             </div>
 
                             <div className="relative">
-                                <h2 className="text-xl sm:text-2xl font-bold text-white mb-2">How can we help you?</h2>
+                                <h2 className="text-xl sm:text-2xl font-bold text-primary-foreground mb-2">How can we help you?</h2>
                                 <p className="text-white/70 text-sm mb-6">Search the knowledge base and frequently asked questions</p>
 
                                 <div className="relative max-w-2xl">
-                                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-[#475569]" />
+                                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                                     <input
                                         type="text"
                                         placeholder="Search articles and FAQs..."
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="w-full h-12 pl-12 pr-4 rounded-lg bg-white text-[#0F172A] text-sm placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-white/30 shadow-lg"
+                                        className="w-full h-12 pl-12 pr-4 rounded-lg bg-card text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-white/30 shadow-lg"
                                     />
                                     {searchQuery && (
                                         <button
                                             onClick={() => setSearchQuery("")}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#475569]"
+                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
                                         >
                                             <X size={16} />
                                         </button>
@@ -310,23 +310,23 @@ export default function HelpCenterPage() {
                                             initial={{ opacity: 0, y: -10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             exit={{ opacity: 0, y: -10 }}
-                                            className="absolute left-0 right-0 mt-2 max-w-2xl bg-white rounded-lg shadow-xl border border-[rgba(15,23,42,0.06)] max-h-80 overflow-auto z-20"
+                                            className="absolute left-0 right-0 mt-2 max-w-2xl bg-card rounded-lg shadow-pop border border-border max-h-80 overflow-auto z-20"
                                         >
                                             {searchResults.total === 0 ? (
                                                 <div className="p-6 text-center">
-                                                    <HelpCircle size={32} className="text-[#94A3B8] mx-auto mb-2" />
-                                                    <p className="text-sm text-[#475569]">No results found for "{searchQuery}"</p>
-                                                    <p className="text-xs text-[#94A3B8] mt-1">Try different keywords or browse categories below</p>
+                                                    <HelpCircle size={32} className="text-muted-foreground mx-auto mb-2" />
+                                                    <p className="text-sm text-muted-foreground">No results found for "{searchQuery}"</p>
+                                                    <p className="text-xs text-muted-foreground mt-1">Try different keywords or browse categories below</p>
                                                 </div>
                                             ) : (
                                                 <div className="p-2">
-                                                    <p className="px-3 py-2 text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider">
+                                                    <p className="px-3 py-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
                                                         {searchResults.total} result{searchResults.total !== 1 ? "s" : ""} found
                                                     </p>
 
                                                     {searchResults.kb.length > 0 && (
                                                         <>
-                                                            <p className="px-3 py-1.5 text-[10px] font-semibold text-[#0891B2] uppercase tracking-wider">Knowledge Base</p>
+                                                            <p className="px-3 py-1.5 text-[10px] font-semibold text-primary uppercase tracking-wider">Knowledge Base</p>
                                                             {searchResults.kb.slice(0, 3).map((article) => (
                                                                 <button
                                                                     key={article.id}
@@ -336,10 +336,10 @@ export default function HelpCenterPage() {
                                                                         setExpandedKB(article.id);
                                                                         scrollToSection(kbRef);
                                                                     }}
-                                                                    className="w-full px-3 py-2.5 text-left hover:bg-[#F8FAFC] rounded-md transition-colors"
+                                                                    className="w-full px-3 py-2.5 text-left hover:bg-background rounded-md transition-colors"
                                                                 >
-                                                                    <p className="text-sm font-medium text-[#0F172A]">{article.title}</p>
-                                                                    <p className="text-xs text-[#94A3B8] truncate">{article.content.slice(0, 80)}...</p>
+                                                                    <p className="text-sm font-medium text-foreground">{article.title}</p>
+                                                                    <p className="text-xs text-muted-foreground truncate">{article.content.slice(0, 80)}...</p>
                                                                 </button>
                                                             ))}
                                                         </>
@@ -347,7 +347,7 @@ export default function HelpCenterPage() {
 
                                                     {searchResults.faq.length > 0 && (
                                                         <>
-                                                            <p className="px-3 py-1.5 text-[10px] font-semibold text-[#0891B2] uppercase tracking-wider mt-1">FAQ</p>
+                                                            <p className="px-3 py-1.5 text-[10px] font-semibold text-primary uppercase tracking-wider mt-1">FAQ</p>
                                                             {searchResults.faq.slice(0, 3).map((faq) => (
                                                                 <button
                                                                     key={faq.id}
@@ -356,9 +356,9 @@ export default function HelpCenterPage() {
                                                                         setExpandedFAQ(faq.id);
                                                                         scrollToSection(faqRef);
                                                                     }}
-                                                                    className="w-full px-3 py-2.5 text-left hover:bg-[#F8FAFC] rounded-md transition-colors"
+                                                                    className="w-full px-3 py-2.5 text-left hover:bg-background rounded-md transition-colors"
                                                                 >
-                                                                    <p className="text-sm font-medium text-[#0F172A]">{faq.question}</p>
+                                                                    <p className="text-sm font-medium text-foreground">{faq.question}</p>
                                                                 </button>
                                                             ))}
                                                         </>
@@ -390,8 +390,8 @@ export default function HelpCenterPage() {
                         {/* ============================================ */}
                         <div>
                             <div className="flex items-center gap-2 mb-4">
-                                <BookOpen size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Browse by Category</h3>
+                                <BookOpen size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-foreground">Browse by Category</h3>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -407,17 +407,17 @@ export default function HelpCenterPage() {
                                             const mapping = quickStartSectionMap[card.id];
                                             if (mapping) scrollToSection(mapping.ref, mapping.category);
                                         }}
-                                        className="flex items-start gap-4 p-5 bg-white rounded-lg card-shadow hover:shadow-md transition-all text-left group"
+                                        className="flex items-start gap-4 p-5 bg-card rounded-lg shadow-card hover:shadow-md transition-all text-left group"
                                     >
                                         <div className={cn("w-11 h-11 rounded-lg flex items-center justify-center flex-shrink-0", card.bgColor)}>
                                             <card.icon size={20} className={card.color} />
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2">
-                                                <h4 className="font-semibold text-[#0F172A] group-hover:text-[#0891B2] transition-colors">{card.title}</h4>
-                                                <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#0891B2] transition-colors" />
+                                                <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors">{card.title}</h4>
+                                                <ArrowUpRight size={14} className="text-muted-foreground group-hover:text-primary transition-colors" />
                                             </div>
-                                            <p className="text-xs text-[#475569] mt-1">{card.description}</p>
+                                            <p className="text-xs text-muted-foreground mt-1">{card.description}</p>
                                         </div>
                                     </motion.button>
                                 ))}
@@ -429,11 +429,11 @@ export default function HelpCenterPage() {
                         {/* ============================================ */}
                         <div ref={kbRef} className="scroll-mt-6">
                             <div className="flex items-center gap-2 mb-4">
-                                <FileText size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Knowledge Base</h3>
+                                <FileText size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-foreground">Knowledge Base</h3>
                             </div>
 
-                            <div className="bg-white rounded-lg card-shadow overflow-hidden">
+                            <div className="bg-card rounded-lg shadow-card overflow-hidden">
                                 {/* Category Tabs */}
                                 <div className="flex items-center gap-1 px-4 pt-4 pb-0 overflow-x-auto scrollbar-thin">
                                     {kbCategories.map((cat) => (
@@ -443,8 +443,8 @@ export default function HelpCenterPage() {
                                             className={cn(
                                                 "px-4 py-2 text-sm font-medium rounded-t-lg transition-all whitespace-nowrap",
                                                 activeKBCategory === cat
-                                                    ? "bg-[#0891B2]/10 text-[#0891B2] border-b-2 border-[#0891B2]"
-                                                    : "text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC]"
+                                                    ? "bg-primary/10 text-primary border-b-2 border-primary"
+                                                    : "text-muted-foreground hover:text-foreground hover:bg-background"
                                             )}
                                         >
                                             {cat}
@@ -453,7 +453,7 @@ export default function HelpCenterPage() {
                                 </div>
 
                                 {/* Articles */}
-                                <div className="p-4 divide-y divide-[rgba(15,23,42,0.06)]">
+                                <div className="p-4 divide-y divide-border">
                                     {filteredKBArticles.map((article) => (
                                         <div key={article.id} className="py-1">
                                             <button
@@ -461,14 +461,14 @@ export default function HelpCenterPage() {
                                                 className="flex items-center justify-between w-full py-3 text-left group"
                                             >
                                                 <div className="flex items-center gap-3">
-                                                    <FileText size={16} className="text-[#94A3B8] group-hover:text-[#0891B2] transition-colors flex-shrink-0" />
-                                                    <span className="font-medium text-sm text-[#0F172A] group-hover:text-[#0891B2] transition-colors">{article.title}</span>
+                                                    <FileText size={16} className="text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
+                                                    <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors">{article.title}</span>
                                                 </div>
                                                 <motion.div
                                                     animate={{ rotate: expandedKB === article.id ? 180 : 0 }}
                                                     transition={{ duration: 0.2 }}
                                                 >
-                                                    <ChevronDown size={16} className="text-[#94A3B8]" />
+                                                    <ChevronDown size={16} className="text-muted-foreground" />
                                                 </motion.div>
                                             </button>
 
@@ -482,7 +482,7 @@ export default function HelpCenterPage() {
                                                         className="overflow-hidden"
                                                     >
                                                         <div className="pl-9 pb-4 pr-4">
-                                                            <p className="text-sm text-[#475569] leading-relaxed">{article.content}</p>
+                                                            <p className="text-sm text-muted-foreground leading-relaxed">{article.content}</p>
                                                         </div>
                                                     </motion.div>
                                                 )}
@@ -498,18 +498,18 @@ export default function HelpCenterPage() {
                         {/* ============================================ */}
                         <div ref={faqRef} className="scroll-mt-6">
                             <div className="flex items-center gap-2 mb-4">
-                                <HelpCircle size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Frequently Asked Questions</h3>
+                                <HelpCircle size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-foreground">Frequently Asked Questions</h3>
                             </div>
 
-                            <div className="bg-white rounded-lg card-shadow divide-y divide-[rgba(15,23,42,0.06)] overflow-hidden">
+                            <div className="bg-card rounded-lg shadow-card divide-y divide-border overflow-hidden">
                                 {faqItems.map((faq) => (
                                     <div key={faq.id}>
                                         <button
                                             onClick={() => setExpandedFAQ(expandedFAQ === faq.id ? null : faq.id)}
                                             className="flex items-center justify-between w-full px-5 py-4 text-left group"
                                         >
-                                            <span className="font-medium text-sm text-[#0F172A] group-hover:text-[#0891B2] transition-colors pr-4">
+                                            <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors pr-4">
                                                 {faq.question}
                                             </span>
                                             <motion.div
@@ -517,7 +517,7 @@ export default function HelpCenterPage() {
                                                 transition={{ duration: 0.2 }}
                                                 className="flex-shrink-0"
                                             >
-                                                <ChevronDown size={16} className="text-[#94A3B8]" />
+                                                <ChevronDown size={16} className="text-muted-foreground" />
                                             </motion.div>
                                         </button>
 
@@ -531,7 +531,7 @@ export default function HelpCenterPage() {
                                                     className="overflow-hidden"
                                                 >
                                                     <div className="px-5 pb-4">
-                                                        <p className="text-sm text-[#475569] leading-relaxed">{faq.answer}</p>
+                                                        <p className="text-sm text-muted-foreground leading-relaxed">{faq.answer}</p>
                                                     </div>
                                                 </motion.div>
                                             )}
@@ -546,24 +546,24 @@ export default function HelpCenterPage() {
                         {/* ============================================ */}
                         <div ref={contactRef} className="scroll-mt-6">
                             <div className="flex items-center gap-2 mb-4">
-                                <MessageSquare size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Contact Support</h3>
+                                <MessageSquare size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-foreground">Contact Support</h3>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 {/* CRM Chat */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
-                                    className="bg-white rounded-lg card-shadow p-6 text-center"
+                                    className="bg-card rounded-lg shadow-card p-6 text-center"
                                 >
-                                    <div className="w-14 h-14 rounded-xl bg-[#0891B2]/10 flex items-center justify-center mx-auto mb-4">
-                                        <MessageSquare size={24} className="text-[#0891B2]" />
+                                    <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                                        <MessageSquare size={24} className="text-primary" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Chat</h4>
-                                    <p className="text-xs text-[#475569] mb-4">Open your CRM conversations</p>
+                                    <h4 className="font-semibold text-foreground mb-1">Chat</h4>
+                                    <p className="text-xs text-muted-foreground mb-4">Open your CRM conversations</p>
                                     <button
                                         onClick={() => handleContactAction("chat")}
-                                        className="w-full px-4 py-2.5 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
+                                        className="w-full px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-brand-active transition-colors"
                                     >
                                         Open Chat
                                     </button>
@@ -572,16 +572,16 @@ export default function HelpCenterPage() {
                                 {/* Support Requests */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
-                                    className="bg-white rounded-lg card-shadow p-6 text-center"
+                                    className="bg-card rounded-lg shadow-card p-6 text-center"
                                 >
-                                    <div className="w-14 h-14 rounded-xl bg-[#16A34A]/10 flex items-center justify-center mx-auto mb-4">
-                                        <Mail size={24} className="text-[#16A34A]" />
+                                    <div className="w-14 h-14 rounded-xl bg-success/10 flex items-center justify-center mx-auto mb-4">
+                                        <Mail size={24} className="text-success" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Support Request</h4>
-                                    <p className="text-xs text-[#475569] mb-4">Create a request with the details your team needs</p>
+                                    <h4 className="font-semibold text-foreground mb-1">Support Request</h4>
+                                    <p className="text-xs text-muted-foreground mb-4">Create a request with the details your team needs</p>
                                     <button
                                         onClick={() => handleContactAction("email")}
-                                        className="w-full px-4 py-2.5 bg-white border border-[rgba(15,23,42,0.12)] text-[#0F172A] rounded-lg text-sm font-medium hover:bg-[#F8FAFC] transition-colors"
+                                        className="w-full px-4 py-2.5 bg-card border border-border text-foreground rounded-lg text-sm font-medium hover:bg-background transition-colors"
                                     >
                                         Create Request
                                     </button>
@@ -590,16 +590,16 @@ export default function HelpCenterPage() {
                                 {/* Knowledge Base */}
                                 <motion.div
                                     whileHover={{ y: -2 }}
-                                    className="bg-white rounded-lg card-shadow p-6 text-center"
+                                    className="bg-card rounded-lg shadow-card p-6 text-center"
                                 >
-                                    <div className="w-14 h-14 rounded-xl bg-[#7C3AED]/10 flex items-center justify-center mx-auto mb-4">
-                                        <FileText size={24} className="text-[#7C3AED]" />
+                                    <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                                        <FileText size={24} className="text-primary" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Knowledge Base</h4>
-                                    <p className="text-xs text-[#475569] mb-4">Browse product workflows and common answers</p>
+                                    <h4 className="font-semibold text-foreground mb-1">Knowledge Base</h4>
+                                    <p className="text-xs text-muted-foreground mb-4">Browse product workflows and common answers</p>
                                     <button
                                         onClick={() => scrollToSection(kbRef)}
-                                        className="w-full px-4 py-2.5 bg-white border border-[rgba(15,23,42,0.12)] text-[#0F172A] rounded-lg text-sm font-medium hover:bg-[#F8FAFC] transition-colors"
+                                        className="w-full px-4 py-2.5 bg-card border border-border text-foreground rounded-lg text-sm font-medium hover:bg-background transition-colors"
                                     >
                                         Browse Articles
                                     </button>
@@ -610,19 +610,19 @@ export default function HelpCenterPage() {
                         {/* Keyboard Shortcuts */}
                         <div ref={shortcutsRef} className="scroll-mt-6">
                             <div className="flex items-center gap-2 mb-4">
-                                <Keyboard size={18} className="text-[#0891B2]" />
-                                <h3 className="text-lg font-semibold text-[#0F172A]">Keyboard Shortcuts</h3>
+                                <Keyboard size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-foreground">Keyboard Shortcuts</h3>
                             </div>
 
-                            <div className="bg-white rounded-lg card-shadow divide-y divide-[rgba(15,23,42,0.06)]">
+                            <div className="bg-card rounded-lg shadow-card divide-y divide-border">
                                 {keyboardShortcuts.map((shortcut, index) => (
                                     <div key={index} className="flex items-center justify-between px-5 py-3">
-                                        <span className="text-sm text-[#475569]">{shortcut.action}</span>
+                                        <span className="text-sm text-muted-foreground">{shortcut.action}</span>
                                         <div className="flex items-center gap-1">
                                             {shortcut.keys.map((key, ki) => (
                                                 <kbd
                                                     key={ki}
-                                                    className="px-2 py-1 rounded-md bg-[#F1F5F9] text-[11px] text-[#0F172A] border border-[rgba(15,23,42,0.08)] font-mono min-w-[28px] text-center shadow-sm"
+                                                    className="px-2 py-1 rounded-md bg-subtle text-[11px] text-foreground border border-border font-mono min-w-[28px] text-center shadow-sm"
                                                 >
                                                     {key}
                                                 </kbd>
@@ -640,21 +640,21 @@ export default function HelpCenterPage() {
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             transition={{ delay: 0.3 }}
-                            className="bg-white rounded-lg card-shadow p-6"
+                            className="bg-card rounded-lg shadow-card p-6"
                         >
                             {feedbackSubmitted ? (
                                 <div className="text-center py-4">
-                                    <div className="w-14 h-14 rounded-full bg-[#16A34A]/10 flex items-center justify-center mx-auto mb-3">
-                                        <CheckCircle2 size={28} className="text-[#16A34A]" />
+                                    <div className="w-14 h-14 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-3">
+                                        <CheckCircle2 size={28} className="text-success" />
                                     </div>
-                                    <h4 className="font-semibold text-[#0F172A] mb-1">Thank you for your feedback!</h4>
-                                    <p className="text-sm text-[#475569]">Your input helps us improve ZODO CRM for everyone.</p>
+                                    <h4 className="font-semibold text-foreground mb-1">Thank you for your feedback!</h4>
+                                    <p className="text-sm text-muted-foreground">Your input helps us improve ZODO CRM for everyone.</p>
                                 </div>
                             ) : (
                                 <>
                                     <div className="flex items-center gap-2 mb-4">
-                                        <Star size={18} className="text-[#D97706]" />
-                                        <h3 className="text-lg font-semibold text-[#0F172A]">Was this helpful?</h3>
+                                        <Star size={18} className="text-warning" />
+                                        <h3 className="text-lg font-semibold text-foreground">Was this helpful?</h3>
                                     </div>
 
                                     <div className="flex items-center gap-3 mb-4">
@@ -663,8 +663,8 @@ export default function HelpCenterPage() {
                                             className={cn(
                                                 "flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium transition-all",
                                                 feedbackRating === "up"
-                                                    ? "border-[#16A34A] bg-[#16A34A]/10 text-[#16A34A]"
-                                                    : "border-[rgba(15,23,42,0.12)] text-[#475569] hover:bg-[#F8FAFC]"
+                                                    ? "border-success bg-success/10 text-success"
+                                                    : "border-border text-muted-foreground hover:bg-background"
                                             )}
                                         >
                                             <ThumbsUp size={16} />
@@ -675,8 +675,8 @@ export default function HelpCenterPage() {
                                             className={cn(
                                                 "flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium transition-all",
                                                 feedbackRating === "down"
-                                                    ? "border-[#EA580C] bg-[#EA580C]/10 text-[#EA580C]"
-                                                    : "border-[rgba(15,23,42,0.12)] text-[#475569] hover:bg-[#F8FAFC]"
+                                                    ? "border-warning bg-warning/10 text-warning"
+                                                    : "border-border text-muted-foreground hover:bg-background"
                                             )}
                                         >
                                             <ThumbsDown size={16} />
@@ -689,14 +689,14 @@ export default function HelpCenterPage() {
                                         onChange={(e) => setFeedbackText(e.target.value)}
                                         placeholder="Tell us how we can improve (optional)..."
                                         rows={3}
-                                        className="w-full px-4 py-3 rounded-lg border border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#0891B2]/20 focus:border-[#0891B2]/30 resize-none transition-all"
+                                        className="w-full px-4 py-3 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/30 resize-none transition-all"
                                     />
 
                                     <div className="flex justify-end mt-3">
                                         <button
                                             onClick={handleFeedbackSubmit}
                                             disabled={feedbackSubmitting}
-                                            className="flex items-center gap-2 px-5 py-2.5 bg-[#0891B2] text-white rounded-lg text-sm font-medium hover:bg-[#0891B2]/90 transition-colors"
+                                            className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-brand-active transition-colors"
                                         >
                                             <Send size={14} />
                                             {feedbackSubmitting ? "Submitting..." : "Submit Feedback"}

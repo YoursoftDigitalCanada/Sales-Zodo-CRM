@@ -11,20 +11,20 @@ export const T = {
   surface: "#FFFFFF",
   surfaceMuted: "#F7FBFD",
   surfaceTint: "#EEF8FC",
-  primary: "#0891B2",
-  primaryDark: "#0E7490",
-  accent: "#22D3EE",
-  accentSoft: "#E0F7FA",
-  textPrimary: "#0F172A",
-  textSecondary: "#475569",
-  textMuted: "#94A3B8",
+  primary: "hsl(var(--primary))",
+  primaryDark: "hsl(var(--brand-active))",
+  accent: "hsl(var(--primary))",
+  accentSoft: "hsl(var(--success) / 0.1)",
+  textPrimary: "hsl(var(--foreground))",
+  textSecondary: "hsl(var(--body-text))",
+  textMuted: "hsl(var(--muted-foreground))",
   border: "rgba(15, 23, 42, 0.08)",
-  borderStrong: "rgba(8, 145, 178, 0.18)",
-  glow: "rgba(34, 211, 238, 0.24)",
+  borderStrong: "hsl(var(--primary) /  0.18)",
+  glow: "hsl(var(--primary) /  0.24)",
   shadowSoft: "0 18px 50px rgba(15, 23, 42, 0.05)",
-  shadowHover: "0 22px 56px rgba(14, 116, 144, 0.14)",
+  shadowHover: "0 22px 56px hsl(var(--brand-active) /  0.14)",
   shadowPanel: "0 18px 45px rgba(15, 23, 42, 0.10)",
-  ctaDark: "#0F172A",
+  ctaDark: "hsl(var(--foreground))",
   ctaDark2: "#164E63",
 };
 
@@ -117,7 +117,7 @@ export function PrimaryAction({
       )}
       style={{
         background: `linear-gradient(135deg, ${T.primaryDark}, ${T.primary})`,
-        boxShadow: "0 12px 28px rgba(8, 145, 178, 0.18)",
+        boxShadow: "0 12px 28px hsl(var(--primary) /  0.18)",
       }}
     >
       {children}
@@ -149,7 +149,7 @@ export function SecondaryAction({
       style={
         dark
           ? {
-              color: "#FFFFFF",
+              color: "hsl(var(--card))",
               border: "1px solid rgba(255,255,255,0.22)",
               background: "rgba(255,255,255,0.10)",
             }
@@ -271,7 +271,7 @@ export function SitePageShell({ children }: { children: ReactNode }) {
         </SectionShell>
 
         {mobileMenuOpen && (
-          <div className="border-t bg-white px-4 py-4 md:hidden" style={{ borderColor: T.border }}>
+          <div className="border-t bg-card px-4 py-4 md:hidden" style={{ borderColor: T.border }}>
             <SectionShell className="space-y-2 px-0">
               {navLinks.map((item) => (
                 <button
@@ -298,7 +298,7 @@ export function SitePageShell({ children }: { children: ReactNode }) {
 
       <main className="relative overflow-hidden">{children}</main>
 
-      <footer className="border-t bg-white py-10" style={{ borderColor: T.border }}>
+      <footer className="border-t bg-card py-10" style={{ borderColor: T.border }}>
         <SectionShell className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr_0.9fr]">
           <FadeIn className="max-w-md">
             <BrandMark size="footer" />
@@ -324,7 +324,7 @@ export function SitePageShell({ children }: { children: ReactNode }) {
                   key={item.label}
                   type="button"
                   onClick={() => navigate(item.href)}
-                  className="text-left transition-colors duration-200 hover:text-slate-950"
+                  className="text-left transition-colors duration-200 hover:text-foreground"
                 >
                   {item.label}
                 </button>

@@ -64,10 +64,10 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
   const someSelected = selectedIds.length > 0 && selectedIds.length < requests.length;
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
+    <div className="bg-card rounded-card border border-border overflow-hidden">
       <Table>
         <TableHeader>
-          <TableRow className="bg-white/5/50">
+          <TableRow className="bg-subtle/50">
             {showSelection && (
               <TableHead className="w-12">
                 <Checkbox
@@ -98,7 +98,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
             return (
               <TableRow
                 key={request.id}
-                className={isSelected ? 'bg-[#0891B2]/5' : ''}
+                className={isSelected ? 'bg-primary/5' : ''}
               >
                 {showSelection && (
                   <TableCell>
@@ -115,15 +115,15 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   <div className="flex items-center gap-3">
                     <Avatar className="h-10 w-10">
                       <AvatarImage src={request.employeeAvatar} />
-                      <AvatarFallback className="bg-[#0891B2]/10 text-[#0891B2]">
+                      <AvatarFallback className="bg-primary/10 text-primary">
                         {getInitials(nameParts[0], nameParts[1] || '')}
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="font-medium text-[#0F172A]">
+                      <p className="font-medium text-foreground">
                         {request.employeeName}
                       </p>
-                      <p className="text-sm text-[#475569]">
+                      <p className="text-sm text-muted-foreground">
                         {request.employeePosition}
                       </p>
                     </div>
@@ -135,8 +135,8 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-1.5 text-slate-200">
-                    <Calendar className="w-4 h-4 text-[#94A3B8]" />
+                  <div className="flex items-center gap-1.5 text-border">
+                    <Calendar className="w-4 h-4 text-muted-foreground" />
                     <span>
                       {format(new Date(request.startDate), 'MMM d')} -{' '}
                       {format(new Date(request.endDate), 'MMM d, yyyy')}
@@ -144,7 +144,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="font-semibold text-foreground">
                     {request.totalDays} day{request.totalDays !== 1 ? 's' : ''}
                   </span>
                 </TableCell>
@@ -152,7 +152,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <p className="text-sm text-[#475569] truncate max-w-[200px] cursor-help">
+                        <p className="text-sm text-muted-foreground truncate max-w-[200px] cursor-help">
                           {request.reason}
                         </p>
                       </TooltipTrigger>
@@ -163,7 +163,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   </TooltipProvider>
                 </TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-1.5 text-[#475569] text-sm">
+                  <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
                     <Clock className="w-4 h-4" />
                     <span>{format(new Date(request.appliedAt), 'MMM d, yyyy')}</span>
                   </div>
@@ -173,7 +173,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                     {statusConfig.label}
                   </Badge>
                   {request.approvedBy && (
-                    <p className="text-xs text-[#94A3B8] mt-1">
+                    <p className="text-xs text-muted-foreground mt-1">
                       by {request.approvedBy}
                     </p>
                   )}
@@ -189,7 +189,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                  className="h-8 w-8 text-success hover:text-success hover:bg-success"
                                   onClick={() => onApprove?.(request)}
                                 >
                                   <Check className="w-4 h-4" />
@@ -204,7 +204,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                  className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive"
                                   onClick={() => onReject?.(request)}
                                 >
                                   <X className="w-4 h-4" />
@@ -237,14 +237,14 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
                                 onClick={() => onApprove?.(request)}
-                                className="text-emerald-600"
+                                className="text-success"
                               >
                                 <Check className="mr-2 h-4 w-4" />
                                 Approve
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => onReject?.(request)}
-                                className="text-red-600"
+                                className="text-destructive"
                               >
                                 <X className="mr-2 h-4 w-4" />
                                 Reject
@@ -267,9 +267,9 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                 className="text-center py-12"
               >
                 <div className="flex flex-col items-center">
-                  <Calendar className="w-12 h-12 text-gray-300 mb-3" />
-                  <p className="text-[#475569] font-medium">No leave requests found</p>
-                  <p className="text-[#94A3B8] text-sm">
+                  <Calendar className="w-12 h-12 text-border mb-3" />
+                  <p className="text-muted-foreground font-medium">No leave requests found</p>
+                  <p className="text-muted-foreground text-sm">
                     Leave requests will appear here
                   </p>
                 </div>

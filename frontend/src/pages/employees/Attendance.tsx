@@ -1124,7 +1124,7 @@ const AttendancePage: React.FC = () => {
   const renderAttendanceCards = (items: AttendanceRecord[]) => (
     <div className="space-y-3">
       {items.length === 0 ? (
-        <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-6 text-center text-sm text-[#475569]">
+        <div className="rounded-card border border-border bg-card p-6 text-center text-sm text-muted-foreground">
           No attendance records found for the current view.
         </div>
       ) : (
@@ -1136,12 +1136,12 @@ const AttendancePage: React.FC = () => {
           return (
             <div
               key={record.id}
-              className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30"
+              className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-[#0F172A]">{record.employeeName}</p>
-                  <p className="text-sm text-[#475569]">{format(record.date, 'MMM d, yyyy')}</p>
+                  <p className="font-semibold text-foreground">{record.employeeName}</p>
+                  <p className="text-sm text-muted-foreground">{format(record.date, 'MMM d, yyyy')}</p>
                 </div>
                 <Badge className={`${statusConfig.color} border-0`}>
                   {statusConfig.label}
@@ -1149,35 +1149,35 @@ const AttendancePage: React.FC = () => {
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#FCFEFF] p-3">
-                  <p className="text-xs text-[#64748B]">Check In</p>
-                  <p className="mt-1 text-sm font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Check In</p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
                     {record.checkIn ? format(record.checkIn, 'h:mm a') : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#FCFEFF] p-3">
-                  <p className="text-xs text-[#64748B]">Check Out</p>
-                  <p className="mt-1 text-sm font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Check Out</p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
                     {record.checkOut ? format(record.checkOut, 'h:mm a') : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#FCFEFF] p-3">
-                  <p className="text-xs text-[#64748B]">Work Hours</p>
-                  <p className="mt-1 text-sm font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Work Hours</p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
                     {record.workMinutes > 0 || (record.status !== 'on-leave' && record.checkIn)
                       ? formatMinutesAsDuration(record.workMinutes)
                       : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#FCFEFF] p-3">
-                  <p className="text-xs text-[#64748B]">Location</p>
-                  <p className="mt-1 text-sm font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border bg-card p-3">
+                  <p className="text-xs text-muted-foreground">Location</p>
+                  <p className="mt-1 text-sm font-medium text-foreground">
                     {record.status === 'on-leave'
                       ? record.location || 'On Leave'
                       : record.location || (record.isRemote ? 'Remote' : 'Office')}
                   </p>
                   {record.status !== 'on-leave' && (
-                    <p className="mt-1 text-xs text-[#64748B]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {typeof gpsAccuracy === 'number' ? `GPS ${Math.round(gpsAccuracy)}m` : 'No verified GPS fix'}
                     </p>
                   )}
@@ -1185,14 +1185,14 @@ const AttendancePage: React.FC = () => {
               </div>
 
               {record.status !== 'on-leave' && (
-                <div className="mt-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#FCFEFF] p-3">
+                <div className="mt-4 rounded-md border border-border bg-card p-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs uppercase tracking-[0.18em] text-[#64748B]">Location Record</p>
-                      <p className="mt-1 text-sm font-medium text-[#0F172A]">
+                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Location Record</p>
+                      <p className="mt-1 text-sm font-medium text-foreground">
                         {formatCoordinates(record.lastSeenLat ?? record.clockInLat, record.lastSeenLng ?? record.clockInLng) || 'No coordinates saved'}
                       </p>
-                      <p className="mt-1 text-xs text-[#64748B]">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {gpsUpdatedAt ? `Updated ${formatDistanceToNow(gpsUpdatedAt, { addSuffix: true })}` : 'No live sync yet'}
                       </p>
                     </div>
@@ -1201,7 +1201,7 @@ const AttendancePage: React.FC = () => {
                         href={mapLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-3 py-1 text-xs font-medium text-[#0369A1]"
+                        className="inline-flex items-center gap-1 rounded-full bg-info/10 px-3 py-1 text-xs font-medium text-info"
                       >
                         <Navigation className="h-3.5 w-3.5" />
                         Map
@@ -1229,14 +1229,14 @@ const AttendancePage: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen space-y-6 bg-[#F8FAFC] p-4 sm:p-6">
-      <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white shadow-sm">
-        <div className="border-b border-[rgba(15,23,42,0.06)] px-6 py-5">
+    <div className="page-shell">
+      <div className="overflow-hidden rounded-card border border-border bg-card shadow-sm">
+        <div className="border-b border-border px-6 py-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#0891B2]">Workforce Tracking</p>
-              <h1 className="mt-2 text-2xl font-semibold text-[#0F172A] sm:text-3xl">Attendance</h1>
-              <p className="mt-2 max-w-2xl text-sm text-[#475569] sm:text-base">
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-primary">Workforce Tracking</p>
+              <h1 className="crm-toolbar-title">Attendance</h1>
+              <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">
                 {isAdminUser
                   ? 'Review live attendance, verified GPS captures, and the latest employee movement from one workspace.'
                   : 'Check in with precise device location, keep your live workday synced, and review every saved attendance record.'}
@@ -1245,7 +1245,7 @@ const AttendancePage: React.FC = () => {
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button
                 variant="outline"
-                className="gap-2 rounded-md border-[rgba(15,23,42,0.08)] bg-white"
+                className="gap-2 rounded-md border-border bg-card"
                 onClick={() => {
                   void refreshCurrentLocation(false).catch(() => undefined);
                 }}
@@ -1256,7 +1256,7 @@ const AttendancePage: React.FC = () => {
               </Button>
               <Button
                 variant="outline"
-                className="gap-2 rounded-md border-[rgba(15,23,42,0.08)] bg-white"
+                className="gap-2 rounded-md border-border bg-card"
                 onClick={exportRecords}
                 disabled={isLoading || filteredRecords.length === 0}
               >
@@ -1267,8 +1267,8 @@ const AttendancePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3 bg-[#FCFEFF] px-6 py-4">
-          <Badge className="gap-2 border-0 bg-[#E0F2FE] px-3 py-1 text-[#0C4A6E]">
+        <div className="flex flex-wrap gap-3 bg-card px-6 py-4">
+          <Badge className="gap-2 border-0 bg-info/10 px-3 py-1 text-info">
             {locationState.status === 'ready' && locationCardState.isAccurate ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
             {locationState.status === 'ready'
               ? `Current GPS ${locationCardState.accuracyLabel}`
@@ -1276,16 +1276,16 @@ const AttendancePage: React.FC = () => {
                 ? 'Finding current device location'
                 : locationState.errorMessage || 'Location not ready'}
           </Badge>
-          <Badge className="gap-2 border-0 bg-[#ECFDF5] px-3 py-1 text-emerald-700">
+          <Badge className="gap-2 border-0 bg-success/10 px-3 py-1 text-success">
             <ShieldCheck className="h-3.5 w-3.5" />
             {verifiedGpsCount} verified record{verifiedGpsCount === 1 ? '' : 's'}
           </Badge>
-          <Badge className="gap-2 border-0 bg-[#EEF2FF] px-3 py-1 text-indigo-700">
+          <Badge className="gap-2 border-0 bg-primary/10 px-3 py-1 text-primary">
             <Navigation className="h-3.5 w-3.5" />
             {liveTrackedCount} live-tracked record{liveTrackedCount === 1 ? '' : 's'}
           </Badge>
           {currentLocationCoordinates && (
-            <Badge className="border-0 bg-white px-3 py-1 text-[#334155] shadow-sm">
+            <Badge className="border-0 bg-card px-3 py-1 text-muted-foreground shadow-sm">
               {currentLocationCoordinates}
             </Badge>
           )}
@@ -1307,20 +1307,20 @@ const AttendancePage: React.FC = () => {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         {isAdminUser && (
-          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-1 shadow-sm sm:w-auto">
-            <TabsTrigger value="overview" className="gap-2 rounded-md data-[state=active]:bg-[#0891B2] data-[state=active]:text-white">
+          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-card border border-border bg-card p-1 shadow-sm sm:w-auto">
+            <TabsTrigger value="overview" className="gap-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <BarChart3 className="w-4 h-4" />
               Overview
             </TabsTrigger>
-            <TabsTrigger value="records" className="gap-2 rounded-md data-[state=active]:bg-[#0891B2] data-[state=active]:text-white">
+            <TabsTrigger value="records" className="gap-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <TableIcon className="w-4 h-4" />
               Records
             </TabsTrigger>
-            <TabsTrigger value="calendar" className="gap-2 rounded-md data-[state=active]:bg-[#0891B2] data-[state=active]:text-white">
+            <TabsTrigger value="calendar" className="gap-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <CalendarIcon className="w-4 h-4" />
               Calendar
             </TabsTrigger>
-            <TabsTrigger value="my-attendance" className="gap-2 rounded-md data-[state=active]:bg-[#0891B2] data-[state=active]:text-white">
+            <TabsTrigger value="my-attendance" className="gap-2 rounded-md data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <Clock className="w-4 h-4" />
               My Attendance
             </TabsTrigger>
@@ -1361,26 +1361,26 @@ const AttendancePage: React.FC = () => {
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Current Device</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">{currentLocationCoordinates || 'Waiting for location'}</p>
-              <p className="mt-1 text-sm text-[#475569]">{locationCardState.accuracyLabel}</p>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Current Device</p>
+              <p className="mt-2 font-semibold text-foreground">{currentLocationCoordinates || 'Waiting for location'}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{locationCardState.accuracyLabel}</p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Live Sync</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Sync</p>
+              <p className="mt-2 font-semibold text-foreground">
                 {currentActiveRecord?.lastSeenAt
                   ? formatDistanceToNow(currentActiveRecord.lastSeenAt, { addSuffix: true })
                   : 'No active live sync'}
               </p>
-              <p className="mt-1 text-sm text-[#475569]">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {isLocationSyncing ? 'Syncing latest position to the attendance record.' : 'Active entries keep their latest location updated.'}
               </p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">GPS Coverage</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">{verifiedGpsTodayCount} verified today</p>
-              <p className="mt-1 text-sm text-[#475569]">
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">GPS Coverage</p>
+              <p className="mt-2 font-semibold text-foreground">{verifiedGpsTodayCount} verified today</p>
+              <p className="mt-1 text-sm text-muted-foreground">
                 {todaySummary.totalEmployees > 0
                   ? `${Math.round((verifiedGpsTodayCount / Math.max(todaySummary.totalEmployees, 1)) * 100)}% of today's records are location verified.`
                   : 'No attendance records have been loaded yet.'}
@@ -1389,7 +1389,7 @@ const AttendancePage: React.FC = () => {
           </div>
 
           <div>
-            <h3 className="text-lg font-semibold text-[#0F172A] mb-4">
+            <h3 className="text-lg font-semibold text-foreground mb-4">
               Today's Attendance
             </h3>
             {isMobile ? renderAttendanceCards(todaysRecords) : (
@@ -1405,21 +1405,21 @@ const AttendancePage: React.FC = () => {
 
         {isAdminUser && (
         <TabsContent value="records" className="space-y-6">
-          <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+          <div className="rounded-card border border-border bg-card p-4 shadow-sm">
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_200px_180px_180px_180px]">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#94A3B8]" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 placeholder="Search by employee name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="rounded-md border-[rgba(15,23,42,0.08)] pl-10 bg-white"
+                className="rounded-md border-border pl-10 bg-card"
               />
             </div>
 
             <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-              <SelectTrigger className="w-[200px] rounded-md border-[rgba(15,23,42,0.08)] bg-white">
-                <Users className="w-4 h-4 mr-2 text-[#94A3B8]" />
+              <SelectTrigger className="w-[200px] rounded-md border-border bg-card">
+                <Users className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="All Employees" />
               </SelectTrigger>
               <SelectContent>
@@ -1433,8 +1433,8 @@ const AttendancePage: React.FC = () => {
             </Select>
 
             <Select value={dateRange} onValueChange={setDateRange}>
-              <SelectTrigger className="rounded-md border-[rgba(15,23,42,0.08)] bg-white">
-                <CalendarIcon className="w-4 h-4 mr-2 text-[#94A3B8]" />
+              <SelectTrigger className="rounded-md border-border bg-card">
+                <CalendarIcon className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Date Range" />
               </SelectTrigger>
               <SelectContent>
@@ -1446,8 +1446,8 @@ const AttendancePage: React.FC = () => {
             </Select>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="rounded-md border-[rgba(15,23,42,0.08)] bg-white">
-                <Clock className="w-4 h-4 mr-2 text-[#94A3B8]" />
+              <SelectTrigger className="rounded-md border-border bg-card">
+                <Clock className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -1460,8 +1460,8 @@ const AttendancePage: React.FC = () => {
             </Select>
 
             <Select value={locationFilter} onValueChange={setLocationFilter}>
-              <SelectTrigger className="rounded-md border-[rgba(15,23,42,0.08)] bg-white">
-                <MapPin className="w-4 h-4 mr-2 text-[#94A3B8]" />
+              <SelectTrigger className="rounded-md border-border bg-card">
+                <MapPin className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Location Filter" />
               </SelectTrigger>
               <SelectContent>
@@ -1475,20 +1475,20 @@ const AttendancePage: React.FC = () => {
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Visible Records</p>
-              <p className="mt-2 text-2xl font-semibold text-[#0F172A]">{filteredRecords.length}</p>
-              <p className="mt-1 text-sm text-[#475569]">Filtered by employee, date, status, and location quality.</p>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Visible Records</p>
+              <p className="mt-2 text-2xl font-semibold text-foreground">{filteredRecords.length}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Filtered by employee, date, status, and location quality.</p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Verified GPS</p>
-              <p className="mt-2 text-2xl font-semibold text-[#0F172A]">{verifiedGpsCount}</p>
-              <p className="mt-1 text-sm text-[#475569]">Records with a precise saved location fix.</p>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Verified GPS</p>
+              <p className="mt-2 text-2xl font-semibold text-foreground">{verifiedGpsCount}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Records with a precise saved location fix.</p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Live Entries</p>
-              <p className="mt-2 text-2xl font-semibold text-[#0F172A]">{liveTrackedCount}</p>
-              <p className="mt-1 text-sm text-[#475569]">Checked-in records with recent live location updates.</p>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Live Entries</p>
+              <p className="mt-2 text-2xl font-semibold text-foreground">{liveTrackedCount}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Checked-in records with recent live location updates.</p>
             </div>
           </div>
 
@@ -1504,11 +1504,11 @@ const AttendancePage: React.FC = () => {
 
         {isAdminUser && (
         <TabsContent value="calendar" className="space-y-6">
-          <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+          <div className="rounded-card border border-border bg-card p-4 shadow-sm">
             <div className="flex flex-col gap-4 sm:flex-row">
             <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-              <SelectTrigger className="w-[250px] rounded-md border-[rgba(15,23,42,0.08)] bg-white">
-                <Users className="w-4 h-4 mr-2 text-[#94A3B8]" />
+              <SelectTrigger className="w-[250px] rounded-md border-border bg-card">
+                <Users className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Select Employee" />
               </SelectTrigger>
               <SelectContent>
@@ -1574,28 +1574,28 @@ const AttendancePage: React.FC = () => {
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Current Device Location</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">{currentLocationCoordinates || 'Waiting for location fix'}</p>
-              <p className="mt-1 text-sm text-[#475569]">{locationCardState.accuracyLabel}</p>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Current Device Location</p>
+              <p className="mt-2 font-semibold text-foreground">{currentLocationCoordinates || 'Waiting for location fix'}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{locationCardState.accuracyLabel}</p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Attendance Sync</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Attendance Sync</p>
+              <p className="mt-2 font-semibold text-foreground">
                 {currentActiveRecord?.lastSeenAt
                   ? formatDistanceToNow(currentActiveRecord.lastSeenAt, { addSuffix: true })
                   : 'No live attendance entry'}
               </p>
-              <p className="mt-1 text-sm text-[#475569]">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {isLocationSyncing ? 'Updating your active location now.' : 'Your active session keeps its last live position.'}
               </p>
             </div>
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm transition-colors hover:border-[#22D3EE]/30">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#64748B]">Trust Signal</p>
-              <p className="mt-2 font-semibold text-[#0F172A]">
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Trust Signal</p>
+              <p className="mt-2 font-semibold text-foreground">
                 {locationCardState.isAccurate ? 'Location is precise enough to record attendance' : 'Move for a more precise GPS fix before check in'}
               </p>
-              <p className="mt-1 text-sm text-[#475569]">
+              <p className="mt-1 text-sm text-muted-foreground">
                 Attendance works best when your device can report a location under {ATTENDANCE_LOCATION_ACCURACY_LIMIT_METERS} meters.
               </p>
             </div>
@@ -1635,47 +1635,47 @@ const AttendancePage: React.FC = () => {
           {resolvedDetailsRecord && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Employee</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">{resolvedDetailsRecord.employeeName}</p>
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Employee</p>
+                  <p className="mt-1 font-medium text-foreground">{resolvedDetailsRecord.employeeName}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Status</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Status</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {getAttendanceStatusConfig(resolvedDetailsRecord.status).label}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Check In</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Check In</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {resolvedDetailsRecord.checkIn ? format(resolvedDetailsRecord.checkIn, 'MMM d, yyyy h:mm a') : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Check Out</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Check Out</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {resolvedDetailsRecord.checkOut ? format(resolvedDetailsRecord.checkOut, 'MMM d, yyyy h:mm a') : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Session Hours</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">{formatWorkHours(resolvedDetailsRecord.workHours)}</p>
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Session Hours</p>
+                  <p className="mt-1 font-medium text-foreground">{formatWorkHours(resolvedDetailsRecord.workHours)}</p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Daily Hours</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Daily Hours</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {detailsDayTotals ? formatWorkHours(detailsDayTotals.workHours) : '—'}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Break Time</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Break Time</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {formatMinutesAsDuration(resolvedDetailsRecord.breakMinutes || 0)}
                   </p>
                 </div>
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                  <p className="text-xs uppercase tracking-wide text-[#64748B]">Location</p>
-                  <p className="mt-1 font-medium text-[#0F172A]">
+                <div className="rounded-md border border-border p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Location</p>
+                  <p className="mt-1 font-medium text-foreground">
                     {isLeaveAttendanceRecord(resolvedDetailsRecord)
                       ? resolvedDetailsRecord.location || 'On Leave'
                       : resolvedDetailsRecord.location || (resolvedDetailsRecord.isRemote ? 'Remote' : 'Office')}
@@ -1683,31 +1683,31 @@ const AttendancePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                <p className="text-xs uppercase tracking-wide text-[#64748B]">Notes</p>
-                <p className="mt-1 text-sm text-[#475569] whitespace-pre-wrap">
+              <div className="rounded-md border border-border p-3">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Notes</p>
+                <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap">
                   {resolvedDetailsRecord.notes || 'No notes saved for this record.'}
                 </p>
               </div>
 
               {isLeaveAttendanceRecord(resolvedDetailsRecord) ? (
-                <div className="rounded-md border border-blue-100 bg-blue-50 p-4">
-                  <p className="text-sm font-medium text-[#0F172A]">Approved leave day</p>
-                  <p className="mt-1 text-sm text-[#475569]">
+                <div className="rounded-md border border-info bg-info p-4">
+                  <p className="text-sm font-medium text-foreground">Approved leave day</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     This calendar entry was created automatically from an approved leave request, so there is no check-in or work location for this day.
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                    <p className="text-xs uppercase tracking-wide text-[#64748B]">Work Started From</p>
+                  <div className="rounded-md border border-border p-3">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Work Started From</p>
                     <div className="mt-1 flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 text-[#0891B2]" />
+                      <MapPin className="mt-0.5 h-4 w-4 text-primary" />
                       <div>
-                        <p className="font-medium text-[#0F172A]">
+                        <p className="font-medium text-foreground">
                           {formatCoordinates(resolvedDetailsRecord.clockInLat, resolvedDetailsRecord.clockInLng) || 'No start location saved'}
                         </p>
-                        <p className="mt-1 text-xs text-[#64748B]">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatAccuracyLabel(resolvedDetailsRecord.clockInAccuracy)}
                           {resolvedDetailsRecord.clockInCapturedAt
                             ? ` · Captured ${formatDistanceToNow(resolvedDetailsRecord.clockInCapturedAt, { addSuffix: true })}`
@@ -1718,7 +1718,7 @@ const AttendancePage: React.FC = () => {
                             href={buildMapLink(resolvedDetailsRecord.clockInLat, resolvedDetailsRecord.clockInLng) || '#'}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs text-[#0891B2] hover:underline"
+                            className="text-xs text-primary hover:underline"
                           >
                             Open on map
                           </a>
@@ -1726,15 +1726,15 @@ const AttendancePage: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3">
-                    <p className="text-xs uppercase tracking-wide text-[#64748B]">Check Out Location</p>
+                  <div className="rounded-md border border-border p-3">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Check Out Location</p>
                     <div className="mt-1 flex items-start gap-2">
-                      <MapPin className="mt-0.5 h-4 w-4 text-[#0891B2]" />
+                      <MapPin className="mt-0.5 h-4 w-4 text-primary" />
                       <div>
-                        <p className="font-medium text-[#0F172A]">
+                        <p className="font-medium text-foreground">
                           {formatCoordinates(resolvedDetailsRecord.clockOutLat, resolvedDetailsRecord.clockOutLng) || 'No check-out location saved'}
                         </p>
-                        <p className="mt-1 text-xs text-[#64748B]">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatAccuracyLabel(resolvedDetailsRecord.clockOutAccuracy)}
                           {resolvedDetailsRecord.clockOutCapturedAt
                             ? ` · Captured ${formatDistanceToNow(resolvedDetailsRecord.clockOutCapturedAt, { addSuffix: true })}`
@@ -1745,7 +1745,7 @@ const AttendancePage: React.FC = () => {
                             href={buildMapLink(resolvedDetailsRecord.clockOutLat, resolvedDetailsRecord.clockOutLng) || '#'}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs text-[#0891B2] hover:underline"
+                            className="text-xs text-primary hover:underline"
                           >
                             Open on map
                           </a>
@@ -1753,15 +1753,15 @@ const AttendancePage: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-3 sm:col-span-2">
-                    <p className="text-xs uppercase tracking-wide text-[#64748B]">Latest Live Location</p>
+                  <div className="rounded-md border border-border p-3 sm:col-span-2">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Latest Live Location</p>
                     <div className="mt-1 flex items-start gap-2">
-                      <Navigation className="mt-0.5 h-4 w-4 text-[#0891B2]" />
+                      <Navigation className="mt-0.5 h-4 w-4 text-primary" />
                       <div>
-                        <p className="font-medium text-[#0F172A]">
+                        <p className="font-medium text-foreground">
                           {formatCoordinates(resolvedDetailsRecord.lastSeenLat, resolvedDetailsRecord.lastSeenLng) || 'No live location updates have been synced'}
                         </p>
-                        <p className="mt-1 text-xs text-[#64748B]">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatAccuracyLabel(resolvedDetailsRecord.lastSeenAccuracy)}
                           {resolvedDetailsRecord.lastSeenAt
                             ? ` · Updated ${formatDistanceToNow(resolvedDetailsRecord.lastSeenAt, { addSuffix: true })}`
@@ -1772,7 +1772,7 @@ const AttendancePage: React.FC = () => {
                             href={buildMapLink(resolvedDetailsRecord.lastSeenLat, resolvedDetailsRecord.lastSeenLng) || '#'}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs text-[#0891B2] hover:underline"
+                            className="text-xs text-primary hover:underline"
                           >
                             Open on map
                           </a>
@@ -1855,7 +1855,7 @@ const AttendancePage: React.FC = () => {
                   onValueChange={(value: 'office' | 'remote') =>
                     setEditForm((current) => current ? { ...current, location: value } : current)}
                 >
-                  <SelectTrigger className="bg-white">
+                  <SelectTrigger className="bg-card">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

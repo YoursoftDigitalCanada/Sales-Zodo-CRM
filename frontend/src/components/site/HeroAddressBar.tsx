@@ -44,7 +44,7 @@ export function HeroAddressBar({
     <form
       id={testIdPrefix}
       onSubmit={handleSubmit}
-      className="flex flex-col gap-3 rounded-[2rem] border bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.06)] transition-all duration-300 focus-within:-translate-y-[2px] md:flex-row md:items-center"
+      className="flex flex-col gap-3 rounded-[2rem] border bg-card p-3 shadow-[0_18px_40px_rgba(15,23,42,0.06)] transition-all duration-300 focus-within:-translate-y-[2px] md:flex-row md:items-center"
       style={{ borderColor: T.border }}
       data-testid={`${testIdPrefix}-form`}
     >

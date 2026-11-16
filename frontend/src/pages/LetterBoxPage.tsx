@@ -234,15 +234,15 @@ const folders: Folder[] = [
 ];
 
 const DEFAULT_EMAIL_LABELS: EmailLabel[] = [
-  { id: "work", name: "Work", color: "#3B82F6" },
-  { id: "personal", name: "Personal", color: "#8B5CF6" },
-  { id: "clients", name: "Clients", color: "#22D3EE" },
-  { id: "finance", name: "Finance", color: "#22C55E" },
-  { id: "urgent", name: "Urgent", color: "#EF4444" },
+  { id: "work", name: "Work", color: "hsl(var(--info))" },
+  { id: "personal", name: "Personal", color: "hsl(var(--primary))" },
+  { id: "clients", name: "Clients", color: "hsl(var(--primary))" },
+  { id: "finance", name: "Finance", color: "hsl(var(--success))" },
+  { id: "urgent", name: "Urgent", color: "hsl(var(--destructive))" },
   { id: "social", name: "Social", color: "#EC4899" },
 ];
 
-const NEW_LABEL_COLORS = ["#3B82F6", "#8B5CF6", "#22D3EE", "#22C55E", "#EF4444", "#EC4899", "#F59E0B", "#14B8A6"];
+const NEW_LABEL_COLORS = ["hsl(var(--info))", "hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--success))", "hsl(var(--destructive))", "#EC4899", "hsl(var(--warning))", "hsl(var(--primary))"];
 
 const initialEmails: Email[] = [
   {
@@ -900,10 +900,10 @@ const ComposeEmailDialog = ({
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="fixed bottom-0 right-6 w-72 bg-white rounded-t-xl card-shadow border border-[rgba(15,23,42,0.06)] z-50"
+        className="fixed bottom-0 right-6 w-72 bg-card rounded-t-xl shadow-card border border-border z-50"
       >
         <div
-          className="flex items-center justify-between p-3 bg-[#F8FAFC] text-[#0F172A] rounded-t-xl cursor-pointer"
+          className="flex items-center justify-between p-3 bg-background text-foreground rounded-t-xl cursor-pointer"
           onClick={() => setIsMinimized(false)}
         >
           <div className="flex items-center gap-2">
@@ -916,7 +916,7 @@ const ComposeEmailDialog = ({
                 e.stopPropagation();
                 setIsMinimized(false);
               }}
-              className="p-1 hover:bg-white/10 rounded"
+              className="p-1 hover:bg-brand-hover rounded"
             >
               <Maximize2 size={14} />
             </button>
@@ -925,7 +925,7 @@ const ComposeEmailDialog = ({
                 e.stopPropagation();
                 onClose();
               }}
-              className="p-1 hover:bg-white/10 rounded"
+              className="p-1 hover:bg-brand-hover rounded"
             >
               <X size={14} />
             </button>
@@ -943,14 +943,14 @@ const ComposeEmailDialog = ({
           <DialogDescription>Compose and send an email</DialogDescription>
         </DialogHeader>
         {/* Header */}
-        <div className="flex items-center justify-between p-4 pr-16 bg-[#F8FAFC] text-[#0F172A]">
+        <div className="flex items-center justify-between p-4 pr-16 bg-background text-foreground">
           <h2 className="font-semibold">
             {replyTo ? "Reply" : forwardEmail ? "Forward" : "New Message"}
           </h2>
           <div className="flex items-center gap-2 mr-3">
             <button
               onClick={() => setIsMinimized(true)}
-              className="p-1.5 hover:bg-white/10 rounded-md transition-colors"
+              className="p-1.5 hover:bg-brand-hover rounded-md transition-colors"
               aria-label="Minimize compose"
             >
               <Minimize2 size={16} />
@@ -961,25 +961,25 @@ const ComposeEmailDialog = ({
         {/* Form */}
         <div className="p-4 space-y-3">
           <div className="flex items-center gap-3">
-            <Label className="w-12 text-sm text-[#94A3B8]">From:</Label>
-            <span className="text-sm text-[#0F172A] truncate" title={senderAddress}>{senderAddress}</span>
+            <Label className="w-12 text-sm text-muted-foreground">From:</Label>
+            <span className="text-sm text-foreground truncate" title={senderAddress}>{senderAddress}</span>
           </div>
           {/* To */}
           <div className="flex items-center gap-3">
-            <Label className="w-12 text-sm text-[#94A3B8]">To:</Label>
+            <Label className="w-12 text-sm text-muted-foreground">To:</Label>
             <div className="flex-1 flex items-center gap-2">
               <Input
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
                 placeholder="recipient@email.com"
-                className="flex-1 h-9 border-0 border-b border-[rgba(15,23,42,0.06)] rounded-none px-0 focus-visible:ring-0 focus-visible:border-[#22D3EE]"
+                className="flex-1 h-9 border-0 border-b border-border rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
               />
               <div className="flex items-center gap-2">
                 {!showCc && (
                   <button
                     type="button"
                     onClick={() => setShowCc(true)}
-                    className="text-xs text-[#475569] hover:text-[#0891B2]"
+                    className="text-xs text-muted-foreground hover:text-primary"
                   >
                     Cc
                   </button>
@@ -988,7 +988,7 @@ const ComposeEmailDialog = ({
                   <button
                     type="button"
                     onClick={() => setShowBcc(true)}
-                    className="text-xs text-[#475569] hover:text-[#0891B2]"
+                    className="text-xs text-muted-foreground hover:text-primary"
                   >
                     Bcc
                   </button>
@@ -1000,13 +1000,13 @@ const ComposeEmailDialog = ({
           {/* Cc */}
           {showCc && (
             <div className="flex items-center gap-3">
-              <Label className="w-12 text-sm text-[#94A3B8]">Cc:</Label>
+              <Label className="w-12 text-sm text-muted-foreground">Cc:</Label>
               <div className="flex flex-1 items-center gap-2">
                 <Input
                   value={cc}
                   onChange={(e) => setCc(e.target.value)}
                   placeholder="cc@email.com"
-                  className="flex-1 h-9 border-0 border-b border-[rgba(15,23,42,0.06)] rounded-none px-0 focus-visible:ring-0 focus-visible:border-[#22D3EE]"
+                  className="flex-1 h-9 border-0 border-b border-border rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
                 />
                 <button
                   type="button"
@@ -1014,7 +1014,7 @@ const ComposeEmailDialog = ({
                     setCc("");
                     setShowCc(false);
                   }}
-                  className="text-xs text-[#94A3B8] hover:text-[#475569]"
+                  className="text-xs text-muted-foreground hover:text-muted-foreground"
                   aria-label="Remove cc"
                 >
                   <X size={14} />
@@ -1026,13 +1026,13 @@ const ComposeEmailDialog = ({
           {/* Bcc */}
           {showBcc && (
             <div className="flex items-center gap-3">
-              <Label className="w-12 text-sm text-[#94A3B8]">Bcc:</Label>
+              <Label className="w-12 text-sm text-muted-foreground">Bcc:</Label>
               <div className="flex flex-1 items-center gap-2">
                 <Input
                   value={bcc}
                   onChange={(e) => setBcc(e.target.value)}
                   placeholder="bcc@email.com"
-                  className="flex-1 h-9 border-0 border-b border-[rgba(15,23,42,0.06)] rounded-none px-0 focus-visible:ring-0 focus-visible:border-[#22D3EE]"
+                  className="flex-1 h-9 border-0 border-b border-border rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
                 />
                 <button
                   type="button"
@@ -1040,7 +1040,7 @@ const ComposeEmailDialog = ({
                     setBcc("");
                     setShowBcc(false);
                   }}
-                  className="text-xs text-[#94A3B8] hover:text-[#475569]"
+                  className="text-xs text-muted-foreground hover:text-muted-foreground"
                   aria-label="Remove bcc"
                 >
                   <X size={14} />
@@ -1051,19 +1051,19 @@ const ComposeEmailDialog = ({
 
           {/* Subject */}
           <div className="flex items-center gap-3">
-            <Label className="w-12 text-sm text-[#94A3B8]">Subject:</Label>
+            <Label className="w-12 text-sm text-muted-foreground">Subject:</Label>
             <Input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Email subject"
-              className="flex-1 h-9 border-0 border-b border-[rgba(15,23,42,0.06)] rounded-none px-0 focus-visible:ring-0 focus-visible:border-[#22D3EE]"
+              className="flex-1 h-9 border-0 border-b border-border rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
             />
           </div>
 
           {/* Body */}
           <div className="pt-2 relative">
             {!isEditorFocused && !htmlToPlainText(bodyHtml).trim() && (
-              <span className="pointer-events-none absolute left-0 top-0 text-[#94A3B8]">
+              <span className="pointer-events-none absolute left-0 top-0 text-muted-foreground">
                 Write your message here...
               </span>
             )}
@@ -1077,25 +1077,25 @@ const ComposeEmailDialog = ({
                 setIsEditorFocused(false);
                 syncEditorState();
               }}
-              className="min-h-[288px] w-full border-0 p-0 outline-none text-[#475569] prose prose-sm max-w-none [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_p]:my-0"
+              className="min-h-[288px] w-full border-0 p-0 outline-none text-muted-foreground prose prose-sm max-w-none [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_p]:my-0"
             />
           </div>
 
           {/* Attachments */}
           {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-[rgba(15,23,42,0.06)]">
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
               {attachments.map((file, index) => (
                 <div
                   key={index}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-[#F8FAFC] rounded-md text-sm"
+                  className="flex items-center gap-2 px-3 py-1.5 bg-background rounded-md text-sm"
                 >
-                  <Paperclip size={14} className="text-[#94A3B8]" />
-                  <span className="text-[#0F172A]">{file.name}</span>
+                  <Paperclip size={14} className="text-muted-foreground" />
+                  <span className="text-foreground">{file.name}</span>
                   <button
                     onClick={() =>
                       setAttachments((prev) => prev.filter((_, i) => i !== index))
                     }
-                    className="text-[#475569] hover:text-red-500"
+                    className="text-muted-foreground hover:text-destructive"
                   >
                     <X size={14} />
                   </button>
@@ -1106,7 +1106,7 @@ const ComposeEmailDialog = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between p-4 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
+        <div className="flex items-center justify-between p-4 border-t border-border bg-background">
           {/* Formatting Toolbar */}
           <div className="flex items-center gap-1">
             <TooltipProvider>
@@ -1122,7 +1122,7 @@ const ComposeEmailDialog = ({
                     <button
                       type="button"
                       onClick={() => applyEditorCommand(tool.command)}
-                      className="p-2 rounded-md hover:bg-slate-200 text-[#94A3B8] transition-colors"
+                      className="p-2 rounded-md hover:bg-border text-muted-foreground transition-colors"
                     >
                       <tool.icon size={16} />
                     </button>
@@ -1135,7 +1135,7 @@ const ComposeEmailDialog = ({
               <Separator orientation="vertical" className="h-6 mx-1" />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <label className="p-2 rounded-md hover:bg-slate-200 text-[#94A3B8] transition-colors cursor-pointer">
+                  <label className="p-2 rounded-md hover:bg-border text-muted-foreground transition-colors cursor-pointer">
                     <Paperclip size={16} />
                     <input
                       type="file"
@@ -1162,7 +1162,7 @@ const ComposeEmailDialog = ({
                       if (!url) return;
                       applyEditorCommand("createLink", url);
                     }}
-                    className="p-2 rounded-md hover:bg-slate-200 text-[#94A3B8] transition-colors"
+                    className="p-2 rounded-md hover:bg-border text-muted-foreground transition-colors"
                   >
                     <Link2 size={16} />
                   </button>
@@ -1176,7 +1176,7 @@ const ComposeEmailDialog = ({
                   <button
                     type="button"
                     onClick={() => applyEditorCommand("insertText", "🙂")}
-                    className="p-2 rounded-md hover:bg-slate-200 text-[#94A3B8] transition-colors"
+                    className="p-2 rounded-md hover:bg-border text-muted-foreground transition-colors"
                   >
                     <Smile size={16} />
                   </button>
@@ -1199,7 +1199,7 @@ const ComposeEmailDialog = ({
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md" onClick={handleSend} disabled={isSending}>
+                <Button className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md" onClick={handleSend} disabled={isSending}>
                   <Send size={16} className="mr-2" />
                   {isSending ? "Sending..." : "Send"}
                   <ChevronDown size={14} className="ml-2" />
@@ -1268,7 +1268,7 @@ const EmailListItem = ({
         <div className="sales-mail-row-controls" onClick={(event) => event.stopPropagation()}>
           <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select email from ${email.from.name}`} />
           <button type="button" onClick={onStar} aria-label={email.starred ? "Unstar email" : "Star email"} title={email.starred ? "Unstar email" : "Star email"}>
-            <Star size={15} className={email.starred ? "fill-amber-400 text-amber-500" : "text-slate-300"} />
+            <Star size={15} className={email.starred ? "fill-warning text-warning" : "text-border"} />
           </button>
           {email.from.avatar ? <img src={email.from.avatar} alt="" className="sales-mail-row-avatar object-cover" /> : <span className="sales-mail-row-avatar">{getInitials(email.from.name)}</span>}
         </div>
@@ -1276,7 +1276,7 @@ const EmailListItem = ({
         <span className="sales-mail-row-subject" title={`${email.subject} - ${email.preview}`}><strong>{email.subject}</strong><span> - {email.preview}</span></span>
         <span className="sales-mail-row-meta">
           {email.hasAttachments ? <Paperclip size={13} aria-label="Has attachments" /> : null}
-          {emailLabels[0] ? <span className="sales-mail-row-label" style={{ backgroundColor: `${emailLabels[0].color}20`, color: emailLabels[0].color }}>{emailLabels[0].name}</span> : email.important ? <Flag size={13} className="text-rose-500" aria-label="Important" /> : null}
+          {emailLabels[0] ? <span className="sales-mail-row-label" style={{ backgroundColor: `${emailLabels[0].color}20`, color: emailLabels[0].color }}>{emailLabels[0].name}</span> : email.important ? <Flag size={13} className="text-destructive" aria-label="Important" /> : null}
           <time>{email.time || email.date}</time>
         </span>
         <span className="sales-mail-row-actions" onClick={(event) => event.stopPropagation()}>
@@ -1293,11 +1293,11 @@ const EmailListItem = ({
       initial={{ opacity: 0, x: -20 }}
       animate={{ opacity: 1, x: 0 }}
       className={cn(
-        "flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-[rgba(15,23,42,0.06)] transition-all group",
+        "flex items-center gap-3 px-4 py-3 cursor-pointer border-b border-border transition-all group",
         isActive
-          ? "bg-[#0891B2]/10 border-l-4 border-l-[#22D3EE]"
-          : "hover:bg-[#F8FAFC]",
-        !email.read && "bg-blue-50/50"
+          ? "bg-primary/10 border-l-4 border-l-primary"
+          : "hover:bg-background",
+        !email.read && "bg-info/50"
       )}
       onClick={onClick}
     >
@@ -1307,21 +1307,21 @@ const EmailListItem = ({
           <Checkbox
             checked={isSelected}
             onCheckedChange={onSelect}
-            className="data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+            className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
           />
         ) : null}
         <button
           onClick={onStar}
-          className="p-1 rounded-md hover:bg-slate-200 transition-colors"
+          className="p-1 rounded-md hover:bg-border transition-colors"
         >
           {email.starred ? (
-            <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+            <Star size={16} className="text-warning fill-warning" />
           ) : (
-            <Star size={16} className="text-[#475569] group-hover:text-[#475569]" />
+            <Star size={16} className="text-muted-foreground group-hover:text-muted-foreground" />
           )}
         </button>
         {email.important && (
-          <Flag size={14} className="text-red-500 fill-red-500" />
+          <Flag size={14} className="text-destructive fill-destructive" />
         )}
       </div>
 
@@ -1333,7 +1333,7 @@ const EmailListItem = ({
           className="w-10 h-10 rounded-full object-cover flex-shrink-0"
         />
       ) : (
-        <div className="w-10 h-10 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] text-sm font-bold flex-shrink-0">
+        <div className="w-10 h-10 rounded-full bg-subtle flex items-center justify-center text-foreground text-sm font-bold flex-shrink-0">
           {getInitials(email.from.name)}
         </div>
       )}
@@ -1343,36 +1343,36 @@ const EmailListItem = ({
         <div className="flex items-center gap-2 mb-0.5">
           <span className={cn(
             "font-medium truncate",
-            !email.read ? "text-[#0F172A] font-semibold" : "text-[#475569]"
+            !email.read ? "text-foreground font-semibold" : "text-muted-foreground"
           )}>
             {email.from.name}
           </span>
           {!email.read && (
-            <span className="w-2 h-2 rounded-full bg-[#0891B2] flex-shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
           )}
         </div>
         <div className="flex items-center gap-2">
           <span className={cn(
             "truncate",
-            !email.read ? "text-[#0F172A] font-medium" : "text-[#94A3B8]"
+            !email.read ? "text-foreground font-medium" : "text-muted-foreground"
           )}>
             {email.subject}
           </span>
         </div>
-        <p className="text-sm text-[#475569] truncate">{email.preview}</p>
+        <p className="text-sm text-muted-foreground truncate">{email.preview}</p>
       </div>
 
       {/* Meta */}
       <div className="flex flex-col items-end gap-1 flex-shrink-0">
         <span className={cn(
           "text-xs",
-          !email.read ? "text-[#0891B2] font-semibold" : "text-[#475569]"
+          !email.read ? "text-primary font-semibold" : "text-muted-foreground"
         )}>
           {email.date}, {email.time}
         </span>
         <div className="flex items-center gap-1">
           {email.hasAttachments && (
-            <Paperclip size={12} className="text-[#475569]" />
+            <Paperclip size={12} className="text-muted-foreground" />
           )}
           {emailLabels.slice(0, 2).map((label) => (
             <span
@@ -1395,7 +1395,7 @@ const EmailListItem = ({
             <TooltipTrigger asChild>
               <button
                 onClick={onArchive}
-                className="p-1.5 rounded-md hover:bg-slate-200 text-[#475569] transition-colors"
+                className="p-1.5 rounded-md hover:bg-border text-muted-foreground transition-colors"
               >
                 <Archive size={14} />
               </button>
@@ -1407,7 +1407,7 @@ const EmailListItem = ({
               <TooltipTrigger asChild>
                 <button
                   onClick={onDelete}
-                  className="p-1.5 rounded-md hover:bg-red-100 text-[#475569] hover:text-red-500 transition-colors"
+                  className="p-1.5 rounded-md hover:bg-destructive text-muted-foreground hover:text-destructive transition-colors"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -1419,7 +1419,7 @@ const EmailListItem = ({
             <TooltipTrigger asChild>
               <button
                 onClick={onMarkRead}
-                className="p-1.5 rounded-md hover:bg-slate-200 text-[#475569] transition-colors"
+                className="p-1.5 rounded-md hover:bg-border text-muted-foreground transition-colors"
               >
                 {email.read ? <Mail size={14} /> : <MailOpen size={14} />}
               </button>
@@ -1490,10 +1490,10 @@ const EmailDetailView = ({
       initial={{ opacity: 0, x: 50 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 50 }}
-      className="h-full flex flex-col bg-white"
+      className="h-full flex flex-col bg-card"
     >
       {/* Header */}
-      <div className={cn("flex items-center justify-between border-b border-[rgba(15,23,42,0.06)]", isMobile ? "p-3" : "p-4")}>
+      <div className={cn("flex items-center justify-between border-b border-border", isMobile ? "p-3" : "p-4")}>
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -1503,7 +1503,7 @@ const EmailDetailView = ({
           >
             <ArrowLeft size={18} />
           </Button>
-          <h2 className={cn("font-semibold text-[#0F172A] truncate", isMobile ? "max-w-[190px] text-base" : "max-w-[400px] text-lg")}>
+          <h2 className={cn("font-semibold text-foreground truncate", isMobile ? "max-w-[190px] text-base" : "max-w-[400px] text-lg")}>
             {email.subject}
           </h2>
         </div>
@@ -1530,7 +1530,7 @@ const EmailDetailView = ({
                     variant="ghost"
                     size="icon"
                     onClick={onDelete}
-                    className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
+                    className="h-9 w-9 rounded-md text-destructive hover:text-destructive hover:bg-destructive"
                   >
                     <Trash2 size={18} />
                   </Button>
@@ -1602,7 +1602,7 @@ const EmailDetailView = ({
                 {email.folder === "trash" && canDelete ? (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={onDeletePermanently} className="rounded-md text-red-600 focus:text-red-600">
+                    <DropdownMenuItem onClick={onDeletePermanently} className="rounded-md text-destructive focus:text-destructive">
                       <Trash2 size={14} className="mr-2" />
                       Delete Permanently
                     </DropdownMenuItem>
@@ -1626,55 +1626,55 @@ const EmailDetailView = ({
                 className="w-12 h-12 rounded-full object-cover"
               />
             ) : (
-              <div className="w-12 h-12 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-bold">
+              <div className="w-12 h-12 rounded-full bg-subtle flex items-center justify-center text-foreground font-bold">
                 {getInitials(email.from.name)}
               </div>
             )}
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-[#0F172A]">{email.from.name}</span>
+                <span className="font-semibold text-foreground">{email.from.name}</span>
                 <button onClick={onStar}>
                   {email.starred ? (
-                    <Star size={16} className="text-[#D97706] fill-[#FBBF24]" />
+                    <Star size={16} className="text-warning fill-warning" />
                   ) : (
-                    <Star size={16} className="text-[#475569] hover:text-[#475569]" />
+                    <Star size={16} className="text-muted-foreground hover:text-muted-foreground" />
                   )}
                 </button>
               </div>
-              <p className="text-sm text-[#94A3B8]">{email.from.email}</p>
+              <p className="text-sm text-muted-foreground">{email.from.email}</p>
               <div className="flex items-center gap-2 mt-1">
-                <span className="text-xs text-[#475569]">to me</span>
+                <span className="text-xs text-muted-foreground">to me</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="text-xs text-[#475569] hover:text-[#475569]">
+                    <button className="text-xs text-muted-foreground hover:text-muted-foreground">
                       <ChevronDown size={12} />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="w-64 rounded-md p-3">
                     <div className="space-y-2 text-sm">
                       <div>
-                        <span className="text-[#475569]">From:</span>{" "}
-                        <span className="text-[#475569]">{email.from.email}</span>
+                        <span className="text-muted-foreground">From:</span>{" "}
+                        <span className="text-muted-foreground">{email.from.email}</span>
                       </div>
                       <div>
-                        <span className="text-[#475569]">To:</span>{" "}
-                        <span className="text-[#475569]">{email.to.map((t) => t.email).join(", ")}</span>
+                        <span className="text-muted-foreground">To:</span>{" "}
+                        <span className="text-muted-foreground">{email.to.map((t) => t.email).join(", ")}</span>
                       </div>
                       {email.cc && email.cc.length > 0 && (
                         <div>
-                          <span className="text-[#475569]">Cc:</span>{" "}
-                          <span className="text-[#475569]">{email.cc.map((recipient) => recipient.email).join(", ")}</span>
+                          <span className="text-muted-foreground">Cc:</span>{" "}
+                          <span className="text-muted-foreground">{email.cc.map((recipient) => recipient.email).join(", ")}</span>
                         </div>
                       )}
                       {email.bcc && email.bcc.length > 0 && (
                         <div>
-                          <span className="text-[#475569]">Bcc:</span>{" "}
-                          <span className="text-[#475569]">{email.bcc.map((recipient) => recipient.email).join(", ")}</span>
+                          <span className="text-muted-foreground">Bcc:</span>{" "}
+                          <span className="text-muted-foreground">{email.bcc.map((recipient) => recipient.email).join(", ")}</span>
                         </div>
                       )}
                       <div>
-                        <span className="text-[#475569]">Date:</span>{" "}
-                        <span className="text-[#475569]">{email.date} at {email.time}</span>
+                        <span className="text-muted-foreground">Date:</span>{" "}
+                        <span className="text-muted-foreground">{email.date} at {email.time}</span>
                       </div>
                     </div>
                   </DropdownMenuContent>
@@ -1683,12 +1683,12 @@ const EmailDetailView = ({
             </div>
           </div>
           <div className={cn(isMobile ? "space-y-2" : "text-right")}>
-            <span className="text-sm text-[#94A3B8]">{email.date}, {email.time}</span>
+            <span className="text-sm text-muted-foreground">{email.date}, {email.time}</span>
             <div className={cn("flex items-center gap-1 mt-2", isMobile ? "justify-start flex-wrap" : "justify-end")}>
               {emailLabels.map((label) => (
                 <span
                   key={label.id}
-                  className="px-2 py-0.5 rounded-md text-xs font-medium text-[#0F172A]"
+                  className="px-2 py-0.5 rounded-md text-xs font-medium text-foreground"
                   style={{ backgroundColor: label.color }}
                 >
                   {label.name}
@@ -1700,14 +1700,14 @@ const EmailDetailView = ({
 
         {/* Email Body */}
         <div
-          className="prose prose-sm max-w-none text-[#475569]"
+          className="prose prose-sm max-w-none text-muted-foreground"
           dangerouslySetInnerHTML={{ __html: safeEmailBody }}
         />
 
         {/* Attachments */}
         {email.hasAttachments && email.attachments && (
-          <div className="mt-8 pt-6 border-t border-[rgba(15,23,42,0.06)]">
-            <h4 className="text-sm font-semibold text-[#0F172A] mb-3">
+          <div className="mt-8 pt-6 border-t border-border">
+            <h4 className="text-sm font-semibold text-foreground mb-3">
               Attachments ({email.attachments.length})
             </h4>
             <div className={cn("flex flex-wrap gap-3", isMobile && "flex-col")}>
@@ -1716,14 +1716,14 @@ const EmailDetailView = ({
                   key={attachment.id}
                   whileHover={{ y: -2 }}
                   onClick={() => onDownloadAttachment(attachment)}
-                  className="flex items-center gap-3 px-4 py-3 bg-[#F8FAFC] rounded-md border border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-md transition-all cursor-pointer group"
+                  className="flex items-center gap-3 px-4 py-3 bg-background rounded-md border border-border hover:border-primary/30 hover:shadow-md transition-all cursor-pointer group"
                 >
                   <span className="text-2xl">{getAttachmentIcon(attachment.type)}</span>
                   <div>
-                    <p className="text-sm font-medium text-[#0F172A] group-hover:text-[#0891B2] transition-colors">
+                    <p className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
                       {attachment.name}
                     </p>
-                    <p className="text-xs text-[#475569]">{attachment.size}</p>
+                    <p className="text-xs text-muted-foreground">{attachment.size}</p>
                   </div>
                   <Button
                     variant="ghost"
@@ -1745,12 +1745,12 @@ const EmailDetailView = ({
 
       {/* Reply Actions */}
       {canSend ? (
-        <div className="p-4 border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
+        <div className="p-4 border-t border-border bg-background">
           <div className={cn("flex items-center gap-3", isMobile && "grid grid-cols-1")}>
           <Button
             onClick={onReply}
             variant="outline"
-            className="flex-1 rounded-md border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE] hover:text-[#0891B2]"
+            className="flex-1 rounded-md border-border hover:border-primary hover:text-primary"
           >
             <CornerUpLeft size={16} className="mr-2" />
             Reply
@@ -1758,7 +1758,7 @@ const EmailDetailView = ({
           <Button
             onClick={onReplyAll}
             variant="outline"
-            className="flex-1 rounded-md border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE] hover:text-[#0891B2]"
+            className="flex-1 rounded-md border-border hover:border-primary hover:text-primary"
           >
             <ReplyAll size={16} className="mr-2" />
             Reply All
@@ -1766,7 +1766,7 @@ const EmailDetailView = ({
           <Button
             onClick={onForward}
             variant="outline"
-            className="flex-1 rounded-md border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE] hover:text-[#0891B2]"
+            className="flex-1 rounded-md border-border hover:border-primary hover:text-primary"
           >
             <CornerUpRight size={16} className="mr-2" />
             Forward
@@ -1913,8 +1913,8 @@ const MailboxSettingsDialog = ({
       <div className="grid gap-6 py-2 md:grid-cols-2">
         <div className="space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-[#0F172A]">SMTP</h3>
-            <p className="text-xs text-[#64748B]">Used for sending emails from your own mailbox.</p>
+            <h3 className="text-sm font-semibold text-foreground">SMTP</h3>
+            <p className="text-xs text-muted-foreground">Used for sending emails from your own mailbox.</p>
           </div>
           <div className="space-y-2">
             <Label>SMTP Host</Label>
@@ -1974,8 +1974,8 @@ const MailboxSettingsDialog = ({
         </div>
         <div className="space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-[#0F172A]">IMAP</h3>
-            <p className="text-xs text-[#64748B]">Used for fetching incoming mail for this employee only.</p>
+            <h3 className="text-sm font-semibold text-foreground">IMAP</h3>
+            <p className="text-xs text-muted-foreground">Used for fetching incoming mail for this employee only.</p>
           </div>
           <div className="space-y-2">
             <Label>IMAP Host</Label>
@@ -2162,7 +2162,7 @@ const LetterBoxPage = () => {
         setAvailableLabels(nextLabels.map((label) => ({
           id: label.id,
           name: label.name,
-          color: label.color || "#94A3B8",
+          color: label.color || "hsl(var(--muted-foreground))",
         })));
       } else {
         setAvailableLabels(DEFAULT_EMAIL_LABELS);
@@ -3215,16 +3215,16 @@ const LetterBoxPage = () => {
           <DropdownMenuItem key={account.id} onClick={() => selectMailAccount(account.id)} className="flex items-center justify-between gap-3">
             <span className="min-w-0 flex flex-col">
               <span className="truncate">{account.address}{account.isDefault ? " (default)" : ""}</span>
-              <span className="text-xs text-[#64748B]">{account.smtpConfigured && account.imapConfigured ? "Connected" : account.smtpConfigured ? "Sending only" : account.imapConfigured ? "Receiving only" : "Needs setup"}</span>
+              <span className="text-xs text-muted-foreground">{account.smtpConfigured && account.imapConfigured ? "Connected" : account.smtpConfigured ? "Sending only" : account.imapConfigured ? "Receiving only" : "Needs setup"}</span>
             </span>
-            {account.unreadCount > 0 ? <span className="text-xs text-[#0891B2]">{account.unreadCount}</span> : null}
+            {account.unreadCount > 0 ? <span className="text-xs text-primary">{account.unreadCount}</span> : null}
           </DropdownMenuItem>
         ))}
         {canAccessMailboxSettings ? <DropdownMenuSeparator /> : null}
         {canAccessMailboxSettings ? <DropdownMenuItem onClick={handleAddMailAccount}><MailPlus size={15} className="mr-2" /> Add account</DropdownMenuItem> : null}
         {canAccessMailboxSettings && activeMailAccount ? <DropdownMenuItem onClick={handleOpenMailboxSettings}><Settings size={15} className="mr-2" /> Account settings</DropdownMenuItem> : null}
         {canAccessMailboxSettings && activeMailAccount && !activeMailAccount.isDefault ? <DropdownMenuItem onClick={() => void handleSetDefaultMailAccount()}>Set as default</DropdownMenuItem> : null}
-        {canAccessMailboxSettings && activeMailAccount ? <DropdownMenuItem onClick={() => setDisconnectConfirmation(activeMailAccount)} className="text-red-600">Disconnect account</DropdownMenuItem> : null}
+        {canAccessMailboxSettings && activeMailAccount ? <DropdownMenuItem onClick={() => setDisconnectConfirmation(activeMailAccount)} className="text-destructive">Disconnect account</DropdownMenuItem> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -3232,29 +3232,29 @@ const LetterBoxPage = () => {
   // Config guard: show setup prompt if email not configured
   if (!accountsLoading && mailAccounts.length === 0) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
+      <div className="flex h-screen items-center justify-center bg-background">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="max-w-md w-full mx-4"
         >
-          <div className="bg-white rounded-2xl card-shadow p-8 text-center">
-            <div className="w-16 h-16 bg-[#0891B2]/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <Settings size={28} className="text-[#0891B2]" />
+          <div className="bg-card rounded-2xl shadow-card p-8 text-center">
+            <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <Settings size={28} className="text-primary" />
             </div>
-            <h2 className="text-xl font-bold text-[#0F172A] mb-2">Connect Your First Mail Account</h2>
-            <p className="text-[#64748B] text-sm mb-6">
+            <h2 className="text-xl font-bold text-foreground mb-2">Connect Your First Mail Account</h2>
+            <p className="text-muted-foreground text-sm mb-6">
               Add an email address to send and receive mail in Zodo Mail.
             </p>
             <div className="space-y-3 text-left mb-6">
               {canSendEmails ? (
-                <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
+                <div className="flex items-center gap-3 px-4 py-3 bg-accent/5 rounded-lg border border-accent/20 text-sm text-accent">
                   <AlertCircle size={16} className="flex-shrink-0" />
                   <span>SMTP not configured — cannot send emails</span>
                 </div>
               ) : null}
               {canViewEmails ? (
-                <div className="flex items-center gap-3 px-4 py-3 bg-[#FF7B36]/5 rounded-lg border border-[#FF7B36]/20 text-sm text-[#FF7B36]">
+                <div className="flex items-center gap-3 px-4 py-3 bg-accent/5 rounded-lg border border-accent/20 text-sm text-accent">
                   <AlertCircle size={16} className="flex-shrink-0" />
                   <span>IMAP not configured — cannot receive emails</span>
                 </div>
@@ -3264,13 +3264,13 @@ const LetterBoxPage = () => {
               <button
                 type="button"
                 onClick={handleAddMailAccount}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-[#0891B2] text-white rounded-xl font-medium text-sm hover:bg-[#0891B2]/90 transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-primary-foreground rounded-xl font-medium text-sm hover:bg-brand-active transition-colors"
               >
                 <Settings size={16} />
                 Add Mail Account
               </button>
             ) : (
-              <p className="text-sm text-[#64748B]">Ask a team member with mail access to configure this mailbox.</p>
+              <p className="text-sm text-muted-foreground">Ask a team member with mail access to configure this mailbox.</p>
             )}
           </div>
         </motion.div>
@@ -3288,7 +3288,7 @@ const LetterBoxPage = () => {
   }
 
   return (
-    <div className="sales-mail-workspace flex h-screen overflow-hidden bg-[#F8FAFC]" data-testid="sales-mail-workspace">
+    <div className="sales-mail-workspace flex h-screen overflow-hidden bg-background" data-testid="sales-mail-workspace">
 
       <main
         className={cn(
@@ -3296,7 +3296,7 @@ const LetterBoxPage = () => {
         )}
       >
         {/* Header */}
-        <header className={cn("crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[rgba(15,23,42,0.06)]", !isMobile && canViewEmails && "hidden")}>
+        <header className={cn("crm-module-header sticky top-0 z-30 bg-card backdrop-blur-md border-b border-border", !isMobile && canViewEmails && "hidden")}>
           <div className={cn(isMobile ? "px-3 py-3" : "px-6 py-4")}>
             <div className="crm-toolbar-row gap-3">
               {/* Title & Breadcrumb */}
@@ -3323,20 +3323,20 @@ const LetterBoxPage = () => {
                 </Button>
 
                 <NotificationBell
-                  buttonClassName={cn("border-0 bg-white/5 hover:bg-slate-200", isMobile ? "p-2" : "p-2.5")}
-                  iconClassName="text-[#475569]"
+                  buttonClassName={cn("border-0 bg-subtle hover:bg-border", isMobile ? "p-2" : "p-2.5")}
+                  iconClassName="text-muted-foreground"
                   iconSize={isMobile ? 18 : 20}
                 />
 
-                <div className={cn("flex items-center gap-3 pl-3 border-l border-[rgba(15,23,42,0.06)]", isMobile && "gap-2 pl-2")}>
-                  <div className="h-10 w-10 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-bold ">
+                <div className={cn("flex items-center gap-3 pl-3 border-l border-border", isMobile && "gap-2 pl-2")}>
+                  <div className="h-10 w-10 rounded-md bg-subtle flex items-center justify-center text-foreground font-bold ">
                     SA
                   </div>
                   <div className="hidden sm:block">
-                    <p className="text-sm font-semibold text-[#0F172A]">SAdmin</p>
-                    <p className="text-xs text-[#94A3B8]">Administrator</p>
+                    <p className="text-sm font-semibold text-foreground">SAdmin</p>
+                    <p className="text-xs text-muted-foreground">Administrator</p>
                   </div>
-                  <ChevronDown size={16} className="text-[#475569]" />
+                  <ChevronDown size={16} className="text-muted-foreground" />
                 </div>
               </div>
             </div>
@@ -3356,25 +3356,25 @@ const LetterBoxPage = () => {
               </button>
               {canAccessMailboxSettings ? <button type="button" className="sales-mail-top-button" onClick={handleOpenMailboxSettings} title="Mailbox settings"><Settings size={15} /> Mailbox</button> : null}
               {canSendEmails ? <button type="button" className="sales-mail-top-compose" onClick={handleOpenCompose}><Edit size={15} /> Compose</button> : null}
-              <NotificationBell buttonClassName="sales-mail-notification" iconClassName="text-[#64748b]" iconSize={18} />
+              <NotificationBell buttonClassName="sales-mail-notification" iconClassName="text-muted-foreground" iconSize={18} />
             </div>
           </header>
         ) : null}
 
         {/* Main Layout */}
         {!canViewEmails ? (
-          <div className="flex flex-1 items-center justify-center bg-[#F8FAFC] p-6">
-            <div className="w-full max-w-md rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-8 text-center card-shadow">
-              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-md bg-[#0891B2]/10">
-                <Send size={28} className="text-[#0891B2]" />
+          <div className="flex flex-1 items-center justify-center bg-background p-6">
+            <div className="w-full max-w-md rounded-card border border-border bg-card p-8 text-center shadow-card">
+              <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-md bg-primary/10">
+                <Send size={28} className="text-primary" />
               </div>
-              <h2 className="text-xl font-semibold text-[#0F172A]">Send Email</h2>
-              <p className="mt-2 text-sm text-[#64748B]">
+              <h2 className="text-xl font-semibold text-foreground">Send Email</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
                 You can compose and send email from your connected mailbox. Inbox access requires the View Emails permission.
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {canSendEmails ? (
-                  <Button onClick={handleOpenCompose} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                  <Button onClick={handleOpenCompose} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
                     <MailPlus size={16} className="mr-2" />
                     Compose
                   </Button>
@@ -3389,7 +3389,7 @@ const LetterBoxPage = () => {
         ) : isMobile ? (
           <div className="flex flex-1 min-h-0 overflow-hidden">
             {activeEmail ? (
-              <div className="flex-1 bg-white">
+              <div className="flex-1 bg-card">
                 <EmailDetailView
                   email={activeEmail}
                   labels={availableLabels}
@@ -3415,8 +3415,8 @@ const LetterBoxPage = () => {
                 />
               </div>
             ) : (
-              <div className="flex flex-1 flex-col bg-white">
-                <div className="space-y-3 border-b border-[rgba(15,23,42,0.06)] p-3">
+              <div className="flex flex-1 flex-col bg-card">
+                <div className="space-y-3 border-b border-border p-3">
                   <div className="flex items-center gap-2">
                     <Select
                       value={selectedFolder}
@@ -3426,7 +3426,7 @@ const LetterBoxPage = () => {
                         setActiveEmail(null);
                       }}
                     >
-                      <SelectTrigger className="h-10 flex-1 rounded-md border-[rgba(15,23,42,0.06)]">
+                      <SelectTrigger className="h-10 flex-1 rounded-md border-border">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -3442,7 +3442,7 @@ const LetterBoxPage = () => {
                       size="icon"
                       onClick={handleRefresh}
                       disabled={isRefreshing}
-                      className="h-10 w-10 rounded-md border-[rgba(15,23,42,0.06)]"
+                      className="h-10 w-10 rounded-md border-border"
                     >
                       <RefreshCw size={16} className={isRefreshing ? "animate-spin" : ""} />
                     </Button>
@@ -3450,7 +3450,7 @@ const LetterBoxPage = () => {
                       variant="outline"
                       size="icon"
                       onClick={handleOpenMailboxSettings}
-                      className="h-10 w-10 rounded-md border-[rgba(15,23,42,0.06)]"
+                      className="h-10 w-10 rounded-md border-border"
                     >
                       <Settings size={16} />
                     </Button>
@@ -3458,17 +3458,17 @@ const LetterBoxPage = () => {
 
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
-                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={searchTerm}
                         onChange={(event) => setSearchTerm(event.target.value)}
                         placeholder="Search emails..."
-                        className="h-10 rounded-md border-[rgba(15,23,42,0.06)] pl-9"
+                        className="h-10 rounded-md border-border pl-9"
                       />
                     </div>
                     {canSendEmails ? (
                       <Button
-                        className="h-10 rounded-md bg-[#0891B2] px-4 text-white hover:bg-[#0891B2]/90"
+                        className="h-10 rounded-md bg-primary px-4 text-primary-foreground hover:bg-brand-active"
                         onClick={handleOpenCompose}
                       >
                         <MailPlus size={16} className="mr-2" />
@@ -3479,13 +3479,13 @@ const LetterBoxPage = () => {
 
                   {selectedEmails.length > 0 ? (
                     <div className="flex items-center gap-2 overflow-x-auto">
-                      <span className="text-xs font-medium text-[#475569]">{selectedEmails.length} selected</span>
+                      <span className="text-xs font-medium text-muted-foreground">{selectedEmails.length} selected</span>
                       <Button variant="outline" size="sm" onClick={() => handleBulkAction("archive")} className="rounded-md">
                         <Archive size={14} className="mr-1" />
                         Archive
                       </Button>
                       {canDeleteEmails ? (
-                        <Button variant="outline" size="sm" onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 border-red-200 hover:bg-red-50">
+                        <Button variant="outline" size="sm" onClick={() => handleBulkAction("delete")} className="rounded-md text-destructive border-destructive hover:bg-destructive">
                           <Trash2 size={14} className="mr-1" />
                           Delete
                         </Button>
@@ -3521,13 +3521,13 @@ const LetterBoxPage = () => {
                       animate={{ opacity: 1, y: 0 }}
                       className="flex h-full flex-col items-center justify-center px-6 py-20 text-center"
                     >
-                      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F1F5F9]">
-                        <Inbox size={30} className="text-[#475569]" />
+                      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-subtle">
+                        <Inbox size={30} className="text-muted-foreground" />
                       </div>
-                      <h3 className="text-lg font-semibold text-[#0F172A]">
+                      <h3 className="text-lg font-semibold text-foreground">
                         {searchTerm ? "No emails found" : "No emails here"}
                       </h3>
-                      <p className="mt-2 max-w-xs text-sm text-[#94A3B8]">
+                      <p className="mt-2 max-w-xs text-sm text-muted-foreground">
                         {searchTerm
                           ? `No emails match "${searchTerm}". Try a different search.`
                           : `Your ${selectedFolder} is empty.`}
@@ -3541,12 +3541,12 @@ const LetterBoxPage = () => {
         ) : (
         <div className="sales-mail-desktop flex flex-1 min-h-0 overflow-hidden">
           {/* Folders Sidebar */}
-          <aside className="sales-mail-folder-rail w-64 border-r border-[rgba(15,23,42,0.06)] bg-white p-4 flex flex-col min-h-0 overflow-y-auto" aria-label="Mail folders">
+          <aside className="sales-mail-folder-rail w-64 border-r border-border bg-card p-4 flex flex-col min-h-0 overflow-y-auto" aria-label="Mail folders">
             {/* Compose Button */}
             {canSendEmails ? (
               <Button
                 onClick={handleOpenCompose}
-                className="sales-mail-rail-compose w-full h-12 bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md mb-6"
+                className="sales-mail-rail-compose w-full h-12 bg-primary hover:bg-brand-active text-primary-foreground rounded-md mb-6"
               >
                 <MailPlus size={18} className="mr-2" />
                 Compose
@@ -3569,14 +3569,14 @@ const LetterBoxPage = () => {
                   className={cn(
                     "sales-mail-folder w-full flex items-center justify-between px-4 py-3 rounded-md transition-all",
                     selectedFolder === folder.id
-                      ? "bg-[#0891B2]/10 text-[#0891B2]"
-                      : "text-[#475569] hover:bg-[#F8FAFC]"
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:bg-background"
                   )}
                 >
                   <div className="flex items-center gap-3">
                     <folder.icon
                       size={18}
-                      className={selectedFolder === folder.id ? "text-[#0891B2]" : "text-[#475569]"}
+                      className={selectedFolder === folder.id ? "text-primary" : "text-muted-foreground"}
                     />
                     <span className="font-medium">{folder.name}</span>
                   </div>
@@ -3585,10 +3585,10 @@ const LetterBoxPage = () => {
                       className={cn(
                         "px-2 py-0.5 rounded-md text-xs font-semibold",
                         selectedFolder === folder.id
-                          ? "bg-[#0891B2] text-white"
+                          ? "bg-primary text-primary-foreground"
                           : folder.id === "inbox" && folder.count > 0
-                            ? "bg-[#0891B2] text-white"
-                            : "bg-white/5 text-[#94A3B8]"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-subtle text-muted-foreground"
                       )}
                     >
                       {folder.count}
@@ -3599,13 +3599,13 @@ const LetterBoxPage = () => {
             </nav>
 
             {/* Labels */}
-            <div className="sales-mail-labels pt-4 border-t border-[rgba(15,23,42,0.06)]">
+            <div className="sales-mail-labels pt-4 border-t border-border">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-xs font-bold text-[#475569] uppercase tracking-wider">
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
                   Labels
                 </h3>
-                <button onClick={() => void handleCreateLabel()} className="p-1 rounded-md hover:bg-white/10">
-                  <FolderPlus size={14} className="text-[#475569]" />
+                <button onClick={() => void handleCreateLabel()} className="p-1 rounded-md hover:bg-brand-hover">
+                  <FolderPlus size={14} className="text-muted-foreground" />
                 </button>
               </div>
               <div className="space-y-1">
@@ -3616,8 +3616,8 @@ const LetterBoxPage = () => {
                     className={cn(
                       "w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors",
                       selectedLabelId === label.id
-                        ? "bg-[#0891B2]/10 text-[#0891B2]"
-                        : "text-[#475569] hover:bg-[#F8FAFC]",
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-background",
                     )}
                   >
                     <span
@@ -3640,7 +3640,7 @@ const LetterBoxPage = () => {
           {/* Email List */}
           <div
             className={cn(
-              "sales-mail-list-pane flex-1 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]"
+              "sales-mail-list-pane flex-1 flex flex-col bg-card border-r border-border"
             )}
           >
             <section className="sales-mail-summary" aria-label="Mailbox overview">
@@ -3655,7 +3655,7 @@ const LetterBoxPage = () => {
               </div>
             </section>
             {/* Toolbar */}
-            <div className="sales-mail-list-toolbar flex items-center justify-between p-4 border-b border-[rgba(15,23,42,0.06)]">
+            <div className="sales-mail-list-toolbar flex items-center justify-between p-4 border-b border-border">
               <div className="flex items-center gap-3">
                 <Checkbox
                   checked={
@@ -3663,7 +3663,7 @@ const LetterBoxPage = () => {
                     selectedEmails.length === filteredEmails.length
                   }
                   onCheckedChange={handleSelectAll}
-                  className="data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                  className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                 />
                 <Button
                   variant="ghost"
@@ -3679,7 +3679,7 @@ const LetterBoxPage = () => {
                   <motion.div
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="flex items-center gap-1 pl-2 border-l border-[rgba(15,23,42,0.06)]"
+                    className="flex items-center gap-1 pl-2 border-l border-border"
                   >
                     <Button
                       variant="ghost"
@@ -3694,7 +3694,7 @@ const LetterBoxPage = () => {
                         variant="ghost"
                         size="icon"
                         onClick={() => handleBulkAction("delete")}
-                        className="h-9 w-9 rounded-md text-red-500 hover:text-red-600 hover:bg-red-50"
+                        className="h-9 w-9 rounded-md text-destructive hover:text-destructive hover:bg-destructive"
                       >
                         <Trash2 size={16} />
                       </Button>
@@ -3742,14 +3742,14 @@ const LetterBoxPage = () => {
                           </DropdownMenuItem>
                         )}
                         {selectedFolder === "trash" && canDeleteEmails ? (
-                          <DropdownMenuItem onClick={() => handleBulkAction("permanentDelete")} className="rounded-md text-red-600 focus:text-red-600">
+                          <DropdownMenuItem onClick={() => handleBulkAction("permanentDelete")} className="rounded-md text-destructive focus:text-destructive">
                             <Trash2 size={14} className="mr-2" />
                             Delete Permanently
                           </DropdownMenuItem>
                         ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
-                    <span className="text-sm text-[#94A3B8] ml-2">
+                    <span className="text-sm text-muted-foreground ml-2">
                       {selectedEmails.length} selected
                     </span>
                   </motion.div>
@@ -3758,19 +3758,19 @@ const LetterBoxPage = () => {
 
               <div className="flex items-center gap-2">
                 <div className="relative">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search emails..."
-                    className="h-9 w-64 pl-9 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                    className="h-9 w-64 pl-9 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                   {searchTerm && (
                     <button
                       onClick={() => setSearchTerm("")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-white/10"
                     >
-                      <X size={12} className="text-[#475569]" />
+                      <X size={12} className="text-muted-foreground" />
                     </button>
                   )}
                 </div>
@@ -3840,13 +3840,13 @@ const LetterBoxPage = () => {
                   animate={{ opacity: 1, y: 0 }}
                   className="flex flex-col items-center justify-center h-full py-20"
                 >
-                  <div className="w-20 h-20 rounded-md bg-white/5 flex items-center justify-center mb-4">
-                    <Inbox size={40} className="text-[#475569]" />
+                  <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-4">
+                    <Inbox size={40} className="text-muted-foreground" />
                   </div>
-                  <h3 className="text-lg font-semibold text-[#0F172A] mb-2">
+                  <h3 className="text-lg font-semibold text-foreground mb-2">
                     {searchTerm ? "No emails found" : "No emails here"}
                   </h3>
-                  <p className="text-sm text-[#94A3B8] text-center max-w-xs">
+                  <p className="text-sm text-muted-foreground text-center max-w-xs">
                     {searchTerm
                       ? `No emails match "${searchTerm}". Try a different search.`
                       : `Your ${selectedFolder} is empty.`}
@@ -3857,8 +3857,8 @@ const LetterBoxPage = () => {
 
             {/* Pagination */}
             {filteredEmails.length > 0 && (
-              <div className="flex items-center justify-between p-4 border-t border-[rgba(15,23,42,0.06)]">
-                <span className="text-sm text-[#94A3B8]">
+              <div className="flex items-center justify-between p-4 border-t border-border">
+                <span className="text-sm text-muted-foreground">
                   1-{filteredEmails.length} of {filteredEmails.length}
                 </span>
                 <div className="flex items-center gap-1">
@@ -3888,35 +3888,35 @@ const LetterBoxPage = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="sales-mail-reader-empty flex-1 flex-col items-center justify-center bg-[#F8FAFC]"
+                className="sales-mail-reader-empty flex-1 flex-col items-center justify-center bg-background"
               >
                 <div className="text-center">
-                  <div className="w-32 h-32 mx-auto mb-6 rounded-3xl bg-[#F1F5F9] flex items-center justify-center">
-                    <Mail size={56} className="text-[#6c5ce7]" />
+                  <div className="w-32 h-32 mx-auto mb-6 rounded-card bg-subtle flex items-center justify-center">
+                    <Mail size={56} className="text-primary" />
                   </div>
-                  <h3 className="text-xl font-semibold text-[#0F172A] mb-2">
+                  <h3 className="text-xl font-semibold text-foreground mb-2">
                     Select an email to read
                   </h3>
-                  <p className="text-[#94A3B8] max-w-sm">
+                  <p className="text-muted-foreground max-w-sm">
                     Click on any email from the list to view its contents here.
                   </p>
                   <div className="flex items-center justify-center gap-4 mt-6">
-                    <div className="flex items-center gap-2 text-sm text-[#475569]">
-                      <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <div className="w-8 h-8 rounded-md bg-subtle flex items-center justify-center">
                         <span className="text-xs font-bold">↑↓</span>
                       </div>
                       Navigate
                     </div>
                     {canSendEmails ? (
-                      <div className="flex items-center gap-2 text-sm text-[#475569]">
-                        <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <div className="w-8 h-8 rounded-md bg-subtle flex items-center justify-center">
                           <span className="text-xs font-bold">R</span>
                         </div>
                         Reply
                       </div>
                     ) : null}
-                    <div className="flex items-center gap-2 text-sm text-[#475569]">
-                      <div className="w-8 h-8 rounded-md bg-white/5 flex items-center justify-center">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <div className="w-8 h-8 rounded-md bg-subtle flex items-center justify-center">
                         <span className="text-xs font-bold">E</span>
                       </div>
                       Archive
@@ -3997,7 +3997,7 @@ const LetterBoxPage = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void handleDisconnectMailAccount()} className="bg-[#DC2626] text-white hover:bg-[#B91C1C]">Disconnect</AlertDialogAction>
+            <AlertDialogAction onClick={() => void handleDisconnectMailAccount()} className="bg-destructive text-destructive-foreground hover:bg-destructive">Disconnect</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -4020,7 +4020,7 @@ const LetterBoxPage = () => {
               onClick={() => {
                 void confirmDeleteEmails();
               }}
-              className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive"
             >
               Yes, Delete
             </AlertDialogAction>

@@ -60,53 +60,53 @@ const notificationTypeConfig: Record<
 > = {
   info: {
     icon: Activity,
-    iconClassName: "text-[#0891B2]",
-    iconBgClassName: "bg-[#0891B2]/10",
+    iconClassName: "text-primary",
+    iconBgClassName: "bg-primary/10",
   },
   success: {
     icon: CheckCircle2,
-    iconClassName: "text-[#01C44A]",
-    iconBgClassName: "bg-[#01C44A]/10",
+    iconClassName: "text-success",
+    iconBgClassName: "bg-success/10",
   },
   warning: {
     icon: AlertTriangle,
-    iconClassName: "text-[#D97706]",
-    iconBgClassName: "bg-[#D97706]/10",
+    iconClassName: "text-warning",
+    iconBgClassName: "bg-warning/10",
   },
   error: {
     icon: AlertTriangle,
-    iconClassName: "text-[#DC2626]",
-    iconBgClassName: "bg-[#DC2626]/10",
+    iconClassName: "text-destructive",
+    iconBgClassName: "bg-destructive/10",
   },
   message: {
     icon: MessageSquare,
-    iconClassName: "text-[#0891B2]",
-    iconBgClassName: "bg-[#0891B2]/10",
+    iconClassName: "text-primary",
+    iconBgClassName: "bg-primary/10",
   },
   task: {
     icon: CheckCircle2,
-    iconClassName: "text-[#6637F4]",
-    iconBgClassName: "bg-[#6637F4]/10",
+    iconClassName: "text-primary",
+    iconBgClassName: "bg-primary/10",
   },
   deal: {
     icon: DollarSign,
-    iconClassName: "text-[#01C44A]",
-    iconBgClassName: "bg-[#01C44A]/10",
+    iconClassName: "text-success",
+    iconBgClassName: "bg-success/10",
   },
   calendar: {
     icon: Calendar,
-    iconClassName: "text-[#0891B2]",
-    iconBgClassName: "bg-[#0891B2]/10",
+    iconClassName: "text-primary",
+    iconBgClassName: "bg-primary/10",
   },
   system: {
     icon: Settings,
-    iconClassName: "text-[#475569]",
-    iconBgClassName: "bg-[#F1F5F9]",
+    iconClassName: "text-muted-foreground",
+    iconBgClassName: "bg-subtle",
   },
   mention: {
     icon: Users,
-    iconClassName: "text-[#0891B2]",
-    iconBgClassName: "bg-[#0891B2]/10",
+    iconClassName: "text-primary",
+    iconBgClassName: "bg-primary/10",
   },
 };
 
@@ -375,15 +375,15 @@ export function NotificationBell({
           }
         }}
         className={cn(
-          "relative overflow-visible rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-2 text-[#94A3B8] transition-colors hover:text-[#475569]",
+          "relative overflow-visible rounded-card border border-border bg-card p-2 text-muted-foreground transition-colors hover:text-muted-foreground",
           buttonClassName,
         )}
       >
-        <Bell size={iconSize} className={cn("text-[#475569]", iconClassName)} />
+        <Bell size={iconSize} className={cn("text-muted-foreground", iconClassName)} />
         {unreadCount > 0 && (
           <span
             className={cn(
-              "absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#FF7B36] px-1 text-[9px] font-bold leading-none text-white",
+              "absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-card bg-accent px-1 text-[9px] font-bold leading-none text-accent-foreground",
               badgeClassName,
             )}
           >
@@ -400,16 +400,16 @@ export function NotificationBell({
             exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ duration: 0.15 }}
             className={cn(
-              "absolute right-0 z-50 mt-2 w-[calc(100vw-2rem)] max-w-80 overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white card-shadow sm:w-80",
+              "absolute right-0 z-50 mt-2 w-[calc(100vw-2rem)] max-w-80 overflow-hidden rounded-card border border-border bg-card shadow-card sm:w-80",
               dropdownClassName,
             )}
           >
-            <div className="flex items-center justify-between border-b border-[rgba(15,23,42,0.06)] p-4">
-              <h4 className="font-semibold text-[#0F172A]">Notifications</h4>
+            <div className="flex items-center justify-between border-b border-border p-4">
+              <h4 className="font-semibold text-foreground">Notifications</h4>
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="text-xs font-medium text-[#0891B2] hover:underline disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground"
                 disabled={unreadCount === 0}
               >
                 Mark all as read
@@ -417,11 +417,11 @@ export function NotificationBell({
             </div>
 
             {isLoading ? (
-              <div className="p-4 text-sm text-[#475569]">Loading notifications...</div>
+              <div className="p-4 text-sm text-muted-foreground">Loading notifications...</div>
             ) : notifications.length === 0 ? (
               <div className="p-6 text-center">
-                <p className="text-sm font-medium text-[#0F172A]">No notifications yet</p>
-                <p className="mt-1 text-xs text-[#94A3B8]">You&apos;re all caught up.</p>
+                <p className="text-sm font-medium text-foreground">No notifications yet</p>
+                <p className="mt-1 text-xs text-muted-foreground">You&apos;re all caught up.</p>
               </div>
             ) : (
               <div className="max-h-80 overflow-y-auto">
@@ -434,8 +434,8 @@ export function NotificationBell({
                       type="button"
                       onClick={() => void handleNotificationClick(notification)}
                       className={cn(
-                        "flex w-full items-start gap-3 border-b border-[rgba(15,23,42,0.06)] p-4 text-left transition-colors last:border-b-0 hover:bg-[#F8FAFC]",
-                        !notification.read && "bg-[#0891B2]/5",
+                        "flex w-full items-start gap-3 border-b border-border p-4 text-left transition-colors last:border-b-0 hover:bg-background",
+                        !notification.read && "bg-primary/5",
                       )}
                     >
                       <div
@@ -449,21 +449,21 @@ export function NotificationBell({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-2">
                           {!notification.read && (
-                            <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-[#0891B2]" />
+                            <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-primary" />
                           )}
                           <div className="min-w-0 flex-1">
                             <p
                               className={cn(
-                                "truncate text-sm text-[#0F172A]",
+                                "truncate text-sm text-foreground",
                                 notification.read ? "font-medium" : "font-semibold",
                               )}
                             >
                               {notification.title}
                             </p>
-                            <p className="mt-0.5 line-clamp-2 text-xs text-[#475569]">
+                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                               {notification.message}
                             </p>
-                            <p className="mt-1 text-[11px] text-[#94A3B8]">{notification.time}</p>
+                            <p className="mt-1 text-[11px] text-muted-foreground">{notification.time}</p>
                           </div>
                         </div>
                       </div>
@@ -473,14 +473,14 @@ export function NotificationBell({
               </div>
             )}
 
-            <div className="border-t border-[rgba(15,23,42,0.06)] bg-white p-3 text-center">
+            <div className="border-t border-border bg-card p-3 text-center">
               <button
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
                   navigate("/notifications");
                 }}
-                className="text-sm font-medium text-[#0891B2] hover:underline"
+                className="text-sm font-medium text-primary hover:underline"
               >
                 View all notifications
               </button>

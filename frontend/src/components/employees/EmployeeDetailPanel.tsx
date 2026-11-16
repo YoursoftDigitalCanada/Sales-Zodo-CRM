@@ -210,7 +210,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/20 z-40"
+            className="fixed inset-0 bg-foreground/20 z-40"
             onClick={onClose}
           />
 
@@ -220,7 +220,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed right-0 top-0 h-full w-full max-w-lg bg-white card-shadow z-50 overflow-hidden"
+            className="fixed right-0 top-0 h-full w-full max-w-lg bg-card shadow-card z-50 overflow-hidden"
           >
             <div className="flex flex-col h-full">
               {/* Header */}
@@ -228,22 +228,22 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                 <div 
                   className="h-32"
                   style={{ 
-                    background: `linear-gradient(135deg, #22D3EE 0%, #1a1a2e 100%)` 
+                    background: `linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--foreground)) 100%)` 
                   }}
                 />
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="absolute top-4 right-4 text-[#0F172A] hover:bg-white/20"
+                  className="absolute top-4 right-4 text-foreground hover:bg-white/20"
                   onClick={onClose}
                 >
                   <X className="w-5 h-5" />
                 </Button>
 
                 <div className="absolute -bottom-16 left-6">
-                  <Avatar className="w-32 h-32 border-4 border-white card-shadow">
+                  <Avatar className="w-32 h-32 border-4 border-card shadow-card">
                     <AvatarImage src={employee.avatar} />
-                    <AvatarFallback className="text-3xl bg-[#0891B2] text-white">
+                    <AvatarFallback className="text-3xl bg-primary text-primary-foreground">
                       {getInitials(employee.firstName, employee.lastName)}
                     </AvatarFallback>
                   </Avatar>
@@ -254,11 +254,11 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
               <div className="flex-1 overflow-y-auto pt-20 px-6 pb-6">
                 <div className="flex items-start justify-between mb-4">
                   <div>
-                    <h2 className="text-2xl font-bold text-[#0F172A]">
+                    <h2 className="text-xl font-bold text-foreground">
                       {employee.firstName} {employee.lastName}
                     </h2>
-                    <p className="text-[#475569]">{employee.position}</p>
-                    <p className="text-sm text-[#94A3B8]">{employee.employeeId}</p>
+                    <p className="text-muted-foreground">{employee.position}</p>
+                    <p className="text-sm text-muted-foreground">{employee.employeeId}</p>
                   </div>
                   {onEdit || onDelete ? (
                     <div className="flex gap-2">
@@ -275,7 +275,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                         <Button
                           variant="outline"
                           size="icon"
-                          className="text-red-600 hover:text-red-700"
+                          className="text-destructive hover:text-destructive"
                           onClick={() => onDelete(employee)}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -305,20 +305,20 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                   <TabsContent value="overview" className="space-y-6">
                     {/* Contact Info */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Contact Information
                       </h3>
                       <div className="space-y-2">
-                        <div className="flex items-center gap-3 text-[#475569]">
-                          <Mail className="w-4 h-4 text-[#94A3B8]" />
+                        <div className="flex items-center gap-3 text-muted-foreground">
+                          <Mail className="w-4 h-4 text-muted-foreground" />
                           <span>{employee.email}</span>
                         </div>
-                        <div className="flex items-center gap-3 text-[#475569]">
-                          <Phone className="w-4 h-4 text-[#94A3B8]" />
+                        <div className="flex items-center gap-3 text-muted-foreground">
+                          <Phone className="w-4 h-4 text-muted-foreground" />
                           <span>{employee.phone}</span>
                         </div>
-                        <div className="flex items-center gap-3 text-[#475569]">
-                          <MapPin className="w-4 h-4 text-[#94A3B8]" />
+                        <div className="flex items-center gap-3 text-muted-foreground">
+                          <MapPin className="w-4 h-4 text-muted-foreground" />
                           <span>
                             {employee.address.city}, {employee.address.state}
                           </span>
@@ -330,41 +330,41 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
                     {/* Work Info */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Work Information
                       </h3>
                       <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-white/5 rounded-md p-3">
+                        <div className="bg-subtle rounded-md p-3">
                           <div className="flex items-center gap-2 mb-1">
-                            <Building2 className="w-4 h-4 text-[#0891B2]" />
-                            <span className="text-xs text-[#475569]">Department</span>
+                            <Building2 className="w-4 h-4 text-primary" />
+                            <span className="text-xs text-muted-foreground">Department</span>
                           </div>
-                          <p className="font-medium text-[#0F172A]">{employee.departmentName}</p>
+                          <p className="font-medium text-foreground">{employee.departmentName}</p>
                         </div>
-                        <div className="bg-white/5 rounded-md p-3">
+                        <div className="bg-subtle rounded-md p-3">
                           <div className="flex items-center gap-2 mb-1">
-                            <Calendar className="w-4 h-4 text-[#0891B2]" />
-                            <span className="text-xs text-[#475569]">Join Date</span>
+                            <Calendar className="w-4 h-4 text-primary" />
+                            <span className="text-xs text-muted-foreground">Join Date</span>
                           </div>
-                          <p className="font-medium text-[#0F172A]">
+                          <p className="font-medium text-foreground">
                             {format(employee.joinDate, 'MMM d, yyyy')}
                           </p>
                         </div>
-                        <div className="bg-white/5 rounded-md p-3">
+                        <div className="bg-subtle rounded-md p-3">
                           <div className="flex items-center gap-2 mb-1">
-                            <DollarSign className="w-4 h-4 text-[#0891B2]" />
-                            <span className="text-xs text-[#475569]">Salary</span>
+                            <DollarSign className="w-4 h-4 text-primary" />
+                            <span className="text-xs text-muted-foreground">Salary</span>
                           </div>
-                          <p className="font-medium text-[#0F172A]">
+                          <p className="font-medium text-foreground">
                             {formatCurrency(employee.salary)}/yr
                           </p>
                         </div>
-                        <div className="bg-white/5 rounded-md p-3">
+                        <div className="bg-subtle rounded-md p-3">
                           <div className="flex items-center gap-2 mb-1">
-                            <User className="w-4 h-4 text-[#0891B2]" />
-                            <span className="text-xs text-[#475569]">Manager</span>
+                            <User className="w-4 h-4 text-primary" />
+                            <span className="text-xs text-muted-foreground">Manager</span>
                           </div>
-                          <p className="font-medium text-[#0F172A]">
+                          <p className="font-medium text-foreground">
                             {employee.managerName || 'None'}
                           </p>
                         </div>
@@ -376,25 +376,25 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     {/* Performance */}
                     {employee.performance.rating > 0 && (
                       <div className="space-y-3">
-                        <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                        <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                           Performance
                         </h3>
-                        <div className=" from-amber-50 to-amber-100/50 rounded-md p-4">
+                        <div className="from-warning to-warning/50 rounded-md p-4">
                           <div className="flex items-center justify-between mb-2">
-                            <span className="text-slate-200">Overall Rating</span>
+                            <span className="text-border">Overall Rating</span>
                             <div className="flex items-center gap-1">
-                              <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
-                              <span className="text-xl font-bold text-[#0F172A]">
+                              <Star className="w-5 h-5 text-warning fill-warning" />
+                              <span className="text-xl font-bold text-foreground">
                                 {employee.performance.rating.toFixed(1)}
                               </span>
-                              <span className="text-[#94A3B8]">/5.0</span>
+                              <span className="text-muted-foreground">/5.0</span>
                             </div>
                           </div>
                           <Progress 
                             value={(employee.performance.rating / 5) * 100} 
                             className="h-2"
                           />
-                          <div className="flex justify-between mt-3 text-sm text-[#475569]">
+                          <div className="flex justify-between mt-3 text-sm text-muted-foreground">
                             <span>
                               Last review: {format(employee.performance.lastReviewDate, 'MMM d, yyyy')}
                             </span>
@@ -408,7 +408,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
                     {/* Skills */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Skills
                       </h3>
                       <div className="flex flex-wrap gap-2">
@@ -416,7 +416,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                           <Badge 
                             key={skill} 
                             variant="secondary"
-                            className="bg-[#0891B2]/10 text-[#0891B2] hover:bg-[#0891B2]/20"
+                            className="bg-primary/10 text-primary hover:bg-primary/20"
                           >
                             {skill}
                           </Badge>
@@ -428,15 +428,15 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                   <TabsContent value="details" className="space-y-6">
                     {/* Full Address */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Address
                       </h3>
-                      <div className="bg-white/5 rounded-md p-4">
-                        <p className="text-[#0F172A]">{employee.address.street}</p>
-                        <p className="text-[#0F172A]">
+                      <div className="bg-subtle rounded-md p-4">
+                        <p className="text-foreground">{employee.address.street}</p>
+                        <p className="text-foreground">
                           {employee.address.city}, {employee.address.state} {employee.address.zipCode}
                         </p>
-                        <p className="text-[#0F172A]">{employee.address.country}</p>
+                        <p className="text-foreground">{employee.address.country}</p>
                       </div>
                     </div>
 
@@ -444,21 +444,21 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
                     {/* Emergency Contact */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-semibold text-[#0F172A] uppercase tracking-wider">
+                      <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Emergency Contact
                       </h3>
-                      <div className="bg-red-50 rounded-md p-4 border border-red-100">
+                      <div className="bg-destructive rounded-md p-4 border border-destructive">
                         <div className="flex items-center gap-2 mb-2">
-                          <Shield className="w-4 h-4 text-red-500" />
-                          <span className="font-medium text-[#0F172A]">
+                          <Shield className="w-4 h-4 text-destructive" />
+                          <span className="font-medium text-foreground">
                             {employee.emergencyContact.name}
                           </span>
                         </div>
-                        <p className="text-sm text-[#475569] mb-1">
+                        <p className="text-sm text-muted-foreground mb-1">
                           {employee.emergencyContact.relationship}
                         </p>
-                        <div className="flex items-center gap-2 text-slate-200">
-                          <Phone className="w-4 h-4 text-[#94A3B8]" />
+                        <div className="flex items-center gap-2 text-border">
+                          <Phone className="w-4 h-4 text-muted-foreground" />
                           <span>{employee.emergencyContact.phone}</span>
                         </div>
                       </div>
@@ -492,15 +492,15 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                       employee.documents.map((doc) => (
                         <div
                           key={doc.id}
-                          className="flex items-center justify-between p-4 bg-white/5 rounded-md"
+                          className="flex items-center justify-between p-4 bg-subtle rounded-md"
                         >
                           <div className="flex items-center gap-3">
-                            <div className="p-2 bg-white rounded-md shadow-sm">
-                              <FileText className="w-5 h-5 text-[#0891B2]" />
+                            <div className="p-2 bg-card rounded-md shadow-sm">
+                              <FileText className="w-5 h-5 text-primary" />
                             </div>
                             <div>
-                              <p className="font-medium text-[#0F172A]">{doc.name}</p>
-                              <p className="text-sm text-[#475569]">
+                              <p className="font-medium text-foreground">{doc.name}</p>
+                              <p className="text-sm text-muted-foreground">
                                 Uploaded {format(doc.uploadedAt, 'MMM d, yyyy')}
                               </p>
                             </div>
@@ -512,8 +512,8 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                       ))
                     ) : (
                       <div className="text-center py-8">
-                        <FileText className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                        <p className="text-[#475569]">No documents uploaded</p>
+                        <FileText className="w-12 h-12 text-border mx-auto mb-3" />
+                        <p className="text-muted-foreground">No documents uploaded</p>
                         {canUploadDocuments ? (
                           <Button
                             type="button"
@@ -534,7 +534,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
               {/* Footer Actions */}
               {canSendEmail || canScheduleMeeting ? (
-                <div className="border-t p-4 bg-white/5">
+                <div className="border-t p-4 bg-subtle">
                   <div className="flex gap-3">
                     {canSendEmail ? (
                       <Button variant="outline" className="flex-1 gap-2" onClick={handleSendEmail}>
@@ -545,7 +545,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     {canScheduleMeeting ? (
                       <Button
                         type="button"
-                        className="flex-1 gap-2 bg-[#0891B2] hover:bg-[#0891B2]/90"
+                        className="flex-1 gap-2 bg-primary hover:bg-brand-active"
                         onClick={openMeetingDialog}
                       >
                         <Calendar className="w-4 h-4" />
@@ -569,38 +569,38 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
           {canScheduleMeeting ? (
           <Dialog open={showMeetingDialog} onOpenChange={setShowMeetingDialog}>
             <DialogContent className="sm:max-w-[520px] rounded-xl p-0 overflow-hidden">
-              <div className="bg-gradient-to-r from-[#0891B2] to-[#1a1a2e] p-6 text-white">
+              <div className="bg-gradient-to-r from-primary to-brand-active p-6 text-primary-foreground">
                 <DialogHeader>
-                  <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
+                  <DialogTitle className="text-xl font-bold text-primary-foreground flex items-center gap-2">
                     <Calendar size={22} />
                     Schedule Meeting
                   </DialogTitle>
                   <DialogDescription className="text-white/80 mt-1">
-                    Schedule a meeting with <span className="font-semibold text-white">{employeeName}</span>.
+                    Schedule a meeting with <span className="font-semibold text-primary-foreground">{employeeName}</span>.
                   </DialogDescription>
                 </DialogHeader>
               </div>
 
               <form onSubmit={handleScheduleMeeting} className="p-6 space-y-5">
                 <div>
-                  <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Meeting Type</Label>
+                  <Label className="text-sm font-semibold text-foreground mb-3 block">Meeting Type</Label>
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => setMeetingType('online')}
                       className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === 'online'
-                        ? 'border-[#0891B2] bg-[#0891B2]/5 shadow-sm'
-                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                        ? 'border-primary bg-primary/5 shadow-sm'
+                        : 'border-border hover:border-border hover:bg-subtle'
                         }`}
                     >
-                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'online' ? 'bg-[#0891B2]/10' : 'bg-gray-100'}`}>
-                        <Video size={24} className={meetingType === 'online' ? 'text-[#0891B2]' : 'text-gray-400'} />
+                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'online' ? 'bg-primary/10' : 'bg-sunken'}`}>
+                        <Video size={24} className={meetingType === 'online' ? 'text-primary' : 'text-muted-foreground'} />
                       </div>
-                      <span className={`font-semibold text-sm ${meetingType === 'online' ? 'text-[#0891B2]' : 'text-gray-600'}`}>Online Meeting</span>
-                      <span className="text-xs text-gray-400">Video call / Google Meet</span>
+                      <span className={`font-semibold text-sm ${meetingType === 'online' ? 'text-primary' : 'text-body-text'}`}>Online Meeting</span>
+                      <span className="text-xs text-muted-foreground">Video call / Google Meet</span>
                       {meetingType === 'online' && (
                         <div className="absolute top-2 right-2">
-                          <Check size={16} className="text-[#0891B2]" />
+                          <Check size={16} className="text-primary" />
                         </div>
                       )}
                     </button>
@@ -609,18 +609,18 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                       type="button"
                       onClick={() => setMeetingType('offline')}
                       className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === 'offline'
-                        ? 'border-[#F59E0B] bg-[#F59E0B]/5 shadow-sm'
-                        : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                        ? 'border-warning bg-warning/5 shadow-sm'
+                        : 'border-border hover:border-border hover:bg-subtle'
                         }`}
                     >
-                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'offline' ? 'bg-[#F59E0B]/10' : 'bg-gray-100'}`}>
-                        <MapPin size={24} className={meetingType === 'offline' ? 'text-[#F59E0B]' : 'text-gray-400'} />
+                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'offline' ? 'bg-warning/10' : 'bg-sunken'}`}>
+                        <MapPin size={24} className={meetingType === 'offline' ? 'text-warning' : 'text-muted-foreground'} />
                       </div>
-                      <span className={`font-semibold text-sm ${meetingType === 'offline' ? 'text-[#F59E0B]' : 'text-gray-600'}`}>Offline Meeting</span>
-                      <span className="text-xs text-gray-400">In-person meeting</span>
+                      <span className={`font-semibold text-sm ${meetingType === 'offline' ? 'text-warning' : 'text-body-text'}`}>Offline Meeting</span>
+                      <span className="text-xs text-muted-foreground">In-person meeting</span>
                       {meetingType === 'offline' && (
                         <div className="absolute top-2 right-2">
-                          <Check size={16} className="text-[#F59E0B]" />
+                          <Check size={16} className="text-warning" />
                         </div>
                       )}
                     </button>
@@ -628,7 +628,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                 </div>
 
                 <div>
-                  <Label htmlFor="employeeMeetingTitle" className="text-sm font-medium text-[#475569]">Meeting Title</Label>
+                  <Label htmlFor="employeeMeetingTitle" className="text-sm font-medium text-muted-foreground">Meeting Title</Label>
                   <Input
                     id="employeeMeetingTitle"
                     value={meetingTitle}
@@ -640,7 +640,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <Label htmlFor="employeeMeetingDate" className="text-sm font-medium text-[#475569]">Date</Label>
+                    <Label htmlFor="employeeMeetingDate" className="text-sm font-medium text-muted-foreground">Date</Label>
                     <Input
                       id="employeeMeetingDate"
                       type="date"
@@ -651,7 +651,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     />
                   </div>
                   <div>
-                    <Label htmlFor="employeeMeetingTime" className="text-sm font-medium text-[#475569]">Time</Label>
+                    <Label htmlFor="employeeMeetingTime" className="text-sm font-medium text-muted-foreground">Time</Label>
                     <Input
                       id="employeeMeetingTime"
                       type="time"
@@ -662,7 +662,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     />
                   </div>
                   <div>
-                    <Label htmlFor="employeeMeetingDuration" className="text-sm font-medium text-[#475569]">Duration</Label>
+                    <Label htmlFor="employeeMeetingDuration" className="text-sm font-medium text-muted-foreground">Duration</Label>
                     <Select value={meetingDuration} onValueChange={setMeetingDuration}>
                       <SelectTrigger id="employeeMeetingDuration" className="mt-1.5 rounded-lg">
                         <SelectValue />
@@ -681,9 +681,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 
                 {meetingType === 'online' ? (
                   <div>
-                    <Label htmlFor="employeeMeetingLink" className="text-sm font-medium text-[#475569]">Meeting Link</Label>
+                    <Label htmlFor="employeeMeetingLink" className="text-sm font-medium text-muted-foreground">Meeting Link</Label>
                     <div className="relative mt-1.5">
-                      <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#0891B2]" />
+                      <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                       <Input
                         id="employeeMeetingLink"
                         value={meetingLink}
@@ -695,9 +695,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                   </div>
                 ) : (
                   <div>
-                    <Label htmlFor="employeeMeetingLocation" className="text-sm font-medium text-[#475569]">Location</Label>
+                    <Label htmlFor="employeeMeetingLocation" className="text-sm font-medium text-muted-foreground">Location</Label>
                     <div className="relative mt-1.5">
-                      <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#F59E0B]" />
+                      <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning" />
                       <Input
                         id="employeeMeetingLocation"
                         value={meetingLocation}
@@ -711,7 +711,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                 )}
 
                 <div>
-                  <Label htmlFor="employeeMeetingNotes" className="text-sm font-medium text-[#475569]">Notes (optional)</Label>
+                  <Label htmlFor="employeeMeetingNotes" className="text-sm font-medium text-muted-foreground">Notes (optional)</Label>
                   <Textarea
                     id="employeeMeetingNotes"
                     value={meetingNotes}
@@ -727,16 +727,16 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                     type="button"
                     variant="ghost"
                     onClick={() => setShowMeetingDialog(false)}
-                    className="text-gray-500 hover:text-gray-700"
+                    className="text-muted-foreground hover:text-body-text"
                   >
                     Cancel
                   </Button>
                   <Button
                     type="submit"
                     disabled={meetingSubmitting}
-                    className={`rounded-lg gap-2 text-white ${meetingType === 'online'
-                      ? 'bg-[#0891B2] hover:bg-[#0891B2]/90'
-                      : 'bg-[#F59E0B] hover:bg-[#F59E0B]/90'
+                    className={`rounded-lg gap-2 ${meetingType === 'online'
+                      ? 'bg-primary text-primary-foreground hover:bg-brand-active'
+                      : 'bg-warning text-warning-foreground hover:bg-warning/90'
                       }`}
                   >
                     {meetingSubmitting ? (

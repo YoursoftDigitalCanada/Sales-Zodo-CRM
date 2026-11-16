@@ -91,22 +91,22 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
 
   const getStatusColor = (status: AttendanceStatus): string => {
     const colors = {
-      present: 'bg-emerald-500',
-      absent: 'bg-red-500',
-      late: 'bg-amber-500',
-      'half-day': 'bg-orange-500',
-      'on-leave': 'bg-blue-500',
-      holiday: 'bg-blue-500',
-      weekend: 'bg-gray-300',
+      present: 'bg-success',
+      absent: 'bg-destructive',
+      late: 'bg-warning',
+      'half-day': 'bg-warning',
+      'on-leave': 'bg-info',
+      holiday: 'bg-info',
+      weekend: 'bg-border',
     };
     return colors[status];
   };
 
   return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-6">
+    <div className="bg-card rounded-card border border-border p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-[#0F172A]">
+        <h3 className="text-lg font-semibold text-foreground">
           {format(currentMonth, 'MMMM yyyy')}
         </h3>
         <div className="flex items-center gap-2">
@@ -139,7 +139,7 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         {weekDays.map((day) => (
           <div
             key={day}
-            className="text-center text-sm font-medium text-[#475569] py-2"
+            className="text-center text-sm font-medium text-muted-foreground py-2"
           >
             {day}
           </div>
@@ -167,12 +167,12 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                     onClick={() => onDateClick?.(day, record)}
                     className={`
                       relative aspect-square p-1 rounded-md text-sm
-                      ${!isCurrentMonth ? 'text-gray-300' : 'text-[#0F172A]'}
-                      ${isCurrentDay ? 'ring-2 ring-[#22D3EE] ring-offset-2' : ''}
-                      hover:bg-slate-50 transition-colors
+                      ${!isCurrentMonth ? 'text-border' : 'text-foreground'}
+                      ${isCurrentDay ? 'ring-2 ring-primary ring-offset-2' : ''}
+                      hover:bg-subtle transition-colors
                     `}
                   >
-                    <span className={`${isCurrentDay ? 'font-bold text-[#0891B2]' : ''}`}>
+                    <span className={`${isCurrentDay ? 'font-bold text-primary' : ''}`}>
                       {format(day, 'd')}
                     </span>
                     
@@ -193,43 +193,43 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                         <>
                           <p className="font-medium">{getAttendanceStatusConfig(record.status).label}</p>
                           {record.notes && (
-                            <p className="text-[#94A3B8] max-w-[220px]">{record.notes}</p>
+                            <p className="text-muted-foreground max-w-[220px]">{record.notes}</p>
                           )}
                           {(daySummary?.firstCheckIn || record.checkIn) && (
-                            <p className="text-[#94A3B8]">
+                            <p className="text-muted-foreground">
                               In: {format(daySummary?.firstCheckIn || record.checkIn || day, 'h:mm a')}
                             </p>
                           )}
                           {(daySummary?.lastCheckOut || record.checkOut) && (
-                            <p className="text-[#94A3B8]">
+                            <p className="text-muted-foreground">
                               Out: {format(daySummary?.lastCheckOut || record.checkOut || day, 'h:mm a')}
                             </p>
                           )}
                           {!employeeId && daySummary && daySummary.sessionCount > 1 && (
-                            <p className="text-[#94A3B8]">
+                            <p className="text-muted-foreground">
                               Sessions: {daySummary.sessionCount}
                             </p>
                           )}
                           {!employeeId && daySummary && (
                             <>
-                              <p className="text-[#94A3B8]">
+                              <p className="text-muted-foreground">
                                 Worked: {formatWorkHours(daySummary.workHours)}
                               </p>
-                              <p className="text-[#94A3B8]">
+                              <p className="text-muted-foreground">
                                 Break: {formatMinutesAsDuration(daySummary.breakMinutes)}
                               </p>
                             </>
                           )}
                           {employeeId && daySummary && (
                             <>
-                              <p className="text-[#94A3B8]">
+                              <p className="text-muted-foreground">
                                 Worked: {formatWorkHours(daySummary.workHours)}
                               </p>
-                              <p className="text-[#94A3B8]">
+                              <p className="text-muted-foreground">
                                 Break: {formatMinutesAsDuration(daySummary.breakMinutes)}
                               </p>
                               {daySummary.sessionCount > 1 && (
-                                <p className="text-[#94A3B8]">
+                                <p className="text-muted-foreground">
                                   Sessions: {daySummary.sessionCount}
                                 </p>
                               )}
@@ -239,16 +239,16 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
                       ) : (
                         <>
                           <p className="font-medium">{dayRecords.length} attendance records</p>
-                          <p className="text-[#94A3B8]">
+                          <p className="text-muted-foreground">
                             Present: {dayRecords.filter((item) => item.status === 'present').length}
                           </p>
-                          <p className="text-[#94A3B8]">
+                          <p className="text-muted-foreground">
                             Late: {dayRecords.filter((item) => item.status === 'late').length}
                           </p>
-                          <p className="text-[#94A3B8]">
+                          <p className="text-muted-foreground">
                             Half Day: {dayRecords.filter((item) => item.status === 'half-day').length}
                           </p>
-                          <p className="text-[#94A3B8]">
+                          <p className="text-muted-foreground">
                             On Leave: {dayRecords.filter((item) => item.status === 'on-leave').length}
                           </p>
                         </>
@@ -263,13 +263,13 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-border">
         {(['present', 'absent', 'late', 'half-day', 'on-leave', 'holiday'] as AttendanceStatus[]).map((status) => {
           const config = getAttendanceStatusConfig(status);
           return (
             <div key={status} className="flex items-center gap-2">
               <span className={`w-3 h-3 rounded-full ${getStatusColor(status)}`} />
-              <span className="text-sm text-[#475569]">{config.label}</span>
+              <span className="text-sm text-muted-foreground">{config.label}</span>
             </div>
           );
         })}

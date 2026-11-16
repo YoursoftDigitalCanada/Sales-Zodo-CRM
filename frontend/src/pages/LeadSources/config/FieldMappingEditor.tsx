@@ -54,13 +54,13 @@ const FieldMappingEditor = ({
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <Globe size={16} className="text-[#6637F4]" />
-        <h4 className="font-semibold text-sm text-[#0F172A]">{title}</h4>
+        <Globe size={16} className="text-primary" />
+        <h4 className="font-semibold text-sm text-foreground">{title}</h4>
       </div>
-      <p className="text-xs text-[#94A3B8] mb-3">{description}</p>
+      <p className="text-xs text-muted-foreground mb-3">{description}</p>
 
       <div className="space-y-2">
-        <div className="grid grid-cols-[1fr_auto_1fr_1fr_auto] gap-2 text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider px-1">
+        <div className="grid grid-cols-[1fr_auto_1fr_1fr_auto] gap-2 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-1">
           <span>Incoming Field</span>
           <span></span>
           <span>CRM Field</span>
@@ -76,7 +76,7 @@ const FieldMappingEditor = ({
               className="h-9 rounded-lg text-xs"
               placeholder="field_name"
             />
-            <span className="text-[#94A3B8] text-xs">→</span>
+            <span className="text-muted-foreground text-xs">→</span>
             <Select value={row.crm} onValueChange={(value) => updateRow(index, "crm", value)}>
               <SelectTrigger className="h-9 rounded-lg text-xs">
                 <SelectValue />
@@ -104,7 +104,7 @@ const FieldMappingEditor = ({
             <button
               type="button"
               onClick={() => removeRow(index)}
-              className="p-1.5 rounded-lg hover:bg-red-50 text-[#94A3B8] hover:text-red-500 transition-colors"
+              className="p-1.5 rounded-lg hover:bg-destructive text-muted-foreground hover:text-destructive transition-colors"
             >
               <Trash2 size={12} />
             </button>

@@ -122,7 +122,7 @@ export default function SolutionsPage() {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "-60px" }}
                   transition={{ duration: 0.45, delay: index * 0.06 }}
-                  className="rounded-[1.9rem] border border-border/60 bg-white p-7 shadow-[0_18px_46px_rgba(15,23,42,0.06)]"
+                  className="rounded-[1.9rem] border border-border/60 bg-card p-7 shadow-[0_18px_46px_rgba(15,23,42,0.06)]"
                 >
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/15 bg-brand-cyan/[0.06]">
                     <Icon className="h-5 w-5 text-brand-cyan" />
@@ -153,7 +153,7 @@ export default function SolutionsPage() {
               ZODO keeps the same CRM, communication, document, invoice, payment, and automation stack underneath each solution, so teams do not have to rebuild process by department.
             </p>
           </div>
-          <div className="rounded-[2rem] border border-border/60 bg-white p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)] md:p-10">
+          <div className="rounded-[2rem] border border-border/60 bg-card p-8 shadow-[0_18px_50px_rgba(15,23,42,0.06)] md:p-10">
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-brand-cyan">Next step</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
               Want to see which solution path matches your team best?

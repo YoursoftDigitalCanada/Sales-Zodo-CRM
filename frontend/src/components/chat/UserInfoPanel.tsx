@@ -78,12 +78,12 @@ export function UserInfoPanel({
   const visibleFiles = showAllFiles ? sharedFiles : sharedFiles.slice(0, 4);
 
   const panelContent = (
-      <div className={isMobile ? "h-full flex flex-col bg-white" : "w-80 h-full flex flex-col"}>
+      <div className={isMobile ? "h-full flex flex-col bg-card" : "w-80 h-full flex flex-col"}>
         {/* Header */}
-        <div className="p-4 border-b border-[rgba(15,23,42,0.06)] flex items-center justify-between">
-          <h3 className="font-semibold text-[#0F172A]">Contact Info</h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/10 rounded-md transition-all">
-            <X size={18} className="text-[#475569]" />
+        <div className="p-4 border-b border-border flex items-center justify-between">
+          <h3 className="font-semibold text-foreground">Contact Info</h3>
+          <button onClick={onClose} className="p-1.5 hover:bg-brand-hover rounded-md transition-all">
+            <X size={18} className="text-muted-foreground" />
           </button>
         </div>
 
@@ -91,19 +91,19 @@ export function UserInfoPanel({
           {conversation.type === "direct" ? (
             <>
               {/* Profile Section */}
-              <div className="p-6 text-center border-b border-[rgba(15,23,42,0.06)]">
+              <div className="p-6 text-center border-b border-border">
                 <div className="relative inline-block mb-4">
                   <Avatar className="w-24 h-24 rounded-md">
                     <AvatarImage src={otherParticipant.avatar} />
-                    <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] text-2xl rounded-md">
+                    <AvatarFallback className="bg-subtle text-foreground text-2xl rounded-md">
                       {getInitials(otherParticipant.name)}
                     </AvatarFallback>
                   </Avatar>
                   <StatusBadge status={otherParticipant.status} size="lg" />
                 </div>
-                <h4 className="text-lg font-semibold text-[#0F172A]">{otherParticipant.name}</h4>
-                <p className="text-sm text-[#475569]">{otherParticipant.role}</p>
-                <p className="text-xs text-[#94A3B8] mt-1">
+                <h4 className="text-lg font-semibold text-foreground">{otherParticipant.name}</h4>
+                <p className="text-sm text-muted-foreground">{otherParticipant.role}</p>
+                <p className="text-xs text-muted-foreground mt-1">
                   {otherParticipant.status === "online"
                     ? "Active now"
                     : formatLastSeen(otherParticipant.lastSeen)}
@@ -117,7 +117,7 @@ export function UserInfoPanel({
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onCall}
-                        className="p-3 bg-[#0891B2]/10 text-[#0891B2] rounded-md hover:bg-[#0891B2]/20 transition-all"
+                        className="p-3 bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-all"
                       >
                         <Phone size={18} />
                       </motion.button>
@@ -130,7 +130,7 @@ export function UserInfoPanel({
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onVideoCall}
-                        className="p-3 bg-[#0891B2]/10 text-[#0891B2] rounded-md hover:bg-[#0891B2]/20 transition-all"
+                        className="p-3 bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-all"
                       >
                         <Video size={18} />
                       </motion.button>
@@ -143,7 +143,7 @@ export function UserInfoPanel({
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={onEmail}
-                        className="p-3 bg-[#0891B2]/10 text-[#0891B2] rounded-md hover:bg-[#0891B2]/20 transition-all"
+                        className="p-3 bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-all"
                       >
                         <Mail size={18} />
                       </motion.button>
@@ -154,50 +154,50 @@ export function UserInfoPanel({
               </div>
 
               {/* Contact Details */}
-              <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-                <h5 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-3">
+              <div className="p-4 border-b border-border">
+                <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
                   Contact Details
                 </h5>
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 bg-white/5 rounded-md">
-                      <Mail size={16} className="text-[#475569]" />
+                    <div className="p-2 bg-subtle rounded-md">
+                      <Mail size={16} className="text-muted-foreground" />
                     </div>
                     <div>
-                      <p className="text-xs text-[#94A3B8]">Email</p>
-                      <p className="text-sm text-[#0F172A]">{otherParticipant.email}</p>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="text-sm text-foreground">{otherParticipant.email}</p>
                     </div>
                   </div>
                   {otherParticipant.phone && (
                     <div className="flex items-center gap-3">
-                      <div className="p-2 bg-white/5 rounded-md">
-                        <PhoneIcon size={16} className="text-[#475569]" />
+                      <div className="p-2 bg-subtle rounded-md">
+                        <PhoneIcon size={16} className="text-muted-foreground" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#94A3B8]">Phone</p>
-                        <p className="text-sm text-[#0F172A]">{otherParticipant.phone}</p>
+                        <p className="text-xs text-muted-foreground">Phone</p>
+                        <p className="text-sm text-foreground">{otherParticipant.phone}</p>
                       </div>
                     </div>
                   )}
                   {otherParticipant.company && (
                     <div className="flex items-center gap-3">
-                      <div className="p-2 bg-white/5 rounded-md">
-                        <Building2 size={16} className="text-[#475569]" />
+                      <div className="p-2 bg-subtle rounded-md">
+                        <Building2 size={16} className="text-muted-foreground" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#94A3B8]">Company</p>
-                        <p className="text-sm text-[#0F172A]">{otherParticipant.company}</p>
+                        <p className="text-xs text-muted-foreground">Company</p>
+                        <p className="text-sm text-foreground">{otherParticipant.company}</p>
                       </div>
                     </div>
                   )}
                   {otherParticipant.location && (
                     <div className="flex items-center gap-3">
-                      <div className="p-2 bg-white/5 rounded-md">
-                        <MapPin size={16} className="text-[#475569]" />
+                      <div className="p-2 bg-subtle rounded-md">
+                        <MapPin size={16} className="text-muted-foreground" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#94A3B8]">Location</p>
-                        <p className="text-sm text-[#0F172A]">{otherParticipant.location}</p>
+                        <p className="text-xs text-muted-foreground">Location</p>
+                        <p className="text-sm text-foreground">{otherParticipant.location}</p>
                       </div>
                     </div>
                   )}
@@ -206,35 +206,35 @@ export function UserInfoPanel({
             </>
           ) : (
             /* Group Info */
-            <div className="p-6 text-center border-b border-[rgba(15,23,42,0.06)]">
-              <div className="w-24 h-24 bg-[#F1F5F9]/70 rounded-md flex items-center justify-center mx-auto mb-4">
-                <Users size={40} className="text-[#0F172A]" />
+            <div className="p-6 text-center border-b border-border">
+              <div className="w-24 h-24 bg-subtle/70 rounded-md flex items-center justify-center mx-auto mb-4">
+                <Users size={40} className="text-foreground" />
               </div>
-              <h4 className="text-lg font-semibold text-[#0F172A]">{conversation.name}</h4>
-              <p className="text-sm text-[#475569]">{conversation.participants.length} members</p>
+              <h4 className="text-lg font-semibold text-foreground">{conversation.name}</h4>
+              <p className="text-sm text-muted-foreground">{conversation.participants.length} members</p>
 
               {/* Group Members */}
               <div className="mt-4 text-left">
-                <h5 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-3">
+                <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
                   Members
                 </h5>
                 <div className="space-y-2">
                   {conversation.participants.map((participant) => (
-                    <div key={participant.id} className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5">
+                    <div key={participant.id} className="flex items-center gap-3 p-2 rounded-md hover:bg-subtle">
                       <div className="relative">
                         <Avatar className="w-10 h-10 rounded-md">
                           <AvatarImage src={participant.avatar} />
-                          <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] text-xs rounded-md">
+                          <AvatarFallback className="bg-subtle text-foreground text-xs rounded-md">
                             {getInitials(participant.name)}
                           </AvatarFallback>
                         </Avatar>
                         <StatusBadge status={participant.status} size="sm" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-[#0F172A] truncate">
+                        <p className="text-sm font-medium text-foreground truncate">
                           {participant.id === currentUser.id ? "You" : participant.name}
                         </p>
-                        <p className="text-xs text-[#475569] truncate">{participant.role || participant.email}</p>
+                        <p className="text-xs text-muted-foreground truncate">{participant.role || participant.email}</p>
                       </div>
                     </div>
                   ))}
@@ -244,29 +244,29 @@ export function UserInfoPanel({
           )}
 
           {/* Shared Media */}
-          <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
+          <div className="p-4 border-b border-border">
             <div className="flex items-center justify-between mb-3">
-              <h5 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+              <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Shared Media
               </h5>
               {sharedMedia.length > 6 && (
                 <button
                   onClick={() => setShowAllMedia((prev) => !prev)}
-                  className="text-xs text-[#0891B2] font-medium hover:underline"
+                  className="text-xs text-primary font-medium hover:underline"
                 >
                   {showAllMedia ? "Show Less" : "See All"}
                 </button>
               )}
             </div>
             {visibleMedia.length === 0 ? (
-              <p className="text-sm text-[#94A3B8]">No shared media yet.</p>
+              <p className="text-sm text-muted-foreground">No shared media yet.</p>
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 {visibleMedia.map((attachment) => (
                   <button
                     key={attachment.id}
                     onClick={() => onDownloadAttachment(attachment.id)}
-                    className="aspect-square bg-white/5 rounded-md overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
+                    className="aspect-square bg-subtle rounded-md overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
                   >
                     <img
                       src={attachment.preview || attachment.url}
@@ -280,43 +280,43 @@ export function UserInfoPanel({
           </div>
 
           {/* Shared Files */}
-          <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
+          <div className="p-4 border-b border-border">
             <div className="flex items-center justify-between mb-3">
-              <h5 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">
+              <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Shared Files
               </h5>
               {sharedFiles.length > 4 && (
                 <button
                   onClick={() => setShowAllFiles((prev) => !prev)}
-                  className="text-xs text-[#0891B2] font-medium hover:underline"
+                  className="text-xs text-primary font-medium hover:underline"
                 >
                   {showAllFiles ? "Show Less" : "See All"}
                 </button>
               )}
             </div>
             {visibleFiles.length === 0 ? (
-              <p className="text-sm text-[#94A3B8]">No shared files yet.</p>
+              <p className="text-sm text-muted-foreground">No shared files yet.</p>
             ) : (
               <div className="space-y-2">
                 {visibleFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="flex items-center gap-3 p-2 rounded-md hover:bg-white/5 cursor-pointer transition-colors"
+                    className="flex items-center gap-3 p-2 rounded-md hover:bg-subtle cursor-pointer transition-colors"
                   >
-                    <div className="p-2 bg-[#0891B2]/10 rounded-md">
-                      <FileText size={16} className="text-[#0891B2]" />
+                    <div className="p-2 bg-primary/10 rounded-md">
+                      <FileText size={16} className="text-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-[#0F172A] truncate">{file.name}</p>
-                      <p className="text-xs text-[#94A3B8]">
+                      <p className="text-sm font-medium text-foreground truncate">{file.name}</p>
+                      <p className="text-xs text-muted-foreground">
                         {file.size || "File"} • {file.timestamp.toLocaleDateString()}
                       </p>
                     </div>
                     <button
                       onClick={() => onDownloadAttachment(file.id)}
-                      className="p-1.5 hover:bg-gray-200 rounded-md"
+                      className="p-1.5 hover:bg-border rounded-md"
                     >
-                      <Download size={14} className="text-[#475569]" />
+                      <Download size={14} className="text-muted-foreground" />
                     </button>
                   </div>
                 ))}
@@ -326,41 +326,41 @@ export function UserInfoPanel({
 
           {/* Chat Settings */}
           <div className="p-4">
-            <h5 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider mb-3">
+            <h5 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
               Chat Settings
             </h5>
             <div className="space-y-1">
               {onMute && (
                 <button
                   onClick={onMute}
-                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-subtle transition-colors"
                 >
-                  <BellOff size={18} className="text-[#475569]" />
-                  <span className="text-sm text-slate-200">
+                  <BellOff size={18} className="text-muted-foreground" />
+                  <span className="text-sm text-border">
                     {conversation.isMuted ? "Unmute Notifications" : "Mute Notifications"}
                   </span>
                 </button>
               )}
               <button
                 onClick={onShowStarred}
-                className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
+                className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-subtle transition-colors"
               >
-                <Star size={18} className="text-[#475569]" />
-                <span className="text-sm text-slate-200">Starred Messages</span>
+                <Star size={18} className="text-muted-foreground" />
+                <span className="text-sm text-border">Starred Messages</span>
               </button>
               {onArchive && (
                 <button
                   onClick={onArchive}
-                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-subtle transition-colors"
                 >
-                  <Archive size={18} className="text-[#475569]" />
-                  <span className="text-sm text-slate-200">Archive Chat</span>
+                  <Archive size={18} className="text-muted-foreground" />
+                  <span className="text-sm text-border">Archive Chat</span>
                 </button>
               )}
               {onDelete && (
                 <button
                   onClick={onDelete}
-                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-red-50 transition-colors text-red-600"
+                  className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-destructive transition-colors text-destructive"
                 >
                   <Trash2 size={18} />
                   <span className="text-sm">Delete Chat</span>
@@ -375,7 +375,7 @@ export function UserInfoPanel({
   if (isMobile) {
     return (
       <Sheet open onOpenChange={(open) => !open && onClose()}>
-        <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl border-[rgba(15,23,42,0.06)] p-0">
+        <SheetContent side="bottom" className="h-[85vh] rounded-t-3xl border-border p-0">
           {panelContent}
         </SheetContent>
       </Sheet>
@@ -388,7 +388,7 @@ export function UserInfoPanel({
       animate={{ width: 320, opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="bg-white border-l border-[rgba(15,23,42,0.06)] overflow-hidden"
+      className="bg-card border-l border-border overflow-hidden"
     >
       {panelContent}
     </motion.div>

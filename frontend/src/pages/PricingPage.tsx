@@ -58,8 +58,8 @@ export default function PricingPage() {
                   transition={{ duration: 0.45, delay: index * 0.08 }}
                   className={`rounded-[2rem] border p-8 shadow-[0_18px_40px_rgba(0,0,0,0.08)] ${
                     tier.highlight
-                      ? "border-brand-cyan/30 bg-white"
-                      : "border-white/10 bg-white/95"
+                      ? "border-brand-cyan/30 bg-card"
+                      : "border-white/10 bg-card/95"
                   }`}
                 >
                   <p className="text-sm font-bold uppercase tracking-[0.22em] text-muted-foreground">{tier.name}</p>
@@ -93,7 +93,7 @@ export default function PricingPage() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.45 }}
-            className="overflow-hidden rounded-[2rem] border border-border/60 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]"
+            className="overflow-hidden rounded-[2rem] border border-border/60 bg-card shadow-[0_18px_50px_rgba(15,23,42,0.08)]"
           >
             <div className="grid grid-cols-4 border-b border-border bg-muted/40 px-5 py-4 text-sm font-semibold text-muted-foreground md:px-8">
               <div>Feature</div>
@@ -125,7 +125,7 @@ export default function PricingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-60px" }}
                 transition={{ duration: 0.45, delay: index * 0.08 }}
-                className="rounded-[1.7rem] border border-border/60 bg-white p-6 shadow-[0_16px_40px_rgba(15,23,42,0.06)]"
+                className="rounded-[1.7rem] border border-border/60 bg-card p-6 shadow-[0_16px_40px_rgba(15,23,42,0.06)]"
               >
                 <summary className="cursor-pointer list-none text-lg font-semibold text-foreground">
                   {faq.question}

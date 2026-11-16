@@ -154,11 +154,11 @@ const statusOptions = [
 ];
 
 const priorityOptions = [
-  { value: "LOW", label: "Low", color: "bg-white/5 text-[#475569] border-[rgba(15,23,42,0.06)]" },
-  { value: "NORMAL", label: "Normal", color: "bg-blue-100 text-[#0891B2] border-blue-200" },
-  { value: "HIGH", label: "High", color: "bg-amber-100 text-amber-600 border-amber-200" },
-  { value: "URGENT", label: "Urgent", color: "bg-red-100 text-red-600 border-red-200" },
-  { value: "EMERGENCY", label: "Emergency", color: "bg-red-200 text-red-700 border-red-300" },
+  { value: "LOW", label: "Low", color: "bg-subtle text-muted-foreground border-border" },
+  { value: "NORMAL", label: "Normal", color: "bg-info text-primary border-info" },
+  { value: "HIGH", label: "High", color: "bg-warning text-warning border-warning" },
+  { value: "URGENT", label: "Urgent", color: "bg-destructive text-destructive border-destructive" },
+  { value: "EMERGENCY", label: "Emergency", color: "bg-destructive text-destructive border-destructive" },
 ];
 
 const categoryOptions = [
@@ -190,15 +190,15 @@ const getInitials = (name: string) => {
 
 const getStatusColor = (status: string) => {
   const colors: Record<string, { bg: string; text: string; dot: string }> = {
-    DRAFT: { bg: "bg-white/5", text: "text-[#475569]", dot: "bg-slate-400" },
-    PENDING: { bg: "bg-blue-100", text: "text-[#0891B2]", dot: "bg-[#0891B2]" },
-    APPROVED: { bg: "bg-[#0891B2]/10", text: "text-[#0891B2]", dot: "bg-[#0891B2]" },
-    SCHEDULED: { bg: "bg-blue-100", text: "text-blue-700", dot: "bg-blue-500" },
-    IN_PROGRESS: { bg: "bg-[#0891B2]/10", text: "text-[#0891B2]", dot: "bg-[#0891B2]" },
-    ON_HOLD: { bg: "bg-amber-100", text: "text-amber-600", dot: "bg-amber-500" },
-    COMPLETED: { bg: "bg-green-100", text: "text-green-600", dot: "bg-green-500" },
-    CANCELLED: { bg: "bg-red-100", text: "text-red-600", dot: "bg-red-500" },
-    WARRANTY_WORK: { bg: "bg-violet-100", text: "text-violet-700", dot: "bg-violet-500" },
+    DRAFT: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground" },
+    PENDING: { bg: "bg-info", text: "text-primary", dot: "bg-primary" },
+    APPROVED: { bg: "bg-primary/10", text: "text-primary", dot: "bg-primary" },
+    SCHEDULED: { bg: "bg-info", text: "text-info", dot: "bg-info" },
+    IN_PROGRESS: { bg: "bg-primary/10", text: "text-primary", dot: "bg-primary" },
+    ON_HOLD: { bg: "bg-warning", text: "text-warning", dot: "bg-warning" },
+    COMPLETED: { bg: "bg-success", text: "text-success", dot: "bg-success" },
+    CANCELLED: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive" },
+    WARRANTY_WORK: { bg: "bg-primary", text: "text-primary", dot: "bg-primary" },
   };
   return colors[status] || colors.PENDING;
 };
@@ -231,26 +231,26 @@ const SectionCard = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden",
-        "hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all",
+        "bg-card rounded-card border border-border overflow-hidden",
+        "hover:border-primary/30 hover:shadow-lg  transition-all",
         className
       )}
     >
       <div
         className={cn(
-          "flex items-center justify-between p-5 border-b border-[rgba(15,23,42,0.06)]",
-          collapsible && "cursor-pointer hover:bg-[#F8FAFC]/50"
+          "flex items-center justify-between p-5 border-b border-border",
+          collapsible && "cursor-pointer hover:bg-background/50"
         )}
         onClick={() => collapsible && setIsOpen(!isOpen)}
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center">
-            <Icon size={20} className="text-[#0891B2]" />
+          <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
+            <Icon size={20} className="text-primary" />
           </div>
           <div>
-            <h3 className="font-semibold text-[#0F172A]">{title}</h3>
+            <h3 className="font-semibold text-foreground">{title}</h3>
             {badge && (
-              <span className="text-xs text-[#475569]">{badge}</span>
+              <span className="text-xs text-muted-foreground">{badge}</span>
             )}
           </div>
         </div>
@@ -259,7 +259,7 @@ const SectionCard = ({
             animate={{ rotate: isOpen ? 90 : 0 }}
             transition={{ duration: 0.2 }}
           >
-            <ChevronRight size={20} className="text-[#475569]" />
+            <ChevronRight size={20} className="text-muted-foreground" />
           </motion.div>
         )}
       </div>
@@ -309,38 +309,38 @@ const TeamMemberSelector = ({
             className={cn(
               "flex items-center gap-3 p-3 rounded-md border cursor-pointer transition-all select-none",
               isSelected
-                ? "border-[#22D3EE] bg-[#0891B2]/5"
-                : "border-[rgba(15,23,42,0.06)] hover:border-slate-300 hover:bg-[#F8FAFC]"
+                ? "border-primary bg-primary/5"
+                : "border-border hover:border-border hover:bg-background"
             )}
           >
             <div className="relative">
-              <div className="w-10 h-10 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                 {getInitials(member.name)}
               </div>
               {isSelected && (
                 <motion.div
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
-                  className="absolute -top-1 -right-1 w-5 h-5 bg-[#0891B2] rounded-full flex items-center justify-center"
+                  className="absolute -top-1 -right-1 w-5 h-5 bg-primary rounded-full flex items-center justify-center"
                 >
-                  <CheckCircle2 size={12} className="text-white" />
+                  <CheckCircle2 size={12} className="text-primary-foreground" />
                 </motion.div>
               )}
             </div>
             <div className="flex-1">
-              <p className="font-medium text-[#0F172A] text-sm">{member.name}</p>
-              <p className="text-xs text-[#475569]">{member.role}</p>
+              <p className="font-medium text-foreground text-sm">{member.name}</p>
+              <p className="text-xs text-muted-foreground">{member.role}</p>
             </div>
             {/* Simple visual checkbox — no Radix component to swallow click events */}
             <div
               className={cn(
                 "w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors",
                 isSelected
-                  ? "bg-[#0891B2] border-[#0891B2]"
-                  : "border-slate-300 bg-white"
+                  ? "bg-primary border-primary"
+                  : "border-border bg-card"
               )}
             >
-              {isSelected && <Check size={14} className="text-white" />}
+              {isSelected && <Check size={14} className="text-primary-foreground" />}
             </div>
           </motion.div>
         );
@@ -373,9 +373,9 @@ const MilestoneEditor = ({
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="flex items-center gap-3 p-4 bg-[#F8FAFC] rounded-md group"
+            className="flex items-center gap-3 p-4 bg-background rounded-md group"
           >
-            <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center text-[#0891B2] font-semibold text-sm">
+            <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm">
               {index + 1}
             </div>
             <div className="flex-1 grid grid-cols-2 gap-3">
@@ -383,20 +383,20 @@ const MilestoneEditor = ({
                 value={milestone.title}
                 onChange={(e) => onUpdate(milestone.id, "title", e.target.value)}
                 placeholder="Milestone title"
-                className="h-10 rounded-md border-[rgba(15,23,42,0.06)] bg-white focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-10 rounded-md border-border bg-card focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
               <Input
                 type="date"
                 value={milestone.dueDate}
                 onChange={(e) => onUpdate(milestone.id, "dueDate", e.target.value)}
-                className="h-10 rounded-md border-[rgba(15,23,42,0.06)] bg-white focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-10 rounded-md border-border bg-card focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
             <motion.button
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={() => onRemove(milestone.id)}
-              className="p-2 rounded-md text-[#475569] hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all"
+              className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive opacity-0 group-hover:opacity-100 transition-all"
             >
               <X size={16} />
             </motion.button>
@@ -408,7 +408,7 @@ const MilestoneEditor = ({
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
         onClick={onAdd}
-        className="w-full flex items-center justify-center gap-2 p-3 rounded-md border-2 border-dashed border-[rgba(15,23,42,0.06)] text-[#94A3B8] hover:border-[#22D3EE] hover:text-[#0891B2] hover:bg-[#0891B2]/5 transition-all"
+        className="w-full flex items-center justify-center gap-2 p-3 rounded-md border-2 border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-all"
       >
         <Plus size={18} />
         <span className="font-medium">Add Milestone</span>
@@ -445,13 +445,13 @@ const TagInput = ({
   return (
     <div className="space-y-3">
       <div className="relative">
-        <Hash size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+        <Hash size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Type and press Enter to add tags"
-          className="h-11 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+          className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
       {tags.length > 0 && (
@@ -463,13 +463,13 @@ const TagInput = ({
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0891B2]/10 text-[#0891B2] text-sm font-medium"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary/10 text-primary text-sm font-medium"
               >
                 <Hash size={12} />
                 {tag}
                 <button
                   onClick={() => onRemove(tag)}
-                  className="ml-1 hover:bg-[#0891B2]/20 rounded p-0.5 transition-colors"
+                  className="ml-1 hover:bg-primary/20 rounded p-0.5 transition-colors"
                 >
                   <X size={12} />
                 </button>
@@ -521,8 +521,8 @@ const FileUploadZone = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         animate={{
-          borderColor: isDragging ? "#22D3EE" : "#e2e8f0",
-          backgroundColor: isDragging ? "rgba(23, 195, 178, 0.05)" : "transparent",
+          borderColor: isDragging ? "hsl(var(--primary))" : "hsl(var(--border))",
+          backgroundColor: isDragging ? "hsl(var(--primary) / 0.05)" : "transparent",
         }}
         className="border-2 border-dashed rounded-md p-8 text-center transition-all"
       >
@@ -538,14 +538,14 @@ const FileUploadZone = ({
             animate={{ scale: isDragging ? 1.05 : 1 }}
             className="flex flex-col items-center gap-3"
           >
-            <div className="w-14 h-14 rounded-md bg-[#F1F5F9] flex items-center justify-center">
-              <Upload size={24} className="text-[#0891B2]" />
+            <div className="w-14 h-14 rounded-md bg-subtle flex items-center justify-center">
+              <Upload size={24} className="text-primary" />
             </div>
             <div>
-              <p className="font-medium text-[#0F172A]">
-                Drop files here or <span className="text-[#0891B2]">browse</span>
+              <p className="font-medium text-foreground">
+                Drop files here or <span className="text-primary">browse</span>
               </p>
-              <p className="text-sm text-[#475569] mt-1">
+              <p className="text-sm text-muted-foreground mt-1">
                 Support for PDF, DOC, images, and more
               </p>
             </div>
@@ -562,22 +562,22 @@ const FileUploadZone = ({
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, x: -20 }}
-                className="flex items-center gap-3 p-3 bg-[#F8FAFC] rounded-md group"
+                className="flex items-center gap-3 p-3 bg-background rounded-md group"
               >
-                <div className="w-10 h-10 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
                   {file.type.includes("image") ? (
-                    <Image size={18} className="text-[#0891B2]" />
+                    <Image size={18} className="text-primary" />
                   ) : file.type.includes("spreadsheet") || file.name.endsWith(".xlsx") ? (
-                    <FileSpreadsheet size={18} className="text-green-600" />
+                    <FileSpreadsheet size={18} className="text-success" />
                   ) : (
-                    <FileText size={18} className="text-[#0891B2]" />
+                    <FileText size={18} className="text-primary" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm text-[#0F172A] truncate">
+                  <p className="font-medium text-sm text-foreground truncate">
                     {file.name}
                   </p>
-                  <p className="text-xs text-[#475569]">
+                  <p className="text-xs text-muted-foreground">
                     {(file.size / 1024).toFixed(1)} KB
                   </p>
                 </div>
@@ -585,7 +585,7 @@ const FileUploadZone = ({
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => onRemove(index)}
-                  className="p-2 rounded-md text-[#475569] hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-all"
+                  className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive opacity-0 group-hover:opacity-100 transition-all"
                 >
                   <X size={16} />
                 </motion.button>
@@ -610,30 +610,30 @@ const ProgressIndicator = ({
   onChange: (value: number) => void;
 }) => {
   const getProgressColor = () => {
-    if (value < 25) return "from-slate-400 to-slate-500";
-    if (value < 50) return "from-amber-400 to-amber-500";
-    if (value < 75) return "from-blue-400 to-blue-500";
-    return "from-[#22D3EE] to-emerald-500";
+    if (value < 25) return "from-muted-foreground to-muted-foreground";
+    if (value < 50) return "from-warning to-warning";
+    if (value < 75) return "from-info to-info";
+    return "from-primary to-success";
   };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-[#94A3B8]">Project Progress</span>
+        <span className="text-sm text-muted-foreground">Project Progress</span>
         <motion.span
           key={value}
           initial={{ scale: 0.8 }}
           animate={{ scale: 1 }}
           className={cn(
             "px-3 py-1 rounded-md font-bold text-lg",
-            value >= 75 ? "bg-[#0891B2]/10 text-[#0891B2]" : "bg-white/5 text-[#475569]"
+            value >= 75 ? "bg-primary/10 text-primary" : "bg-subtle text-muted-foreground"
           )}
         >
           {value}%
         </motion.span>
       </div>
       <div className="relative">
-        <div className="h-3 bg-white/5 rounded-full overflow-hidden">
+        <div className="h-3 bg-subtle rounded-full overflow-hidden">
           <motion.div
             className={cn("h-full rounded-full ", getProgressColor())}
             initial={{ width: 0 }}
@@ -649,7 +649,7 @@ const ProgressIndicator = ({
           className="absolute inset-0 opacity-0"
         />
       </div>
-      <div className="flex justify-between text-xs text-[#475569]">
+      <div className="flex justify-between text-xs text-muted-foreground">
         <span>Not Started</span>
         <span>In Progress</span>
         <span>Completed</span>
@@ -927,7 +927,7 @@ const AddProjectPage = () => {
   const StatusIcon = selectedStatusOption?.icon || CircleDot;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
 <main
         className={cn(
           "flex-1 transition-all duration-300"
@@ -936,34 +936,34 @@ const AddProjectPage = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-white/80 border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
           <div className="flex h-16 items-center justify-between px-6">
             <div className="flex items-center gap-4">
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => navigate("/projects")}
-                className="p-2 rounded-md hover:bg-white/10 text-[#475569] transition-colors"
+                className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors"
               >
                 <ArrowLeft size={20} />
               </motion.button>
 
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-[#475569]">Projects</span>
-                <ChevronRight size={16} className="text-[#475569]" />
-                <span className="font-medium text-[#0F172A]">{isEditMode ? "Edit Project" : "New Project"}</span>
+                <span className="text-muted-foreground">Projects</span>
+                <ChevronRight size={16} className="text-muted-foreground" />
+                <span className="font-medium text-foreground">{isEditMode ? "Edit Project" : "New Project"}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
               <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-[#475569] hover:bg-white/10"
-                iconClassName="text-[#475569]"
+                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
+                iconClassName="text-muted-foreground"
                 iconSize={20}
               />
 
-              <div className="flex items-center gap-3 pl-3 border-l border-[rgba(15,23,42,0.06)]">
-                <div className="w-9 h-9 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] font-semibold text-sm">
+              <div className="flex items-center gap-3 pl-3 border-l border-border">
+                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
                   {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
                 </div>
               </div>
@@ -982,12 +982,12 @@ const AddProjectPage = () => {
             className="mb-8"
           >
             <div className="flex items-center gap-4 mb-2">
-              <div className="w-12 h-12 rounded-md bg-[#F1F5F9] flex items-center justify-center ">
-                <FolderPlus size={24} className="text-[#0F172A]" />
+              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
+                <FolderPlus size={24} className="text-foreground" />
               </div>
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">{isEditMode ? "Edit Project" : "Create New Project"}</h1>
-                <p className="text-[#94A3B8]">Fill in the details to start a new project</p>
+                <h1 className="crm-toolbar-title">{isEditMode ? "Edit Project" : "Create New Project"}</h1>
+                <p className="text-muted-foreground">Fill in the details to start a new project</p>
               </div>
             </div>
           </motion.div>
@@ -1003,46 +1003,46 @@ const AddProjectPage = () => {
                   <div className="space-y-5">
                     {/* Project Name */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">
-                        Project Title <span className="text-red-500">*</span>
+                      <Label className="text-sm font-medium text-muted-foreground">
+                        Project Title <span className="text-destructive">*</span>
                       </Label>
                       <div className="relative">
                         <Briefcase
                           size={18}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                         />
                         <Input
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           placeholder="Enter project title"
                           required
-                          className="h-12 pl-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 text-base"
+                          className="h-12 pl-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 text-base"
                         />
                       </div>
                     </div>
 
                     {/* Description */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">Description</Label>
+                      <Label className="text-sm font-medium text-muted-foreground">Description</Label>
                       <Textarea
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder="Describe the project scope, objectives, and key deliverables..."
                         rows={4}
-                        className="rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 resize-none"
+                        className="rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
                       />
                     </div>
 
                     {/* Client & Category */}
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label className="text-sm font-medium text-[#475569]">
-                          Client <span className="text-red-500">*</span>
+                        <Label className="text-sm font-medium text-muted-foreground">
+                          Client <span className="text-destructive">*</span>
                         </Label>
                         <Select value={clientId} onValueChange={setClientId}>
-                          <SelectTrigger className="h-12 rounded-md border-[rgba(15,23,42,0.06)]">
+                          <SelectTrigger className="h-12 rounded-md border-border">
                             <div className="flex items-center gap-2">
-                              <Building2 size={16} className="text-[#475569]" />
+                              <Building2 size={16} className="text-muted-foreground" />
                               <SelectValue placeholder="Select client" />
                             </div>
                           </SelectTrigger>
@@ -1061,11 +1061,11 @@ const AddProjectPage = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <Label className="text-sm font-medium text-[#475569]">Category</Label>
+                        <Label className="text-sm font-medium text-muted-foreground">Category</Label>
                         <Select value={category} onValueChange={setCategory}>
-                          <SelectTrigger className="h-12 rounded-md border-[rgba(15,23,42,0.06)]">
+                          <SelectTrigger className="h-12 rounded-md border-border">
                             <div className="flex items-center gap-2">
-                              <Layers size={16} className="text-[#475569]" />
+                              <Layers size={16} className="text-muted-foreground" />
                               <SelectValue placeholder="Select category" />
                             </div>
                           </SelectTrigger>
@@ -1082,11 +1082,11 @@ const AddProjectPage = () => {
 
                     {/* Project Manager */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">Project Manager</Label>
+                      <Label className="text-sm font-medium text-muted-foreground">Project Manager</Label>
                       <Select value={projectManager} onValueChange={setProjectManager}>
-                        <SelectTrigger className="h-12 rounded-md border-[rgba(15,23,42,0.06)]">
+                        <SelectTrigger className="h-12 rounded-md border-border">
                           <div className="flex items-center gap-2">
-                            <User size={16} className="text-[#475569]" />
+                            <User size={16} className="text-muted-foreground" />
                             <SelectValue placeholder="Assign project manager" />
                           </div>
                         </SelectTrigger>
@@ -1098,7 +1098,7 @@ const AddProjectPage = () => {
                               className="rounded-md"
                             >
                               <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded-md bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] text-xs font-semibold">
+                                <div className="w-6 h-6 rounded-md bg-subtle flex items-center justify-center text-foreground text-xs font-semibold">
                                   {getInitials(member.name)}
                                 </div>
                                 {member.name}
@@ -1117,33 +1117,33 @@ const AddProjectPage = () => {
                     {/* Dates */}
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label className="text-sm font-medium text-[#475569]">Start Date</Label>
+                        <Label className="text-sm font-medium text-muted-foreground">Start Date</Label>
                         <div className="relative">
                           <CalendarDays
                             size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                           />
                           <Input
                             type="date"
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
-                            className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                            className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                           />
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <Label className="text-sm font-medium text-[#475569]">Due Date</Label>
+                        <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
                         <div className="relative">
                           <CalendarDays
                             size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                           />
                           <Input
                             type="date"
                             value={dueDate}
                             onChange={(e) => setDueDate(e.target.value)}
-                            className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                            className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                           />
                         </div>
                       </div>
@@ -1208,11 +1208,11 @@ const AddProjectPage = () => {
                   <div className="space-y-5">
                     {/* Status */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">Status</Label>
+                      <Label className="text-sm font-medium text-muted-foreground">Status</Label>
                       <Select value={status} onValueChange={setStatus}>
-                        <SelectTrigger className="h-12 rounded-md border-[rgba(15,23,42,0.06)]">
+                        <SelectTrigger className="h-12 rounded-md border-border">
                           <div className="flex items-center gap-2">
-                            <StatusIcon size={16} className="text-[#475569]" />
+                            <StatusIcon size={16} className="text-muted-foreground" />
                             <SelectValue />
                           </div>
                         </SelectTrigger>
@@ -1244,7 +1244,7 @@ const AddProjectPage = () => {
 
                     {/* Priority */}
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">Priority</Label>
+                      <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
                       <div className="grid grid-cols-2 gap-2">
                         {priorityOptions.map((opt) => (
                           <motion.button
@@ -1257,7 +1257,7 @@ const AddProjectPage = () => {
                               "p-3 rounded-md border text-sm font-medium transition-all",
                               priority === opt.value
                                 ? opt.color
-                                : "border-[rgba(15,23,42,0.06)] text-[#94A3B8] hover:border-slate-300"
+                                : "border-border text-muted-foreground hover:border-border"
                             )}
                           >
                             {opt.label}
@@ -1272,37 +1272,37 @@ const AddProjectPage = () => {
                 <SectionCard title="Budget & Time" icon={DollarSign}>
                   <div className="space-y-5">
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">Budget</Label>
+                      <Label className="text-sm font-medium text-muted-foreground">Budget</Label>
                       <div className="relative">
                         <DollarSign
                           size={16}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                         />
                         <Input
                           type="number"
                           value={budget}
                           onChange={(e) => setBudget(e.target.value)}
                           placeholder="0.00"
-                          className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                          className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-2">
-                      <Label className="text-sm font-medium text-[#475569]">
+                      <Label className="text-sm font-medium text-muted-foreground">
                         Estimated Hours
                       </Label>
                       <div className="relative">
                         <Clock
                           size={16}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
                         />
                         <Input
                           type="number"
                           value={estimatedHours}
                           onChange={(e) => setEstimatedHours(e.target.value)}
                           placeholder="0"
-                          className="h-12 pl-10 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                          className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
                     </div>
@@ -1316,12 +1316,12 @@ const AddProjectPage = () => {
 
                 {/* Notifications */}
                 <SectionCard title="Notifications" icon={Bell}>
-                  <div className="flex items-center justify-between p-3 bg-[#F8FAFC] rounded-md">
+                  <div className="flex items-center justify-between p-3 bg-background rounded-md">
                     <div>
-                      <p className="font-medium text-[#0F172A] text-sm">
+                      <p className="font-medium text-foreground text-sm">
                         Notify Team Members
                       </p>
-                      <p className="text-xs text-[#475569]">
+                      <p className="text-xs text-muted-foreground">
                         {isEditMode ? "Send email notifications when updated" : "Send email notifications when created"}
                       </p>
                     </div>
@@ -1330,7 +1330,7 @@ const AddProjectPage = () => {
                       onCheckedChange={(checked) =>
                         setSendNotification(checked as boolean)
                       }
-                      className="border-slate-300 data-[state=checked]:bg-[#0891B2] data-[state=checked]:border-[#22D3EE]"
+                      className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                     />
                   </div>
                 </SectionCard>
@@ -1344,7 +1344,7 @@ const AddProjectPage = () => {
                   <Button
                     type="submit"
                     disabled={submitting && !saveAsDraft}
-                    className="w-full h-12 bg-[#F1F5F9]/90 hover:from-[#22D3EE]/90 hover:to-[#22D3EE] text-[#0F172A] rounded-md  text-base font-semibold"
+                    className="w-full h-12 bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md text-base font-semibold"
                   >
                     {submitting && !saveAsDraft ? (
                       <>
@@ -1364,7 +1364,7 @@ const AddProjectPage = () => {
                     variant="outline"
                     disabled={submitting && saveAsDraft}
                     onClick={(e) => handleSubmit(e, true)}
-                    className="w-full h-11 rounded-md border-[rgba(15,23,42,0.06)] hover:bg-[#F8FAFC]"
+                    className="w-full h-11 rounded-md border-border hover:bg-background"
                   >
                     {submitting && saveAsDraft ? (
                       <>
@@ -1383,7 +1383,7 @@ const AddProjectPage = () => {
                     type="button"
                     variant="ghost"
                     onClick={() => navigate("/projects")}
-                    className="w-full h-11 rounded-md text-[#94A3B8] hover:text-slate-200"
+                    className="w-full h-11 rounded-md text-muted-foreground hover:text-border"
                   >
                     Cancel
                   </Button>
@@ -1394,21 +1394,21 @@ const AddProjectPage = () => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="p-4 bg-[#F1F5F9] rounded-md border border-[#22D3EE]/20"
+                  className="p-4 bg-subtle rounded-md border border-primary/20"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-md bg-[#0891B2]/10 flex items-center justify-center flex-shrink-0">
-                      <HelpCircle size={16} className="text-[#0891B2]" />
+                    <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <HelpCircle size={16} className="text-primary" />
                     </div>
                     <div>
-                      <p className="font-medium text-[#0F172A] text-sm mb-1">
+                      <p className="font-medium text-foreground text-sm mb-1">
                         Need Help?
                       </p>
-                      <p className="text-xs text-[#94A3B8] leading-relaxed">
+                      <p className="text-xs text-muted-foreground leading-relaxed">
                         Check our project management guide or contact support for
                         assistance.
                       </p>
-                      <button className="mt-2 text-xs font-medium text-[#0891B2] hover:underline">
+                      <button className="mt-2 text-xs font-medium text-primary hover:underline">
                         View Documentation →
                       </button>
                     </div>

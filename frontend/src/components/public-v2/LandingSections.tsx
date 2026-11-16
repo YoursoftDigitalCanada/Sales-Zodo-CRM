@@ -1111,20 +1111,20 @@ export function RoofEstimatorSection() {
                       {estimate.confidence}% Confidence
                     </Badge>
                   </div>
-                  <div className="mb-5 overflow-hidden rounded-xl border border-border bg-slate-50">
-                    <div className="relative h-36 overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.18),_transparent_55%),linear-gradient(180deg,_#eff6ff_0%,_#dbeafe_100%)]">
-                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#bfdbfe] to-transparent" />
-                      <div className="absolute right-3 top-3 rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-semibold text-[#0f172a] shadow-sm">
+                  <div className="mb-5 overflow-hidden rounded-xl border border-border bg-subtle">
+                    <div className="relative h-36 overflow-hidden bg-[radial-gradient(circle_at_top,_hsl(var(--primary) / 0.18),_transparent_55%),linear-gradient(180deg,_#eff6ff_0%,_#dbeafe_100%)]">
+                      <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-info/10 to-transparent" />
+                      <div className="absolute right-3 top-3 rounded-full bg-card/80 px-2.5 py-1 text-[10px] font-semibold text-foreground shadow-sm">
                         Satellite roof preview
                       </div>
-                      <div className="absolute left-1/2 top-[54%] h-16 w-24 -translate-x-1/2 -translate-y-1/2 rounded-b-md bg-white shadow-[0_10px_30px_rgba(15,23,42,0.12)]">
-                        <div className="absolute -top-5 left-1/2 h-10 w-10 -translate-x-1/2 rotate-45 rounded-[6px] bg-slate-700 shadow-[0_8px_16px_rgba(15,23,42,0.18)]" />
-                        <div className="absolute -top-3 left-3 h-5 w-8 rounded-t-full border-t-[3px] border-[#22c55e]" />
-                        <div className="absolute bottom-2 left-1/2 h-6 w-5 -translate-x-1/2 rounded-t-md bg-slate-200" />
+                      <div className="absolute left-1/2 top-[54%] h-16 w-24 -translate-x-1/2 -translate-y-1/2 rounded-b-md bg-card shadow-[0_10px_30px_rgba(15,23,42,0.12)]">
+                        <div className="absolute -top-5 left-1/2 h-10 w-10 -translate-x-1/2 rotate-45 rounded-[6px] bg-body-text shadow-[0_8px_16px_rgba(15,23,42,0.18)]" />
+                        <div className="absolute -top-3 left-3 h-5 w-8 rounded-t-full border-t-[3px] border-success" />
+                        <div className="absolute bottom-2 left-1/2 h-6 w-5 -translate-x-1/2 rounded-t-md bg-border" />
                       </div>
-                      <div className="absolute bottom-3 left-3 rounded-xl bg-white/85 px-3 py-2 shadow-sm backdrop-blur">
-                        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Property</div>
-                        <div className="mt-1 text-xs font-semibold text-slate-900">{estimate.city}</div>
+                      <div className="absolute bottom-3 left-3 rounded-xl bg-card/85 px-3 py-2 shadow-sm backdrop-blur">
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Property</div>
+                        <div className="mt-1 text-xs font-semibold text-foreground">{estimate.city}</div>
                       </div>
                     </div>
                   </div>

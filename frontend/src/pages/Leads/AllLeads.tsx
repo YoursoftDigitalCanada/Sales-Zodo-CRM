@@ -351,31 +351,31 @@ type DateTimeFieldParts = {
 
 // Lead sources: fallback icons/colors for dynamic sources loaded from API
 const sourceIconMap: Record<string, { icon: any; color: string }> = {
-  website: { icon: Globe, color: "#3B82F6" },
-  referral: { icon: Users, color: "#10B981" },
+  website: { icon: Globe, color: "hsl(var(--info))" },
+  referral: { icon: Users, color: "hsl(var(--success))" },
   linkedin: { icon: Linkedin, color: "#0A66C2" },
-  cold_call: { icon: Phone, color: "#F59E0B" },
-  email_campaign: { icon: Mail, color: "#8B5CF6" },
+  cold_call: { icon: Phone, color: "hsl(var(--warning))" },
+  email_campaign: { icon: Mail, color: "hsl(var(--primary))" },
   trade_show: { icon: Building2, color: "#EC4899" },
-  social_media: { icon: Twitter, color: "#06B6D4" },
-  other: { icon: Target, color: "#64748B" },
+  social_media: { icon: Twitter, color: "hsl(var(--info))" },
+  other: { icon: Target, color: "hsl(var(--muted-foreground))" },
 };
 
 const leadStatuses = [
-  { id: LeadStatus.NEW, name: "New", color: "#3B82F6", bgColor: "#EFF6FF", icon: Sparkles },
-  { id: LeadStatus.CONTACTED, name: "Contacted", color: "#8B5CF6", bgColor: "#F5F3FF", icon: Phone },
-  { id: LeadStatus.QUALIFIED, name: "Qualified", color: "#F59E0B", bgColor: "#FFFBEB", icon: UserCheck },
-  { id: LeadStatus.PROPOSAL, name: "Proposal", color: "#6637F4", bgColor: "#F0EEFF", icon: Send },
-  { id: LeadStatus.NEGOTIATION, name: "Negotiation", color: "#F97316", bgColor: "#FFF7ED", icon: Clock },
-  { id: LeadStatus.WON, name: "Won", color: "#10B981", bgColor: "#ECFDF5", icon: CheckCircle2 },
-  { id: LeadStatus.LOST, name: "Lost", color: "#EF4444", bgColor: "#FEF2F2", icon: AlertCircle },
+  { id: LeadStatus.NEW, name: "New", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: Sparkles },
+  { id: LeadStatus.CONTACTED, name: "Contacted", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: Phone },
+  { id: LeadStatus.QUALIFIED, name: "Qualified", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: UserCheck },
+  { id: LeadStatus.PROPOSAL, name: "Proposal", color: "hsl(var(--primary))", bgColor: "#F0EEFF", icon: Send },
+  { id: LeadStatus.NEGOTIATION, name: "Negotiation", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Clock },
+  { id: LeadStatus.WON, name: "Won", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
+  { id: LeadStatus.LOST, name: "Lost", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: AlertCircle },
   // ── Inactive / Closure statuses ──
-  { id: LeadStatus.DUPLICATE, name: "Duplicate", color: "#64748B", bgColor: "#F1F5F9", icon: Copy },
-  { id: LeadStatus.UNQUALIFIED, name: "Unqualified", color: "#475569", bgColor: "#F1F5F9", icon: Ban },
-  { id: LeadStatus.NO_RESPONSE, name: "No Response", color: "#D97706", bgColor: "#FFFBEB", icon: PhoneOff },
-  { id: LeadStatus.OUT_OF_SERVICE_AREA, name: "Out of Area", color: "#FF7B36", bgColor: "#FFF7ED", icon: MapPinOff },
-  { id: LeadStatus.FUTURE_FOLLOW_UP, name: "Future Follow-Up", color: "#6637F4", bgColor: "#ECFEFF", icon: CalendarClock },
-  { id: LeadStatus.DORMANT_PROPOSAL, name: "Dormant Proposal", color: "#7C3AED", bgColor: "#F5F3FF", icon: FileX2 },
+  { id: LeadStatus.DUPLICATE, name: "Duplicate", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: Copy },
+  { id: LeadStatus.UNQUALIFIED, name: "Unqualified", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: Ban },
+  { id: LeadStatus.NO_RESPONSE, name: "No Response", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: PhoneOff },
+  { id: LeadStatus.OUT_OF_SERVICE_AREA, name: "Out of Area", color: "hsl(var(--accent))", bgColor: "hsl(var(--warning) / 0.1)", icon: MapPinOff },
+  { id: LeadStatus.FUTURE_FOLLOW_UP, name: "Future Follow-Up", color: "hsl(var(--primary))", bgColor: "#ECFEFF", icon: CalendarClock },
+  { id: LeadStatus.DORMANT_PROPOSAL, name: "Dormant Proposal", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: FileX2 },
 ];
 
 const manualLeadStageOptions = leadStatuses.filter((status) =>
@@ -506,7 +506,7 @@ const buildDateTimeIsoValue = (parts: DateTimeFieldParts): string => {
 };
 
 const pickTagColor = (tagName: string): string => {
-  const palette = ["#14B8A6", "#6637F4", "#F59E0B", "#EF4444", "#0EA5E9", "#8B5CF6"];
+  const palette = ["hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--warning))", "hsl(var(--destructive))", "hsl(var(--info))", "hsl(var(--primary))"];
   const hash = [...tagName].reduce((total, char) => total + char.charCodeAt(0), 0);
   return palette[hash % palette.length];
 };
@@ -543,13 +543,13 @@ const getSourceInfo = (sourceSlug: string) => {
 const getTemperatureInfo = (temp: string) => {
   switch (temp) {
     case "HOT":
-      return { icon: Flame, color: "#EF4444", bg: "#FEF2F2", label: "Hot" };
+      return { icon: Flame, color: "hsl(var(--destructive))", bg: "hsl(var(--destructive) / 0.1)", label: "Hot" };
     case "WARM":
-      return { icon: ThermometerSun, color: "#F59E0B", bg: "#FFFBEB", label: "Warm" };
+      return { icon: ThermometerSun, color: "hsl(var(--warning))", bg: "hsl(var(--warning) / 0.1)", label: "Warm" };
     case "COLD":
-      return { icon: Snowflake, color: "#3B82F6", bg: "#EFF6FF", label: "Cold" };
+      return { icon: Snowflake, color: "hsl(var(--info))", bg: "hsl(var(--info) / 0.1)", label: "Cold" };
     default:
-      return { icon: Thermometer, color: "#64748B", bg: "#F1F5F9", label: "Unknown" };
+      return { icon: Thermometer, color: "hsl(var(--muted-foreground))", bg: "hsl(var(--sunken))", label: "Unknown" };
   }
 };
 
@@ -558,11 +558,11 @@ const getInitials = (firstName: string, lastName: string): string => {
 };
 
 const getScoreColor = (score: number | null | undefined): string => {
-  if (score == null) return "#64748B";
-  if (score >= 80) return "#10B981";
-  if (score >= 60) return "#F59E0B";
-  if (score >= 40) return "#F97316";
-  return "#EF4444";
+  if (score == null) return "hsl(var(--muted-foreground))";
+  if (score >= 80) return "hsl(var(--success))";
+  if (score >= 60) return "hsl(var(--warning))";
+  if (score >= 40) return "hsl(var(--warning))";
+  return "hsl(var(--destructive))";
 };
 
 // ============================================
@@ -617,7 +617,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#6637F4]/30 hover:shadow-lg  transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div
         className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
@@ -626,8 +626,8 @@ const StatCard = ({
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-xl sm:text-2xl font-bold text-foreground">
             {prefix}
             {typeof value === "number" ? value.toLocaleString() : value}
             {suffix}
@@ -635,19 +635,19 @@ const StatCard = ({
           {change !== undefined && (
             <div className="flex items-center gap-1 mt-2">
               {change >= 0 ? (
-                <ArrowUpRight size={14} className="text-green-500" />
+                <ArrowUpRight size={14} className="text-success" />
               ) : (
-                <ArrowDownRight size={14} className="text-red-500" />
+                <ArrowDownRight size={14} className="text-destructive" />
               )}
               <span
                 className={cn(
                   "text-xs font-semibold",
-                  change >= 0 ? "text-green-600" : "text-red-600"
+                  change >= 0 ? "text-success" : "text-destructive"
                 )}
               >
                 {Math.abs(change)}%
               </span>
-              {changeLabel && <span className="text-xs text-[#475569]">{changeLabel}</span>}
+              {changeLabel && <span className="text-xs text-muted-foreground">{changeLabel}</span>}
             </div>
           )}
         </div>
@@ -735,10 +735,10 @@ const LeadCard = ({
       transition={{ delay }}
       whileHover={{ y: -4 }}
       className={cn(
-        "relative bg-white rounded-md border overflow-hidden transition-all group cursor-pointer",
+        "relative bg-card rounded-md border overflow-hidden transition-all group cursor-pointer",
         isSelected
-          ? "border-[#6637F4] ring-2 ring-[#6637F4]/20"
-          : "border-[rgba(15,23,42,0.06)] hover:border-[#6637F4]/30 hover:shadow-lg "
+          ? "border-primary ring-2 ring-primary/20"
+          : "border-border hover:border-primary/30 hover:shadow-lg "
       )}
       onClick={onView}
     >
@@ -750,7 +750,7 @@ const LeadCard = ({
             onSelect();
           }}
           onClick={(e) => e.stopPropagation()}
-          className="data-[state=checked]:bg-[#6637F4] data-[state=checked]:border-[#6637F4] bg-white"
+          className="data-[state=checked]:bg-primary data-[state=checked]:border-primary bg-card"
         />
       </div>
 
@@ -763,7 +763,7 @@ const LeadCard = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-md bg-white/80 backdrop-blur-sm hover:bg-white"
+              className="h-8 w-8 rounded-md bg-card backdrop-blur-sm hover:bg-card"
             >
               <MoreHorizontal size={16} />
             </Button>
@@ -786,7 +786,7 @@ const LeadCard = ({
             {canDelete ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
                   <Trash2 size={14} className="mr-2" /> Delete
                 </DropdownMenuItem>
               </>
@@ -811,35 +811,35 @@ const LeadCard = ({
         {/* Avatar & Basic Info */}
         <div className="text-center mb-4">
           <div className="relative inline-block mb-3">
-            <Avatar className="h-16 w-16 border-2 border-white card-shadow">
+            <Avatar className="h-16 w-16 border-2 border-card shadow-card">
               <AvatarImage src={lead.avatar} />
-              <AvatarFallback className="bg-[#F1F5F9]/70 text-[#0F172A] font-bold">
+              <AvatarFallback className="bg-subtle/70 text-foreground font-bold">
                 {getInitials(lead.firstName, lead.lastName)}
               </AvatarFallback>
             </Avatar>
             <div
-              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 border-white"
+              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 border-card"
               style={{ backgroundColor: sourceInfo.color }}
             >
-              <SourceIcon size={12} className="text-[#0F172A]" />
+              <SourceIcon size={12} className="text-foreground" />
             </div>
           </div>
-          <h3 className="font-semibold text-[#0F172A] group-hover:text-[#6637F4] transition-colors">
+          <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
             {lead.firstName} {lead.lastName}
           </h3>
-          <p className="text-sm text-[#94A3B8]">{lead.jobTitle}</p>
-          <p className="text-xs text-[#475569]">{lead.companyName}</p>
+          <p className="text-sm text-muted-foreground">{lead.jobTitle}</p>
+          <p className="text-xs text-muted-foreground">{lead.companyName}</p>
         </div>
 
         {/* Score */}
         <div className="mb-4">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-[#94A3B8]">Lead Score</span>
+            <span className="text-xs text-muted-foreground">Lead Score</span>
             <span className="text-sm font-bold" style={{ color: getScoreColor(lead.displayScore) }}>
               {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
             </span>
           </div>
-          {lead.displayScore !== null && <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+          {lead.displayScore !== null && <div className="w-full h-2 bg-subtle rounded-full overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${lead.displayScore}%` }}
@@ -852,10 +852,10 @@ const LeadCard = ({
 
         {/* Value */}
         <div className="text-center mb-4">
-          <span className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+          <span className="text-xl sm:text-2xl font-bold text-foreground">
             {formatCurrency(lead.potentialValue, lead.currency)}
           </span>
-          <p className="text-xs text-[#475569]">Potential Value</p>
+          <p className="text-xs text-muted-foreground">Potential Value</p>
         </div>
 
         {/* Status */}
@@ -874,12 +874,12 @@ const LeadCard = ({
 
         {/* Contact Info */}
         <div className="space-y-2 mb-4">
-          <div className="flex items-center gap-2 text-sm text-[#94A3B8]">
-            <Mail size={14} className="text-[#475569]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Mail size={14} className="text-muted-foreground" />
             <span className="truncate">{lead.email}</span>
           </div>
-          <div className="flex items-center gap-2 text-sm text-[#94A3B8]">
-            <MapPin size={14} className="text-[#475569]" />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <MapPin size={14} className="text-muted-foreground" />
             <span className="truncate">{lead.location}</span>
           </div>
         </div>
@@ -890,7 +890,7 @@ const LeadCard = ({
             {lead.tags.slice(0, 3).map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 bg-white/5 text-[#94A3B8] rounded-md text-xs"
+                className="px-2 py-0.5 bg-subtle text-muted-foreground rounded-md text-xs"
               >
                 {tag}
               </span>
@@ -911,20 +911,20 @@ const LeadCard = ({
         })()}
 
         {/* Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-[rgba(15,23,42,0.06)]">
+        <div className="flex items-center justify-between pt-4 border-t border-border">
           <div className="flex items-center gap-2">
             {lead.assignedTo ? (
               <>
                 <Avatar className="h-6 w-6">
-                  <AvatarFallback className="text-xs bg-[#F1F5F9]">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
+                  <AvatarFallback className="text-xs bg-subtle">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
                 </Avatar>
-                <span className="text-xs text-[#475569]">{lead.assignedTo}</span>
+                <span className="text-xs text-muted-foreground">{lead.assignedTo}</span>
               </>
             ) : (
-              <span className="text-xs text-[#94A3B8] italic">Unassigned</span>
+              <span className="text-xs text-muted-foreground italic">Unassigned</span>
             )}
           </div>
-          <span className="text-xs text-[#475569]">{getRelativeTime(lead.createdAt)}</span>
+          <span className="text-xs text-muted-foreground">{getRelativeTime(lead.createdAt)}</span>
         </div>
       </div>
     </motion.div>
@@ -955,27 +955,27 @@ const MobileLeadCard = ({
   const content = (
       <div
         className={cn(
-          "rounded-2xl border bg-white p-4 shadow-sm transition-all",
+          "rounded-2xl border bg-card p-4 shadow-sm transition-all",
           isSelected
-            ? "border-[#6637F4] ring-2 ring-[#6637F4]/15"
-            : "border-[rgba(15,23,42,0.06)]"
+            ? "border-primary ring-2 ring-primary/15"
+            : "border-border"
         )}
         onClick={onOpen}
       >
         <div className="flex items-start gap-3">
-          <Avatar className="h-12 w-12 border border-white shadow-sm">
+          <Avatar className="h-12 w-12 border border-card shadow-sm">
             <AvatarImage src={lead.avatar} />
-            <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] font-semibold">
+            <AvatarFallback className="bg-subtle text-foreground font-semibold">
               {getInitials(lead.firstName, lead.lastName)}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-[#0F172A]">
+                <p className="truncate text-base font-semibold text-foreground">
                   {lead.firstName} {lead.lastName}
                 </p>
-                <p className="truncate text-sm text-[#475569]">
+                <p className="truncate text-sm text-muted-foreground">
                   {lead.companyName || "No company"}
                 </p>
               </div>
@@ -983,7 +983,7 @@ const MobileLeadCard = ({
                 checked={isSelected}
                 onCheckedChange={onSelect}
                 onClick={(event) => event.stopPropagation()}
-                className="mt-0.5 data-[state=checked]:bg-[#6637F4] data-[state=checked]:border-[#6637F4]"
+                className="mt-0.5 data-[state=checked]:bg-primary data-[state=checked]:border-primary"
               />
             </div>
 
@@ -1005,15 +1005,15 @@ const MobileLeadCard = ({
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Value</p>
-                <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              <div className="rounded-xl bg-background px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Value</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">
                   {formatCurrency(lead.potentialValue, lead.currency)}
                 </p>
               </div>
-              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Stage</p>
-                <p className="mt-1 text-sm font-semibold text-[#0F172A]">{statusInfo.name}</p>
+              <div className="rounded-xl bg-background px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Stage</p>
+                <p className="mt-1 text-sm font-semibold text-foreground">{statusInfo.name}</p>
               </div>
             </div>
           </div>
@@ -1080,12 +1080,12 @@ const LeadRow = ({
   const SourceIcon = sourceInfo.icon;
 
   return (
-    <TableRow className="group hover:bg-[#F0EEFF] transition-colors cursor-pointer border-l-2 border-l-transparent hover:border-l-[#6637F4]">
+    <TableRow className="group hover:bg-brand-surface transition-colors cursor-pointer border-l-2 border-l-transparent hover:border-l-primary">
       <TableCell>
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
-          className="data-[state=checked]:bg-[#6637F4] data-[state=checked]:border-[#6637F4]"
+          className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </TableCell>
       <TableCell>
@@ -1093,38 +1093,38 @@ const LeadRow = ({
           <div className="relative">
             <Avatar className="h-10 w-10">
               <AvatarImage src={lead.avatar} />
-              <AvatarFallback className="bg-[#F1F5F9]/70 text-[#0F172A] font-medium text-sm">
+              <AvatarFallback className="bg-subtle/70 text-foreground font-medium text-sm">
                 {getInitials(lead.firstName, lead.lastName)}
               </AvatarFallback>
             </Avatar>
             <div
-              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-white"
+              className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border border-card"
               style={{ backgroundColor: sourceInfo.color }}
             >
-              <SourceIcon size={10} className="text-[#0F172A]" />
+              <SourceIcon size={10} className="text-foreground" />
             </div>
           </div>
           <div>
-            <p className="font-medium text-[#0F172A] group-hover:text-[#6637F4] transition-colors">
+            <p className="font-medium text-foreground group-hover:text-primary transition-colors">
               {lead.firstName} {lead.lastName}
             </p>
-            <p className="text-sm text-[#94A3B8]">{lead.email}</p>
+            <p className="text-sm text-muted-foreground">{lead.email}</p>
           </div>
         </div>
       </TableCell>
       <TableCell>
         <div>
-          <p className="font-medium text-[#0F172A]">{lead.companyName || <span className="text-[#CBD5E1]">—</span>}</p>
-          <p className="text-sm text-[#94A3B8]">{lead.jobTitle}</p>
+          <p className="font-medium text-foreground">{lead.companyName || <span className="text-muted-foreground">—</span>}</p>
+          <p className="text-sm text-muted-foreground">{lead.jobTitle}</p>
         </div>
       </TableCell>
       <TableCell>
         {lead.phone ? (
-          <a href={`tel:${lead.phone}`} className="text-sm text-[#475569] hover:text-[#6637F4] transition-colors">
+          <a href={`tel:${lead.phone}`} className="text-sm text-muted-foreground hover:text-primary transition-colors">
             {lead.phone}
           </a>
         ) : (
-          <span className="text-sm text-[#CBD5E1]">—</span>
+          <span className="text-sm text-muted-foreground">—</span>
         )}
       </TableCell>
       <TableCell>
@@ -1161,7 +1161,7 @@ const LeadRow = ({
                 {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
               </span>
             </div>
-            {lead.displayScore !== null && <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+            {lead.displayScore !== null && <div className="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
               <div
                 className="h-full rounded-full transition-all"
                 style={{
@@ -1180,27 +1180,27 @@ const LeadRow = ({
         </div>
       </TableCell>
       <TableCell>
-        <span className="font-semibold text-[#0F172A]">
+        <span className="font-semibold text-foreground">
           {formatCurrency(lead.potentialValue, lead.currency)}
         </span>
       </TableCell>
       <TableCell>
-        <span className="text-sm text-[#475569]">{lead.leadOwnerName || "Unclassified"}</span>
+        <span className="text-sm text-muted-foreground">{lead.leadOwnerName || "Unclassified"}</span>
       </TableCell>
       <TableCell>
         {lead.assignedTo ? (
           <div className="flex items-center gap-2">
             <Avatar className="h-6 w-6">
-              <AvatarFallback className="text-xs bg-[#F1F5F9]">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
+              <AvatarFallback className="text-xs bg-subtle">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
             </Avatar>
-            <span className="text-sm text-[#475569]">{lead.assignedTo}</span>
+            <span className="text-sm text-muted-foreground">{lead.assignedTo}</span>
           </div>
         ) : (
-          <span className="text-sm text-[#94A3B8] italic">Unassigned</span>
+          <span className="text-sm text-muted-foreground italic">Unassigned</span>
         )}
       </TableCell>
       <TableCell>
-        <span className="text-sm text-[#94A3B8]">{getRelativeTime(lead.createdAt)}</span>
+        <span className="text-sm text-muted-foreground">{getRelativeTime(lead.createdAt)}</span>
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-1">
@@ -1208,7 +1208,7 @@ const LeadRow = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView}>
-                  <Eye size={16} className="text-[#475569]" />
+                  <Eye size={16} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>View Details</TooltipContent>
@@ -1217,7 +1217,7 @@ const LeadRow = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
-                    <Pencil size={16} className="text-[#475569]" />
+                    <Pencil size={16} className="text-muted-foreground" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Edit</TooltipContent>
@@ -1226,7 +1226,7 @@ const LeadRow = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEmail}>
-                  <Mail size={16} className="text-[#475569]" />
+                  <Mail size={16} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>Send Email</TooltipContent>
@@ -1235,7 +1235,7 @@ const LeadRow = ({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                <MoreVertical size={16} className="text-[#475569]" />
+                <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 rounded-md">
@@ -1267,7 +1267,7 @@ const LeadRow = ({
               {canDelete ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
                 </>
@@ -1544,7 +1544,7 @@ export const LeadFormDialog = ({
     [formData.followUpDateTime]
   );
   const getFieldErrorClass = useCallback(
-    (field: string) => (errors[field] ? "border-red-500 focus-visible:ring-red-500 focus:ring-red-500" : ""),
+    (field: string) => (errors[field] ? "border-destructive focus-visible:ring-destructive focus:ring-destructive" : ""),
     [errors]
   );
 
@@ -1960,12 +1960,12 @@ export const LeadFormDialog = ({
             : "sm:max-w-[780px] rounded-md max-h-[90vh] overflow-y-auto"
         )}
       >
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0EEFF] sticky top-0 bg-white z-10">
+        <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {lead ? "Edit Lead" : "Add New Lead"}
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               {lead ? "Update sales lead information" : "Capture a new software sales opportunity"}
             </DialogDescription>
           </DialogHeader>
@@ -1973,23 +1973,23 @@ export const LeadFormDialog = ({
 
         <form onSubmit={handleSubmit} className="p-6">
           <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-            <TabsList className="mb-6 flex w-full flex-wrap gap-1 overflow-x-auto bg-white/5 p-1 rounded-md">
-              <TabsTrigger value="basic" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+            <TabsList className="mb-6 flex w-full flex-wrap gap-1 overflow-x-auto bg-subtle p-1 rounded-md">
+              <TabsTrigger value="basic" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Basic Info
               </TabsTrigger>
-              <TabsTrigger value="property" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+              <TabsTrigger value="property" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Company
               </TabsTrigger>
-              <TabsTrigger value="service" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+              <TabsTrigger value="service" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Requirement
               </TabsTrigger>
-              <TabsTrigger value="qualification" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+              <TabsTrigger value="qualification" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Qualification
               </TabsTrigger>
-              <TabsTrigger value="assessment" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+              <TabsTrigger value="assessment" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Sales Actions
               </TabsTrigger>
-              <TabsTrigger value="details" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm">
+              <TabsTrigger value="details" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">
                 Additional Details
               </TabsTrigger>
             </TabsList>
@@ -1998,7 +1998,7 @@ export const LeadFormDialog = ({
             <TabsContent value="basic" className="space-y-4 mt-0">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Salutation</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Salutation</Label>
                   <Input
                     value={formData.salutation}
                     onChange={(e) => setFieldValue("salutation", e.target.value)}
@@ -2007,7 +2007,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Middle Name</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Middle Name</Label>
                   <Input
                     value={formData.middleName}
                     onChange={(e) => setFieldValue("middleName", e.target.value)}
@@ -2016,7 +2016,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Gender</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Gender</Label>
                   <Select value={formData.gender} onValueChange={(val) => setFieldValue("gender", val)}>
                     <SelectTrigger className="h-11 rounded-md">
                       <SelectValue placeholder="Select gender" />
@@ -2034,8 +2034,8 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    First Name <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    First Name <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     value={formData.firstName}
@@ -2047,8 +2047,8 @@ export const LeadFormDialog = ({
                   {renderFieldError("firstName")}
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Last Name <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Last Name <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     value={formData.lastName}
@@ -2062,11 +2062,11 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">
-                  Email <span className="text-red-500">*</span>
+                <Label className="text-sm font-medium text-muted-foreground">
+                  Email <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
-                  <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="email"
                     value={formData.email}
@@ -2081,9 +2081,9 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Mobile No.</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Mobile No.</Label>
                   <div className="relative">
-                    <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={formData.mobileNo}
                       onChange={(e) => {
@@ -2096,8 +2096,8 @@ export const LeadFormDialog = ({
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Phone <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Phone <span className="text-destructive">*</span>
                   </Label>
                   <Input
                     value={formData.phone}
@@ -2111,7 +2111,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Champion / Influencer</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Champion / Influencer</Label>
                 <Input
                   value={formData.spouseCoOwnerName}
                   onChange={(e) => setFieldValue("spouseCoOwnerName", e.target.value)}
@@ -2122,11 +2122,11 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">
-                  Company <span className="text-red-500">*</span>
+                <Label className="text-sm font-medium text-muted-foreground">
+                  Company <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
-                  <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={formData.companyName}
                     onChange={(e) => setFieldValue("companyName", e.target.value)}
@@ -2143,11 +2143,11 @@ export const LeadFormDialog = ({
             <TabsContent value="property" className="space-y-4 mt-0">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">
-                    Company Name <span className="text-red-500">*</span>
+                  <Label className="text-sm font-medium text-muted-foreground">
+                    Company Name <span className="text-destructive">*</span>
                   </Label>
                   <div className="relative">
-                    <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={formData.companyName}
                       onChange={(e) => setFieldValue("companyName", e.target.value)}
@@ -2159,9 +2159,9 @@ export const LeadFormDialog = ({
                   {renderFieldError("companyName")}
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Job Title</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Job Title</Label>
                   <div className="relative">
-                    <Briefcase size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Briefcase size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={formData.jobTitle}
                       onChange={(e) => setFormData({ ...formData, jobTitle: e.target.value })}
@@ -2173,7 +2173,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">
+                <Label className="text-sm font-medium text-muted-foreground">
                   Company Address
                 </Label>
                 <AddressAutocompleteInput
@@ -2202,7 +2202,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">City</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">City</Label>
                   <Input
                     value={formData.city}
                     onChange={(e) => setFormData({ ...formData, city: e.target.value })}
@@ -2211,7 +2211,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">State / Province</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">State / Province</Label>
                   <Input
                     value={formData.state}
                     onChange={(e) => setFormData({ ...formData, state: e.target.value })}
@@ -2220,7 +2220,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Postal Code</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Postal Code</Label>
                   <Input
                     value={formData.zipCode}
                     onChange={(e) => setFieldValue("zipCode", e.target.value)}
@@ -2233,7 +2233,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Organization</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Organization</Label>
                   <Input
                     value={formData.organization}
                     onChange={(e) => {
@@ -2245,7 +2245,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Territory</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Territory</Label>
                   <Input
                     value={formData.territory}
                     onChange={(e) => setFieldValue("territory", e.target.value)}
@@ -2257,7 +2257,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Country</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Country</Label>
                   <Input
                     value={formData.country}
                     onChange={(e) => setFieldValue("country", e.target.value)}
@@ -2266,7 +2266,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Team / Region</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Team / Region</Label>
                   <Input
                     value={formData.teamRegion}
                     onChange={(e) => {
@@ -2281,7 +2281,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Company Size</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Company Size</Label>
                 <Select
                   value={formData.companySize}
                   onValueChange={(val) => setFormData({ ...formData, companySize: val })}
@@ -2299,7 +2299,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Industry</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Industry</Label>
                   <Input
                     value={formData.industry}
                     onChange={(e) => setFieldValue("industry", e.target.value)}
@@ -2308,7 +2308,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Website</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Website</Label>
                   <Input
                     value={formData.website}
                     onChange={(e) => setFieldValue("website", e.target.value)}
@@ -2320,7 +2320,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Annual Revenue</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Annual Revenue</Label>
                 <Input
                   type="number"
                   min="0"
@@ -2332,9 +2332,9 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Location (General)</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Location (General)</Label>
                 <div className="relative">
-                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
@@ -2348,7 +2348,7 @@ export const LeadFormDialog = ({
             {/* ── TAB: Requirement ─────────────────────────────────────────── */}
             <TabsContent value="service" className="space-y-4 mt-0">
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Product Interest</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Product Interest</Label>
                 <Select
                   value={formData.productInterest}
                   onValueChange={(val) => {
@@ -2368,7 +2368,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Use Case / Requirement</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Use Case / Requirement</Label>
                 <Textarea
                   value={formData.useCase}
                   onChange={(e) => setFieldValue("useCase", e.target.value)}
@@ -2381,7 +2381,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Number of Users / Seats</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Number of Users / Seats</Label>
                   <Input
                     type="number"
                     min="0"
@@ -2393,7 +2393,7 @@ export const LeadFormDialog = ({
                   {renderFieldError("numberOfUsers")}
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Current Solution</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Current Solution</Label>
                   <Input
                     value={formData.currentSolution}
                     onChange={(e) => {
@@ -2406,7 +2406,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Buying Urgency</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Buying Urgency</Label>
                 <Select
                   value={formData.urgencyLevel}
                   onValueChange={(val) => setFormData({ ...formData, urgencyLevel: val })}
@@ -2424,7 +2424,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Preferred Contact Method</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Preferred Contact Method</Label>
                   <Select
                     value={formData.preferredContactMethod}
                     onValueChange={(val) => setFormData({ ...formData, preferredContactMethod: val })}
@@ -2440,7 +2440,7 @@ export const LeadFormDialog = ({
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Best Time to Reach</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Best Time to Reach</Label>
                   <Select
                     value={formData.bestTimeToContact}
                     onValueChange={(val) => setFormData({ ...formData, bestTimeToContact: val })}
@@ -2458,7 +2458,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Pain Points / Current Process</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Pain Points / Current Process</Label>
                 <Textarea
                   value={formData.issueDescription}
                   onChange={(e) => setFieldValue("issueDescription", e.target.value)}
@@ -2467,11 +2467,11 @@ export const LeadFormDialog = ({
                   className={cn("rounded-md resize-none", getFieldErrorClass("issueDescription"))}
                 />
                 {renderFieldError("issueDescription")}
-                <p className="text-xs text-[#94A3B8]">Max 500 characters</p>
+                <p className="text-xs text-muted-foreground">Max 500 characters</p>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">How Did You Hear About Us?</Label>
+                <Label className="text-sm font-medium text-muted-foreground">How Did You Hear About Us?</Label>
                 <Select
                   value={formData.source}
                   onValueChange={(val) => setFormData({ ...formData, source: val })}
@@ -2496,10 +2496,10 @@ export const LeadFormDialog = ({
             {/* ── TAB: Qualification ──────────────────────────────────────── */}
             <TabsContent value="qualification" className="space-y-6 mt-0">
               <div>
-                <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Lead Qualification</h4>
+                <h4 className="text-sm font-semibold text-foreground mb-3">Lead Qualification</h4>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Lead Status</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Lead Status</Label>
                     <Select value={formData.status} onValueChange={(val) => setFormData({ ...formData, status: val as Lead["status"] })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select status" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2510,7 +2510,7 @@ export const LeadFormDialog = ({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Lead Source</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Lead Source</Label>
                     <Select value={formData.leadSourceId} onValueChange={(val) => setFormData({ ...formData, leadSourceId: val })}>
                       <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("leadSourceId"))}><SelectValue placeholder="Select source" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2522,7 +2522,7 @@ export const LeadFormDialog = ({
                     {renderFieldError("leadSourceId")}
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Lead Type</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Lead Type</Label>
                     <Select value={formData.leadType} onValueChange={(val) => setFormData({ ...formData, leadType: val })}>
                       <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("leadType"))}><SelectValue placeholder="Inbound or outbound" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2533,7 +2533,7 @@ export const LeadFormDialog = ({
                     {renderFieldError("leadType")}
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Buying Intent</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Buying Intent</Label>
                     <Select
                       value={formData.buyingIntent}
                       onValueChange={(val) => {
@@ -2551,7 +2551,7 @@ export const LeadFormDialog = ({
                     {renderFieldError("buyingIntent")}
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Budget Range</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Budget Range</Label>
                     <Select value={formData.budgetRange} onValueChange={(val) => setFormData({ ...formData, budgetRange: val })}>
                       <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("budgetRange"))}><SelectValue placeholder="Select budget" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2563,7 +2563,7 @@ export const LeadFormDialog = ({
                     {renderFieldError("budgetRange")}
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Purchase Timeline</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Purchase Timeline</Label>
                     <Select
                       value={formData.purchaseTimeline}
                       onValueChange={(val) => {
@@ -2585,7 +2585,7 @@ export const LeadFormDialog = ({
 
               {/* Verification Checkboxes */}
               <div>
-                <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Verify Contact Information</h4>
+                <h4 className="text-sm font-semibold text-foreground mb-3">Verify Contact Information</h4>
                 <div className="grid grid-cols-2 gap-3">
                   {[
                     { key: "confirmedName" as const, label: "Name Confirmed" },
@@ -2593,13 +2593,13 @@ export const LeadFormDialog = ({
                     { key: "confirmedEmail" as const, label: "Email Confirmed" },
                     { key: "confirmedAddress" as const, label: "Address Confirmed" },
                   ].map((item) => (
-                    <label key={item.key} className="flex items-center gap-2 p-2 rounded-md hover:bg-[#F7F7FB] cursor-pointer">
+                    <label key={item.key} className="flex items-center gap-2 p-2 rounded-md hover:bg-background cursor-pointer">
                       <Checkbox
                         checked={formData[item.key]}
                         onCheckedChange={(checked) => setFormData({ ...formData, [item.key]: !!checked })}
-                        className="data-[state=checked]:bg-[#6637F4] data-[state=checked]:border-[#6637F4]"
+                        className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                       />
-                      <span className="text-sm text-[#475569]">{item.label}</span>
+                      <span className="text-sm text-muted-foreground">{item.label}</span>
                     </label>
                   ))}
                 </div>
@@ -2607,10 +2607,10 @@ export const LeadFormDialog = ({
 
               {/* Buying Authority */}
               <div>
-                <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Buying Authority</h4>
+                <h4 className="text-sm font-semibold text-foreground mb-3">Buying Authority</h4>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Contact Role</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Contact Role</Label>
                     <Select value={formData.isHomeowner} onValueChange={(val) => setFormData({ ...formData, isHomeowner: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2621,7 +2621,7 @@ export const LeadFormDialog = ({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Are You the Decision Maker?</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Are You the Decision Maker?</Label>
                     <Select value={formData.isDecisionMaker} onValueChange={(val) => setFormData({ ...formData, isDecisionMaker: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2636,10 +2636,10 @@ export const LeadFormDialog = ({
 
               {/* Budget & Timeline */}
               <div>
-                <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Budget & Timeline</h4>
+                <h4 className="text-sm font-semibold text-foreground mb-3">Budget & Timeline</h4>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Budget Range</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Budget Range</Label>
                     <Select value={formData.budgetRange} onValueChange={(val) => setFormData({ ...formData, budgetRange: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2650,7 +2650,7 @@ export const LeadFormDialog = ({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Buying Timeline</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Buying Timeline</Label>
                     <Select value={formData.workTimeline} onValueChange={(val) => setFormData({ ...formData, workTimeline: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2664,7 +2664,7 @@ export const LeadFormDialog = ({
 
                 <div className="grid grid-cols-3 gap-4 mt-4">
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Subscription Approved?</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Subscription Approved?</Label>
                     <Select value={formData.financingNeeded} onValueChange={(val) => setFormData({ ...formData, financingNeeded: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2675,7 +2675,7 @@ export const LeadFormDialog = ({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Evaluating Other Vendors?</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Evaluating Other Vendors?</Label>
                     <Select value={formData.gettingOtherQuotes} onValueChange={(val) => setFieldValue("gettingOtherQuotes", val)}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2685,7 +2685,7 @@ export const LeadFormDialog = ({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-sm font-medium text-[#475569]">Top Priority</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Top Priority</Label>
                     <Select value={formData.topPriority} onValueChange={(val) => setFormData({ ...formData, topPriority: val })}>
                       <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -2699,7 +2699,7 @@ export const LeadFormDialog = ({
 
                 {formData.gettingOtherQuotes === "Yes" && (
                   <div className="space-y-2 mt-4">
-                    <Label className="text-sm font-medium text-[#475569]">How Many Vendors?</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">How Many Vendors?</Label>
                     <Input
                       type="number"
                       min={1}
@@ -2716,9 +2716,9 @@ export const LeadFormDialog = ({
 
               {/* Procurement */}
               <div>
-                <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Procurement</h4>
+                <h4 className="text-sm font-semibold text-foreground mb-3">Procurement</h4>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Procurement Review?</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Procurement Review?</Label>
                   <Select value={formData.isHOA} onValueChange={(val) => setFormData({ ...formData, isHOA: val })}>
                     <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -2730,7 +2730,7 @@ export const LeadFormDialog = ({
                 </div>
                 {formData.isHOA === "Yes" && (
                   <div className="space-y-2 mt-4">
-                    <Label className="text-sm font-medium text-[#475569]">Procurement Notes</Label>
+                    <Label className="text-sm font-medium text-muted-foreground">Procurement Notes</Label>
                     <Textarea
                       value={formData.hoaRestrictions}
                       onChange={(e) => setFormData({ ...formData, hoaRestrictions: e.target.value })}
@@ -2747,7 +2747,7 @@ export const LeadFormDialog = ({
             <TabsContent value="assessment" className="space-y-4 mt-0">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Lead Score (0-100)</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Lead Score (0-100)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -2760,7 +2760,7 @@ export const LeadFormDialog = ({
                   {renderFieldError("leadScore")}
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Next Step</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Next Step</Label>
                   <Select value={formData.nextStep} onValueChange={(val) => setFormData({ ...formData, nextStep: val })}>
                     <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select next step" /></SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -2774,7 +2774,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2 md:col-span-2">
-                  <Label className="text-sm font-medium text-[#475569]">Follow-Up Date</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Follow-Up Date</Label>
                   <div className="grid grid-cols-[minmax(132px,1fr)_64px_64px_74px] gap-2">
                     <Input
                       type="date"
@@ -2832,7 +2832,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Disqualified Reason</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Disqualified Reason</Label>
                 <Select value={formData.disqualifiedReason} onValueChange={(val) => setFormData({ ...formData, disqualifiedReason: val })}>
                   <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Only if disqualified" /></SelectTrigger>
                   <SelectContent className="rounded-md">
@@ -2844,7 +2844,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">
+                <Label className="text-sm font-medium text-muted-foreground">
                   Qualification Notes
                 </Label>
                 <Textarea
@@ -2862,7 +2862,7 @@ export const LeadFormDialog = ({
             <TabsContent value="details" className="space-y-4 mt-0">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Status</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Status</Label>
                   <Select
                     value={formData.status}
                     onValueChange={(val) => setFormData({ ...formData, status: val as Lead["status"] })}
@@ -2887,7 +2887,7 @@ export const LeadFormDialog = ({
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Temperature</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Temperature</Label>
                   <Select
                     value={formData.temperature}
                     onValueChange={(val) => setFormData({ ...formData, temperature: val as Lead["temperature"] })}
@@ -2898,17 +2898,17 @@ export const LeadFormDialog = ({
                     <SelectContent className="rounded-md">
                       <SelectItem value="hot" className="rounded-md">
                         <div className="flex items-center gap-2">
-                          <Flame size={14} className="text-red-500" /> Hot
+                          <Flame size={14} className="text-destructive" /> Hot
                         </div>
                       </SelectItem>
                       <SelectItem value="warm" className="rounded-md">
                         <div className="flex items-center gap-2">
-                          <ThermometerSun size={14} className="text-yellow-500" /> Warm
+                          <ThermometerSun size={14} className="text-warning" /> Warm
                         </div>
                       </SelectItem>
                       <SelectItem value="cold" className="rounded-md">
                         <div className="flex items-center gap-2">
-                          <Snowflake size={14} className="text-blue-500" /> Cold
+                          <Snowflake size={14} className="text-info" /> Cold
                         </div>
                       </SelectItem>
                     </SelectContent>
@@ -2917,9 +2917,9 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Potential Value</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Potential Value</Label>
                 <div className="relative">
-                  <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="number"
                     value={formData.potentialValue}
@@ -2933,7 +2933,7 @@ export const LeadFormDialog = ({
 
               {(!lead || canAssignLeads) && (
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Lead Owner</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Lead Owner</Label>
                   <Select value={formData.leadOwnerType} onValueChange={(value) => setFormData((current) => ({
                     ...current, leadOwnerType: value as typeof current.leadOwnerType,
                     leadOwnerEmployeeId: value === "EMPLOYEE" ? current.leadOwnerEmployeeId : "self",
@@ -2959,20 +2959,20 @@ export const LeadFormDialog = ({
 
               {canAssignLeads ? (
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Assigned To</Label>
                   <Select
                     value={formData.assignedToId}
                     onValueChange={(val) => setFormData({ ...formData, assignedToId: val })}
                   >
                     <SelectTrigger className={cn("h-11 rounded-md", getFieldErrorClass("assignedToId"))}>
                       <div className="flex items-center gap-2">
-                        <Users size={16} className="text-[#475569]" />
+                        <Users size={16} className="text-muted-foreground" />
                         <SelectValue placeholder="Select employee" />
                       </div>
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
                       <SelectItem value="unassigned" className="rounded-md">
-                        <span className="text-[#94A3B8]">Unassigned</span>
+                        <span className="text-muted-foreground">Unassigned</span>
                       </SelectItem>
                       {employees.map((emp) => (
                         <SelectItem key={emp.id} value={emp.id} className="rounded-md">
@@ -2985,14 +2985,14 @@ export const LeadFormDialog = ({
                 </div>
               ) : (
                 <div className="space-y-2" role="note" aria-label="Lead assignment permission required">
-                  <Label className="text-sm font-medium text-[#475569]">Assigned To</Label>
-                  <div className="flex min-h-11 items-center gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                    <Users size={16} className="shrink-0 text-[#94A3B8]" />
+                  <Label className="text-sm font-medium text-muted-foreground">Assigned To</Label>
+                  <div className="flex min-h-11 items-center gap-3 rounded-md border border-border bg-background px-3 py-2">
+                    <Users size={16} className="shrink-0 text-muted-foreground" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm text-[#475569]">
+                      <p className="truncate text-sm text-muted-foreground">
                         {lead?.assignedToName || lead?.assignedTo || "Automatic assignment"}
                       </p>
-                      <p className="text-xs text-[#94A3B8]">
+                      <p className="text-xs text-muted-foreground">
                         Lead assignment permission is required to change ownership.
                       </p>
                     </div>
@@ -3001,20 +3001,20 @@ export const LeadFormDialog = ({
               )}
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Marketing Lead Source</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Marketing Lead Source</Label>
                 <Select
                   value={formData.leadSourceId}
                   onValueChange={(val) => setFormData({ ...formData, leadSourceId: val })}
                 >
                   <SelectTrigger className="h-11 rounded-md">
                     <div className="flex items-center gap-2">
-                      <Target size={16} className="text-[#475569]" />
+                      <Target size={16} className="text-muted-foreground" />
                       <SelectValue placeholder="Select source" />
                     </div>
                   </SelectTrigger>
                   <SelectContent className="rounded-md">
                     <SelectItem value="none" className="rounded-md">
-                      <span className="text-[#94A3B8]">No Source</span>
+                      <span className="text-muted-foreground">No Source</span>
                     </SelectItem>
                     {leadSourceOptions.map((src) => (
                       <SelectItem key={src.id} value={src.id} className="rounded-md">
@@ -3026,7 +3026,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <label className="flex items-center gap-2 rounded-md border border-[#E2E8F0] p-3 text-sm text-[#475569]">
+                <label className="flex items-center gap-2 rounded-md border border-border p-3 text-sm text-muted-foreground">
                   <Checkbox
                     checked={formData.converted}
                     onCheckedChange={(checked) => setFieldValue("converted", !!checked)}
@@ -3034,7 +3034,7 @@ export const LeadFormDialog = ({
                   Converted
                 </label>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Lost Reason</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Lost Reason</Label>
                   <Input
                     value={formData.lostReason}
                     onChange={(e) => setFieldValue("lostReason", e.target.value)}
@@ -3046,7 +3046,7 @@ export const LeadFormDialog = ({
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Facebook Lead ID</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Facebook Lead ID</Label>
                   <Input
                     value={formData.facebookLeadId}
                     onChange={(e) => setFieldValue("facebookLeadId", e.target.value)}
@@ -3055,7 +3055,7 @@ export const LeadFormDialog = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-sm font-medium text-[#475569]">Facebook Form ID</Label>
+                  <Label className="text-sm font-medium text-muted-foreground">Facebook Form ID</Label>
                   <Input
                     value={formData.facebookFormId}
                     onChange={(e) => setFieldValue("facebookFormId", e.target.value)}
@@ -3066,7 +3066,7 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Lost Notes</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Lost Notes</Label>
                 <Textarea
                   value={formData.lostNotes}
                   onChange={(e) => setFieldValue("lostNotes", e.target.value)}
@@ -3077,9 +3077,9 @@ export const LeadFormDialog = ({
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Tags</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Tags</Label>
                 <div className="relative">
-                  <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                  <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={formData.tags}
                     onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
@@ -3087,11 +3087,11 @@ export const LeadFormDialog = ({
                     className="h-11 pl-10 rounded-md"
                   />
                 </div>
-                <p className="text-xs text-[#475569]">Separate tags with commas</p>
+                <p className="text-xs text-muted-foreground">Separate tags with commas</p>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Notes</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Notes</Label>
                 <Textarea
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -3103,7 +3103,7 @@ export const LeadFormDialog = ({
             </TabsContent>
           </Tabs>
 
-          <DialogFooter className={cn("gap-3 pt-6 sm:justify-between", isMobile && "sticky bottom-0 -mx-6 -mb-6 border-t bg-white px-6 py-4")}>
+          <DialogFooter className={cn("gap-3 pt-6 sm:justify-between", isMobile && "sticky bottom-0 -mx-6 -mb-6 border-t bg-card px-6 py-4")}>
             <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
               Cancel
             </Button>
@@ -3119,7 +3119,7 @@ export const LeadFormDialog = ({
               type="button"
               onClick={isLastTab ? () => void submitLeadForm() : handleNext}
               disabled={saving}
-              className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
               {saving ? (
                 <>
@@ -3176,25 +3176,25 @@ const LeadDetailsDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="relative p-6 border-b border-[rgba(15,23,42,0.06)] /10 via-transparent/10">
+        <div className="relative p-6 border-b border-border /10 via-transparent/10">
           <div className="flex items-start gap-4">
             <div className="relative">
-              <Avatar className="h-16 w-16 border-2 border-white card-shadow">
+              <Avatar className="h-16 w-16 border-2 border-card shadow-card">
                 <AvatarImage src={lead.avatar} />
-                <AvatarFallback className="bg-[#F1F5F9]/70 text-[#0F172A] font-bold text-lg">
+                <AvatarFallback className="bg-subtle/70 text-foreground font-bold text-lg">
                   {getInitials(lead.firstName, lead.lastName)}
                 </AvatarFallback>
               </Avatar>
               <div
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 border-white"
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border-2 border-card"
                 style={{ backgroundColor: sourceInfo.color }}
               >
-                <SourceIcon size={12} className="text-[#0F172A]" />
+                <SourceIcon size={12} className="text-foreground" />
               </div>
             </div>
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-xl font-bold text-[#0F172A]">
+                <h2 className="text-xl font-bold text-foreground">
                   {lead.firstName} {lead.lastName}
                 </h2>
                 <span
@@ -3205,8 +3205,8 @@ const LeadDetailsDialog = ({
                   {tempInfo.label}
                 </span>
               </div>
-              <p className="text-[#475569]">{lead.jobTitle}</p>
-              <p className="text-sm text-[#94A3B8]">{lead.companyName}</p>
+              <p className="text-muted-foreground">{lead.jobTitle}</p>
+              <p className="text-sm text-muted-foreground">{lead.companyName}</p>
             </div>
             <span
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium"
@@ -3218,11 +3218,11 @@ const LeadDetailsDialog = ({
           </div>
         </div>
 
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell">
           {/* Score & Value */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-2">Lead Score</p>
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-2">Lead Score</p>
               <div className="flex items-center gap-3">
                 <span
                   className="text-lg font-bold break-words"
@@ -3231,7 +3231,7 @@ const LeadDetailsDialog = ({
                   {formatLeadScore(lead.leadScore, lead.leadScoreScale)}
                 </span>
                 <div className="flex-1">
-                  {lead.displayScore !== null && <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                  {lead.displayScore !== null && <div className="w-full h-2 bg-border rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full"
                       style={{
@@ -3243,9 +3243,9 @@ const LeadDetailsDialog = ({
                 </div>
               </div>
             </div>
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-2">Potential Value</p>
-              <span className="text-3xl font-bold text-[#0F172A]">
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-2">Potential Value</p>
+              <span className="text-3xl font-bold text-foreground">
                 {formatCurrency(lead.potentialValue, lead.currency)}
               </span>
             </div>
@@ -3253,39 +3253,39 @@ const LeadDetailsDialog = ({
 
           {/* Contact Info */}
           <div>
-            <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Contact Information</h3>
+            <h3 className="text-sm font-semibold text-foreground mb-3">Contact Information</h3>
             <div className="grid grid-cols-2 gap-3">
               <a
                 href={`mailto:${lead.email}`}
-                className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md hover:bg-white/10 transition-colors"
+                className="flex items-center gap-3 p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
               >
-                <div className="w-10 h-10 rounded-md bg-blue-100 flex items-center justify-center">
-                  <Mail size={18} className="text-[#6637F4]" />
+                <div className="w-10 h-10 rounded-md bg-info flex items-center justify-center">
+                  <Mail size={18} className="text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[#475569]">Email</p>
-                  <p className="text-sm font-medium text-[#0F172A] truncate">{lead.email}</p>
+                  <p className="text-xs text-muted-foreground">Email</p>
+                  <p className="text-sm font-medium text-foreground truncate">{lead.email}</p>
                 </div>
               </a>
               <a
                 href={`tel:${lead.phone}`}
-                className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md hover:bg-white/10 transition-colors"
+                className="flex items-center gap-3 p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
               >
-                <div className="w-10 h-10 rounded-md bg-green-100 flex items-center justify-center">
-                  <Phone size={18} className="text-green-600" />
+                <div className="w-10 h-10 rounded-md bg-success flex items-center justify-center">
+                  <Phone size={18} className="text-success" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[#475569]">Phone</p>
-                  <p className="text-sm font-medium text-[#0F172A] truncate">{lead.phone}</p>
+                  <p className="text-xs text-muted-foreground">Phone</p>
+                  <p className="text-sm font-medium text-foreground truncate">{lead.phone}</p>
                 </div>
               </a>
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <div className="w-10 h-10 rounded-md bg-purple-100 flex items-center justify-center">
-                  <MapPin size={18} className="text-purple-600" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <div className="w-10 h-10 rounded-md bg-primary flex items-center justify-center">
+                  <MapPin size={18} className="text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[#475569]">Location</p>
-                  <p className="text-sm font-medium text-[#0F172A] truncate">{lead.location}</p>
+                  <p className="text-xs text-muted-foreground">Location</p>
+                  <p className="text-sm font-medium text-foreground truncate">{lead.location}</p>
                 </div>
               </div>
               {lead.website && (
@@ -3293,16 +3293,16 @@ const LeadDetailsDialog = ({
                   href={lead.website}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md hover:bg-white/10 transition-colors"
+                  className="flex items-center gap-3 p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
                 >
-                  <div className="w-10 h-10 rounded-md bg-[#6637F4]/10 flex items-center justify-center">
-                    <Globe size={18} className="text-[#6637F4]" />
+                  <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                    <Globe size={18} className="text-primary" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs text-[#475569]">Website</p>
-                    <p className="text-sm font-medium text-[#0F172A] truncate">{lead.website}</p>
+                    <p className="text-xs text-muted-foreground">Website</p>
+                    <p className="text-sm font-medium text-foreground truncate">{lead.website}</p>
                   </div>
-                  <ExternalLink size={14} className="text-[#475569]" />
+                  <ExternalLink size={14} className="text-muted-foreground" />
                 </a>
               )}
             </div>
@@ -3311,7 +3311,7 @@ const LeadDetailsDialog = ({
           {/* Social Links */}
           {lead.socialLinks && Object.keys(lead.socialLinks).length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Social Profiles</h3>
+              <h3 className="text-sm font-semibold text-foreground mb-3">Social Profiles</h3>
               <div className="flex items-center gap-2">
                 {lead.socialLinks.linkedin && (
                   <a
@@ -3349,25 +3349,25 @@ const LeadDetailsDialog = ({
 
           {/* Lead Details */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-1">Lead Source</p>
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-1">Lead Source</p>
               <div className="flex items-center gap-2">
                 <SourceIcon size={16} style={{ color: sourceInfo.color }} />
-                <span className="font-medium text-[#0F172A]">{sourceInfo.name}</span>
+                <span className="font-medium text-foreground">{sourceInfo.name}</span>
               </div>
             </div>
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-1">Assigned To</p>
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-1">Assigned To</p>
               <div className="flex items-center gap-2">
                 {lead.assignedTo ? (
                   <>
                     <Avatar className="h-5 w-5">
-                      <AvatarFallback className="text-xs bg-slate-200">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
+                      <AvatarFallback className="text-xs bg-border">{lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}</AvatarFallback>
                     </Avatar>
-                    <span className="font-medium text-[#0F172A]">{lead.assignedTo}</span>
+                    <span className="font-medium text-foreground">{lead.assignedTo}</span>
                   </>
                 ) : (
-                  <span className="font-medium text-[#94A3B8] italic">Unassigned</span>
+                  <span className="font-medium text-muted-foreground italic">Unassigned</span>
                 )}
               </div>
             </div>
@@ -3377,20 +3377,20 @@ const LeadDetailsDialog = ({
           {(lead.lastContact || lead.nextFollowUp) && (
             <div className="grid grid-cols-2 gap-4">
               {lead.lastContact && (
-                <div className="p-4 bg-[#F7F7FB] rounded-md">
-                  <p className="text-xs text-[#475569] mb-1">Last Contact</p>
+                <div className="p-4 bg-background rounded-md">
+                  <p className="text-xs text-muted-foreground mb-1">Last Contact</p>
                   <div className="flex items-center gap-2">
-                    <Calendar size={16} className="text-[#94A3B8]" />
-                    <span className="font-medium text-[#0F172A]">{formatDate(lead.lastContact)}</span>
+                    <Calendar size={16} className="text-muted-foreground" />
+                    <span className="font-medium text-foreground">{formatDate(lead.lastContact)}</span>
                   </div>
                 </div>
               )}
               {lead.nextFollowUp && (
-                <div className="p-4 bg-[#6637F4]/10 rounded-md border border-[#6637F4]/20">
-                  <p className="text-xs text-[#6637F4] mb-1">Next Follow-up</p>
+                <div className="p-4 bg-primary/10 rounded-md border border-primary/20">
+                  <p className="text-xs text-primary mb-1">Next Follow-up</p>
                   <div className="flex items-center gap-2">
-                    <CalendarDays size={16} className="text-[#6637F4]" />
-                    <span className="font-medium text-[#0F172A]">{formatDate(lead.nextFollowUp)}</span>
+                    <CalendarDays size={16} className="text-primary" />
+                    <span className="font-medium text-foreground">{formatDate(lead.nextFollowUp)}</span>
                   </div>
                 </div>
               )}
@@ -3400,12 +3400,12 @@ const LeadDetailsDialog = ({
           {/* Tags */}
           {lead.tags && lead.tags.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Tags</h3>
+              <h3 className="text-sm font-semibold text-foreground mb-3">Tags</h3>
               <div className="flex flex-wrap gap-2">
                 {lead.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-3 py-1 bg-[#6637F4]/10 text-[#6637F4] rounded-md text-sm font-medium"
+                    className="px-3 py-1 bg-primary/10 text-primary rounded-md text-sm font-medium"
                   >
                     {tag}
                   </span>
@@ -3417,9 +3417,9 @@ const LeadDetailsDialog = ({
           {/* Notes */}
           {lead.notes && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Notes</h3>
-              <div className="p-4 bg-[#F7F7FB] rounded-md">
-                <p className="text-sm text-[#475569]">{getVisibleLeadNotes(lead.notes)}</p>
+              <h3 className="text-sm font-semibold text-foreground mb-3">Notes</h3>
+              <div className="p-4 bg-background rounded-md">
+                <p className="text-sm text-muted-foreground">{getVisibleLeadNotes(lead.notes)}</p>
               </div>
             </div>
           )}
@@ -3430,17 +3430,17 @@ const LeadDetailsDialog = ({
             return insights.length > 0 ? (
               <div className="ai-insight-enter">
                 <div className="flex items-center gap-2 mb-2">
-                  <Sparkles size={14} className="text-[#6637F4]" />
-                  <h3 className="text-sm font-semibold text-[#0F172A]">AI Insights</h3>
+                  <Sparkles size={14} className="text-primary" />
+                  <h3 className="text-sm font-semibold text-foreground">AI Insights</h3>
                   <span className="ai-tag">AI</span>
                 </div>
-                <div className="p-4 bg-[#F0EEFF] rounded-md border border-[#6637F4]/15 space-y-2">
+                <div className="p-4 bg-brand-surface rounded-md border border-primary/15 space-y-2">
                   <div className="flex flex-wrap gap-1.5">
                     {insights.map((type) => (
                       <AiInsightBadge key={type} type={type} size="md" />
                     ))}
                   </div>
-                  <p className="text-[11px] text-[#475569] leading-relaxed">
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
                     {lead.leadScore == null ? "This lead has not been scored."
                       : lead.displayScore === null ? "Score scale unknown."
                       : lead.leadScore >= 80
@@ -3456,25 +3456,25 @@ const LeadDetailsDialog = ({
 
           {/* Activity Timeline */}
           <div>
-            <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Activity</h3>
+            <h3 className="text-sm font-semibold text-foreground mb-3">Activity</h3>
             <div className="space-y-3">
               <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-[#6637F4]/10 flex items-center justify-center flex-shrink-0">
-                  <Plus size={14} className="text-[#6637F4]" />
+                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                  <Plus size={14} className="text-primary" />
                 </div>
                 <div>
-                  <p className="text-sm text-[#0F172A]">Lead created</p>
-                  <p className="text-xs text-[#475569]">{getRelativeTime(lead.createdAt)}</p>
+                  <p className="text-sm text-foreground">Lead created</p>
+                  <p className="text-xs text-muted-foreground">{getRelativeTime(lead.createdAt)}</p>
                 </div>
               </div>
               {lead.lastContact && (
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                    <MessageSquare size={14} className="text-[#6637F4]" />
+                  <div className="w-8 h-8 rounded-full bg-info flex items-center justify-center flex-shrink-0">
+                    <MessageSquare size={14} className="text-primary" />
                   </div>
                   <div>
-                    <p className="text-sm text-[#0F172A]">Last contacted</p>
-                    <p className="text-xs text-[#475569]">{formatDate(lead.lastContact)}</p>
+                    <p className="text-sm text-foreground">Last contacted</p>
+                    <p className="text-xs text-muted-foreground">{formatDate(lead.lastContact)}</p>
                   </div>
                 </div>
               )}
@@ -3482,7 +3482,7 @@ const LeadDetailsDialog = ({
           </div>
         </div>
 
-        <DialogFooter className="p-6 pt-0 gap-3 border-t border-[rgba(15,23,42,0.06)]">
+        <DialogFooter className="p-6 pt-0 gap-3 border-t border-border">
           <Button variant="outline" className="rounded-md gap-2">
             <Mail size={16} />
             Send Email
@@ -3492,7 +3492,7 @@ const LeadDetailsDialog = ({
             Call
           </Button>
           {canEdit ? (
-            <Button onClick={onEdit} className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md gap-2">
+            <Button onClick={onEdit} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2">
               <Pencil size={16} />
               Edit Lead
             </Button>
@@ -3624,9 +3624,9 @@ const ScheduleMeetingDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[520px] rounded-xl p-0 overflow-hidden">
-        <div className="bg-gradient-to-r from-[#6637F4] to-[#06B6D4] p-6 text-white">
+        <div className="bg-gradient-to-r from-primary to-info p-6 text-primary-foreground">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
+            <DialogTitle className="text-xl font-bold text-primary-foreground flex items-center gap-2">
               <CalendarDays size={22} />
               {isFollowUpMode ? "Schedule Follow-up" : "Schedule Meeting"}
             </DialogTitle>
@@ -3634,11 +3634,11 @@ const ScheduleMeetingDialog = ({
               {isFollowUpMode ? (
                 <>
                   Schedule the next touchpoint for{" "}
-                  <span className="font-semibold text-white">{lead.firstName} {lead.lastName}</span>.
+                  <span className="font-semibold text-primary-foreground">{lead.firstName} {lead.lastName}</span>.
                 </>
               ) : (
                 <>
-                  <span className="font-semibold text-white">{lead.firstName} {lead.lastName}</span> has been qualified!
+                  <span className="font-semibold text-primary-foreground">{lead.firstName} {lead.lastName}</span> has been qualified!
                   Schedule a meeting to move forward.
                 </>
               )}
@@ -3649,26 +3649,26 @@ const ScheduleMeetingDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Meeting Type Selection */}
           <div>
-            <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Meeting Type</Label>
+            <Label className="text-sm font-semibold text-foreground mb-3 block">Meeting Type</Label>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setMeetingType("online")}
                 className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === "online"
-                  ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                  : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                  ? "border-primary bg-primary/5 shadow-sm"
+                  : "border-border hover:border-border hover:bg-subtle"
                   }`}
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "online" ? "bg-[#6637F4]/10" : "bg-gray-100"
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "online" ? "bg-primary/10" : "bg-sunken"
                   }`}>
-                  <Video size={24} className={meetingType === "online" ? "text-[#6637F4]" : "text-gray-400"} />
+                  <Video size={24} className={meetingType === "online" ? "text-primary" : "text-muted-foreground"} />
                 </div>
-                <span className={`font-semibold text-sm ${meetingType === "online" ? "text-[#6637F4]" : "text-gray-600"
+                <span className={`font-semibold text-sm ${meetingType === "online" ? "text-primary" : "text-body-text"
                   }`}>Online Meeting</span>
-                <span className="text-xs text-gray-400">Video call / Google Meet</span>
+                <span className="text-xs text-muted-foreground">Video call / Google Meet</span>
                 {meetingType === "online" && (
                   <div className="absolute top-2 right-2">
-                    <Check size={16} className="text-[#6637F4]" />
+                    <Check size={16} className="text-primary" />
                   </div>
                 )}
               </button>
@@ -3677,20 +3677,20 @@ const ScheduleMeetingDialog = ({
                 type="button"
                 onClick={() => setMeetingType("offline")}
                 className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === "offline"
-                  ? "border-[#F59E0B] bg-[#F59E0B]/5 shadow-sm"
-                  : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                  ? "border-warning bg-warning/5 shadow-sm"
+                  : "border-border hover:border-border hover:bg-subtle"
                   }`}
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "offline" ? "bg-[#F59E0B]/10" : "bg-gray-100"
+                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "offline" ? "bg-warning/10" : "bg-sunken"
                   }`}>
-                  <MapPin size={24} className={meetingType === "offline" ? "text-[#F59E0B]" : "text-gray-400"} />
+                  <MapPin size={24} className={meetingType === "offline" ? "text-warning" : "text-muted-foreground"} />
                 </div>
-                <span className={`font-semibold text-sm ${meetingType === "offline" ? "text-[#F59E0B]" : "text-gray-600"
+                <span className={`font-semibold text-sm ${meetingType === "offline" ? "text-warning" : "text-body-text"
                   }`}>Offline Meeting</span>
-                <span className="text-xs text-gray-400">In-person / On-site</span>
+                <span className="text-xs text-muted-foreground">In-person / On-site</span>
                 {meetingType === "offline" && (
                   <div className="absolute top-2 right-2">
-                    <Check size={16} className="text-[#F59E0B]" />
+                    <Check size={16} className="text-warning" />
                   </div>
                 )}
               </button>
@@ -3699,7 +3699,7 @@ const ScheduleMeetingDialog = ({
 
           {/* Meeting Title */}
           <div>
-            <Label htmlFor="meetingTitle" className="text-sm font-medium text-[#475569]">Meeting Title</Label>
+            <Label htmlFor="meetingTitle" className="text-sm font-medium text-muted-foreground">Meeting Title</Label>
             <Input
               id="meetingTitle"
               value={meetingTitle}
@@ -3712,7 +3712,7 @@ const ScheduleMeetingDialog = ({
           {/* Date & Time Row */}
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <Label htmlFor="meetingDate" className="text-sm font-medium text-[#475569]">Date</Label>
+              <Label htmlFor="meetingDate" className="text-sm font-medium text-muted-foreground">Date</Label>
               <Input
                 id="meetingDate"
                 type="date"
@@ -3723,7 +3723,7 @@ const ScheduleMeetingDialog = ({
               />
             </div>
             <div>
-              <Label htmlFor="meetingTime" className="text-sm font-medium text-[#475569]">Time</Label>
+              <Label htmlFor="meetingTime" className="text-sm font-medium text-muted-foreground">Time</Label>
               <Input
                 id="meetingTime"
                 type="time"
@@ -3734,7 +3734,7 @@ const ScheduleMeetingDialog = ({
               />
             </div>
             <div>
-              <Label htmlFor="meetingDuration" className="text-sm font-medium text-[#475569]">Duration</Label>
+              <Label htmlFor="meetingDuration" className="text-sm font-medium text-muted-foreground">Duration</Label>
               <Select value={meetingDuration} onValueChange={setMeetingDuration}>
                 <SelectTrigger className="mt-1.5 rounded-lg">
                   <SelectValue />
@@ -3754,9 +3754,9 @@ const ScheduleMeetingDialog = ({
           {/* Conditional: Online → Meeting Link, Offline → Location */}
           {meetingType === "online" ? (
             <div>
-              <Label htmlFor="meetingLink" className="text-sm font-medium text-[#475569]">Meeting Link</Label>
+              <Label htmlFor="meetingLink" className="text-sm font-medium text-muted-foreground">Meeting Link</Label>
               <div className="relative mt-1.5">
-                <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6637F4]" />
+                <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                 <Input
                   id="meetingLink"
                   value={meetingLink}
@@ -3768,9 +3768,9 @@ const ScheduleMeetingDialog = ({
             </div>
           ) : (
             <div>
-              <Label htmlFor="meetingLocation" className="text-sm font-medium text-[#475569]">Location</Label>
+              <Label htmlFor="meetingLocation" className="text-sm font-medium text-muted-foreground">Location</Label>
               <div className="relative mt-1.5" ref={locAutocompleteRef}>
-                <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#F59E0B] z-10" />
+                <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning z-10" />
                 <Input
                   id="meetingLocation"
                   value={meetingLocation}
@@ -3781,15 +3781,15 @@ const ScheduleMeetingDialog = ({
                   required
                 />
                 {showLocSuggestions && locSuggestions.length > 0 && (
-                  <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                  <div className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-y-auto">
                     {locSuggestions.map((s, i) => (
                       <button
                         key={s.placeId || i}
                         type="button"
-                        className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#f0fdfa] transition-colors flex items-center gap-2 border-b last:border-b-0 border-gray-100"
+                        className="w-full text-left px-3 py-2.5 text-sm hover:bg-success/10 transition-colors flex items-center gap-2 border-b last:border-b-0 border-sunken"
                         onClick={() => selectLocSuggestion(s.description)}
                       >
-                        <MapPin size={14} className="text-[#F59E0B] flex-shrink-0" />
+                        <MapPin size={14} className="text-warning flex-shrink-0" />
                         <span className="truncate">{s.description}</span>
                       </button>
                     ))}
@@ -3801,7 +3801,7 @@ const ScheduleMeetingDialog = ({
 
           {/* Notes */}
           <div>
-            <Label htmlFor="meetingNotes" className="text-sm font-medium text-[#475569]">Notes (optional)</Label>
+            <Label htmlFor="meetingNotes" className="text-sm font-medium text-muted-foreground">Notes (optional)</Label>
             <Textarea
               id="meetingNotes"
               value={meetingNotes}
@@ -3817,16 +3817,16 @@ const ScheduleMeetingDialog = ({
               type="button"
               variant="ghost"
               onClick={onSkip}
-              className="text-gray-500 hover:text-gray-700"
+              className="text-muted-foreground hover:text-body-text"
             >
               {isFollowUpMode ? "Cancel" : "Skip for now"}
             </Button>
             <Button
               type="submit"
               disabled={isSubmitting}
-              className={`rounded-lg gap-2 text-white ${meetingType === "online"
-                ? "bg-[#6637F4] hover:bg-[#6637F4]/90"
-                : "bg-[#F59E0B] hover:bg-[#F59E0B]/90"
+              className={`rounded-lg gap-2 ${meetingType === "online"
+                ? "bg-primary text-primary-foreground hover:bg-brand-active"
+                : "bg-warning text-warning-foreground hover:bg-warning/90"
                 }`}
             >
               {isSubmitting ? (
@@ -5192,19 +5192,19 @@ const AllLeads = () => {
 
   return (
     <div
-      className="min-h-screen bg-[#F7F7FB]"
+      className="min-h-full"
       {...(isMobile ? handlers : {})}
     >
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
 
       <main className="flex-1 pb-24 md:pb-0">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
                 <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-[#6637F4]">
+                  <Link to="/dashboard" className="hover:text-primary">
                     Dashboard
                   </Link>
                   <ChevronRight size={14} />
@@ -5268,9 +5268,9 @@ const AllLeads = () => {
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className="page-shell">
           {isOffline && (
-            <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <div className="mb-4 rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning">
               You’re offline. Showing the latest cached leads until the connection comes back.
             </div>
           )}
@@ -5289,34 +5289,34 @@ const AllLeads = () => {
                 title: "Total Leads",
                 value: statistics?.total ?? pageMeta.total,
                 icon: Target,
-                color: "#6637F4",
+                color: "hsl(var(--primary))",
               },
               {
                 title: "Hot Leads",
                 value: hotCount,
                 icon: Flame,
-                color: "#EF4444",
+                color: "hsl(var(--destructive))",
                 delay: 0.1,
               },
               {
                 title: "Qualified",
                 value: qualifiedCount,
                 icon: UserCheck,
-                color: "#F59E0B",
+                color: "hsl(var(--warning))",
                 delay: 0.2,
               },
               {
                 title: "Won Leads",
                 value: wonCount,
                 icon: CheckCircle2,
-                color: "#10B981",
+                color: "hsl(var(--success))",
                 delay: 0.3,
               },
               {
                 title: "Total Value",
                 value: formatCurrency(totalValue),
                 icon: DollarSign,
-                color: "#FBBF24",
+                color: "hsl(var(--warning))",
                 delay: 0.4,
               },
             ].map((card) => (
@@ -5330,10 +5330,10 @@ const AllLeads = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+            className="bg-card rounded-card border border-border overflow-hidden"
           >
             {/* Tabs & Filters */}
-            <div className="p-3 sm:p-4 border-b border-[rgba(15,23,42,0.06)]">
+            <div className="p-3 sm:p-4 border-b border-border">
               <Tabs value={activeTab} onValueChange={(value) => {
                 setActiveTab(value);
                 setSelectedStatus("all");
@@ -5341,24 +5341,24 @@ const AllLeads = () => {
               }}>
                 <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                   <div className="overflow-x-auto -mx-1 px-1 flex-1 min-w-0">
-                    <TabsList className="bg-white/5 rounded-md p-1 inline-flex w-max">
-                      <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                    <TabsList className="bg-subtle rounded-md p-1 inline-flex w-max">
+                      <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         All ({statistics?.total ?? pageMeta.total})
                       </TabsTrigger>
-                      <TabsTrigger value="new" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="new" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         New ({newCount})
                       </TabsTrigger>
-                      <TabsTrigger value="qualified" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="qualified" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         <span className="hidden sm:inline">Qualified</span><span className="sm:hidden">Qual</span> ({qualifiedCount})
                       </TabsTrigger>
-                      <TabsTrigger value="hot" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
-                        <Flame size={14} className="mr-1 text-red-500" />
+                      <TabsTrigger value="hot" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
+                        <Flame size={14} className="mr-1 text-destructive" />
                         Hot ({hotCount})
                       </TabsTrigger>
-                      <TabsTrigger value="won" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="won" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         Won ({wonCount})
                       </TabsTrigger>
-                      <TabsTrigger value="lost" className="rounded-md data-[state=active]:bg-white text-xs sm:text-sm px-2 sm:px-3">
+                      <TabsTrigger value="lost" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm px-2 sm:px-3">
                         Lost ({lostCount})
                       </TabsTrigger>
                     </TabsList>
@@ -5389,42 +5389,42 @@ const AllLeads = () => {
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search leads..."
-                          className="h-10 rounded-md border-[rgba(15,23,42,0.06)] pl-9"
+                          className="h-10 rounded-md border-border pl-9"
                         />
                       </div>
                       <Button
                         variant="outline"
                         size="icon"
-                        className="h-10 w-10 rounded-md border-[rgba(15,23,42,0.06)]"
+                        className="h-10 w-10 rounded-md border-border"
                         onClick={() => setIsFilterDrawerOpen(true)}
                       >
                         <Filter size={16} />
                       </Button>
                     </div>
-                    <p className="text-xs text-[#94A3B8]">
+                    <p className="text-xs text-muted-foreground">
                       Swipe right to qualify, swipe left to archive, long press to multi-select.
                     </p>
                   </div>
                 ) : (
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                     <div className="relative flex-1 sm:max-w-md">
-                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search leads..."
-                        className="pl-9 h-10 rounded-md border-[rgba(15,23,42,0.06)] w-full"
+                        className="pl-9 h-10 rounded-md border-border w-full"
                       />
                     </div>
 
                     <div className="flex items-center gap-2 overflow-x-auto">
                       <Select value={selectedSource} onValueChange={setSelectedSource}>
-                        <SelectTrigger className="w-[120px] sm:w-[150px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
+                        <SelectTrigger className="w-[120px] sm:w-[150px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
                           <SelectValue placeholder="Source" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
@@ -5462,7 +5462,7 @@ const AllLeads = () => {
                       </Select>}
 
                       <Select value={selectedStatus} onValueChange={(value) => { setSelectedStatus(value); setActiveTab("all"); }}>
-                        <SelectTrigger className="w-[110px] sm:w-[140px] h-9 sm:h-10 rounded-md border-[rgba(15,23,42,0.06)] text-xs sm:text-sm flex-shrink-0">
+                        <SelectTrigger className="w-[110px] sm:w-[140px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
                           <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
@@ -5479,24 +5479,24 @@ const AllLeads = () => {
                       </Select>
 
                       <Select value={selectedTemperature} onValueChange={setSelectedTemperature}>
-                        <SelectTrigger className="hidden sm:flex w-[130px] h-10 rounded-md border-[rgba(15,23,42,0.06)]">
+                        <SelectTrigger className="hidden sm:flex w-[130px] h-10 rounded-md border-border">
                           <SelectValue placeholder="Temperature" />
                         </SelectTrigger>
                         <SelectContent className="rounded-md">
                           <SelectItem value="all" className="rounded-md">All</SelectItem>
                           <SelectItem value="hot" className="rounded-md">
                             <div className="flex items-center gap-2">
-                              <Flame size={14} className="text-red-500" /> Hot
+                              <Flame size={14} className="text-destructive" /> Hot
                             </div>
                           </SelectItem>
                           <SelectItem value="warm" className="rounded-md">
                             <div className="flex items-center gap-2">
-                              <ThermometerSun size={14} className="text-yellow-500" /> Warm
+                              <ThermometerSun size={14} className="text-warning" /> Warm
                             </div>
                           </SelectItem>
                           <SelectItem value="cold" className="rounded-md">
                             <div className="flex items-center gap-2">
-                              <Snowflake size={14} className="text-blue-500" /> Cold
+                              <Snowflake size={14} className="text-info" /> Cold
                             </div>
                           </SelectItem>
                         </SelectContent>
@@ -5520,7 +5520,7 @@ const AllLeads = () => {
                           >
                             <Calendar size={14} className="mr-2" />
                             Date Added
-                            {sortBy === "date" && <Check size={14} className="ml-auto text-[#6637F4]" />}
+                            {sortBy === "date" && <Check size={14} className="ml-auto text-primary" />}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => {
@@ -5531,7 +5531,7 @@ const AllLeads = () => {
                           >
                             <Target size={14} className="mr-2" />
                             Lead Score
-                            {sortBy === "score" && <Check size={14} className="ml-auto text-[#6637F4]" />}
+                            {sortBy === "score" && <Check size={14} className="ml-auto text-primary" />}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => {
@@ -5542,7 +5542,7 @@ const AllLeads = () => {
                           >
                             <DollarSign size={14} className="mr-2" />
                             Value
-                            {sortBy === "value" && <Check size={14} className="ml-auto text-[#6637F4]" />}
+                            {sortBy === "value" && <Check size={14} className="ml-auto text-primary" />}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => {
@@ -5553,7 +5553,7 @@ const AllLeads = () => {
                           >
                             <User size={14} className="mr-2" />
                             Name
-                            {sortBy === "name" && <Check size={14} className="ml-auto text-[#6637F4]" />}
+                            {sortBy === "name" && <Check size={14} className="ml-auto text-primary" />}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -5564,50 +5564,50 @@ const AllLeads = () => {
                 {/* Active Filter Chips */}
                 {hasActiveFilters && (
                   <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    <span className="text-xs text-[#94A3B8] font-medium">Active filters:</span>
+                    <span className="text-xs text-muted-foreground font-medium">Active filters:</span>
                     {searchQuery && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         <Search size={10} />
                         "{searchQuery}"
-                        <button onClick={() => setSearchQuery("")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setSearchQuery("")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {selectedSource !== "all" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Source: {leadSources.find((source) => source.id === selectedSource)?.name || "Source"}
-                        <button onClick={() => setSelectedSource("all")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setSelectedSource("all")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {selectedStatus !== "all" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Status: {leadStatuses.find(s => s.id === selectedStatus)?.name}
-                        <button onClick={() => setSelectedStatus("all")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setSelectedStatus("all")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
                     {selectedTemperature !== "all" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                         Temp: {selectedTemperature.charAt(0).toUpperCase() + selectedTemperature.slice(1)}
-                        <button onClick={() => setSelectedTemperature("all")} className="ml-0.5 hover:text-red-500 transition-colors"><X size={12} /></button>
+                        <button onClick={() => setSelectedTemperature("all")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
                       </span>
                     )}
-                    {selectedLeadOwner !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                    {selectedLeadOwner !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                       Owner: {selectedLeadOwner.startsWith("employee:")
                         ? employees.find((employee) => employee.id === selectedLeadOwner.slice(9))?.name || "Employee"
                         : selectedLeadOwner}
                       <button onClick={() => setSelectedLeadOwner("all")} aria-label="Clear lead owner filter"><X size={12} /></button>
                     </span>}
-                    {selectedAssignee !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                    {selectedAssignee !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                       Assigned: {selectedAssignee === "unassigned" ? "Unassigned" : employees.find((employee) => employee.id === selectedAssignee)?.name}
                       <button onClick={() => setSelectedAssignee("all")} aria-label="Clear assigned rep filter"><X size={12} /></button>
                     </span>}
-                    {selectedCreator !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F1F5F9] text-[#475569] rounded-md text-xs">
+                    {selectedCreator !== "all" && <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
                       Created: {employees.find((employee) => employee.id === selectedCreator)?.name}
                       <button onClick={() => setSelectedCreator("all")} aria-label="Clear creator filter"><X size={12} /></button>
                     </span>}
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-xs text-[#94A3B8] hover:text-red-500 h-7 px-2"
+                      className="text-xs text-muted-foreground hover:text-destructive h-7 px-2"
                       onClick={() => {
                         setSearchQuery("");
                         setSelectedSource("all");
@@ -5629,9 +5629,9 @@ const AllLeads = () => {
                   <motion.div
                     initial={{ opacity: 0, y: -10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-wrap items-center gap-2 sm:gap-3 mt-3 sm:mt-4 p-2 sm:p-3 bg-[#6637F4]/10 rounded-md"
+                    className="flex flex-wrap items-center gap-2 sm:gap-3 mt-3 sm:mt-4 p-2 sm:p-3 bg-primary/10 rounded-md"
                   >
-                    <span className="text-sm font-medium text-[#0F172A]">
+                    <span className="text-sm font-medium text-foreground">
                       {selectedLeads.size} selected
                     </span>
                     <div className="flex-1" />
@@ -5682,13 +5682,13 @@ const AllLeads = () => {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent className="rounded-md">
                         <DropdownMenuItem className="rounded-md" onClick={() => void handleBulkTemperatureUpdate(LeadTemperature.HOT)}>
-                          <Flame size={14} className="mr-2 text-red-500" /> Hot
+                          <Flame size={14} className="mr-2 text-destructive" /> Hot
                         </DropdownMenuItem>
                         <DropdownMenuItem className="rounded-md" onClick={() => void handleBulkTemperatureUpdate(LeadTemperature.WARM)}>
-                          <ThermometerSun size={14} className="mr-2 text-yellow-500" /> Warm
+                          <ThermometerSun size={14} className="mr-2 text-warning" /> Warm
                         </DropdownMenuItem>
                         <DropdownMenuItem className="rounded-md" onClick={() => void handleBulkTemperatureUpdate(LeadTemperature.COLD)}>
-                          <Snowflake size={14} className="mr-2 text-blue-500" /> Cold
+                          <Snowflake size={14} className="mr-2 text-info" /> Cold
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -5700,7 +5700,7 @@ const AllLeads = () => {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
+                        className="rounded-md text-destructive border-destructive hover:bg-destructive"
                         onClick={() => void handleBulkDelete()}
                       >
                         <Trash2 size={14} className="mr-1" />
@@ -5719,10 +5719,10 @@ const AllLeads = () => {
               </div>
             ) : loadError ? (
               <div className="p-6">
-                <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-center">
-                  <AlertCircle size={28} className="mx-auto mb-3 text-red-500" />
-                  <p className="font-semibold text-red-900">Couldn’t load leads</p>
-                  <p className="mt-1 text-sm text-red-700">{loadError}</p>
+                <div className="rounded-2xl border border-destructive bg-destructive p-5 text-center">
+                  <AlertCircle size={28} className="mx-auto mb-3 text-destructive" />
+                  <p className="font-semibold text-destructive">Couldn’t load leads</p>
+                  <p className="mt-1 text-sm text-destructive">{loadError}</p>
                   <Button className="mt-4 rounded-md" onClick={() => void loadLeads()}>
                     Try Again
                   </Button>
@@ -5731,12 +5731,12 @@ const AllLeads = () => {
             ) : isMobile ? (
               <div className="p-3 space-y-3">
                 {filteredLeads.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[rgba(15,23,42,0.12)] bg-[#F8FAFC] px-4 py-12 text-center">
-                    <Target size={40} className="mx-auto mb-3 text-[#94A3B8]" />
-                    <p className="font-semibold text-[#0F172A]">
+                  <div className="rounded-2xl border border-dashed border-border bg-background px-4 py-12 text-center">
+                    <Target size={40} className="mx-auto mb-3 text-muted-foreground" />
+                    <p className="font-semibold text-foreground">
                       {hasActiveFilters ? "No matching leads" : "No leads yet"}
                     </p>
-                    <p className="mt-1 text-sm text-[#475569]">
+                    <p className="mt-1 text-sm text-muted-foreground">
                       {hasActiveFilters
                         ? "Try clearing a filter or changing your search."
                         : "Add your first lead to start building the pipeline."}
@@ -5761,7 +5761,7 @@ const AllLeads = () => {
                       )}
                       {!hasActiveFilters && canCreateLeads && (
                         <Button
-                          className="rounded-md bg-[#6637F4] hover:bg-[#6637F4]/90"
+                          className="rounded-md bg-primary hover:bg-brand-active"
                           onClick={() => {
                             setCurrentLead(null);
                             setIsFormOpen(true);
@@ -5804,7 +5804,7 @@ const AllLeads = () => {
                               selectedLeads.size === filteredLeads.length && filteredLeads.length > 0
                             }
                             onCheckedChange={toggleSelectAll}
-                            className="data-[state=checked]:bg-[#6637F4] data-[state=checked]:border-[#6637F4]"
+                            className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                           />
                         </TableHead>
                         <TableHead>Lead</TableHead>
@@ -5824,9 +5824,9 @@ const AllLeads = () => {
                         <TableRow>
                           <TableCell colSpan={11} className="text-center py-12">
                             <div className="flex flex-col items-center">
-                              <Target size={48} className="text-[#475569] mb-3" />
-                              <p className="text-[#94A3B8] font-medium">No leads found</p>
-                              <p className="text-[#475569] text-sm">Try adjusting your filters</p>
+                              <Target size={48} className="text-muted-foreground mb-3" />
+                              <p className="text-muted-foreground font-medium">No leads found</p>
+                              <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -5867,9 +5867,9 @@ const AllLeads = () => {
                   <div className="p-3 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
                     {filteredLeads.length === 0 ? (
                       <div className="col-span-3 text-center py-12">
-                        <Target size={48} className="text-[#475569] mx-auto mb-3" />
-                        <p className="text-[#94A3B8] font-medium">No leads found</p>
-                        <p className="text-[#475569] text-sm">Try adjusting your filters</p>
+                        <Target size={48} className="text-muted-foreground mx-auto mb-3" />
+                        <p className="text-muted-foreground font-medium">No leads found</p>
+                        <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
                       </div>
                     ) : (
                       filteredLeads.map((lead, index) => (
@@ -5904,7 +5904,7 @@ const AllLeads = () => {
                 )}
               </AnimatePresence>
             )}
-            <div className="flex items-center justify-between border-t border-[#E2E8F0] px-4 py-3 text-sm text-[#475569]">
+            <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm text-muted-foreground">
               <span>{pageMeta.total} leads</span>
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>Previous</Button>
@@ -5919,14 +5919,14 @@ const AllLeads = () => {
       {isMobile && (
         <>
           {selectedLeads.size > 0 && (
-            <div className="fixed inset-x-4 bottom-4 z-40 rounded-2xl border border-[rgba(15,23,42,0.08)] bg-white/95 p-3 shadow-2xl backdrop-blur">
+            <div className="fixed inset-x-4 bottom-4 z-40 rounded-2xl border border-border bg-card p-3 shadow-panel backdrop-blur">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-semibold text-[#0F172A]">
+                <span className="text-sm font-semibold text-foreground">
                   {selectedLeads.size} selected
                 </span>
                 <button
                   onClick={() => setSelectedLeads(new Set())}
-                  className="text-xs font-medium text-[#94A3B8]"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Clear
                 </button>
@@ -5946,7 +5946,7 @@ const AllLeads = () => {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="rounded-xl text-red-600 border-red-200"
+                    className="rounded-xl text-destructive border-destructive"
                     onClick={() => void handleBulkDelete()}
                   >
                     <Trash2 size={14} className="mr-1" />
@@ -5964,7 +5964,7 @@ const AllLeads = () => {
                 setIsFormOpen(true);
               }}
               ariaLabel="Add Lead"
-              className="bg-[#6637F4] shadow-[0_16px_36px_rgba(102,55,244,0.35)] hover:bg-[#6637F4]/90"
+              className="bg-primary shadow-pop hover:bg-brand-active"
             >
               <Plus size={22} />
             </MobileCreateFab>
@@ -6024,7 +6024,7 @@ const AllLeads = () => {
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteLead}
-              className="bg-red-500 hover:bg-red-600 rounded-md"
+              className="bg-destructive hover:bg-destructive rounded-md"
             >
               Delete
             </AlertDialogAction>
@@ -6036,29 +6036,29 @@ const AllLeads = () => {
       <AlertDialog open={isDuplicateWarningOpen} onOpenChange={setIsDuplicateWarningOpen}>
         <AlertDialogContent className="rounded-md max-w-lg">
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-amber-600">
+            <AlertDialogTitle className="flex items-center gap-2 text-warning">
               <AlertCircle size={20} />
               Potential Duplicate Detected
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
-                <p className="text-sm text-[#475569]">
+                <p className="text-sm text-muted-foreground">
                   We found {duplicateMatches.length} existing lead{duplicateMatches.length > 1 ? 's' : ''} that may be a duplicate. Review before creating.
                 </p>
                 <div className="space-y-2 max-h-60 overflow-y-auto">
                   {duplicateMatches.map((match: any) => (
-                    <div key={match.leadId} className="flex items-center justify-between p-3 bg-[#FFFBEB] border border-amber-200 rounded-md">
+                    <div key={match.leadId} className="flex items-center justify-between p-3 bg-warning/10 border border-warning rounded-md">
                       <div className="flex-1">
-                        <p className="font-medium text-[#0F172A] text-sm">{match.leadName}</p>
-                        {match.leadNumber && <p className="text-xs text-[#94A3B8]">{match.leadNumber}</p>}
+                        <p className="font-medium text-foreground text-sm">{match.leadName}</p>
+                        {match.leadNumber && <p className="text-xs text-muted-foreground">{match.leadNumber}</p>}
                         <div className="flex flex-wrap gap-1 mt-1">
                           {match.matchedFields?.map((f: string) => (
-                            <span key={f} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700">
+                            <span key={f} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-warning text-warning">
                               {f}
                             </span>
                           ))}
                         </div>
-                        <p className="text-xs text-[#64748B] mt-1">Confidence: {match.confidenceScore}%</p>
+                        <p className="text-xs text-muted-foreground mt-1">Confidence: {match.confidenceScore}%</p>
                       </div>
                       <Button
                         size="sm"
@@ -6085,7 +6085,7 @@ const AllLeads = () => {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleCreateAnyway}
-              className="bg-amber-500 hover:bg-amber-600 rounded-md"
+              className="bg-warning hover:bg-warning rounded-md"
             >
               Create Anyway
             </AlertDialogAction>
@@ -6175,7 +6175,7 @@ const AllLeads = () => {
           </DrawerHeader>
           <div className="space-y-4 px-4 pb-4">
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Lead Source</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Lead Source</Label>
               <Select value={selectedSource} onValueChange={setSelectedSource}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All Sources" />
@@ -6188,7 +6188,7 @@ const AllLeads = () => {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Lead Owner</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Lead Owner</Label>
               <Select value={selectedLeadOwner} onValueChange={setSelectedLeadOwner}>
                 <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -6202,7 +6202,7 @@ const AllLeads = () => {
               </Select>
             </div>
             {canAssignLeads && <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Assigned Rep</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Assigned Rep</Label>
               <Select value={selectedAssignee} onValueChange={setSelectedAssignee}>
                 <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -6213,7 +6213,7 @@ const AllLeads = () => {
               </Select>
             </div>}
             {canAssignLeads && <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Created By</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Created By</Label>
               <Select value={selectedCreator} onValueChange={setSelectedCreator}>
                 <SelectTrigger className="rounded-md"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -6224,7 +6224,7 @@ const AllLeads = () => {
               </Select>
             </div>}
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Status</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Status</Label>
               <Select value={selectedStatus} onValueChange={(value) => { setSelectedStatus(value); setActiveTab("all"); }}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All Statuses" />
@@ -6241,7 +6241,7 @@ const AllLeads = () => {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Temperature</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Temperature</Label>
               <Select value={selectedTemperature} onValueChange={setSelectedTemperature}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All Temperatures" />
@@ -6256,7 +6256,7 @@ const AllLeads = () => {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Sort By</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Sort By</Label>
               <Select value={sortBy} onValueChange={(value) => setSortBy(value as typeof sortBy)}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue />
@@ -6271,7 +6271,7 @@ const AllLeads = () => {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Sort Order</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Sort Order</Label>
               <Select value={sortOrder} onValueChange={(value) => setSortOrder(value as typeof sortOrder)}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue />
@@ -6283,7 +6283,7 @@ const AllLeads = () => {
               </Select>
             </div>
           </div>
-          <DrawerFooter className="border-t bg-white">
+          <DrawerFooter className="border-t bg-card">
             <Button
               variant="outline"
               className="rounded-md"
@@ -6298,7 +6298,7 @@ const AllLeads = () => {
             >
               Clear Filters
             </Button>
-            <Button className="rounded-md bg-[#6637F4] hover:bg-[#6637F4]/90" onClick={() => setIsFilterDrawerOpen(false)}>
+            <Button className="rounded-md bg-primary hover:bg-brand-active" onClick={() => setIsFilterDrawerOpen(false)}>
               Apply Filters
             </Button>
           </DrawerFooter>
@@ -6315,16 +6315,16 @@ const AllLeads = () => {
             const TempIcon = tempInfo.icon;
             return (
               <>
-                <SheetHeader className="pb-4 border-b border-[rgba(15,23,42,0.06)]">
+                <SheetHeader className="pb-4 border-b border-border">
                   <div className="flex items-center gap-3">
                     <Avatar className="h-12 w-12">
-                      <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] font-medium">
+                      <AvatarFallback className="bg-subtle text-foreground font-medium">
                         {getInitials(lead.firstName, lead.lastName)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
                       <SheetTitle className="text-lg">{lead.firstName} {lead.lastName}</SheetTitle>
-                      <p className="text-sm text-[#94A3B8]">{lead.companyName || lead.email}</p>
+                      <p className="text-sm text-muted-foreground">{lead.companyName || lead.email}</p>
                     </div>
                   </div>
                 </SheetHeader>
@@ -6352,30 +6352,30 @@ const AllLeads = () => {
 
                   {/* Contact Info */}
                   <div className="space-y-3">
-                    <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Contact</h4>
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Contact</h4>
                     <div className="space-y-2">
                       {lead.email && (
                         <div className="flex items-center gap-2 text-sm">
-                          <Mail size={14} className="text-[#94A3B8]" />
-                          <a href={`mailto:${lead.email}`} className="text-[#475569] hover:text-[#6637F4]">{lead.email}</a>
+                          <Mail size={14} className="text-muted-foreground" />
+                          <a href={`mailto:${lead.email}`} className="text-muted-foreground hover:text-primary">{lead.email}</a>
                         </div>
                       )}
                       {lead.phone && (
                         <div className="flex items-center gap-2 text-sm">
-                          <Phone size={14} className="text-[#94A3B8]" />
-                          <a href={`tel:${lead.phone}`} className="text-[#475569] hover:text-[#6637F4]">{lead.phone}</a>
+                          <Phone size={14} className="text-muted-foreground" />
+                          <a href={`tel:${lead.phone}`} className="text-muted-foreground hover:text-primary">{lead.phone}</a>
                         </div>
                       )}
                       {lead.location && (
                         <div className="flex items-center gap-2 text-sm">
-                          <MapPin size={14} className="text-[#94A3B8]" />
-                          <span className="text-[#475569]">{lead.location}</span>
+                          <MapPin size={14} className="text-muted-foreground" />
+                          <span className="text-muted-foreground">{lead.location}</span>
                         </div>
                       )}
                       {lead.companyName && (
                         <div className="flex items-center gap-2 text-sm">
-                          <Building2 size={14} className="text-[#94A3B8]" />
-                          <span className="text-[#475569]">{lead.companyName}</span>
+                          <Building2 size={14} className="text-muted-foreground" />
+                          <span className="text-muted-foreground">{lead.companyName}</span>
                         </div>
                       )}
                     </div>
@@ -6383,52 +6383,52 @@ const AllLeads = () => {
 
                   {/* Value */}
                   {lead.potentialValue > 0 && (
-                    <div className="p-3 bg-[#F7F7FB] rounded-md">
-                      <p className="text-xs text-[#94A3B8] mb-1">Potential Value</p>
-                      <p className="text-lg font-bold text-[#0F172A]">{formatCurrency(lead.potentialValue)}</p>
+                    <div className="p-3 bg-background rounded-md">
+                      <p className="text-xs text-muted-foreground mb-1">Potential Value</p>
+                      <p className="text-lg font-bold text-foreground">{formatCurrency(lead.potentialValue)}</p>
                     </div>
                   )}
 
                   {/* Assigned To */}
-                  <div className="p-3 bg-[#F7F7FB] rounded-md">
-                    <p className="text-xs text-[#94A3B8] mb-1">Assigned To</p>
+                  <div className="p-3 bg-background rounded-md">
+                    <p className="text-xs text-muted-foreground mb-1">Assigned To</p>
                     {lead.assignedTo ? (
                       <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
-                          <AvatarFallback className="text-xs bg-[#F1F5F9]">
+                          <AvatarFallback className="text-xs bg-subtle">
                             {lead.assignedTo.split(" ").map((n: string) => n[0]).join("")}
                           </AvatarFallback>
                         </Avatar>
-                        <span className="font-medium text-[#0F172A]">{lead.assignedTo}</span>
+                        <span className="font-medium text-foreground">{lead.assignedTo}</span>
                       </div>
                     ) : (
-                      <span className="font-medium text-[#94A3B8] italic">Unassigned</span>
+                      <span className="font-medium text-muted-foreground italic">Unassigned</span>
                     )}
                   </div>
 
                   {/* Company & Sales Need */}
                   {(lead.location || lead.productInterest || lead.industry || lead.companySize) && (
                     <div className="space-y-3">
-                      <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Company & Sales Need</h4>
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Company & Sales Need</h4>
                       {lead.location && (
-                        <p className="text-sm text-[#475569]">
-                          <MapPin size={14} className="inline mr-1 text-[#94A3B8]" />
+                        <p className="text-sm text-muted-foreground">
+                          <MapPin size={14} className="inline mr-1 text-muted-foreground" />
                           {lead.location}{lead.city ? `, ${lead.city}` : ""}{lead.state ? ` ${lead.state}` : ""} {lead.zipCode || ""}
                         </p>
                       )}
                       {lead.productInterest && (
-                        <p className="text-sm text-[#475569]">
-                          <Briefcase size={14} className="inline mr-1 text-[#94A3B8]" />
+                        <p className="text-sm text-muted-foreground">
+                          <Briefcase size={14} className="inline mr-1 text-muted-foreground" />
                           {lead.productInterest}
                         </p>
                       )}
                       {lead.industry && (
-                        <p className="text-sm text-[#475569]">
+                        <p className="text-sm text-muted-foreground">
                           Industry: <span className="font-medium">{lead.industry}</span>
                         </p>
                       )}
                       {lead.companySize && (
-                        <p className="text-sm text-[#475569]">
+                        <p className="text-sm text-muted-foreground">
                           Company Size: <span className="font-medium">{lead.companySize}</span>
                         </p>
                       )}
@@ -6438,13 +6438,13 @@ const AllLeads = () => {
                   {/* Notes */}
                   {lead.notes && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold text-[#94A3B8] uppercase tracking-wider">Notes</h4>
-                      <p className="text-sm text-[#475569] whitespace-pre-line">{getVisibleLeadNotes(lead.notes)}</p>
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Notes</h4>
+                      <p className="text-sm text-muted-foreground whitespace-pre-line">{getVisibleLeadNotes(lead.notes)}</p>
                     </div>
                   )}
 
                   {/* Quick Actions */}
-                  <div className="flex gap-2 pt-3 border-t border-[rgba(15,23,42,0.06)]">
+                  <div className="flex gap-2 pt-3 border-t border-border">
                     <Button
                       className="flex-1 rounded-md"
                       variant="outline"
@@ -6458,7 +6458,7 @@ const AllLeads = () => {
                       Full Details
                     </Button>
                     <Button
-                      className="flex-1 rounded-md bg-[#6637F4] hover:bg-[#6637F4]/90 text-white"
+                      className="flex-1 rounded-md bg-primary hover:bg-brand-active text-primary-foreground"
                       onClick={() => {
                         setIsSidePanelOpen(false);
                         setCurrentLead(lead);

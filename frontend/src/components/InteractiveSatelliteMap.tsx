@@ -106,7 +106,7 @@ export default function InteractiveSatelliteMap({
           icon: {
             path: google.maps.SymbolPath.CIRCLE,
             scale: 8,
-            fillColor: "#3B82F6",
+            fillColor: "hsl(var(--info))",
             fillOpacity: 1,
             strokeColor: "#FFFFFF",
             strokeWeight: 3,
@@ -159,12 +159,12 @@ export default function InteractiveSatelliteMap({
   if (loadError) {
     return (
       <div
-        className={`flex items-center justify-center rounded-xl border border-dashed bg-slate-50 text-sm text-slate-500 ${className}`}
+        className={`flex items-center justify-center rounded-xl border border-dashed bg-subtle text-sm text-muted-foreground ${className}`}
         style={{ minHeight: 300 }}
       >
         <div className="text-center">
-          <p className="font-medium text-slate-600">Map unavailable</p>
-          <p className="mt-1 text-xs text-slate-400">{loadError}</p>
+          <p className="font-medium text-body-text">Map unavailable</p>
+          <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
         </div>
       </div>
     );
@@ -173,9 +173,9 @@ export default function InteractiveSatelliteMap({
   return (
     <div className={`relative overflow-hidden rounded-xl border ${className}`}>
       {!mapLoaded && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/80">
-          <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
-          <span className="ml-2 text-sm text-slate-600">Loading satellite map...</span>
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-card">
+          <Loader2 className="h-6 w-6 animate-spin text-info" />
+          <span className="ml-2 text-sm text-body-text">Loading satellite map...</span>
         </div>
       )}
       <div
@@ -183,7 +183,7 @@ export default function InteractiveSatelliteMap({
         style={{ width: "100%", height: 350 }}
       />
       {mapLoaded && (
-        <div className="absolute bottom-2 left-2 rounded-lg bg-black/60 px-2 py-1 text-[10px] text-white backdrop-blur">
+        <div className="absolute bottom-2 left-2 rounded-lg bg-foreground/60 px-2 py-1 text-[10px] text-white backdrop-blur">
           Google Maps Satellite • Zoom {zoom}
           {parcelPolygon && parcelPolygon.length >= 3 && " • Parcel boundary shown"}
         </div>

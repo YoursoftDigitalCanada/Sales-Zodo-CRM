@@ -83,14 +83,14 @@ export function AiRecordPicker({
 
   return (
     <div className="space-y-2">
-      <Label>{label}{optional ? <span className="ml-1 text-xs font-normal text-[#94A3B8]">(optional)</span> : null}</Label>
+      <Label>{label}{optional ? <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span> : null}</Label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" role="combobox" className="h-auto min-h-10 w-full justify-between rounded-md px-3 py-2 text-left font-normal">
             <span className="min-w-0 truncate">
               {loading ? "Loading records..." : selected ? selected.label : placeholder}
             </span>
-            {loading ? <Loader2 className="ml-2 h-4 w-4 shrink-0 animate-spin text-[#94A3B8]" /> : <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-[#94A3B8]" />}
+            {loading ? <Loader2 className="ml-2 h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
@@ -110,7 +110,7 @@ export function AiRecordPicker({
                     <Check className={cn("mr-2 h-4 w-4", value === option.id ? "opacity-100" : "opacity-0")} />
                     <span className="min-w-0">
                       <span className="block truncate">{option.label}</span>
-                      {option.detail ? <span className="block truncate text-xs text-[#94A3B8]">{option.detail}</span> : null}
+                      {option.detail ? <span className="block truncate text-xs text-muted-foreground">{option.detail}</span> : null}
                     </span>
                   </CommandItem>
                 ))}

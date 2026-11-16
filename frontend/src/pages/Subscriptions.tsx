@@ -27,11 +27,11 @@ const dateLabel = (value?: string | null) => {
 
 const statusColor = (status: string) => {
   const value = status.toUpperCase();
-  if (value === "ACTIVE") return "bg-emerald-50 text-emerald-700 border-emerald-200";
-  if (value === "TRIAL") return "bg-blue-50 text-blue-700 border-blue-200";
-  if (value === "PAST_DUE") return "bg-red-50 text-red-700 border-red-200";
-  if (value === "PAUSED") return "bg-amber-50 text-amber-700 border-amber-200";
-  return "bg-slate-50 text-slate-700 border-slate-200";
+  if (value === "ACTIVE") return "bg-success text-success border-success";
+  if (value === "TRIAL") return "bg-info text-info border-info";
+  if (value === "PAST_DUE") return "bg-destructive text-destructive border-destructive";
+  if (value === "PAUSED") return "bg-warning text-warning border-warning";
+  return "bg-subtle text-body-text border-border";
 };
 
 export default function SubscriptionsPage() {
@@ -121,31 +121,31 @@ export default function SubscriptionsPage() {
   const detail = detailQuery.data;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <div className="border-b border-[#E2E8F0] bg-white">
+    <div className="min-h-full">
+      <div className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div>
-            <h1 className="text-2xl font-semibold text-[#0F172A]">Subscriptions</h1>
-            <p className="text-sm text-[#64748B]">Track recurring revenue, renewals, billing status, invoices, and payments.</p>
+            <h1 className="crm-toolbar-title">Subscriptions</h1>
+            <p className="text-sm text-muted-foreground">Track recurring revenue, renewals, billing status, invoices, and payments.</p>
           </div>
-          <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-[#0F766E] hover:bg-[#115E59]"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (
-            <Button onClick={prepareRenewals} disabled={renewalMutation.isPending} className="gap-2 bg-[#0F766E] hover:bg-[#115E59]">
+          <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (
+            <Button onClick={prepareRenewals} disabled={renewalMutation.isPending} className="gap-2 bg-brand-active hover:bg-success">
               <RefreshCw size={16} className={renewalMutation.isPending ? "animate-spin" : ""} />Prepare Renewals
             </Button>
           ) : null}</div>
         </div>
       </div>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="page-shell max-w-[1400px]">
         {subscriptionsQuery.isLoading ? (
-          <div className="rounded-lg border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B]">
-            <Loader2 className="mx-auto mb-3 animate-spin text-[#0F766E]" size={28} />Loading subscriptions...
+          <div className="rounded-card border border-border bg-card p-12 text-center text-sm text-muted-foreground">
+            <Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading subscriptions...
           </div>
         ) : subscriptionsQuery.isError ? (
-          <div className="rounded-lg border border-red-200 bg-white p-8 text-center">
-            <AlertCircle className="mx-auto mb-3 text-red-500" size={28} />
-            <p className="font-medium text-[#0F172A]">Subscriptions could not be loaded</p>
-            <p className="mt-1 text-sm text-[#64748B]">{(subscriptionsQuery.error as any)?.response?.data?.message || (subscriptionsQuery.error as Error)?.message || "Please try again."}</p>
+          <div className="rounded-lg border border-destructive bg-card p-8 text-center">
+            <AlertCircle className="mx-auto mb-3 text-destructive" size={28} />
+            <p className="font-medium text-foreground">Subscriptions could not be loaded</p>
+            <p className="mt-1 text-sm text-muted-foreground">{(subscriptionsQuery.error as any)?.response?.data?.message || (subscriptionsQuery.error as Error)?.message || "Please try again."}</p>
             <Button variant="outline" className="mt-4" onClick={() => subscriptionsQuery.refetch()}>Try Again</Button>
           </div>
         ) : <>
@@ -156,30 +156,30 @@ export default function SubscriptionsPage() {
             { label: "ARR", value: money(totals?.arr), icon: DollarSign },
             { label: "Renewals", value: (totals as typeof totals & { renewals?: number })?.renewals ?? 0, icon: CalendarDays },
           ].map((card) => (
-            <div key={card.label} className="rounded-lg border border-[#E2E8F0] bg-white p-4">
-              <div className="flex items-center justify-between"><div><p className="text-sm text-[#64748B]">{card.label}</p><p className="mt-1 text-xl font-semibold text-[#0F172A]">{card.value}</p></div><card.icon className="text-[#0F766E]" size={20} /></div>
+            <div key={card.label} className="rounded-card border border-border bg-card p-4">
+              <div className="flex items-center justify-between"><div><p className="text-sm text-muted-foreground">{card.label}</p><p className="mt-1 text-xl font-semibold text-foreground">{card.value}</p></div><card.icon className="text-brand-active" size={20} /></div>
             </div>
           ))}
         </div>
 
-        <div className={`mb-4 grid gap-3 rounded-lg border border-[#E2E8F0] bg-white p-4 ${canViewPlans ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
-          <div className="relative md:col-span-2"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" /><Input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Search subscriptions" className="pl-9" /></div>
+        <div className={`mb-4 grid gap-3 rounded-card border border-border bg-card p-4 ${canViewPlans ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
+          <div className="relative md:col-span-2"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Search subscriptions" className="pl-9" /></div>
           <Select value={filters.status} onValueChange={(value) => setFilters((current) => ({ ...current, status: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{["TRIAL", "ACTIVE", "PAST_DUE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <SelectItem key={status} value={status}>{status.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
           {canViewPlans ? <Select value={filters.plan} onValueChange={(value) => setFilters((current) => ({ ...current, plan: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "All plans"} /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{(plansQuery.data || []).map((plan) => <SelectItem key={plan.id} value={plan.planName}>{plan.planName}</SelectItem>)}</SelectContent></Select> : null}
           <div className="flex gap-2"><Input type="date" aria-label="Renewal from" value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
-          <div className="grid grid-cols-7 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+        <div className="overflow-hidden rounded-card border border-border bg-card">
+          <div className="grid grid-cols-7 border-b border-border bg-background px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <span className="col-span-2">Subscription</span><span>Plan</span><span>Status</span><span>MRR / ARR</span><span>Renewal</span><span className="text-right">Actions</span>
           </div>
           {filtered.map((sub) => (
-            <div key={sub.id} className="grid grid-cols-7 items-center gap-3 border-b border-[#F1F5F9] px-4 py-3 last:border-0">
-              <button onClick={() => setSelectedId(sub.id)} className="col-span-2 text-left"><p className="font-medium text-[#0F172A]">{sub.subscriptionNumber || sub.id}</p><p className="text-sm text-[#64748B]">{sub.client?.clientName || "Account"} · {sub.project?.organizationName || sub.project?.name || "No deal"}</p></button>
-              <span className="text-sm text-[#0F172A]">{sub.planName}</span>
+            <div key={sub.id} className="grid grid-cols-7 items-center gap-3 border-b border-border px-4 py-3 last:border-0">
+              <button onClick={() => setSelectedId(sub.id)} className="col-span-2 text-left"><p className="font-medium text-foreground">{sub.subscriptionNumber || sub.id}</p><p className="text-sm text-muted-foreground">{sub.client?.clientName || "Account"} · {sub.project?.organizationName || sub.project?.name || "No deal"}</p></button>
+              <span className="text-sm text-foreground">{sub.planName}</span>
               <Badge variant="outline" className={statusColor(String(sub.status))}>{String(sub.status).replace("_", " ")}</Badge>
-              <span className="text-sm text-[#0F172A]">{money(sub.mrr)} / {money(sub.arr)}</span>
-              <span className="text-sm text-[#64748B]">{dateLabel(sub.renewalDate)}</span>
+              <span className="text-sm text-foreground">{money(sub.mrr)} / {money(sub.arr)}</span>
+              <span className="text-sm text-muted-foreground">{dateLabel(sub.renewalDate)}</span>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" size="sm" aria-label={`View ${sub.subscriptionNumber || "subscription"}`} onClick={() => setSelectedId(sub.id)}><Eye size={14} /></Button>
                 {canUpdate ? <Button variant="outline" size="sm" aria-label={`Edit ${sub.subscriptionNumber || "subscription"}`} onClick={() => editSubscription(sub)}><Pencil size={14} /></Button> : null}
@@ -189,9 +189,9 @@ export default function SubscriptionsPage() {
               </div>
             </div>
           ))}
-          {!filtered.length && <div className="p-8 text-center text-sm text-[#64748B]">No subscriptions match these filters.</div>}
+          {!filtered.length && <div className="p-8 text-center text-sm text-muted-foreground">No subscriptions match these filters.</div>}
         </div>
-        {(pageInfo?.totalPages || 0) > 1 ? <div className="mt-4 flex items-center justify-end gap-3"><Button variant="outline" disabled={page <= 1 || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="text-sm text-[#64748B]">Page {pageInfo?.page || page} of {pageInfo?.totalPages}</span><Button variant="outline" disabled={!pageInfo?.hasNextPage || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current + 1)}>Next</Button></div> : null}
+        {(pageInfo?.totalPages || 0) > 1 ? <div className="mt-4 flex items-center justify-end gap-3"><Button variant="outline" disabled={page <= 1 || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="text-sm text-muted-foreground">Page {pageInfo?.page || page} of {pageInfo?.totalPages}</span><Button variant="outline" disabled={!pageInfo?.hasNextPage || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current + 1)}>Next</Button></div> : null}
         </>}
       </main>
 
@@ -199,23 +199,23 @@ export default function SubscriptionsPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
           <DialogHeader><DialogTitle>{detail?.subscriptionNumber || "Subscription"}</DialogTitle><DialogDescription>{detail?.client?.clientName || "Account"} · {detail?.planName}</DialogDescription></DialogHeader>
           {detailQuery.isLoading ? (
-            <div className="py-12 text-center text-sm text-[#64748B]"><Loader2 className="mx-auto mb-3 animate-spin text-[#0F766E]" size={26} />Loading subscription details...</div>
+            <div className="py-12 text-center text-sm text-muted-foreground"><Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={26} />Loading subscription details...</div>
           ) : detailQuery.isError ? (
-            <div className="rounded-lg border border-red-200 p-6 text-center"><AlertCircle className="mx-auto mb-2 text-red-500" size={24} /><p className="font-medium">Unable to load subscription details</p><Button variant="outline" className="mt-3" onClick={() => detailQuery.refetch()}>Try Again</Button></div>
+            <div className="rounded-lg border border-destructive p-6 text-center"><AlertCircle className="mx-auto mb-2 text-destructive" size={24} /><p className="font-medium">Unable to load subscription details</p><Button variant="outline" className="mt-3" onClick={() => detailQuery.refetch()}>Try Again</Button></div>
           ) : <Tabs defaultValue="overview">
             <TabsList className="flex w-full justify-start overflow-x-auto">{["Overview", "Invoices", "Account Payments", "Renewal Tasks", "Activity Timeline"].map((tab) => <TabsTrigger key={tab} value={tab.toLowerCase().replace(/\s+/g, "-")}>{tab}</TabsTrigger>)}</TabsList>
-            <TabsContent value="overview" className="grid gap-3 pt-4 md:grid-cols-3">{["billingCycle", "status", "seats", "setupFee", "discountAmount", "taxRate", "paymentTerms", "startDate", "renewalDate"].map((key) => <div key={key} className="rounded-lg border border-[#E2E8F0] p-3"><p className="text-xs text-[#64748B]">{key}</p><p className="font-medium text-[#0F172A]">{key.includes("Date") ? dateLabel(detail?.[key]) : String(detail?.[key] ?? "-")}</p></div>)}</TabsContent>
-            <TabsContent value="invoices" className="pt-4">{detail?.invoice ? <div className="rounded-lg border border-[#E2E8F0] p-4"><p className="font-medium">{detail.invoice.invoiceNumber}</p><p className="text-sm text-[#64748B]">{detail.invoice.status} · {money(detail.invoice.total)}</p></div> : <p className="text-sm text-[#64748B]">No invoice linked.</p>}</TabsContent>
-            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-[#64748B]">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-[#E2E8F0] p-4"><p className="font-medium">{money(payment.amount)} · {payment.paymentMethod}</p><p className="text-sm text-[#64748B]">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
-            <TabsContent value="renewal-tasks" className="space-y-3 pt-4">{(detail?.renewalTasks || []).map((task: any) => <div key={task.id} className="rounded-lg border border-[#E2E8F0] p-4"><p className="font-medium">{task.title}</p><p className="text-sm text-[#64748B]">{task.status} · Due {dateLabel(task.dueDate)}</p></div>)}</TabsContent>
+            <TabsContent value="overview" className="grid gap-3 pt-4 md:grid-cols-3">{["billingCycle", "status", "seats", "setupFee", "discountAmount", "taxRate", "paymentTerms", "startDate", "renewalDate"].map((key) => <div key={key} className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">{key}</p><p className="font-medium text-foreground">{key.includes("Date") ? dateLabel(detail?.[key]) : String(detail?.[key] ?? "-")}</p></div>)}</TabsContent>
+            <TabsContent value="invoices" className="pt-4">{detail?.invoice ? <div className="rounded-lg border border-border p-4"><p className="font-medium">{detail.invoice.invoiceNumber}</p><p className="text-sm text-muted-foreground">{detail.invoice.status} · {money(detail.invoice.total)}</p></div> : <p className="text-sm text-muted-foreground">No invoice linked.</p>}</TabsContent>
+            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-muted-foreground">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-border p-4"><p className="font-medium">{money(payment.amount)} · {payment.paymentMethod}</p><p className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
+            <TabsContent value="renewal-tasks" className="space-y-3 pt-4">{(detail?.renewalTasks || []).map((task: any) => <div key={task.id} className="rounded-lg border border-border p-4"><p className="font-medium">{task.title}</p><p className="text-sm text-muted-foreground">{task.status} · Due {dateLabel(task.dueDate)}</p></div>)}</TabsContent>
             <TabsContent value="activity-timeline" className="pt-4">{selectedId ? <ActivityTimeline entityType="CustomerSubscription" entityId={selectedId} includeRelated /> : null}</TabsContent>
           </Tabs>}
         </DialogContent>
       </Dialog>
       <Dialog open={createOpen} onOpenChange={(open) => { if (!createMutation.isPending) setCreateOpen(open); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{editingId ? "Edit Subscription" : "New Subscription"}</DialogTitle><DialogDescription>{editingId ? "Update renewal details and account notes." : "Creating a subscription also creates its first draft invoice and an onboarding task."}</DialogDescription></DialogHeader>
-          <div className="space-y-4">{!editingId ? <><div className="space-y-2"><Label>Find account</Label><Input value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search by name or email" /><Select value={draft.clientId} onValueChange={(value) => setDraft((current) => ({ ...current, clientId: value }))}><SelectTrigger><SelectValue placeholder={accountsQuery.isLoading ? "Loading accounts..." : "Select account"} /></SelectTrigger><SelectContent>{(accountsQuery.data || []).map((account) => <SelectItem key={String(account.id)} value={String(account.id)}>{account.clientName || account.name || account.primaryEmail || account.id}</SelectItem>)}</SelectContent></Select>{accountsQuery.isError && <p className="text-sm text-red-600">Could not load accounts.</p>}</div>
-            <div className="space-y-2"><Label>Pricing plan</Label><Select value={draft.pricingPlanId} onValueChange={(value) => setDraft((current) => ({ ...current, pricingPlanId: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "Select plan"} /></SelectTrigger><SelectContent>{(plansQuery.data || []).filter((plan) => plan.isActive).map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.planName} · {money(plan.monthlyPrice)}/month</SelectItem>)}</SelectContent></Select>{plansQuery.isError && <p className="text-sm text-red-600">Could not load pricing plans.</p>}</div></> : null}
+          <div className="space-y-4">{!editingId ? <><div className="space-y-2"><Label>Find account</Label><Input value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search by name or email" /><Select value={draft.clientId} onValueChange={(value) => setDraft((current) => ({ ...current, clientId: value }))}><SelectTrigger><SelectValue placeholder={accountsQuery.isLoading ? "Loading accounts..." : "Select account"} /></SelectTrigger><SelectContent>{(accountsQuery.data || []).map((account) => <SelectItem key={String(account.id)} value={String(account.id)}>{account.clientName || account.name || account.primaryEmail || account.id}</SelectItem>)}</SelectContent></Select>{accountsQuery.isError && <p className="text-sm text-destructive">Could not load accounts.</p>}</div>
+            <div className="space-y-2"><Label>Pricing plan</Label><Select value={draft.pricingPlanId} onValueChange={(value) => setDraft((current) => ({ ...current, pricingPlanId: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "Select plan"} /></SelectTrigger><SelectContent>{(plansQuery.data || []).filter((plan) => plan.isActive).map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.planName} · {money(plan.monthlyPrice)}/month</SelectItem>)}</SelectContent></Select>{plansQuery.isError && <p className="text-sm text-destructive">Could not load pricing plans.</p>}</div></> : null}
             <div className="grid gap-3 sm:grid-cols-3">{!editingId ? <div className="space-y-2"><Label>Billing cycle</Label><Select value={draft.billingCycle} onValueChange={(value) => setDraft((current) => ({ ...current, billingCycle: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MONTHLY">Monthly</SelectItem><SelectItem value="ANNUAL">Annual</SelectItem></SelectContent></Select></div> : null}<div className="space-y-2"><Label>Seats</Label><Input type="number" min={1} step={1} value={draft.seats} onChange={(event) => setDraft((current) => ({ ...current, seats: event.target.value }))} /></div>{editingId ? <div className="space-y-2"><Label>Renewal date</Label><Input type="date" value={draft.renewalDate} onChange={(event) => setDraft((current) => ({ ...current, renewalDate: event.target.value }))} /></div> : <div className="space-y-2"><Label>Start date</Label><Input type="date" value={draft.startDate} onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))} /></div>}</div>
             <div className="space-y-2"><Label>Payment terms</Label><Input value={draft.paymentTerms} onChange={(event) => setDraft((current) => ({ ...current, paymentTerms: event.target.value }))} placeholder="Due on receipt" /></div><div className="space-y-2"><Label>Notes</Label><Textarea value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} /></div>
           </div><DialogFooter><Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button><Button disabled={(!editingId && (!draft.clientId || !draft.pricingPlanId)) || createMutation.isPending} onClick={() => createMutation.mutate()}>{createMutation.isPending ? "Saving..." : editingId ? "Save changes" : "Create subscription"}</Button></DialogFooter>

@@ -97,16 +97,16 @@ function getTaskStatusLabel(status: unknown): string {
 
 function getTaskStatusTone(status: unknown): string {
   const text = readText(status).toUpperCase();
-  if (text === "DONE" || text === "COMPLETED") return "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]";
-  if (text === "IN_PROGRESS") return "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]";
-  return "border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] text-[#475569]";
+  if (text === "DONE" || text === "COMPLETED") return "border-success/10 bg-success/10 text-success";
+  if (text === "IN_PROGRESS") return "border-info/10 bg-info/10 text-info";
+  return "border-border bg-background text-muted-foreground";
 }
 
 function getTaskPriorityTone(priority: unknown): string {
   const text = readText(priority).toUpperCase();
-  if (text === "HIGH" || text === "URGENT" || text === "CRITICAL") return "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]";
-  if (text === "MEDIUM" || text === "NORMAL") return "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]";
-  return "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]";
+  if (text === "HIGH" || text === "URGENT" || text === "CRITICAL") return "border-destructive/10 bg-destructive/10 text-destructive";
+  if (text === "MEDIUM" || text === "NORMAL") return "border-warning/10 bg-warning/10 text-warning";
+  return "border-success/10 bg-success/10 text-success";
 }
 
 function getAssigneeLabel(task: Record<string, unknown>): string {
@@ -139,30 +139,30 @@ function StatCard({
     <div
       className={cn(
         "rounded-md border p-4 shadow-sm",
-        accent ? "border-[#BBF7D0] bg-[#F0FDF4]" : "border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]",
+        accent ? "border-success/10 bg-success/10" : "border-border bg-background",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">{label}</p>
-      <p className={cn("mt-2 text-2xl font-semibold", accent ? "text-[#166534]" : "text-[#0F172A]")}>{value}</p>
-      {supporting ? <p className="mt-1 text-xs text-[#64748B]">{supporting}</p> : null}
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
+      <p className={cn("mt-2 text-2xl font-semibold", accent ? "text-success" : "text-foreground")}>{value}</p>
+      {supporting ? <p className="mt-1 text-xs text-muted-foreground">{supporting}</p> : null}
     </div>
   );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-[rgba(15,23,42,0.06)] py-3 last:border-b-0 last:pb-0">
-      <span className="text-sm text-[#64748B]">{label}</span>
-      <span className="text-right text-sm font-medium text-[#0F172A]">{value}</span>
+    <div className="flex items-start justify-between gap-4 border-b border-border py-3 last:border-b-0 last:pb-0">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-right text-sm font-medium text-foreground">{value}</span>
     </div>
   );
 }
 
 function RelationLine({ title, meta }: { title: string; meta?: string }) {
   return (
-    <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-3 py-2">
-      <p className="truncate text-sm font-semibold text-[#0F172A]">{title}</p>
-      {meta ? <p className="mt-0.5 truncate text-xs text-[#64748B]">{meta}</p> : null}
+    <div className="rounded-card border border-border bg-card px-3 py-2">
+      <p className="truncate text-sm font-semibold text-foreground">{title}</p>
+      {meta ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{meta}</p> : null}
     </div>
   );
 }
@@ -183,15 +183,15 @@ function RelationshipBox({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
+    <section className="rounded-md border border-border bg-background p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-[#0F172A]">{title}</h3>
-        <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-2 py-0.5 text-xs text-[#475569]">{count}</Badge>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <Badge className="rounded-card border border-border bg-card px-2 py-0.5 text-xs text-muted-foreground">{count}</Badge>
       </div>
       {count > 0 ? <div className="space-y-2">{children}</div> : (
-        <div className="rounded-md border border-dashed border-[#CBD5E1] bg-white px-4 py-5 text-center">
-          <p className="text-sm text-[#64748B]">{empty}</p>
-          <button type="button" onClick={onCta} className="mt-2 text-xs font-semibold text-[#0891B2] hover:text-[#0E7490]">
+        <div className="rounded-md border border-dashed border-border bg-card px-4 py-5 text-center">
+          <p className="text-sm text-muted-foreground">{empty}</p>
+          <button type="button" onClick={onCta} className="mt-2 text-xs font-semibold text-primary hover:text-brand-active">
             {cta}
           </button>
         </div>
@@ -429,8 +429,8 @@ export default function ProjectDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC]">
-        <div className="mx-auto max-w-[1400px] px-4 py-6 md:px-6">
+      <div className="min-h-full">
+        <div className="page-shell max-w-[1400px]">
           <div className="space-y-4">
             <Skeleton className="h-10 w-40 rounded-md" />
             <Skeleton className="h-52 w-full rounded-md" />
@@ -444,14 +444,14 @@ export default function ProjectDetailPage() {
 
   if (!project) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4">
-        <Card className="w-full max-w-lg rounded-md border-[rgba(15,23,42,0.08)] shadow-sm">
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <Card className="w-full max-w-lg rounded-md border-border shadow-sm">
           <CardContent className="flex flex-col items-center py-14 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-md bg-[#FEE2E2] text-[#B91C1C]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-md bg-destructive/15 text-destructive">
               <AlertCircle className="h-6 w-6" />
             </div>
-            <h2 className="mt-5 text-xl font-semibold text-[#0F172A]">Deal not found</h2>
-            <p className="mt-2 text-sm text-[#64748B]">
+            <h2 className="mt-5 text-xl font-semibold text-foreground">Deal not found</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
               The project may have been deleted or the link is no longer valid.
             </p>
             <Button className="mt-5 rounded-md" variant="outline" onClick={() => navigate("/projects")}>
@@ -553,7 +553,7 @@ export default function ProjectDetailPage() {
   })();
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-28 md:pb-10">
+    <div className="min-h-full pb-28 md:pb-10">
       <div className="mx-auto max-w-[1400px] px-4 py-5 md:px-6 md:py-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="outline" className="rounded-md" onClick={() => navigate("/projects")}>
@@ -571,31 +571,31 @@ export default function ProjectDetailPage() {
           </Button>
         </div>
 
-        <Card className="mt-4 overflow-hidden rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-4 overflow-hidden rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardContent className="bg-[radial-gradient(circle_at_top_right,_rgba(14,165,233,0.14),_transparent_28%),linear-gradient(180deg,#FFFFFF_0%,#F8FCFE_100%)] p-6 md:p-7">
             <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
               <div className="max-w-3xl">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge className="rounded-md border border-[#B2F5EA] bg-[#F0FDFA] px-2.5 py-1 text-xs font-medium text-[#0F766E]">
+                  <Badge className="rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-brand-active">
                     Deal
                   </Badge>
-                  <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-2.5 py-1 text-xs font-medium text-[#334155]">
+                  <Badge className="rounded-card border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
                     Deal Stage: {dealStatus}
                   </Badge>
-                  <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-2.5 py-1 text-xs font-medium text-[#334155]">
+                  <Badge className="rounded-card border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
                     Priority: {getProjectPriorityLabel(project)}
                   </Badge>
                   {stageKey === "production" ? (
-                    <Badge className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-xs font-medium text-[#166534]">
+                    <Badge className="rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
                       <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                       Active Opportunity
                     </Badge>
                   ) : null}
                 </div>
 
-                <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">{getProjectCode(project)}</p>
-                <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#0F172A]">{project.name}</h1>
-                <p className="mt-2 text-base text-[#475569]">
+                <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{getProjectCode(project)}</p>
+                <h1 className="crm-toolbar-title">{project.name}</h1>
+                <p className="mt-2 text-base text-muted-foreground">
                   {getProjectClientName(project)}{project.description ? ` • ${project.description}` : ""}
                 </p>
 
@@ -609,8 +609,8 @@ export default function ProjectDetailPage() {
                         className={cn(
                           "rounded-md border px-3 py-1.5 text-xs font-semibold transition",
                           dealStatus === stage
-                            ? "border-[#0891B2] bg-[#F0FDFA] text-[#0F766E]"
-                            : "border-[rgba(15,23,42,0.08)] bg-white text-[#475569] hover:border-[#0891B2]/40",
+                            ? "border-primary bg-success/10 text-brand-active"
+                            : "border-border bg-card text-muted-foreground hover:border-primary/40",
                         )}
                       >
                         {stage}
@@ -621,63 +621,63 @@ export default function ProjectDetailPage() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 xl:w-[440px]">
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     <TrendingUp className="h-3.5 w-3.5" />
                     Progress
                   </div>
-                  <p className="mt-2 text-2xl font-semibold text-[#0F172A]">{progress}%</p>
-                  <Progress value={progress} className="mt-3 h-2 rounded-md bg-[#E2E8F0]" />
+                  <p className="mt-2 text-2xl font-semibold text-foreground">{progress}%</p>
+                  <Progress value={progress} className="mt-3 h-2 rounded-md bg-sunken" />
                 </div>
 
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     <HardHat className="h-3.5 w-3.5" />
                     Next Action
                   </div>
-                  <p className="mt-2 text-base font-semibold text-[#0F172A]">{getNextAction(project)}</p>
-                  <p className="mt-1 text-xs text-[#64748B]">{workStatus}</p>
+                  <p className="mt-2 text-base font-semibold text-foreground">{getNextAction(project)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{workStatus}</p>
                 </div>
 
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     <CalendarClock className="h-3.5 w-3.5" />
                     Timeline
                   </div>
-                  <p className="mt-2 text-base font-semibold text-[#0F172A]">{formatTimelineDate(dueDate)}</p>
-                  <p className="mt-1 text-xs text-[#64748B]">{formatRelativeTimeline(dueDate)}</p>
+                  <p className="mt-2 text-base font-semibold text-foreground">{formatTimelineDate(dueDate)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{formatRelativeTimeline(dueDate)}</p>
                 </div>
 
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                     <MapPin className="h-3.5 w-3.5" />
                     Account
                   </div>
-                  <p className="mt-2 text-base font-semibold text-[#0F172A]">{getProjectClientName(project)}</p>
+                  <p className="mt-2 text-base font-semibold text-foreground">{getProjectClientName(project)}</p>
                 </div>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm">
+        <Card className="mt-6 rounded-md border-border shadow-sm">
           <CardHeader className="pb-2">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div>
-                <CardTitle className="text-lg font-semibold text-[#0F172A]">Deal Relationships</CardTitle>
-                <p className="mt-1 text-sm text-[#64748B]">Account, contacts, tasks, meetings, proposal, invoice, subscription, and timeline for this opportunity.</p>
+                <CardTitle className="text-lg font-semibold text-foreground">Deal Relationships</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">Account, contacts, tasks, meetings, proposal, invoice, subscription, and timeline for this opportunity.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" className="rounded-md" onClick={() => moveDealStage("Demo Scheduled")}>Schedule Demo</Button>
                 <Button variant="outline" className="rounded-md" onClick={() => moveDealStage("Proposal Sent")}>Send Proposal</Button>
-                <Button className="rounded-md bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => moveDealStage("Won")}>Mark Won</Button>
-                <Button variant="outline" className="rounded-md text-red-600" onClick={() => moveDealStage("Lost")}>Mark Lost</Button>
+                <Button className="rounded-md bg-primary hover:bg-brand-active" onClick={() => moveDealStage("Won")}>Mark Won</Button>
+                <Button variant="outline" className="rounded-md text-destructive" onClick={() => moveDealStage("Lost")}>Mark Lost</Button>
                 <Button variant="outline" className="rounded-md" onClick={() => setShowAddTask(true)}>Create Task</Button>
               </div>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="mb-4 rounded-md border border-[#B2F5EA] bg-[#F0FDFA] p-4">
+            <div className="mb-4 rounded-md border border-success/10 bg-success/10 p-4">
               <div className="grid gap-3 md:grid-cols-4">
                 <DetailRow label="Deal Value" value={formatCurrency(contractValue || toNumber(project.dealValue || project.expectedDealValue), currencyCode)} />
                 <DetailRow label="Probability" value={`${toNumber(project.probability)}%`} />
@@ -687,7 +687,7 @@ export default function ProjectDetailPage() {
             </div>
             <div className="grid gap-4 lg:grid-cols-3">
               <RelationshipBox title="Account" count={project.client ? 1 : 0} empty="No account linked" cta="Open Account" onCta={() => project.client?.id && navigate(`/client-list/${project.client.id}`)}>
-                {project.client ? <p className="text-sm font-semibold text-[#0F172A]">{getProjectClientName(project)}</p> : null}
+                {project.client ? <p className="text-sm font-semibold text-foreground">{getProjectClientName(project)}</p> : null}
               </RelationshipBox>
               <RelationshipBox title="Linked Contacts" count={linkedContacts.length} empty="No contacts linked" cta="Add Contact" onCta={() => navigate("/contacts")}>
                 {linkedContacts.slice(0, 4).map((row) => {
@@ -715,9 +715,9 @@ export default function ProjectDetailPage() {
         </Card>
 
         {isMobile && (
-          <div className="sticky top-3 z-20 mt-4 overflow-x-auto rounded-2xl bg-white/95 p-2 shadow-sm backdrop-blur">
+          <div className="sticky top-3 z-20 mt-4 overflow-x-auto rounded-2xl bg-card p-2 shadow-sm backdrop-blur">
             <Tabs value={mobileSection} onValueChange={(value) => scrollToSection(value as "overview" | "tasks" | "files" | "timeline")}>
-              <TabsList className="inline-flex w-max rounded-2xl bg-[#F8FAFC]">
+              <TabsList className="inline-flex w-max rounded-2xl bg-background">
                 <TabsTrigger value="overview" className="rounded-xl px-4">Overview</TabsTrigger>
                 <TabsTrigger value="tasks" className="rounded-xl px-4">Tasks</TabsTrigger>
                 <TabsTrigger value="files" className="rounded-xl px-4">Files</TabsTrigger>
@@ -728,10 +728,10 @@ export default function ProjectDetailPage() {
         )}
 
         <div ref={overviewRef}>
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-[#0F172A]">Financial Visibility</CardTitle>
-            <p className="text-sm text-[#64748B]">
+            <CardTitle className="text-lg font-semibold text-foreground">Financial Visibility</CardTitle>
+            <p className="text-sm text-muted-foreground">
               Keep deal value, expected revenue, and billing visibility connected as the opportunity moves through the pipeline.
             </p>
           </CardHeader>
@@ -746,7 +746,7 @@ export default function ProjectDetailPage() {
             <StatCard label="Gross Profit" value={formatCurrency(grossProfit, currencyCode)} supporting="Revenue minus actual cost" accent={grossProfit >= 0} />
             <StatCard label="Profit Margin" value={`${profitMargin.toFixed(1)}%`} supporting="Margin on contract value" accent={profitMargin >= 20} />
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm md:col-span-2 xl:col-span-5">
+            <div className="rounded-md border border-border bg-background p-4 shadow-sm md:col-span-2 xl:col-span-5">
               <div className="grid gap-3 md:grid-cols-3">
                 <DetailRow label="Implementation Cost" value={formatCurrency(materialCost, currencyCode)} />
                 <DetailRow label="Service Cost" value={formatCurrency(laborCost, currencyCode)} />
@@ -756,24 +756,24 @@ export default function ProjectDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-[#0F172A]">Invoice Preview</CardTitle>
-            <p className="text-sm text-[#64748B]">
+            <CardTitle className="text-lg font-semibold text-foreground">Invoice Preview</CardTitle>
+            <p className="text-sm text-muted-foreground">
               When a deal is won, billing and subscription records stay visible here.
             </p>
           </CardHeader>
           <CardContent className="grid gap-4 xl:grid-cols-[0.9fr,1.1fr]">
             <div className="space-y-4">
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm">
+              <div className="rounded-md border border-border bg-background p-4 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Draft Status</p>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Draft Status</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-2.5 py-1 text-xs font-medium text-[#334155]">
+                      <Badge className="rounded-card border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
                         {liveInvoice ? liveInvoiceStatus.replace(/_/g, " ") : "Draft pending"}
                       </Badge>
-                      <Badge className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-2.5 py-1 text-xs font-medium text-[#166534]">
+                      <Badge className="rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
                         {isWonDeal ? "Ready for review" : "Auto-sync active"}
                       </Badge>
                     </div>
@@ -812,24 +812,24 @@ export default function ProjectDetailPage() {
               </div>
 
               {missedBillingAmount > 0 ? (
-                <div className="rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-4 shadow-sm">
+                <div className="rounded-md border border-warning/10 bg-warning/10 p-4 shadow-sm">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-white text-[#92400E] shadow-sm">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-card text-warning shadow-sm">
                       <AlertCircle className="h-4 w-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0F172A]">You forgot to bill {formatCurrency(missedBillingAmount, currencyCode)}</p>
-                      <p className="mt-1 text-sm text-[#64748B]">
+                      <p className="text-sm font-semibold text-foreground">You forgot to bill {formatCurrency(missedBillingAmount, currencyCode)}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
                         Some service costs or add-ons are still outside the live invoice draft.
                       </p>
                       <div className="mt-3 space-y-2">
                         {missedBillingRows.map((row) => (
                           <div
                             key={row.label}
-                            className="flex items-center justify-between rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-3 py-2 text-sm"
+                            className="flex items-center justify-between rounded-card border border-border bg-card px-3 py-2 text-sm"
                           >
-                            <span className="text-[#64748B]">{row.label}</span>
-                            <span className="font-medium text-[#0F172A]">{formatCurrency(row.value, currencyCode)}</span>
+                            <span className="text-muted-foreground">{row.label}</span>
+                            <span className="font-medium text-foreground">{formatCurrency(row.value, currencyCode)}</span>
                           </div>
                         ))}
                       </div>
@@ -837,17 +837,17 @@ export default function ProjectDetailPage() {
                   </div>
                 </div>
               ) : (
-                <div className="rounded-md border border-[#BBF7D0] bg-[#F0FDF4] p-4 shadow-sm">
-                  <p className="text-sm font-semibold text-[#0F172A]">Billing coverage looks clean</p>
-                  <p className="mt-1 text-sm text-[#64748B]">
+                <div className="rounded-md border border-success/10 bg-success/10 p-4 shadow-sm">
+                  <p className="text-sm font-semibold text-foreground">Billing coverage looks clean</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     Billable services and selected add-ons are flowing into the invoice draft automatically.
                   </p>
                 </div>
               )}
 
               {invoiceSuggestions.length > 0 ? (
-                <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Smart Suggestions</p>
+                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Smart Suggestions</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {invoiceSuggestions.map((suggestion) => (
                       <Button
@@ -866,12 +866,12 @@ export default function ProjectDetailPage() {
               ) : null}
             </div>
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm">
               {!liveInvoice ? (
-                <div className="rounded-md border border-dashed border-[#D7E3EA] bg-[#F8FAFC] px-6 py-12 text-center">
-                  <FileText className="mx-auto h-8 w-8 text-[#94A3B8]" />
-                  <h3 className="mt-4 text-lg font-semibold text-[#0F172A]">Invoice draft is being prepared</h3>
-                  <p className="mt-2 text-sm text-[#64748B]">
+                <div className="rounded-md border border-dashed border-border bg-background px-6 py-12 text-center">
+                  <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
+                  <h3 className="mt-4 text-lg font-semibold text-foreground">Invoice draft is being prepared</h3>
+                  <p className="mt-2 text-sm text-muted-foreground">
                     Link this deal to a proposal and the invoice preview will appear here automatically.
                   </p>
                 </div>
@@ -879,42 +879,42 @@ export default function ProjectDetailPage() {
                 <>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-[#0F172A]">{readText(liveInvoice.invoiceNumber) || "Draft invoice"}</p>
-                      <p className="mt-1 text-xs text-[#64748B]">
+                      <p className="text-sm font-semibold text-foreground">{readText(liveInvoice.invoiceNumber) || "Draft invoice"}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {isWonDeal ? "Final values are locked and ready for customer review." : "Updates as deal services and add-ons change."}
                       </p>
                     </div>
-                    <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#334155]">
+                    <Badge className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
                       {formatCurrency(liveInvoiceTotal, currencyCode)}
                     </Badge>
                   </div>
 
-                  <div className="mt-4 overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)]">
+                  <div className="mt-4 overflow-hidden rounded-md border border-border">
                     <table className="w-full">
                       <thead>
-                        <tr className="border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]">
-                          <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Line Item</th>
-                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Qty</th>
-                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Rate</th>
-                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Amount</th>
+                        <tr className="border-b border-border bg-background">
+                          <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Line Item</th>
+                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Qty</th>
+                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Rate</th>
+                          <th className="px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Amount</th>
                         </tr>
                       </thead>
                       <tbody>
                         {liveInvoiceItems.map((item, index) => (
-                          <tr key={`${readText(item.description)}-${index}`} className="border-b border-[rgba(15,23,42,0.06)] last:border-b-0">
+                          <tr key={`${readText(item.description)}-${index}`} className="border-b border-border last:border-b-0">
                             <td className="px-3 py-3">
-                              <p className="text-sm font-medium text-[#0F172A]">{readText(item.description) || "Line item"}</p>
+                              <p className="text-sm font-medium text-foreground">{readText(item.description) || "Line item"}</p>
                             </td>
-                            <td className="px-3 py-3 text-right text-sm text-[#475569]">{toNumber(item.quantity).toFixed(2)}</td>
-                            <td className="px-3 py-3 text-right text-sm text-[#475569]">{formatCurrency(toNumber(item.unitPrice), currencyCode)}</td>
-                            <td className="px-3 py-3 text-right text-sm font-medium text-[#0F172A]">{formatCurrency(toNumber(item.amount), currencyCode)}</td>
+                            <td className="px-3 py-3 text-right text-sm text-muted-foreground">{toNumber(item.quantity).toFixed(2)}</td>
+                            <td className="px-3 py-3 text-right text-sm text-muted-foreground">{formatCurrency(toNumber(item.unitPrice), currencyCode)}</td>
+                            <td className="px-3 py-3 text-right text-sm font-medium text-foreground">{formatCurrency(toNumber(item.amount), currencyCode)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
 
-                  <div className="mt-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm">
+                  <div className="mt-4 rounded-md border border-border bg-background p-4 shadow-sm">
                     <DetailRow label="Subtotal" value={formatCurrency(liveInvoiceSubtotal, currencyCode)} />
                     <DetailRow
                       label={liveInvoiceTaxRate > 0 ? `Taxes (${liveInvoiceTaxRate.toFixed(1)}%)` : "Taxes"}
@@ -932,59 +932,59 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={tasksRef}>
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-[#0F172A]">Sales Execution</CardTitle>
-            <p className="text-sm text-[#64748B]">
+            <CardTitle className="text-lg font-semibold text-foreground">Sales Execution</CardTitle>
+            <p className="text-sm text-muted-foreground">
               Ownership, demo readiness, proposal checkpoints, and next steps for this deal.
             </p>
           </CardHeader>
           <CardContent className="grid gap-4 xl:grid-cols-[1.1fr,0.9fr]">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+              <div className="rounded-md border border-border bg-background p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   <Users className="h-3.5 w-3.5" />
                   Sales Owner
                 </div>
-                <p className="mt-2 text-lg font-semibold text-[#0F172A]">{salesOwnerSummary}</p>
-                <p className="mt-1 text-xs text-[#64748B]">Keep one clear owner accountable for the next action.</p>
+                <p className="mt-2 text-lg font-semibold text-foreground">{salesOwnerSummary}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Keep one clear owner accountable for the next action.</p>
               </div>
 
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 shadow-sm">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+              <div className="rounded-md border border-border bg-background p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   <HardHat className="h-3.5 w-3.5" />
                   Deal Status
                 </div>
-                <p className="mt-2 text-lg font-semibold text-[#0F172A]">{workStatus}</p>
-                <p className="mt-1 text-xs text-[#64748B]">
+                <p className="mt-2 text-lg font-semibold text-foreground">{workStatus}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
                   {readText(project.nextStep) || "Update the next action before the next customer touch."}
                 </p>
               </div>
 
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+              <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   <ShieldEllipsis className="h-3.5 w-3.5" />
                   Proposal
                 </div>
-                <div className="mt-3 inline-flex rounded-md border border-[#B2F5EA] bg-[#F0FDFA] px-2.5 py-1 text-xs font-medium text-[#0F766E]">
+                <div className="mt-3 inline-flex rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-brand-active">
                   {readText(project.quote?.status) || "Not created"}
                 </div>
-                <div className="mt-4 space-y-2 text-sm text-[#475569]">
+                <div className="mt-4 space-y-2 text-sm text-muted-foreground">
                   <DetailRow label="Proposal" value={readText(project.quote?.quoteNumber) || "Not created"} />
                   <DetailRow label="Sent" value={formatTimelineDate(readText((project.quote as any)?.sentAt))} />
                   <DetailRow label="Status" value={readText(project.quote?.status) || "Not captured"} />
                 </div>
               </div>
 
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">
+              <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Success Readiness
                 </div>
                 <div className={cn("mt-3 inline-flex rounded-md border px-2.5 py-1 text-xs font-medium", getIndicatorToneClasses(insurance.tone))}>
                   {subscriptions.length ? "Subscription prepared" : "Waiting for win"}
                 </div>
-                <div className="mt-4 space-y-2 text-sm text-[#475569]">
+                <div className="mt-4 space-y-2 text-sm text-muted-foreground">
                   <DetailRow label="Subscription" value={subscriptions[0] ? readText(subscriptions[0].planName) || "Roofer CRM" : "Not created"} />
                   <DetailRow label="Invoice" value={liveInvoice ? readText(liveInvoice.invoiceNumber) || "Draft" : "Not created"} />
                   <DetailRow label="Status" value={subscriptions[0] ? readText(subscriptions[0].status) : "Not active"} />
@@ -992,8 +992,8 @@ export default function ProjectDetailPage() {
               </div>
             </div>
 
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-              <h3 className="text-sm font-semibold text-[#0F172A]">Deal Snapshot</h3>
+            <div className="rounded-card border border-border bg-card p-4 shadow-sm">
+              <h3 className="text-sm font-semibold text-foreground">Deal Snapshot</h3>
               <div className="mt-4 space-y-1">
                 <DetailRow label="Start Date" value={formatTimelineDate(startDate)} />
                 <DetailRow label="Close Date" value={formatTimelineDate(dueDate)} />
@@ -1003,19 +1003,19 @@ export default function ProjectDetailPage() {
                 <DetailRow label="Value" value={formatCurrency(contractValue, currencyCode)} />
               </div>
 
-              <div className="mt-5 rounded-md border border-[#E0F2FE] bg-[#F0F9FF] p-4">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0E7490]">Overview</p>
-                <p className="mt-2 text-sm text-[#0F172A]">
+              <div className="mt-5 rounded-md border border-info/10 bg-info/10 p-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-active">Overview</p>
+                <p className="mt-2 text-sm text-foreground">
                   Current next step: <span className="font-semibold">{readText(project.nextStep) || getNextAction(project)}</span>.
                 </p>
               </div>
 
               {members.length > 0 ? (
                 <div className="mt-5">
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#64748B]">Assigned Team</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Assigned Team</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {members.slice(0, 8).map((member) => (
-                      <Badge key={readText(member.id) || getMemberName(member)} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#334155]">
+                      <Badge key={readText(member.id) || getMemberName(member)} className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
                         {getMemberName(member)}
                       </Badge>
                     ))}
@@ -1028,16 +1028,16 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={filesRef}>
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div>
-                <CardTitle className="text-lg font-semibold text-[#0F172A]">Tasks</CardTitle>
-                <p className="mt-1 text-sm text-[#64748B]">
+                <CardTitle className="text-lg font-semibold text-foreground">Tasks</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
                   Sales work items for follow-up, demos, proposals, onboarding, and renewals.
                 </p>
               </div>
-              <Button className="rounded-md bg-[#0E7490] hover:bg-[#155E75]" onClick={() => setShowAddTask(true)}>
+              <Button className="rounded-md bg-brand-active hover:bg-success" onClick={() => setShowAddTask(true)}>
                 <Plus className="mr-2 h-4 w-4" />
                 Add Task
               </Button>
@@ -1050,7 +1050,7 @@ export default function ProjectDetailPage() {
                   key={suggestion}
                   type="button"
                   onClick={() => setNewTask((current) => ({ ...current, title: suggestion }))}
-                  className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#334155] transition hover:border-[#BAE6FD] hover:bg-[#F0F9FF]"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition hover:border-info/10 hover:bg-info/10"
                 >
                   {suggestion}
                 </button>
@@ -1068,22 +1068,22 @@ export default function ProjectDetailPage() {
             </div>
 
             {loadingTasks ? (
-              <div className="flex items-center justify-center py-12 text-sm text-[#64748B]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0E7490]" />
+              <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-brand-active" />
                 Loading tasks...
               </div>
             ) : displayTasks.length === 0 ? (
-              <div className="rounded-md border border-dashed border-[#D7E3EA] bg-[#F8FAFC] px-6 py-14 text-center">
-                <CheckSquare className="mx-auto h-8 w-8 text-[#94A3B8]" />
-                <h3 className="mt-4 text-lg font-semibold text-[#0F172A]">No tasks on this deal yet</h3>
-                <p className="mt-2 text-sm text-[#64748B]">
+              <div className="rounded-md border border-dashed border-border bg-background px-6 py-14 text-center">
+                <CheckSquare className="mx-auto h-8 w-8 text-muted-foreground" />
+                <h3 className="mt-4 text-lg font-semibold text-foreground">No tasks on this deal yet</h3>
+                <p className="mt-2 text-sm text-muted-foreground">
                   Start with a follow-up, demo preparation, proposal reminder, or onboarding task.
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 {displayTasks.map((task, index) => (
-                  <div key={readText(task.id) || `${task.normalizedTitle}-${index}`} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+                  <div key={readText(task.id) || `${task.normalizedTitle}-${index}`} className="rounded-card border border-border bg-card p-4 shadow-sm">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1094,24 +1094,24 @@ export default function ProjectDetailPage() {
                             {readText(task.priority) || "Medium"}
                           </Badge>
                         </div>
-                        <h3 className="mt-3 text-base font-semibold text-[#0F172A]">{task.normalizedTitle}</h3>
+                        <h3 className="mt-3 text-base font-semibold text-foreground">{task.normalizedTitle}</h3>
                         {readText(task.description) ? (
-                          <p className="mt-1 text-sm text-[#64748B]">{readText(task.description)}</p>
+                          <p className="mt-1 text-sm text-muted-foreground">{readText(task.description)}</p>
                         ) : null}
                       </div>
 
-                      <div className="grid gap-2 text-sm text-[#475569] sm:grid-cols-3 lg:min-w-[360px]">
-                        <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Due</p>
-                          <p className="mt-1 font-medium text-[#0F172A]">{formatTimelineDate(readText(task.dueDate))}</p>
+                      <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-3 lg:min-w-[360px]">
+                        <div className="rounded-md border border-border bg-background px-3 py-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Due</p>
+                          <p className="mt-1 font-medium text-foreground">{formatTimelineDate(readText(task.dueDate))}</p>
                         </div>
-                        <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Assignee</p>
-                          <p className="mt-1 font-medium text-[#0F172A]">{getAssigneeLabel(task)}</p>
+                        <div className="rounded-md border border-border bg-background px-3 py-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Assignee</p>
+                          <p className="mt-1 font-medium text-foreground">{getAssigneeLabel(task)}</p>
                         </div>
-                        <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B]">Relative</p>
-                          <p className="mt-1 font-medium text-[#0F172A]">{formatRelativeTimeline(readText(task.dueDate))}</p>
+                        <div className="rounded-md border border-border bg-background px-3 py-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Relative</p>
+                          <p className="mt-1 font-medium text-foreground">{formatRelativeTimeline(readText(task.dueDate))}</p>
                         </div>
                       </div>
                     </div>
@@ -1124,49 +1124,49 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={timelineRef}>
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-[#0F172A]">Files</CardTitle>
-            <p className="text-sm text-[#64748B]">
+            <CardTitle className="text-lg font-semibold text-foreground">Files</CardTitle>
+            <p className="text-sm text-muted-foreground">
               Documents connected to this deal, including proposals, contracts, onboarding files, and billing records.
             </p>
           </CardHeader>
           <CardContent>
             {loadingFiles ? (
-              <div className="flex items-center justify-center py-12 text-sm text-[#64748B]">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#0E7490]" />
+              <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-brand-active" />
                 Loading deal files...
               </div>
             ) : (
               <div className="grid gap-4 xl:grid-cols-2">
                 {groupedFiles.map((group) => (
-                  <div key={group.key} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+                  <div key={group.key} className="rounded-card border border-border bg-card p-4 shadow-sm">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-base font-semibold text-[#0F172A]">{getCategoryGroupLabel(group.key)}</h3>
-                        <p className="mt-1 text-sm text-[#64748B]">{group.items.length} file{group.items.length === 1 ? "" : "s"}</p>
+                        <h3 className="text-base font-semibold text-foreground">{getCategoryGroupLabel(group.key)}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">{group.items.length} file{group.items.length === 1 ? "" : "s"}</p>
                       </div>
-                      <Badge className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#334155]">
+                      <Badge className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">
                         {group.label}
                       </Badge>
                     </div>
 
                     <div className="mt-4 space-y-3">
                       {group.items.length === 0 ? (
-                        <div className="rounded-md border border-dashed border-[#D7E3EA] bg-[#F8FAFC] px-3 py-5 text-center text-sm text-[#94A3B8]">
+                        <div className="rounded-md border border-dashed border-border bg-background px-3 py-5 text-center text-sm text-muted-foreground">
                           No {group.label.toLowerCase()} files yet
                         </div>
                       ) : (
                         group.items.map((item) => (
-                          <div key={item.id} className="flex items-start justify-between gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-3">
+                          <div key={item.id} className="flex items-start justify-between gap-3 rounded-md border border-border bg-background p-3">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <div className="flex h-9 w-9 items-center justify-center rounded-md bg-white text-[#0E7490] shadow-sm">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-md bg-card text-brand-active shadow-sm">
                                   <FileText className="h-4 w-4" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-[#0F172A]">{item.title}</p>
-                                  <p className="text-xs text-[#64748B]">
+                                  <p className="truncate text-sm font-semibold text-foreground">{item.title}</p>
+                                  <p className="text-xs text-muted-foreground">
                                     {item.sourceLabel} • {item.dateLabel}
                                   </p>
                                 </div>
@@ -1178,7 +1178,7 @@ export default function ProjectDetailPage() {
                                 href={item.href}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-2 text-[#0E7490] transition hover:bg-[#F0F9FF]"
+                                className="rounded-card border border-border bg-card p-2 text-brand-active transition hover:bg-info/10"
                               >
                                 <Download className="h-4 w-4" />
                               </a>
@@ -1194,10 +1194,10 @@ export default function ProjectDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-md border-[rgba(15,23,42,0.08)] shadow-sm hover:shadow-lg transition-all">
+        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-[#0F172A]">Activity Timeline</CardTitle>
-            <p className="text-sm text-[#64748B]">
+            <CardTitle className="text-lg font-semibold text-foreground">Activity Timeline</CardTitle>
+            <p className="text-sm text-muted-foreground">
               A running history of updates, task changes, and activity around this deal.
             </p>
           </CardHeader>
@@ -1209,7 +1209,7 @@ export default function ProjectDetailPage() {
       </div>
 
       {isMobile ? (
-        <div className="fixed inset-x-4 bottom-4 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-[rgba(15,23,42,0.08)] bg-white/95 p-2 shadow-2xl backdrop-blur">
+        <div className="fixed inset-x-4 bottom-4 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-border bg-card p-2 shadow-panel backdrop-blur">
           <Button
             type="button"
             variant="outline"
@@ -1230,7 +1230,7 @@ export default function ProjectDetailPage() {
           </Button>
           <Button
             type="button"
-            className="rounded-xl bg-[#0E7490] hover:bg-[#155E75]"
+            className="rounded-xl bg-brand-active hover:bg-success"
             onClick={() => navigate(`/filemanager?projectId=${encodeURIComponent(id || "")}`)}
           >
             <Download className="mr-1.5 h-4 w-4" />
@@ -1255,7 +1255,7 @@ export default function ProjectDetailPage() {
                   key={suggestion}
                   type="button"
                   onClick={() => setNewTask((current) => ({ ...current, title: suggestion }))}
-                  className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#334155] transition hover:border-[#BAE6FD] hover:bg-[#F0F9FF]"
+                  className="rounded-md border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition hover:border-info/10 hover:bg-info/10"
                 >
                   {suggestion}
                 </button>
@@ -1362,7 +1362,7 @@ export default function ProjectDetailPage() {
               Cancel
             </Button>
             <Button
-              className="rounded-md bg-[#0E7490] hover:bg-[#155E75]"
+              className="rounded-md bg-brand-active hover:bg-success"
               onClick={handleCreateTask}
               disabled={creatingTask || !newTask.title.trim()}
             >

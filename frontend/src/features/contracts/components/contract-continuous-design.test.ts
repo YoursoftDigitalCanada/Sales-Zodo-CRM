@@ -4,7 +4,7 @@ import { designToEditorDocument, editorDocumentToDesign } from "./contract-conti
 
 const emptyDesign = {
   version: 1 as const,
-  theme: { accentColor: "#0f766e", fontFamily: "helvetica" as const, pageSize: "A4" as const, showLogo: true },
+  theme: { accentColor: "hsl(var(--brand-active))", fontFamily: "helvetica" as const, pageSize: "A4" as const, showLogo: true },
   sections: [],
 };
 

@@ -31,7 +31,7 @@ import { resolveNotificationTarget } from "@/features/notifications/utils/notifi
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 
 function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>;
+  return <section className={`rounded-card border border-border bg-card p-4 shadow-sm ${className}`}>{children}</section>;
 }
 
 function Stat({ label, value, icon: Icon }: { label: string; value: number | string; icon: any }) {
@@ -39,10 +39,10 @@ function Stat({ label, value, icon: Icon }: { label: string; value: number | str
     <Panel>
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-950">{value}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
         </div>
-        <Icon className="h-5 w-5 text-cyan-600" />
+        <Icon className="h-5 w-5 text-info" />
       </div>
     </Panel>
   );
@@ -50,7 +50,7 @@ function Stat({ label, value, icon: Icon }: { label: string; value: number | str
 
 function statusBadge(status: string) {
   const value = String(status || "").toUpperCase();
-  if (value === "SUCCESS" || value === "SENT") return <Badge className="bg-emerald-600">{value}</Badge>;
+  if (value === "SUCCESS" || value === "SENT") return <Badge className="bg-success">{value}</Badge>;
   if (value === "FAILED") return <Badge variant="destructive">{value}</Badge>;
   if (value === "SKIPPED" || value === "CANCELLED") return <Badge variant="secondary">{value}</Badge>;
   return <Badge variant="outline">{value || "ACTIVE"}</Badge>;
@@ -165,13 +165,13 @@ export default function AutomationPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
+    <main className="page-shell">
       <div className="mx-auto max-w-7xl space-y-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-sm font-medium text-cyan-700"><Zap className="h-4 w-4" /> Settings</div>
-            <h1 className="text-2xl font-semibold text-slate-950">Sales Automation</h1>
-            <p className="text-sm text-slate-500">Tenant-safe rules, reminder schedules, and automation run logs for sales operations.</p>
+            <div className="flex items-center gap-2 text-sm font-medium text-info"><Zap className="h-4 w-4" /> Settings</div>
+            <h1 className="crm-toolbar-title">Sales Automation</h1>
+            <p className="text-sm text-muted-foreground">Tenant-safe rules, reminder schedules, and automation run logs for sales operations.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
@@ -179,8 +179,8 @@ export default function AutomationPage() {
           </div>
         </div>
 
-        {loadError && <p role="alert" className="text-sm text-rose-700">{loadError}</p>}
-        {loading && <p role="status" className="text-sm text-slate-500">Loading automation...</p>}
+        {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
+        {loading && <p role="status" className="text-sm text-muted-foreground">Loading automation...</p>}
         <div className="grid gap-3 md:grid-cols-4">
           <Stat label="Active Rules" value={loading ? "..." : stats.activeRules} icon={Settings2} />
           <Stat label="Scheduled Reminders" value={loading ? "..." : stats.scheduled} icon={Bell} />
@@ -200,33 +200,33 @@ export default function AutomationPage() {
 
           <TabsContent value="overview">
             <Panel>
-              <h2 className="mb-3 text-base font-semibold text-slate-950">Recent Automation Activity</h2>
+              <h2 className="mb-3 text-base font-semibold text-foreground">Recent Automation Activity</h2>
               <RunsTable rows={runs.slice(0, 8)} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} />
             </Panel>
           </TabsContent>
 
           <TabsContent value="rules">
             <Panel>
-              <h2 className="mb-3 text-base font-semibold text-slate-950">Rules</h2>
+              <h2 className="mb-3 text-base font-semibold text-foreground">Rules</h2>
               <Table>
                 <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Trigger</TableHead><TableHead>Actions</TableHead><TableHead>Priority</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
                 <TableBody>{rules.map((rule) => (
                   <TableRow key={rule.id}>
-                    <TableCell><p className="font-medium">{rule.name}</p><p className="text-xs text-slate-500">{rule.description}</p></TableCell>
+                    <TableCell><p className="font-medium">{rule.name}</p><p className="text-xs text-muted-foreground">{rule.description}</p></TableCell>
                     <TableCell className="font-mono text-xs">{rule.triggerType}</TableCell>
                     <TableCell>{Array.isArray(rule.actions) ? rule.actions.length : 0}</TableCell>
                     <TableCell>{rule.priority}</TableCell>
-                    <TableCell>{rule.isActive ? <Badge className="bg-emerald-600">ACTIVE</Badge> : <Badge variant="secondary">DISABLED</Badge>}</TableCell>
+                    <TableCell>{rule.isActive ? <Badge className="bg-success">ACTIVE</Badge> : <Badge variant="secondary">DISABLED</Badge>}</TableCell>
                     <TableCell>{canUpdate ? <Button variant="ghost" size="sm" onClick={() => toggleRule(rule)}>{rule.isActive ? <ToggleRight className="mr-1 h-4 w-4" /> : <ToggleLeft className="mr-1 h-4 w-4" />}{rule.isActive ? "Disable" : "Enable"}</Button> : "-"}</TableCell>
                   </TableRow>
-                ))}{!loading && !loadError && rules.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-slate-500">No automation rules.</TableCell></TableRow>}</TableBody>
+                ))}{!loading && !loadError && rules.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No automation rules.</TableCell></TableRow>}</TableBody>
               </Table>
             </Panel>
           </TabsContent>
 
           <TabsContent value="reminders">
             <Panel>
-              <h2 className="mb-3 text-base font-semibold text-slate-950">Scheduled Reminders</h2>
+              <h2 className="mb-3 text-base font-semibold text-foreground">Scheduled Reminders</h2>
               <Table>
                 <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Type</TableHead><TableHead>Entity</TableHead><TableHead>Channel</TableHead><TableHead>Status</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
                 <TableBody>{reminders.map((reminder) => (
@@ -243,7 +243,7 @@ export default function AutomationPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}{!loading && !loadError && reminders.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-slate-500">No reminders.</TableCell></TableRow>}</TableBody>
+                ))}{!loading && !loadError && reminders.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No reminders.</TableCell></TableRow>}</TableBody>
               </Table>
             </Panel>
           </TabsContent>
@@ -251,8 +251,8 @@ export default function AutomationPage() {
           <TabsContent value="runs"><Panel><RunsTable rows={runs} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} /></Panel></TabsContent>
           <TabsContent value="defaults">
             <Panel>
-              <h2 className="mb-2 text-base font-semibold text-slate-950">Default Sales Automation Templates</h2>
-              <p className="mb-4 text-sm text-slate-500">Install or repair the standard lead, proposal, invoice, payment, document, and bookkeeping automations for this tenant.</p>
+              <h2 className="mb-2 text-base font-semibold text-foreground">Default Sales Automation Templates</h2>
+              <p className="mb-4 text-sm text-muted-foreground">Install or repair the standard lead, proposal, invoice, payment, document, and bookkeeping automations for this tenant.</p>
               {canRun && <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>}
             </Panel>
           </TabsContent>
@@ -329,14 +329,14 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">Investigate provider delivery and existing CRM records before resolving uncertain effects or requeuing events.</p>
+        <p className="text-sm text-body-text">Investigate provider delivery and existing CRM records before resolving uncertain effects or requeuing events.</p>
         <Button variant="outline" onClick={load} disabled={loading || busy}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
       </div>
-      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Panel>
-        <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-slate-950"><AlertTriangle className="h-4 w-4 text-amber-600" />Needs Review</h2>
-        <p className="mb-3 text-sm text-slate-500">An external action may already have happened. Do not retry until its outcome is verified.</p>
-        {loading ? <p className="text-sm text-slate-500">Loading repair queue...</p> : reviewKeys.length === 0 ? <p className="text-sm text-slate-500">No uncertain side effects.</p> : (
+        <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-foreground"><AlertTriangle className="h-4 w-4 text-warning" />Needs Review</h2>
+        <p className="mb-3 text-sm text-muted-foreground">An external action may already have happened. Do not retry until its outcome is verified.</p>
+        {loading ? <p className="text-sm text-muted-foreground">Loading repair queue...</p> : reviewKeys.length === 0 ? <p className="text-sm text-muted-foreground">No uncertain side effects.</p> : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead>Updated</TableHead><TableHead>Event</TableHead><TableHead>Record</TableHead><TableHead>Action</TableHead><TableHead>Error</TableHead><TableHead>Review</TableHead></TableRow></TableHeader>
@@ -346,7 +346,7 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
                   <TableCell className="font-mono text-xs">{key.eventName || "-"}</TableCell>
                   <TableCell className="max-w-48 break-all text-xs">{key.entityType || "-"} · {key.entityId || "-"}</TableCell>
                   <TableCell className="font-mono text-xs">{key.actionType}</TableCell>
-                  <TableCell className="max-w-xs break-words text-xs text-rose-700">{key.error || "Outcome uncertain"}</TableCell>
+                  <TableCell className="max-w-xs break-words text-xs text-destructive">{key.error || "Outcome uncertain"}</TableCell>
                   <TableCell><Button size="sm" variant="outline" disabled={!canRun} onClick={() => setReviewTarget(key)}>Review</Button></TableCell>
                 </TableRow>
               ))}</TableBody>
@@ -355,9 +355,9 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
         )}
       </Panel>
       <Panel>
-        <h2 className="mb-1 text-base font-semibold text-slate-950">Failed Events</h2>
-        <p className="mb-3 text-sm text-slate-500">Requeue only after resolving any related uncertain side effect above.</p>
-        {loading ? <p className="text-sm text-slate-500">Loading failed events...</p> : failedEvents.length === 0 ? <p className="text-sm text-slate-500">No failed events.</p> : (
+        <h2 className="mb-1 text-base font-semibold text-foreground">Failed Events</h2>
+        <p className="mb-3 text-sm text-muted-foreground">Requeue only after resolving any related uncertain side effect above.</p>
+        {loading ? <p className="text-sm text-muted-foreground">Loading failed events...</p> : failedEvents.length === 0 ? <p className="text-sm text-muted-foreground">No failed events.</p> : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader><TableRow><TableHead>Updated</TableHead><TableHead>Event</TableHead><TableHead>Record</TableHead><TableHead>Attempts</TableHead><TableHead>Error</TableHead><TableHead>Action</TableHead></TableRow></TableHeader>
@@ -367,7 +367,7 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
                   <TableCell className="font-mono text-xs">{event.eventName}</TableCell>
                   <TableCell className="max-w-48 break-all text-xs">{event.entityType} · {event.entityId}</TableCell>
                   <TableCell>{event.attemptCount}/{event.maxAttempts}</TableCell>
-                  <TableCell className="max-w-xs break-words text-xs text-rose-700">{event.lastError || "-"}</TableCell>
+                  <TableCell className="max-w-xs break-words text-xs text-destructive">{event.lastError || "-"}</TableCell>
                   <TableCell><Button size="sm" variant="outline" disabled={!canRun} onClick={() => setRetryTarget(event)}><RotateCcw className="mr-1 h-4 w-4" />Requeue</Button></TableCell>
                 </TableRow>
               ))}</TableBody>
@@ -383,12 +383,12 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
             <DialogDescription>Check the provider and CRM records independently. Record what you found; this step never sends the action again.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 text-sm">
-            <p className="break-all text-slate-600">{reviewTarget?.eventName} · {reviewTarget?.entityType} · {reviewTarget?.entityId} · {reviewTarget?.actionType}</p>
+            <p className="break-all text-body-text">{reviewTarget?.eventName} · {reviewTarget?.entityType} · {reviewTarget?.entityId} · {reviewTarget?.actionType}</p>
             <label className="flex items-start gap-2"><input type="radio" name="review-resolution" checked={resolution === "CONFIRMED_COMPLETED"} onChange={() => setResolution("CONFIRMED_COMPLETED")} /> <span>Confirmed completed. Block duplicate execution.</span></label>
             <label className="flex items-start gap-2"><input type="radio" name="review-resolution" checked={resolution === "CONFIRMED_NOT_EXECUTED"} onChange={() => setResolution("CONFIRMED_NOT_EXECUTED")} /> <span>Confirmed not executed. Permit a later retry.</span></label>
             <label htmlFor="review-evidence" className="block font-medium">Evidence</label>
             <Textarea id="review-evidence" value={evidence} onChange={(event) => setEvidence(event.target.value)} maxLength={2000} placeholder="Provider message ID, delivery log, or CRM record checked (do not paste credentials)" />
-            <p className="text-xs text-slate-500">20-2000 characters. The decision and evidence are recorded in the audit log.</p>
+            <p className="text-xs text-muted-foreground">20-2000 characters. The decision and evidence are recorded in the audit log.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeReview} disabled={busy}>Cancel</Button>
@@ -403,7 +403,7 @@ function RepairPanel({ canRun }: { canRun: boolean }) {
             <DialogTitle>Requeue failed event?</DialogTitle>
             <DialogDescription>Processing may create tasks, emails, or other side effects. Verify no related action is still awaiting review before continuing.</DialogDescription>
           </DialogHeader>
-          <p className="break-all text-sm text-slate-600">{retryTarget?.eventName} · {retryTarget?.entityType} · {retryTarget?.entityId}</p>
+          <p className="break-all text-sm text-body-text">{retryTarget?.eventName} · {retryTarget?.entityType} · {retryTarget?.entityId}</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRetryTarget(null)} disabled={busy}>Cancel</Button>
             <Button onClick={retryEvent} disabled={busy}>Requeue Event</Button>
@@ -429,8 +429,8 @@ function RunsTable({ rows, onOpen, onRetry, canRetry, loading, hasError }: { row
             <TableCell className="font-mono text-xs">{run.triggerType}</TableCell>
             <TableCell>{run.entityType} · {run.entityId}</TableCell>
             <TableCell>{statusBadge(run.status)}</TableCell>
-            <TableCell className="max-w-xs truncate text-xs text-slate-600">{actionSummary(run)}</TableCell>
-            <TableCell className="max-w-md truncate text-xs text-rose-600">{run.error || "-"}</TableCell>
+            <TableCell className="max-w-xs truncate text-xs text-body-text">{actionSummary(run)}</TableCell>
+            <TableCell className="max-w-md truncate text-xs text-destructive">{run.error || "-"}</TableCell>
             <TableCell>
               <div className="flex flex-wrap gap-1">
                 {target ? <Button variant="ghost" size="sm" onClick={() => onOpen(target)}>Open</Button> : null}
@@ -440,7 +440,7 @@ function RunsTable({ rows, onOpen, onRetry, canRetry, loading, hasError }: { row
             </TableCell>
           </TableRow>
         );
-      })}{!loading && !hasError && rows.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-slate-500">No automation runs.</TableCell></TableRow>}</TableBody>
+      })}{!loading && !hasError && rows.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">No automation runs.</TableCell></TableRow>}</TableBody>
     </Table>
   );
 }

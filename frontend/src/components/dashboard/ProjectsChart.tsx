@@ -72,9 +72,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-[#1a1a2e] border border-[rgba(15,23,42,0.06)] rounded-md p-4 card-shadow"
+        className="bg-foreground border border-border rounded-md p-4 shadow-card"
       >
-        <p className="text-[#6637F4] font-semibold mb-3 text-sm">{label} {new Date().getFullYear()}</p>
+        <p className="text-primary font-semibold mb-3 text-sm">{label} {new Date().getFullYear()}</p>
         <div className="space-y-2">
           {payload.map((entry: any, index: number) => (
             <div key={index} className="flex items-center justify-between gap-6">
@@ -83,9 +83,9 @@ const CustomTooltip = ({ active, payload, label }: any) => {
                   className="w-3 h-3 rounded-full"
                   style={{ backgroundColor: entry.color }}
                 />
-                <span className="text-[#475569] text-xs">{entry.name}</span>
+                <span className="text-muted-foreground text-xs">{entry.name}</span>
               </div>
-              <span className="text-[#0F172A] font-semibold text-sm">
+              <span className="text-foreground font-semibold text-sm">
                 {entry.value}
               </span>
             </div>
@@ -112,19 +112,19 @@ const CustomLegend = ({ payload, activeLines, toggleLine }: any) => {
             className={cn(
               "flex items-center gap-2 px-3 py-1.5 rounded-md transition-all",
               isActive
-                ? "bg-white/5"
-                : "bg-white/5 opacity-50"
+                ? "bg-subtle"
+                : "bg-subtle opacity-50"
             )}
           >
             <div
               className="w-3 h-3 rounded-full transition-all"
               style={{
-                backgroundColor: isActive ? entry.color : '#cbd5e1',
+                backgroundColor: isActive ? entry.color : 'hsl(var(--border))',
               }}
             />
             <span className={cn(
               "text-xs font-medium transition-colors",
-              isActive ? "text-[#0F172A]" : "text-[#475569]"
+              isActive ? "text-foreground" : "text-muted-foreground"
             )}>
               {entry.value}
             </span>
@@ -187,9 +187,9 @@ export function ProjectsChart() {
   ];
 
   const chartColors = {
-    projects: '#6637F4',
-    completed: '#01C44A',
-    pending: '#FF7B36',
+    projects: 'hsl(var(--primary))',
+    completed: 'hsl(var(--success))',
+    pending: 'hsl(var(--accent))',
   };
 
   const renderChart = () => {
@@ -202,9 +202,9 @@ export function ProjectsChart() {
       case 'bar':
         return (
           <BarChart {...commonProps}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-            <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Bar dataKey="projects" fill={chartColors.projects} radius={[4, 4, 0, 0]} name="Deals" />}
@@ -216,9 +216,9 @@ export function ProjectsChart() {
       case 'line':
         return (
           <LineChart {...commonProps}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-            <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Line type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} dot={{ fill: chartColors.projects, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.projects }} name="Deals" />}
@@ -244,9 +244,9 @@ export function ProjectsChart() {
                 <stop offset="95%" stopColor={chartColors.pending} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-            <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Area type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} fill="url(#colorProjects)" name="Deals" />}
@@ -261,24 +261,24 @@ export function ProjectsChart() {
   const lastUpdated = `Today at ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} ${now.getHours() >= 12 ? 'PM' : 'AM'}`;
 
   return (
-    <Card className="overflow-hidden border-none card-shadow bg-white/5">
+    <Card className="overflow-hidden border-none shadow-card bg-subtle">
       {/* Header */}
-      <div className="p-6 border-b border-[rgba(15,23,42,0.06)]">
+      <div className="p-6 border-b border-border">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-4">
-            <motion.div whileHover={{ rotate: 10 }} className="h-12 w-12 rounded-md bg-[#F1F5F9]/70 flex items-center justify-center">
-              <BarChart3 size={22} className="text-[#0F172A]" />
+            <motion.div whileHover={{ rotate: 10 }} className="h-12 w-12 rounded-md bg-subtle/70 flex items-center justify-center">
+              <BarChart3 size={22} className="text-foreground" />
             </motion.div>
             <div>
-              <h3 className="text-xl font-bold text-[#0F172A]">Deals Overview</h3>
-              <p className="text-sm text-[#475569]">Track pipeline performance</p>
+              <h3 className="text-xl font-bold text-foreground">Deals Overview</h3>
+              <p className="text-sm text-muted-foreground">Track pipeline performance</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center bg-white/5 rounded-md p-1">
+            <div className="flex items-center bg-subtle rounded-md p-1">
               {chartTypes.map((type) => (
-                <motion.button key={type.id} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setChartType(type.id)} className={cn("flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-all", chartType === type.id ? "bg-white/5 text-[#0F172A] shadow-sm" : "text-[#94A3B8] hover:text-[#0F172A]")}>
+                <motion.button key={type.id} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={() => setChartType(type.id)} className={cn("flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium transition-all", chartType === type.id ? "bg-subtle text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
                   <type.icon size={14} />
                   <span className="hidden sm:inline">{type.label}</span>
                 </motion.button>
@@ -286,20 +286,20 @@ export function ProjectsChart() {
             </div>
 
             <div className="relative">
-              <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="appearance-none bg-white/5 border-none rounded-lg px-4 py-2.5 pr-8 text-xs font-medium text-[#0F172A] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#6637F4]/20">
+              <select value={selectedPeriod} onChange={(e) => setSelectedPeriod(e.target.value)} className="appearance-none bg-subtle border-none rounded-lg px-4 py-2.5 pr-8 text-xs font-medium text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20">
                 {periods.map((period) => (<option key={period.id} value={period.id}>{period.label}</option>))}
               </select>
-              <Calendar size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#475569] pointer-events-none" />
+              <Calendar size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             </div>
 
             <div className="flex items-center gap-2">
-              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={handleRefresh} className="p-2.5 rounded-md bg-white/5 text-[#94A3B8] hover:text-[#6637F4] hover:bg-[#6637F4]/10 transition-all">
+              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} onClick={handleRefresh} className="p-2.5 rounded-md bg-subtle text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all">
                 <RefreshCw size={16} className={cn(isRefreshing && "animate-spin")} />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="p-2.5 rounded-md bg-white/5 text-[#94A3B8] hover:text-[#6637F4] hover:bg-[#6637F4]/10 transition-all">
+              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="p-2.5 rounded-md bg-subtle text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all">
                 <Download size={16} />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="p-2.5 rounded-md bg-white/5 text-[#94A3B8] hover:text-[#6637F4] hover:bg-[#6637F4]/10 transition-all">
+              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="p-2.5 rounded-md bg-subtle text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all">
                 <MoreHorizontal size={16} />
               </motion.button>
             </div>
@@ -309,10 +309,10 @@ export function ProjectsChart() {
         {/* Summary Stats */}
         <div className="grid grid-cols-3 gap-4 mt-6">
           {summaryStats.map((stat, index) => (
-            <motion.div key={index} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className={cn("p-4 rounded-lg border transition-all hover:shadow-md", stat.color === 'teal' && "bg-[#6637F4]/5 border-[#6637F4]/20", stat.color === 'gold' && "bg-[#D97706]/5 border-[#FBBF24]/20", stat.color === 'navy' && "bg-[#FF7B36]/5 border-[#FF7B36]/20")}>
-              <p className="text-xs text-[#94A3B8] mb-1">{stat.label}</p>
+            <motion.div key={index} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.1 }} className={cn("p-4 rounded-lg border transition-all hover:shadow-md", stat.color === 'teal' && "bg-primary/5 border-primary/20", stat.color === 'gold' && "bg-warning/5 border-warning/20", stat.color === 'navy' && "bg-accent/5 border-accent/20")}>
+              <p className="text-xs text-muted-foreground mb-1">{stat.label}</p>
               <div className="flex items-center justify-between">
-                <span className={cn("text-xl font-bold", stat.color === 'teal' && "text-[#6637F4]", stat.color === 'gold' && "text-[#D97706]", stat.color === 'navy' && "text-[#FF7B36]")}>{stat.value}</span>
+                <span className={cn("text-xl font-bold", stat.color === 'teal' && "text-primary", stat.color === 'gold' && "text-warning", stat.color === 'navy' && "text-accent")}>{stat.value}</span>
               </div>
             </motion.div>
           ))}
@@ -323,7 +323,7 @@ export function ProjectsChart() {
       <div className="p-6">
         {isLoading ? (
           <div className="h-[320px] w-full flex items-center justify-center">
-            <RefreshCw size={24} className="animate-spin text-[#94A3B8]" />
+            <RefreshCw size={24} className="animate-spin text-muted-foreground" />
           </div>
         ) : (
           <AnimatePresence mode="wait">
@@ -337,13 +337,13 @@ export function ProjectsChart() {
       </div>
 
       {/* Footer */}
-      <div className="px-6 py-4 bg-white/5/50 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="px-6 py-4 bg-subtle/50 border-t border-border">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-xs text-[#475569]">
-            Last updated: <span className="text-[#475569] font-medium">{lastUpdated}</span>
+          <p className="text-xs text-muted-foreground">
+            Last updated: <span className="text-muted-foreground font-medium">{lastUpdated}</span>
           </p>
           <div className="flex items-center gap-4">
-            <button className="text-xs text-[#6637F4] font-medium hover:underline flex items-center gap-1">
+            <button className="text-xs text-primary font-medium hover:underline flex items-center gap-1">
               View Detailed Report
               <ArrowUpRight size={12} />
             </button>

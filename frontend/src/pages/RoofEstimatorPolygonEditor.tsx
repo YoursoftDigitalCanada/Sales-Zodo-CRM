@@ -10,9 +10,9 @@ export default function RoofEstimatorPolygonEditor(): JSX.Element {
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#F8FAFC]">
+    <div className="flex h-screen overflow-hidden bg-background">
       <main className="flex-1 overflow-y-auto">
-        <div className="crm-module-header sticky top-0 z-30 flex min-h-[72px] items-center border-b border-[rgba(15,23,42,0.06)] bg-white/95 px-4 py-3 backdrop-blur lg:px-6">
+        <div className="crm-module-header sticky top-0 z-30 flex min-h-[72px] items-center border-b border-border bg-card px-4 py-3 backdrop-blur lg:px-6">
           <Button
             type="button"
             variant="outline"

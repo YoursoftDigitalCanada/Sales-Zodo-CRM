@@ -69,7 +69,7 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-[45] border-t border-[rgba(15,23,42,0.08)] bg-white/95 shadow-[0_-10px_30px_rgba(15,23,42,0.10)] backdrop-blur-xl md:hidden"
+      className="mobile-bottom-nav fixed inset-x-0 bottom-0 z-[45] border-t border-border bg-card shadow-[0_-10px_30px_hsl(var(--foreground)/0.10)] backdrop-blur-xl md:hidden"
       style={{ bottom: "var(--mobile-browser-bottom-offset, 0px)" }}
       aria-label="Primary mobile navigation"
     >
@@ -88,11 +88,11 @@ export function MobileBottomNav() {
               className={cn(
                 "flex min-h-[62px] flex-1 flex-col items-center justify-center rounded-2xl px-2 py-2 text-[11px] font-semibold transition-all duration-200",
                 active
-                  ? "bg-[#1E40AF] text-white shadow-[0_10px_24px_rgba(30,64,175,0.24)]"
-                  : "text-[#64748B] hover:bg-[#EFF6FF] hover:text-[#1E40AF]",
+                  ? "bg-primary text-primary-foreground shadow-[0_10px_24px_hsl(var(--primary)/0.28)]"
+                  : "text-muted-foreground hover:bg-brand-hover hover:text-brand-active",
               )}
             >
-              <Icon size={20} className={cn("mb-1.5", active ? "text-white" : "text-[#475569]")} />
+              <Icon size={20} className={cn("mb-1.5", active ? "text-primary-foreground" : "text-muted-foreground")} />
               <span className="text-center leading-tight">{item.label}</span>
             </Link>
           );

@@ -49,11 +49,11 @@ const transactionTypeOf = (row: BookkeepingRecord) => {
 };
 
 const statusTone: Record<string, string> = {
-  FINALIZED: "bg-emerald-100 text-emerald-700",
-  CATEGORIZED: "bg-sky-100 text-sky-700",
-  NEEDS_REVIEW: "bg-amber-100 text-amber-700",
-  SKIPPED: "bg-slate-100 text-slate-600",
-  PENDING: "bg-slate-100 text-slate-700",
+  FINALIZED: "bg-success text-success",
+  CATEGORIZED: "bg-info text-info",
+  NEEDS_REVIEW: "bg-warning text-warning",
+  SKIPPED: "bg-sunken text-body-text",
+  PENDING: "bg-sunken text-body-text",
 };
 
 const months = [
@@ -323,30 +323,30 @@ export function StatementImportPanel({
   const Icon = mode === "BANK" ? Landmark : CreditCard;
 
   return (
-    <section className="space-y-5 rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-5 shadow-sm">
+    <section className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#E0F2FE] text-[#0284C7]"><Icon className="h-5 w-5" /></div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info"><Icon className="h-5 w-5" /></div>
           <div>
-            <h2 className="text-lg font-semibold text-[#0F172A]">{mode === "BANK" ? "Bank Statements" : "Credit Card Statements"}</h2>
-            <p className="mt-1 max-w-2xl text-sm text-[#64748B]">
+            <h2 className="text-lg font-semibold text-foreground">{mode === "BANK" ? "Bank Statements" : "Credit Card Statements"}</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
               Upload a CSV, let AI classify income and spending, review the results, then post approved rows to the ledger.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div className="min-w-56 space-y-1">
-            <Label className="text-xs text-[#64748B]">Statement account</Label>
+            <Label className="text-xs text-muted-foreground">Statement account</Label>
             <Select value={accountId} onValueChange={setAccountId}>
               <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select account" /></SelectTrigger>
               <SelectContent>
                 {eligibleAccounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {!eligibleAccounts.length && <p className="text-xs text-amber-700">Create a {mode === "BANK" ? "bank" : "credit-card"} account in Accounts first.</p>}
+            {!eligibleAccounts.length && <p className="text-xs text-warning">Create a {mode === "BANK" ? "bank" : "credit-card"} account in Accounts first.</p>}
           </div>
           <div className="min-w-64 space-y-1">
-            <Label className="text-xs text-[#64748B]">{mode === "BANK" ? "Deposits appear as" : "Card charges appear as"}</Label>
+            <Label className="text-xs text-muted-foreground">{mode === "BANK" ? "Deposits appear as" : "Card charges appear as"}</Label>
             <Select value={directionSide} onValueChange={(value) => setDirectionSide(value as "DEBIT" | "CREDIT")}>
               <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select statement direction" /></SelectTrigger>
               <SelectContent>
@@ -355,7 +355,7 @@ export function StatementImportPanel({
               </SelectContent>
             </Select>
           </div>
-          <Button onClick={() => inputRef.current?.click()} disabled={busy || !accountId || !directionSide} className="h-10 rounded-xl bg-[#0891B2] hover:bg-[#0E7490]">
+          <Button onClick={() => inputRef.current?.click()} disabled={busy || !accountId || !directionSide} className="h-10 rounded-xl bg-primary hover:bg-brand-active">
             {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}Upload CSV
           </Button>
           <DropdownMenu>
@@ -376,9 +376,9 @@ export function StatementImportPanel({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 border-y border-[#E2E8F0] py-4 md:flex-row md:items-end">
+      <div className="flex flex-col gap-3 border-y border-border py-4 md:flex-row md:items-end">
         <div className="min-w-72 space-y-1">
-          <Label className="text-xs text-[#64748B]">Import session</Label>
+          <Label className="text-xs text-muted-foreground">Import session</Label>
           <Select value={activeSessionId || "NONE"} onValueChange={(value) => {
             const id = value === "NONE" ? "" : value;
             setActiveSessionId(id);
@@ -393,34 +393,34 @@ export function StatementImportPanel({
         </div>
         <div className="flex flex-1 flex-wrap gap-2">
           <Badge variant="outline">{hasFilters ? `${filteredRows.length} of ${rows.length} rows` : `${rows.length} rows`}</Badge>
-          <Badge className="bg-sky-100 text-sky-700 hover:bg-sky-100">{readyCount} ready</Badge>
-          <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">{reviewCount} review</Badge>
-          <Badge className="bg-slate-100 text-slate-600 hover:bg-slate-100">{duplicateCount} duplicates</Badge>
+          <Badge className="bg-info text-info hover:bg-info">{readyCount} ready</Badge>
+          <Badge className="bg-warning text-warning hover:bg-warning">{reviewCount} review</Badge>
+          <Badge className="bg-sunken text-body-text hover:bg-sunken">{duplicateCount} duplicates</Badge>
           {session?.status ? <Badge variant="outline">Session: {session.status}</Badge> : null}
         </div>
         <Button variant="outline" size="icon" title="Refresh import" disabled={!activeSessionId || busy} onClick={() => loadSession(activeSessionId)}>
           <RefreshCw className="h-4 w-4" />
         </Button>
-        <Button onClick={finalize} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-[#0F766E] hover:bg-[#115E59]">
+        <Button onClick={finalize} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-brand-active hover:bg-success">
           <Check className="mr-2 h-4 w-4" />Post ready transactions
         </Button>
       </div>
 
       {rows.length ? (
-        <div className="flex flex-col gap-3 rounded-xl bg-[#F8FAFC] p-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="flex flex-col gap-3 rounded-xl bg-background p-3 sm:flex-row sm:flex-wrap sm:items-end">
           <div className="min-w-44 flex-1 space-y-1">
-            <Label className="text-xs text-[#64748B]">Exact date</Label>
+            <Label className="text-xs text-muted-foreground">Exact date</Label>
             <Input
               type="date"
               value={filterDate}
               onChange={(event) => setFilterDate(event.target.value)}
-              className="h-10 bg-white"
+              className="h-10 bg-card"
             />
           </div>
           <div className="min-w-40 flex-1 space-y-1">
-            <Label className="text-xs text-[#64748B]">Month</Label>
+            <Label className="text-xs text-muted-foreground">Month</Label>
             <Select value={filterMonth} onValueChange={setFilterMonth}>
-              <SelectTrigger className="h-10 bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 bg-card"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All months</SelectItem>
                 {months.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
@@ -428,9 +428,9 @@ export function StatementImportPanel({
             </Select>
           </div>
           <div className="min-w-36 flex-1 space-y-1">
-            <Label className="text-xs text-[#64748B]">Year</Label>
+            <Label className="text-xs text-muted-foreground">Year</Label>
             <Select value={filterYear} onValueChange={setFilterYear}>
-              <SelectTrigger className="h-10 bg-white"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10 bg-card"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All years</SelectItem>
                 {availableYears.map((year) => <SelectItem key={year} value={year}>{year}</SelectItem>)}
@@ -454,16 +454,16 @@ export function StatementImportPanel({
       ) : null}
 
       {!rows.length ? (
-        <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
-          <FileSpreadsheet className="mb-3 h-9 w-9 text-[#0891B2]" />
-          <p className="font-medium text-[#0F172A]">No statement rows yet</p>
-          <p className="mt-1 text-sm text-[#64748B]">Upload a CSV to create an AI-assisted review list.</p>
+        <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background p-8 text-center">
+          <FileSpreadsheet className="mb-3 h-9 w-9 text-primary" />
+          <p className="font-medium text-foreground">No statement rows yet</p>
+          <p className="mt-1 text-sm text-muted-foreground">Upload a CSV to create an AI-assisted review list.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-[#E2E8F0]">
+        <div className="overflow-hidden rounded-xl border border-border">
           <div className="max-h-[560px] overflow-auto">
             <Table>
-              <TableHeader className="sticky top-0 z-10 bg-[#F8FAFC]">
+              <TableHeader className="sticky top-0 z-10 bg-background">
                 <TableRow>
                   <TableHead>Date</TableHead>
                   <TableHead>Description</TableHead>
@@ -489,8 +489,8 @@ export function StatementImportPanel({
                     <TableRow key={row.id}>
                       <TableCell className="whitespace-nowrap">{dateLabel(normalized.date)}</TableCell>
                       <TableCell className="min-w-64">
-                        <p className="font-medium text-[#0F172A]">{normalized.description}</p>
-                        <p className="mt-1 flex items-center gap-1 text-xs text-[#64748B]">
+                        <p className="font-medium text-foreground">{normalized.description}</p>
+                        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                           <BrainCircuit className="h-3 w-3" />{Math.round(Number(row.aiConfidence || 0) * 100)}% confidence
                           {row.aiReason ? ` · ${row.aiReason}` : ""}
                         </p>
@@ -519,20 +519,20 @@ export function StatementImportPanel({
                           </SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell className={`text-right font-semibold ${transactionType === "EXPENSE" ? "text-rose-600" : "text-emerald-600"}`}>
+                      <TableCell className={`text-right font-semibold ${transactionType === "EXPENSE" ? "text-destructive" : "text-success"}`}>
                         {transactionType === "EXPENSE" ? "-" : "+"}{money(normalized.amount, normalized.currency)}
                       </TableCell>
                       <TableCell>
-                        <Badge className={statusTone[row.status] || "bg-slate-100 text-slate-700"}>{row.status}</Badge>
-                        {Number(row.duplicateScore || 0) >= 95 ? <p className="mt-1 text-xs text-amber-700">Duplicate</p> : null}
-                        {reviewReason && <p className="mt-1 max-w-64 text-xs text-amber-700">{reviewReason}</p>}
+                        <Badge className={statusTone[row.status] || "bg-sunken text-body-text"}>{row.status}</Badge>
+                        {Number(row.duplicateScore || 0) >= 95 ? <p className="mt-1 text-xs text-warning">Duplicate</p> : null}
+                        {reviewReason && <p className="mt-1 max-w-64 text-xs text-warning">{reviewReason}</p>}
                       </TableCell>
                     </TableRow>
                   );
                 })}
                 {!filteredRows.length ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-sm text-[#64748B]">
+                    <TableCell colSpan={7} className="h-32 text-center text-sm text-muted-foreground">
                       No transactions match the selected date filters.
                     </TableCell>
                   </TableRow>

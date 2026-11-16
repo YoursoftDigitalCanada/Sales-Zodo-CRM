@@ -1143,7 +1143,7 @@ export default function EstimateModule(): JSX.Element {
 
   return (
     <section className="mx-auto flex w-full max-w-[1500px] flex-col gap-4 p-4 lg:p-6">
-      <header className="rounded-xl border bg-white p-4">
+      <header className="rounded-xl border bg-card p-4">
         <h2 className="text-xl font-semibold text-slate-900">Roof Polygon Editor</h2>
         <p className="mt-1 text-sm text-slate-600">
           Edit the AI roof outline over satellite imagery. Every vertex change updates the live
@@ -1153,7 +1153,7 @@ export default function EstimateModule(): JSX.Element {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_360px]">
         <div className="space-y-4">
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-xl border bg-card p-4">
             <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_auto_auto_auto]">
               <div>
                 <Label className="text-xs text-slate-500">Property Address</Label>
@@ -1180,7 +1180,7 @@ export default function EstimateModule(): JSX.Element {
                   />
 
                   {showAddressSuggestions && (
-                    <div className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg">
+                    <div className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-slate-200 bg-card shadow-lg">
                       {addressSuggestions.map((suggestion, index) => (
                         <button
                           key={`${suggestion.placeId}-${index}`}
@@ -1202,7 +1202,7 @@ export default function EstimateModule(): JSX.Element {
                 Load Satellite
               </Button>
 
-              <Button type="button" className="mt-auto bg-[#0891B2] hover:bg-[#0891B2]/90" onClick={handleDetectAndSeedPolygon} disabled={!satellite || detecting}>
+              <Button type="button" className="mt-auto bg-primary hover:bg-primary/90" onClick={handleDetectAndSeedPolygon} disabled={!satellite || detecting}>
                 {detecting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
                 Detect + Seed Polygon
               </Button>
@@ -1229,7 +1229,7 @@ export default function EstimateModule(): JSX.Element {
 
           {/* Parcel Info Bar */}
           {satellite && (
-            <div className="rounded-xl border bg-white p-3">
+            <div className="rounded-xl border bg-card p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className="rounded-lg bg-blue-50 p-2">
@@ -1271,7 +1271,7 @@ export default function EstimateModule(): JSX.Element {
 
           {/* EagleView Measurement Panel */}
           {satellite && (
-            <div className="rounded-xl border bg-white p-4">
+            <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                   <Satellite className="h-4 w-4 text-orange-500" />
@@ -1382,7 +1382,7 @@ export default function EstimateModule(): JSX.Element {
 
           {/* Material Estimation Panel */}
           {eagleViewReport && eagleViewReport.area && (
-            <div className="rounded-xl border bg-white p-4">
+            <div className="rounded-xl border bg-card p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                   <Calculator className="h-4 w-4 text-emerald-500" />
@@ -1843,14 +1843,14 @@ export default function EstimateModule(): JSX.Element {
               }
             />
           ) : (
-            <div className="flex min-h-[640px] items-center justify-center rounded-xl border border-dashed bg-white text-sm text-slate-500">
+            <div className="flex min-h-[640px] items-center justify-center rounded-xl border border-dashed bg-card text-sm text-slate-500">
               Select an address suggestion, then click Load Satellite.
             </div>
           )}
         </div>
 
         <aside className="space-y-3">
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-xl border bg-card p-4">
             <h3 className="text-sm font-semibold text-slate-800">Live Calculation</h3>
             <div className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
@@ -1886,7 +1886,7 @@ export default function EstimateModule(): JSX.Element {
             </div>
           </div>
 
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-xl border bg-card p-4">
             <Label className="text-xs text-slate-500">Estimate Notes</Label>
             <textarea
               value={notes}
@@ -1897,14 +1897,14 @@ export default function EstimateModule(): JSX.Element {
                 }
               }}
               rows={3}
-              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-[#0891B2]/20 focus:ring"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-primary/20 focus:ring"
               placeholder="Optional contractor notes..."
             />
           </div>
 
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-xl border bg-card p-4">
             <div className="mb-3 flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#0891B2]" />
+              <Users className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-semibold text-slate-800">Proposal Form & PDF</h3>
             </div>
 
@@ -2060,7 +2060,7 @@ export default function EstimateModule(): JSX.Element {
                   value={proposalScope}
                   onChange={(event) => setProposalScope(event.target.value)}
                   rows={3}
-                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-[#0891B2]/20 focus:ring"
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-primary/20 focus:ring"
                   placeholder="Describe work included in this proposal..."
                 />
               </div>
@@ -2071,7 +2071,7 @@ export default function EstimateModule(): JSX.Element {
                   value={proposalTerms}
                   onChange={(event) => setProposalTerms(event.target.value)}
                   rows={3}
-                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-[#0891B2]/20 focus:ring"
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm outline-none ring-primary/20 focus:ring"
                   placeholder="Payment terms, validity, assumptions..."
                 />
               </div>
@@ -2108,7 +2108,7 @@ export default function EstimateModule(): JSX.Element {
             </div>
           </div>
 
-          <div className="rounded-xl border bg-white p-4">
+          <div className="rounded-xl border bg-card p-4">
             <h3 className="text-sm font-semibold text-slate-800">API Payload Preview</h3>
             <p className="mt-1 text-xs text-slate-500">
               Updated directly from editor `onChange` and ready for `POST /roof-estimator`.

@@ -88,11 +88,11 @@ export function SwipeActionCard({
   return (
     <div className={cn("relative overflow-hidden rounded-2xl", className)}>
       <div className="absolute inset-0 flex items-center justify-between px-4">
-        <div className="flex items-center gap-2 rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm">
+        <div className="flex items-center gap-2 rounded-full bg-success px-3 py-1.5 text-xs font-semibold text-success-foreground shadow-sm">
           <PrimaryIcon size={14} />
           {primaryLabel}
         </div>
-        <div className="flex items-center gap-2 rounded-full bg-red-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm">
+        <div className="flex items-center gap-2 rounded-full bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground shadow-sm">
           {secondaryLabel}
           <SecondaryIcon size={14} />
         </div>
@@ -182,8 +182,8 @@ export function PullToRefreshIndicator({
       className="overflow-hidden transition-[max-height,opacity] duration-200"
       style={{ maxHeight: pullDistance > 0 || isRefreshing ? 56 : 0, opacity: pullDistance > 0 || isRefreshing ? 1 : 0 }}
     >
-      <div className="flex items-center justify-center gap-2 py-3 text-xs font-medium text-[#475569]">
-        <RefreshCw size={14} className={cn(isRefreshing && "animate-spin", pullDistance >= 72 && "text-[#0891B2]")} />
+      <div className="flex items-center justify-center gap-2 py-3 text-xs font-medium text-muted-foreground">
+        <RefreshCw size={14} className={cn(isRefreshing && "animate-spin", pullDistance >= 72 && "text-primary")} />
         <span>{isRefreshing ? "Refreshing..." : pullDistance >= 72 ? "Release to refresh" : "Pull to refresh"}</span>
       </div>
     </div>
@@ -204,7 +204,7 @@ export function MobileCreateFab({
       disabled={disabled}
       aria-label={ariaLabel}
       className={cn(
-        "mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-50",
+        "mobile-create-fab fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-primary-foreground shadow-pop transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-50",
         className
       )}
     >
@@ -219,22 +219,22 @@ export function ListCardSkeleton({ rows = 3 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
-          className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm"
+          className="rounded-2xl border border-border bg-card p-4 shadow-sm"
         >
           <div className="flex items-start gap-3">
-            <Skeleton className="h-12 w-12 rounded-2xl bg-[#F1F5F9]" />
+            <Skeleton className="h-12 w-12 rounded-2xl bg-subtle" />
             <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-40 bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-28 bg-[#F1F5F9]" />
+              <Skeleton className="h-4 w-40 bg-subtle" />
+              <Skeleton className="h-3 w-28 bg-subtle" />
               <div className="flex gap-2">
-                <Skeleton className="h-5 w-20 rounded-full bg-[#F1F5F9]" />
-                <Skeleton className="h-5 w-16 rounded-full bg-[#F1F5F9]" />
+                <Skeleton className="h-5 w-20 rounded-full bg-subtle" />
+                <Skeleton className="h-5 w-16 rounded-full bg-subtle" />
               </div>
             </div>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <Skeleton className="h-12 rounded-xl bg-[#F1F5F9]" />
-            <Skeleton className="h-12 rounded-xl bg-[#F1F5F9]" />
+            <Skeleton className="h-12 rounded-xl bg-subtle" />
+            <Skeleton className="h-12 rounded-xl bg-subtle" />
           </div>
         </div>
       ))}

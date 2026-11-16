@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contractSaveFailureMessage, designSendError, normalizeContractDesign, prepareDesignForSave } from "./contract-design";
 
-const theme = { accentColor: "#0f766e", fontFamily: "helvetica", pageSize: "LETTER", showLogo: true } as const;
+const theme = { accentColor: "hsl(var(--brand-active))", fontFamily: "helvetica", pageSize: "LETTER", showLogo: true } as const;
 
 describe("imported contract draft cleanup", () => {
   it("removes empty generated paragraphs while preserving agreement text", () => {

@@ -65,11 +65,11 @@ export default function EmailTemplatesPage() {
   const templates = templatesQuery.data || [];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Email" accent="Templates" description="Manage reusable message drafts for sales outreach and follow-up." icon={Mail} actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Plus size={16} />New Template</Button> : undefined} />
-        {templatesQuery.isError && <div role="alert" className="rounded-md border border-red-200 bg-white p-4 text-sm text-red-700"><AlertCircle className="mr-2 inline" size={16} />Templates could not be loaded. <Button variant="link" onClick={() => templatesQuery.refetch()}>Try again</Button></div>}
-        {templatesQuery.isLoading && <div className="py-8 text-center text-sm text-[#64748B]"><Loader2 className="mx-auto mb-2 animate-spin" size={22} />Loading templates...</div>}
+    <div className="min-h-full">
+      <main className="page-shell max-w-[1400px]">
+        <WorkspaceHero eyebrow="Sales Engagement" title="Email" accent="Templates" description="Manage reusable message drafts for sales outreach and follow-up." icon={Mail} actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Template</Button> : undefined} />
+        {templatesQuery.isError && <div role="alert" className="rounded-md border border-destructive bg-card p-4 text-sm text-destructive"><AlertCircle className="mr-2 inline" size={16} />Templates could not be loaded. <Button variant="link" onClick={() => templatesQuery.refetch()}>Try again</Button></div>}
+        {templatesQuery.isLoading && <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" size={22} />Loading templates...</div>}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Templates" value={templates.length} icon={LayoutTemplate} />
           <WorkspaceMetric title="Active" value={templates.filter((item) => item.isActive).length} icon={CheckCircle2} tone="green" delay={0.04} />
@@ -78,17 +78,17 @@ export default function EmailTemplatesPage() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
         {!templatesQuery.isError && templates.map((template) => (
-          <div key={template.id} className="rounded-md border border-[#E2E8F0] bg-white p-5">
+          <div key={template.id} className="rounded-card border border-border bg-card p-5">
             <div className="flex items-start justify-between gap-3">
-              <div><h2 className="font-semibold text-[#0F172A]">{template.templateName}</h2><p className="mt-1 text-sm text-[#64748B]">{template.subject}</p></div>
+              <div><h2 className="font-semibold text-foreground">{template.templateName}</h2><p className="mt-1 text-sm text-muted-foreground">{template.subject}</p></div>
               {canUpdateTemplates && <Button variant="ghost" size="icon" onClick={() => edit(template)} aria-label={`Edit ${template.templateName}`}><Pencil size={16} /></Button>}
             </div>
             <div className="mt-3 flex gap-2"><Badge variant="outline">{template.category}</Badge><Badge variant="outline">{template.isActive ? "Active" : "Inactive"}</Badge></div>
-            <div className="mt-4 rounded-md bg-[#F8FAFC] p-3 text-sm text-[#475569] whitespace-pre-wrap">{preview(template.body).slice(0, 260)}</div>
+            <div className="mt-4 rounded-md bg-background p-3 text-sm text-muted-foreground whitespace-pre-wrap">{preview(template.body).slice(0, 260)}</div>
             <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(`${template.subject}\n\n${template.body}`); toast({ title: "Template copied" }); } catch { toast({ title: "Could not copy template", variant: "destructive" }); } }}><Copy size={14} className="mr-2" />Copy draft</Button>{canUpdateTemplates && <Button size="sm" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate(template)}>{template.isActive ? "Deactivate" : "Activate"}</Button>}</div>
           </div>
         ))}
-        {!templatesQuery.isLoading && !templatesQuery.isError && !templates.length && <div className="rounded-md border border-dashed border-[#CBD5E1] bg-white p-8 text-center text-sm text-[#64748B] md:col-span-2"><Mail className="mx-auto mb-3 text-[#0891B2]" />Create your first reusable sales email template.</div>}
+        {!templatesQuery.isLoading && !templatesQuery.isError && !templates.length && <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground md:col-span-2"><Mail className="mx-auto mb-3 text-primary" />Create your first reusable sales email template.</div>}
         </div>
       </main>
       <Dialog open={open && (form.id ? canUpdateTemplates : canCreateTemplates)} onOpenChange={(nextOpen) => {
@@ -105,9 +105,9 @@ export default function EmailTemplatesPage() {
             <div className="space-y-2 md:col-span-2"><Label>Subject</Label><Input value={form.subject} onChange={(e) => setForm((c: any) => ({ ...c, subject: e.target.value }))} /></div>
             <div className="space-y-2 md:col-span-2"><Label>Body</Label><Textarea rows={10} value={form.body} onChange={(e) => setForm((c: any) => ({ ...c, body: e.target.value }))} placeholder="Hi {{contactName}}, ..." /></div>
             <label className="md:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.isActive)} onChange={(event) => setForm((current: any) => ({ ...current, isActive: event.target.checked }))} />Active</label>
-            <div className="md:col-span-2 rounded-lg bg-[#F8FAFC] p-3 text-sm text-[#475569]"><p className="font-medium text-[#0F172A]">Sample preview</p><p className="mt-2 whitespace-pre-wrap">{preview(form.body)}</p></div>
+            <div className="md:col-span-2 rounded-lg bg-background p-3 text-sm text-muted-foreground"><p className="font-medium text-foreground">Sample preview</p><p className="mt-2 whitespace-pre-wrap">{preview(form.body)}</p></div>
           </div>
-          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !String(form.templateName || "").trim() || !String(form.subject || "").trim() || !String(form.body || "").trim()} className="bg-[#0891B2] hover:bg-[#0E7490]">{saveMutation.isPending ? "Saving..." : "Save Template"}</Button></DialogFooter>
+          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !String(form.templateName || "").trim() || !String(form.subject || "").trim() || !String(form.body || "").trim()} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : "Save Template"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

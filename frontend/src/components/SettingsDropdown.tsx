@@ -104,11 +104,11 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="relative h-10 w-10 rounded-full ring-2 ring-white shadow-sm hover:ring-[#22D3EE]/20"
+          className="relative h-10 w-10 rounded-full ring-2 ring-white shadow-sm hover:ring-primary/20"
         >
           <Avatar className="h-10 w-10">
             <AvatarImage src={user.avatar} alt={user.name} />
-            <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] font-semibold">
+            <AvatarFallback className="bg-subtle text-foreground font-semibold">
               {getInitials(user.name)}
             </AvatarFallback>
           </Avatar>
@@ -117,16 +117,16 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
       <DropdownMenuContent className="w-80 rounded-md p-2" align="end" forceMount>
         {/* User Info */}
         <div className="flex items-center gap-3 p-3 mb-2">
-          <Avatar className="h-12 w-12 border-2 border-white shadow-md">
+          <Avatar className="h-12 w-12 border-2 border-card shadow-md">
             <AvatarImage src={user.avatar} alt={user.name} />
-            <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] font-semibold">
+            <AvatarFallback className="bg-subtle text-foreground font-semibold">
               {getInitials(user.name)}
             </AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="font-semibold text-[#0F172A] truncate">{user.name}</p>
-            <p className="text-sm text-[#94A3B8] truncate">{user.email}</p>
-            <p className="text-xs text-[#0891B2] font-medium">{user.role}</p>
+            <p className="font-semibold text-foreground truncate">{user.name}</p>
+            <p className="text-sm text-muted-foreground truncate">{user.email}</p>
+            <p className="text-xs text-primary font-medium">{user.role}</p>
           </div>
         </div>
 
@@ -135,35 +135,35 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
         {/* Quick Actions */}
         <div className="grid grid-cols-3 gap-2 p-2">
           <button
-            className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-white/5 transition-colors"
+            className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-subtle transition-colors"
             onClick={() => navigate("/profile")}
           >
-            <div className="w-10 h-10 bg-blue-100 rounded-md flex items-center justify-center">
-              <User size={18} className="text-blue-600" />
+            <div className="w-10 h-10 bg-info rounded-md flex items-center justify-center">
+              <User size={18} className="text-info" />
             </div>
-            <span className="text-xs text-[#475569]">Profile</span>
+            <span className="text-xs text-muted-foreground">Profile</span>
           </button>
           <button
-            className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-white/5 transition-colors"
+            className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-subtle transition-colors"
             onClick={() => navigate("/settings/notifications")}
           >
-            <div className="w-10 h-10 bg-purple-100 rounded-md flex items-center justify-center">
-              <Bell size={18} className="text-purple-600" />
+            <div className="w-10 h-10 bg-primary rounded-md flex items-center justify-center">
+              <Bell size={18} className="text-primary" />
             </div>
-            <span className="text-xs text-[#475569]">Notifications</span>
+            <span className="text-xs text-muted-foreground">Notifications</span>
           </button>
-          <button className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-white/5 transition-colors">
-            <div className="w-10 h-10 bg-amber-100 rounded-md flex items-center justify-center">
-              <Sun size={18} className="text-amber-600" />
+          <button className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-subtle transition-colors">
+            <div className="w-10 h-10 bg-warning rounded-md flex items-center justify-center">
+              <Sun size={18} className="text-warning" />
             </div>
-            <span className="text-xs text-[#475569]">Theme</span>
+            <span className="text-xs text-muted-foreground">Theme</span>
           </button>
         </div>
 
         <DropdownMenuSeparator />
 
         {/* Settings Menu */}
-        <DropdownMenuLabel className="text-xs text-[#475569] font-normal px-3 py-2">
+        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal px-3 py-2">
           Settings
         </DropdownMenuLabel>
         <DropdownMenuGroup>
@@ -174,14 +174,14 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
               onClick={() => navigate(item.path)}
             >
               <div className="flex items-center gap-3 flex-1">
-                <div className="w-9 h-9 bg-white/5 rounded-md flex items-center justify-center">
-                  <item.icon size={16} className="text-[#94A3B8]" />
+                <div className="w-9 h-9 bg-subtle rounded-md flex items-center justify-center">
+                  <item.icon size={16} className="text-muted-foreground" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#0F172A]">{item.label}</p>
-                  <p className="text-xs text-[#475569] truncate">{item.description}</p>
+                  <p className="text-sm font-medium text-foreground">{item.label}</p>
+                  <p className="text-xs text-muted-foreground truncate">{item.description}</p>
                 </div>
-                <ChevronRight size={16} className="text-[#475569]" />
+                <ChevronRight size={16} className="text-muted-foreground" />
               </div>
             </DropdownMenuItem>
           ))}
@@ -192,13 +192,13 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
         {/* Help & Support */}
         <DropdownMenuGroup>
           <DropdownMenuItem className="rounded-md p-3 cursor-pointer">
-            <HelpCircle size={16} className="mr-3 text-[#475569]" />
+            <HelpCircle size={16} className="mr-3 text-muted-foreground" />
             <span className="text-sm">Help & Support</span>
           </DropdownMenuItem>
           <DropdownMenuItem className="rounded-md p-3 cursor-pointer">
-            <Keyboard size={16} className="mr-3 text-[#475569]" />
+            <Keyboard size={16} className="mr-3 text-muted-foreground" />
             <span className="text-sm">Keyboard Shortcuts</span>
-            <span className="ml-auto text-xs text-[#475569] bg-white/5 px-2 py-0.5 rounded">
+            <span className="ml-auto text-xs text-muted-foreground bg-subtle px-2 py-0.5 rounded">
               ⌘K
             </span>
           </DropdownMenuItem>
@@ -208,7 +208,7 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
 
         {/* Logout */}
         <DropdownMenuItem
-          className="rounded-md p-3 cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
+          className="rounded-md p-3 cursor-pointer text-destructive focus:text-destructive focus:bg-destructive"
           onClick={async () => {
             try { await logoutCurrentSession(); } catch { /* Local session is cleared even if the request fails. */ }
             navigate("/login", { replace: true });

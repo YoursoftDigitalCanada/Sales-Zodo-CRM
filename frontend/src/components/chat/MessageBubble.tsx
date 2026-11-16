@@ -48,9 +48,9 @@ interface MessageBubbleProps {
 
 // Message Status Icon Component
 function MessageStatus({ status }: { status: Message["status"] }) {
-  if (status === "sent") return <Check size={14} className="text-[#94A3B8]" />;
-  if (status === "delivered") return <CheckCheck size={14} className="text-[#94A3B8]" />;
-  return <CheckCheck size={14} className="text-[#0891B2]" />;
+  if (status === "sent") return <Check size={14} className="text-muted-foreground" />;
+  if (status === "delivered") return <CheckCheck size={14} className="text-muted-foreground" />;
+  return <CheckCheck size={14} className="text-primary" />;
 }
 
 export function MessageBubble({
@@ -116,7 +116,7 @@ export function MessageBubble({
     >
       {enableSwipeReply && swipeOffset > 0 ? (
         <div className="absolute left-0 top-1/2 -translate-y-1/2 pl-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0891B2]/10 text-[#0891B2]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Reply size={14} />
           </div>
         </div>
@@ -127,7 +127,7 @@ export function MessageBubble({
           {showAvatar && (
             <Avatar className="w-8 h-8 rounded-md">
               <AvatarImage src={senderAvatar} />
-              <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] text-xs rounded-md">
+              <AvatarFallback className="bg-subtle text-foreground text-xs rounded-md">
                 {getInitials(senderName)}
               </AvatarFallback>
             </Avatar>
@@ -149,9 +149,9 @@ export function MessageBubble({
               <TooltipTrigger asChild>
                 <button
                   onClick={() => onReply(message)}
-                  className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
+                  className="p-1.5 hover:bg-border rounded-md bg-card shadow-sm"
                 >
-                  <Reply size={14} className="text-[#475569]" />
+                  <Reply size={14} className="text-muted-foreground" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>Reply</TooltipContent>
@@ -163,9 +163,9 @@ export function MessageBubble({
               <TooltipTrigger asChild>
                 <button
                   onClick={() => onReact(message)}
-                  className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm"
+                  className="p-1.5 hover:bg-border rounded-md bg-card shadow-sm"
                 >
-                  <Smile size={14} className="text-[#475569]" />
+                  <Smile size={14} className="text-muted-foreground" />
                 </button>
               </TooltipTrigger>
               <TooltipContent>React</TooltipContent>
@@ -174,8 +174,8 @@ export function MessageBubble({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-1.5 hover:bg-gray-200 rounded-md bg-white shadow-sm">
-                <MoreHorizontal size={14} className="text-[#475569]" />
+              <button className="p-1.5 hover:bg-border rounded-md bg-card shadow-sm">
+                <MoreHorizontal size={14} className="text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align={isOwn ? "start" : "end"}>
@@ -203,7 +203,7 @@ export function MessageBubble({
                     </DropdownMenuItem>
                   )}
                   {onDelete && (
-                    <DropdownMenuItem onClick={() => onDelete(message.id)} className="text-red-600">
+                    <DropdownMenuItem onClick={() => onDelete(message.id)} className="text-destructive">
                       <Trash2 size={14} className="mr-2" />
                       Delete
                     </DropdownMenuItem>
@@ -219,8 +219,8 @@ export function MessageBubble({
           className={cn(
             "rounded-md px-4 py-2.5 shadow-sm",
             isOwn
-              ? "bg-[#0891B2] text-white rounded-br-md"
-              : "bg-white text-[#0F172A] rounded-bl-md border border-[rgba(15,23,42,0.06)]"
+              ? "bg-primary text-primary-foreground rounded-br-md"
+              : "bg-card text-foreground rounded-bl-md border border-border"
           )}
         >
           {/* Attachments */}
@@ -241,22 +241,22 @@ export function MessageBubble({
                     <div
                       className={cn(
                         "flex items-center gap-3 p-3 rounded-md",
-                        isOwn ? "bg-white/10" : "bg-white/5"
+                        isOwn ? "bg-white/10" : "bg-subtle"
                       )}
                     >
-                      <div className={cn("p-2 rounded-md", isOwn ? "bg-white/20" : "bg-[#0891B2]/10")}>
-                        <FileText size={20} className={isOwn ? "text-[#0F172A]" : "text-[#0891B2]"} />
+                      <div className={cn("p-2 rounded-md", isOwn ? "bg-white/20" : "bg-primary/10")}>
+                        <FileText size={20} className={isOwn ? "text-foreground" : "text-primary"} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p
                           className={cn(
                             "text-sm font-medium truncate",
-                            isOwn ? "text-[#0F172A]" : "text-[#0F172A]"
+                            isOwn ? "text-foreground" : "text-foreground"
                           )}
                         >
                           {attachment.name}
                         </p>
-                        <p className={cn("text-xs", isOwn ? "text-[#0F172A]/70" : "text-[#475569]")}>
+                        <p className={cn("text-xs", isOwn ? "text-foreground/70" : "text-muted-foreground")}>
                           {attachment.size}
                         </p>
                       </div>
@@ -264,10 +264,10 @@ export function MessageBubble({
                         onClick={() => onDownloadAttachment?.(attachment.id)}
                         className={cn(
                           "p-2 rounded-md transition-colors",
-                          isOwn ? "hover:bg-white/20" : "hover:bg-gray-200"
+                          isOwn ? "hover:bg-white/20" : "hover:bg-border"
                         )}
                       >
-                        <Download size={16} className={isOwn ? "text-[#0F172A]" : "text-[#475569]"} />
+                        <Download size={16} className={isOwn ? "text-foreground" : "text-muted-foreground"} />
                       </button>
                     </div>
                   )}
@@ -281,11 +281,11 @@ export function MessageBubble({
 
           {/* Timestamp & Status */}
           <div className={cn("flex items-center gap-1 mt-1", isOwn ? "justify-end" : "justify-start")}>
-            <span className={cn("text-[10px]", isOwn ? "text-[#0F172A]/70" : "text-[#94A3B8]")}>
+            <span className={cn("text-[10px]", isOwn ? "text-foreground/70" : "text-muted-foreground")}>
               {formatFullTime(message.timestamp)}
             </span>
             {message.isEdited && (
-              <span className={cn("text-[10px]", isOwn ? "text-[#0F172A]/70" : "text-[#94A3B8]")}>
+              <span className={cn("text-[10px]", isOwn ? "text-foreground/70" : "text-muted-foreground")}>
                 Edited
               </span>
             )}

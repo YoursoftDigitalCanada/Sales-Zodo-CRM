@@ -238,15 +238,15 @@ export default function Services() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-full">
+      <main className="page-shell max-w-[1400px]">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A] sm:text-2xl">Services</h1>
-            <p className="text-[#475569]">Manage software, consulting, implementation, and support offerings.</p>
+            <h1 className="crm-toolbar-title">Services</h1>
+            <p className="text-muted-foreground">Manage software, consulting, implementation, and support offerings.</p>
           </div>
           {canCreate ? (
-            <Button onClick={openCreateDialog} className="gap-2 bg-[#0F766E] text-white hover:bg-[#115E59]">
+            <Button onClick={openCreateDialog} className="gap-2 bg-brand-active text-primary-foreground hover:bg-success">
               <Plus size={18} /> Add Service
             </Button>
           ) : null}
@@ -254,30 +254,30 @@ export default function Services() {
 
         <form className="mb-4 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}><Input className="max-w-xs" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search services" aria-label="Search services" /><Button type="submit" variant="outline">Search</Button><Select value={statusFilter} onValueChange={(value) => { setPage(1); setStatusFilter(value); }}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All services</SelectItem><SelectItem value="true">Active</SelectItem><SelectItem value="false">Inactive</SelectItem></SelectContent></Select></form>
         {loading ? (
-          <div className="rounded-lg border border-[#E2E8F0] bg-white p-12 text-center text-sm text-[#64748B]">
-            <Loader2 className="mx-auto mb-3 animate-spin text-[#0F766E]" size={28} />
+          <div className="rounded-card border border-border bg-card p-12 text-center text-sm text-muted-foreground">
+            <Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />
             Loading services...
           </div>
         ) : error ? (
-          <div className="rounded-lg border border-red-200 bg-white p-8 text-center">
-            <AlertCircle className="mx-auto mb-3 text-red-500" size={28} />
-            <p className="font-medium text-[#0F172A]">Services could not be loaded</p>
-            <p className="mt-1 text-sm text-[#64748B]">{error}</p>
+          <div className="rounded-lg border border-destructive bg-card p-8 text-center">
+            <AlertCircle className="mx-auto mb-3 text-destructive" size={28} />
+            <p className="font-medium text-foreground">Services could not be loaded</p>
+            <p className="mt-1 text-sm text-muted-foreground">{error}</p>
             <Button variant="outline" className="mt-4" onClick={() => void loadServices()}>Try Again</Button>
           </div>
         ) : services.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-12 text-center">
-            <BriefcaseBusiness className="mx-auto mb-3 text-[#94A3B8]" size={30} />
-            <p className="font-medium text-[#0F172A]">No services found</p>
-            <p className="mt-1 text-sm text-[#64748B]">Adjust the filters or create a software, implementation, consulting, or support service.</p>
+          <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+            <BriefcaseBusiness className="mx-auto mb-3 text-muted-foreground" size={30} />
+            <p className="font-medium text-foreground">No services found</p>
+            <p className="mt-1 text-sm text-muted-foreground">Adjust the filters or create a software, implementation, consulting, or support service.</p>
             {canCreate ? <Button className="mt-4" onClick={openCreateDialog}><Plus className="mr-2" size={16} />Add Service</Button> : null}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {services.map((service) => (
-              <div key={service.id} className="rounded-lg border border-[#E2E8F0] bg-white p-6 shadow-sm transition hover:shadow-md">
+              <div key={service.id} className="rounded-card border border-border bg-card p-6 shadow-sm transition hover:shadow-md">
                 <div className="mb-4 flex items-start justify-between gap-3">
-                  <div className="rounded-md bg-[#0F766E]/10 p-3"><BriefcaseBusiness className="text-[#0F766E]" size={24} /></div>
+                  <div className="rounded-md bg-brand-active/10 p-3"><BriefcaseBusiness className="text-brand-active" size={24} /></div>
                   {(canUpdate || canDelete) ? (
                     <div className="flex gap-1">
                       {canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${service.name}`} onClick={() => openEditDialog(service)}><Pencil size={16} /></Button> : null}
@@ -286,10 +286,10 @@ export default function Services() {
                     </div>
                   ) : null}
                 </div>
-                <div className="flex items-center gap-2"><h2 className="text-lg font-bold text-[#0F172A]">{service.name}</h2><Badge variant="outline">{service.isActive ? "Active" : "Inactive"}</Badge></div>
-                {service.category ? <p className="mt-1 text-xs font-medium uppercase tracking-wide text-[#0F766E]">{service.category}</p> : null}
-                {service.description ? <p className="mt-3 line-clamp-3 text-sm text-[#64748B]">{service.description}</p> : null}
-                <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-[#475569]">
+                <div className="flex items-center gap-2"><h2 className="text-lg font-bold text-foreground">{service.name}</h2><Badge variant="outline">{service.isActive ? "Active" : "Inactive"}</Badge></div>
+                {service.category ? <p className="mt-1 text-xs font-medium uppercase tracking-wide text-brand-active">{service.category}</p> : null}
+                {service.description ? <p className="mt-3 line-clamp-3 text-sm text-muted-foreground">{service.description}</p> : null}
+                <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                   <span className="flex items-center"><DollarSign size={14} className="mr-1" />{formatMoney(service.basePrice)}</span>
                   {service.durationMinutes != null ? <span className="flex items-center"><Clock size={14} className="mr-1" />{service.durationMinutes} min</span> : null}
                 </div>
@@ -297,7 +297,7 @@ export default function Services() {
             ))}
           </div>
         )}
-        {!loading && !error && <div className="mt-5 flex items-center justify-end gap-3"><Button variant="outline" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="text-sm text-[#64748B]">Page {page}</span><Button variant="outline" disabled={!hasNextPage} onClick={() => setPage((current) => current + 1)}>Next</Button></div>}
+        {!loading && !error && <div className="mt-5 flex items-center justify-end gap-3"><Button variant="outline" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="text-sm text-muted-foreground">Page {page}</span><Button variant="outline" disabled={!hasNextPage} onClick={() => setPage((current) => current + 1)}>Next</Button></div>}
       </main>
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!saving && !open) closeDialog(); }}>
@@ -317,7 +317,7 @@ export default function Services() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeDialog} disabled={saving}>Cancel</Button>
-            <Button onClick={() => void handleSave()} disabled={saving || !formData.name.trim()} className="bg-[#0F766E] hover:bg-[#115E59]">
+            <Button onClick={() => void handleSave()} disabled={saving || !formData.name.trim()} className="bg-brand-active hover:bg-success">
               {saving ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}{editingService ? "Save Changes" : "Create Service"}
             </Button>
           </DialogFooter>

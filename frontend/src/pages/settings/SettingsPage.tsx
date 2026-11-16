@@ -176,11 +176,11 @@ const MAX_EMAIL_SIGNATURE_ASSET_SIZE_BYTES = 2 * 1024 * 1024;
 const EMAIL_SIGNATURE_ASSET_TYPES = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/jpg"]);
 
 const fieldClass =
-  "w-full rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-3 text-sm text-[#0F172A] outline-none transition focus:border-[#0891B2] focus:ring-4 focus:ring-[#22D3EE]/30 disabled:cursor-not-allowed disabled:opacity-70";
+  "w-full rounded-md border border-border bg-background px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-70";
 
-const cardClass = "rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-6 shadow-sm hover:shadow-lg transition-shadow";
+const cardClass = "rounded-card border border-border bg-card p-6 shadow-sm hover:shadow-lg transition-shadow";
 const secondaryButtonClass =
-  "inline-flex h-9 items-center justify-center gap-2 rounded-md border border-[#CBD5E1] bg-white px-3 text-sm font-medium text-[#334155] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
+  "inline-flex h-9 items-center justify-center gap-2 rounded-card border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition hover:bg-background disabled:cursor-not-allowed disabled:opacity-60 hover:bg-subtle";
 
 function getErrorMessage(error: unknown): string {
   const maybeError = error as { response?: { data?: { message?: string } }; message?: string };
@@ -251,10 +251,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   return (
     <label className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-[#0F172A]">{label}</span>
+        <span className="text-sm font-medium text-foreground">{label}</span>
       </div>
       {children}
-      {hint ? <p className="text-xs text-[#64748B]">{hint}</p> : null}
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </label>
   );
 }
@@ -263,8 +263,8 @@ function SectionHeader({ title, description, badge }: { title: string; descripti
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <h2 className="text-lg font-semibold text-[#0F172A]">{title}</h2>
-        <p className="mt-1 text-sm text-[#64748B]">{description}</p>
+        <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
       {badge}
     </div>
@@ -286,7 +286,7 @@ function SaveButton({
     <button
       onClick={onClick}
       disabled={loading || disabled}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#0891B2] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#0E7490] disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
+      className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-brand-active disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
     >
       {loading ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
       {loading ? "Saving..." : label}
@@ -310,12 +310,12 @@ function Toggle({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative inline-flex h-7 w-12 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60",
-        checked ? "bg-[#0891B2]" : "bg-[#CBD5E1]"
+        checked ? "bg-primary" : "bg-border"
       )}
     >
       <span
         className={cn(
-          "inline-block h-5 w-5 transform rounded-full bg-white shadow transition",
+          "inline-block h-5 w-5 transform rounded-full bg-card shadow transition",
           checked ? "translate-x-6" : "translate-x-1"
         )}
       />
@@ -326,7 +326,7 @@ function Toggle({
 function AccessDeniedCard({ label }: { label: string }) {
   return (
     <div className={cardClass}>
-      <div className="flex items-start gap-3 rounded-md border border-[#FECACA] bg-[#FEF2F2] p-4 text-[#991B1B]">
+      <div className="flex items-start gap-3 rounded-md border border-destructive/10 bg-destructive/10 p-4 text-destructive">
         <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
         <div>
           <p className="font-medium">Access restricted</p>
@@ -353,13 +353,13 @@ function UsageBar({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-4 text-sm">
-        <span className="font-medium text-[#0F172A]">{label}</span>
-        <span className="text-[#475569]">
+        <span className="font-medium text-foreground">{label}</span>
+        <span className="text-muted-foreground">
           {formatter(used)} / {limit === null ? "Unlimited" : formatter(limit)}
         </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-[#E2E8F0]">
-        <div className="h-full rounded-full bg-gradient-to-r from-[#0891B2] to-[#0E7490]" style={{ width: `${Math.min(percent, 100)}%` }} />
+      <div className="h-2 overflow-hidden rounded-full bg-sunken">
+        <div className="h-full rounded-full bg-gradient-to-r from-primary to-brand-active" style={{ width: `${Math.min(percent, 100)}%` }} />
       </div>
     </div>
   );
@@ -1009,17 +1009,17 @@ export default function SettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Loader2 size={34} className="animate-spin text-[#0891B2]" />
-          <p className="text-sm text-[#475569]">Loading workspace settings...</p>
+          <Loader2 size={34} className="animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Loading workspace settings...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
       <header className="crm-module-header sticky top-0 z-20">
         <div className="mx-auto max-w-[1500px] px-4 sm:px-6">
           <div className="crm-toolbar-row">
@@ -1042,25 +1042,25 @@ export default function SettingsPage() {
           </div>
         </div>
       </header>
-      <div className="mx-auto flex max-w-[1500px] flex-col gap-6 px-4 py-6 sm:px-6 xl:flex-row">
+      <div className="page-shell max-w-[1500px] xl:flex-row">
         {isMobile ? (
           showMobileSettingsIndex ? (
             <div className="space-y-5">
-              <div className="rounded-md bg-[linear-gradient(135deg,#0891B2_0%,#0E7490_55%,#0F172A_100%)] p-5 text-white shadow-sm">
+              <div className="rounded-md bg-[linear-gradient(135deg,hsl(var(--primary))_0%,hsl(var(--brand-active))_55%,#0F172A_100%)] p-5 text-white shadow-sm">
                 <div className="flex items-center gap-3">
                   <div className="rounded-md bg-white/15 p-3">
                     <Settings size={22} />
                   </div>
                   <div>
-                    <h1 className="text-xl font-semibold">Settings</h1>
+                    <h1 className="crm-toolbar-title">Settings</h1>
                     <p className="mt-1 text-sm text-white/75">Manage workspace preferences, billing, email, security, and connected tools.</p>
                   </div>
                 </div>
               </div>
 
               {mobileSettingsGroups.map((group) => (
-                <div key={group.label} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-[#64748B]">{group.label}</h2>
+                <div key={group.label} className="rounded-card border border-border bg-card p-4 shadow-sm">
+                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">{group.label}</h2>
                   <div className="space-y-2">
                     {group.items.map((item) => {
                       const Icon = item.icon;
@@ -1070,16 +1070,16 @@ export default function SettingsPage() {
                           key={item.id}
                           type="button"
                           onClick={() => navigate(path)}
-                          className="flex w-full items-center gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-4 py-4 text-left transition hover:border-[#22D3EE] hover:bg-white"
+                          className="flex w-full items-center gap-3 rounded-md border border-border bg-background px-4 py-4 text-left transition hover:border-primary hover:bg-card"
                         >
-                          <div className="rounded-md bg-white p-2.5 shadow-sm">
-                            <Icon size={18} className="text-[#0891B2]" />
+                          <div className="rounded-md bg-card p-2.5 shadow-sm">
+                            <Icon size={18} className="text-primary" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-[#0F172A]">{item.label}</p>
-                            <p className="mt-1 text-xs text-[#64748B]">{item.description}</p>
+                            <p className="text-sm font-semibold text-foreground">{item.label}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
                           </div>
-                          <ChevronRight size={16} className="text-[#94A3B8]" />
+                          <ChevronRight size={16} className="text-muted-foreground" />
                         </button>
                       );
                     })}
@@ -1092,14 +1092,14 @@ export default function SettingsPage() {
 
         {!isMobile && (
         <aside className="xl:sticky xl:top-6 xl:h-[calc(100vh-3rem)] xl:w-[320px] xl:flex-shrink-0">
-          <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white/90 p-5 shadow-sm backdrop-blur">
-            <div className="mb-6 rounded-md bg-[linear-gradient(135deg,#0891B2_0%,#0E7490_55%,#0F172A_100%)] p-5 text-white">
+          <div className="overflow-hidden rounded-card border border-border bg-card/90 p-5 shadow-sm backdrop-blur">
+            <div className="mb-6 rounded-md bg-[linear-gradient(135deg,hsl(var(--primary))_0%,hsl(var(--brand-active))_55%,#0F172A_100%)] p-5 text-white">
               <div className="flex items-center gap-3">
                 <div className="rounded-md bg-white/15 p-3">
                   <Settings size={22} />
                 </div>
                 <div>
-                  <h1 className="text-xl font-semibold">Workspace Settings</h1>
+                  <h1 className="crm-toolbar-title">Workspace Settings</h1>
                   <p className="mt-1 text-sm text-white/75">Production controls for billing, email, security, and team operations.</p>
                 </div>
               </div>
@@ -1115,15 +1115,15 @@ export default function SettingsPage() {
                     onClick={() => navigateToTab(tab.id)}
                     className={cn(
                       "flex w-full items-start gap-3 rounded-md px-4 py-3 text-left transition",
-                      active ? "bg-[#0891B2]/5 text-[#0891B2]" : "hover:bg-[#F8FAFC] text-[#334155]"
+                      active ? "bg-primary/5 text-primary" : "hover:bg-background text-muted-foreground"
                     )}
                   >
-                    <div className={cn("rounded-md p-2.5", active ? "bg-[#0891B2]/10" : "bg-[#F1F5F9]")}>
+                    <div className={cn("rounded-md p-2.5", active ? "bg-primary/10" : "bg-subtle")}>
                       <Icon size={18} />
                     </div>
                     <div>
                       <div className="text-sm font-semibold">{tab.label}</div>
-                      <div className={cn("mt-0.5 text-xs", active ? "text-[#0891B2]/80" : "text-[#64748B]")}>{tab.description}</div>
+                      <div className={cn("mt-0.5 text-xs", active ? "text-primary/80" : "text-muted-foreground")}>{tab.description}</div>
                     </div>
                   </button>
                 );
@@ -1136,23 +1136,23 @@ export default function SettingsPage() {
         {(!isMobile || !showMobileSettingsIndex) && (
         <main className="flex-1 space-y-6">
           {isMobile && activeTabItem ? (
-            <div className="sticky top-0 z-10 -mx-4 border-b border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/95 px-4 pb-4 pt-1 backdrop-blur sm:hidden">
+            <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background/95 px-4 pb-4 pt-1 backdrop-blur sm:hidden">
               <button
                 type="button"
                 onClick={() => navigate("/settings")}
-                className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-[#0891B2]"
+                className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-primary"
               >
                 <ChevronLeft size={16} />
                 Back to settings
               </button>
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+              <div className="rounded-card border border-border bg-card p-4 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="rounded-md bg-[#0891B2]/10 p-2.5">
-                    <activeTabItem.icon size={18} className="text-[#0891B2]" />
+                  <div className="rounded-md bg-primary/10 p-2.5">
+                    <activeTabItem.icon size={18} className="text-primary" />
                   </div>
                   <div>
-                    <h1 className="text-lg font-semibold text-[#0F172A]">{activeTabItem.label}</h1>
-                    <p className="mt-1 text-xs text-[#64748B]">{activeTabItem.description}</p>
+                    <h1 className="text-lg font-semibold text-foreground">{activeTabItem.label}</h1>
+                    <p className="mt-1 text-xs text-muted-foreground">{activeTabItem.description}</p>
                   </div>
                 </div>
               </div>
@@ -1214,8 +1214,8 @@ export default function SettingsPage() {
                             className={cn(
                               "flex flex-1 items-center justify-center gap-2 rounded-md border px-4 py-3 text-sm font-medium transition",
                               general.theme === theme
-                                ? "border-[#0891B2] bg-[#0891B2]/5 text-[#0891B2]"
-                                : "border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] text-[#475569]"
+                                ? "border-primary bg-primary/5 text-primary"
+                                : "border-border bg-background text-muted-foreground"
                             )}
                           >
                             {theme === "light" ? "Light" : "Dark"}
@@ -1242,15 +1242,15 @@ export default function SettingsPage() {
                   <SectionHeader title="Company Profile" description="Control how your workspace looks and how customers can contact you." />
                   <fieldset disabled={!canUpdateSettings} className="contents">
                   <div className="mt-6 grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-                    <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-5">
-                      <p className="text-sm font-medium text-[#0F172A]">Company logo</p>
-                      <p className="mt-1 text-xs text-[#64748B]">PNG, JPG, WEBP, or SVG. Maximum 2MB.</p>
-                      <div className="mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-md bg-white">
+                    <div className="rounded-md border border-dashed border-border bg-background p-5">
+                      <p className="text-sm font-medium text-foreground">Company logo</p>
+                      <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, WEBP, or SVG. Maximum 2MB.</p>
+                      <div className="mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-md bg-card">
                         {logoPreviewUrl || company.logoUrl ? (
                           <img src={logoPreviewUrl || company.logoUrl || ""} alt="Company logo" className="h-full w-full object-contain p-4" />
                         ) : (
-                          <div className="text-center text-sm text-[#64748B]">
-                            <Building2 size={28} className="mx-auto mb-2 text-[#94A3B8]" />
+                          <div className="text-center text-sm text-muted-foreground">
+                            <Building2 size={28} className="mx-auto mb-2 text-muted-foreground" />
                             No logo uploaded
                           </div>
                         )}
@@ -1270,7 +1270,7 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => logoInputRef.current?.click()}
-                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-3 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2]"
+                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition hover:border-primary"
                       >
                         {savingSection === "logo" ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
                         {savingSection === "logo" ? "Uploading..." : "Upload logo"}
@@ -1306,7 +1306,7 @@ export default function SettingsPage() {
                             country: details.country || "Canada",
                           })}
                           className={fieldClass}
-                          iconClassName="text-[#64748B]"
+                          iconClassName="text-muted-foreground"
                         />
                       </Field>
                       <Field label="City">
@@ -1355,18 +1355,18 @@ export default function SettingsPage() {
                     title={`${billing.name} Plan`}
                     description="Manage your workspace subscription, switch billing cadence, and review usage against current plan limits."
                     badge={
-                      <div className="rounded-full bg-[#0891B2]/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#0891B2]">
+                      <div className="rounded-full bg-primary/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
                         {formatBillingStatus(billing.status)}
                       </div>
                     }
                   />
-                  <div className="mt-6 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-5">
+                  <div className="mt-6 rounded-md border border-border bg-background p-5">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                       <div>
-                        <p className="text-sm font-semibold text-[#0F172A]">Billing cycle</p>
-                        <p className="mt-1 text-sm text-[#64748B]">Choose how this workspace should renew going forward.</p>
+                        <p className="text-sm font-semibold text-foreground">Billing cycle</p>
+                        <p className="mt-1 text-sm text-muted-foreground">Choose how this workspace should renew going forward.</p>
                       </div>
-                      <div className="inline-flex rounded-md border border-[rgba(15,23,42,0.08)] bg-white p-1">
+                      <div className="inline-flex rounded-card border border-border bg-card p-1">
                         {(["MONTHLY", "YEARLY"] as BillingCycle[]).map((cycle) => (
                           <button
                             key={cycle}
@@ -1376,8 +1376,8 @@ export default function SettingsPage() {
                             className={cn(
                               "rounded-md px-4 py-2 text-sm font-medium transition",
                               billingDraft?.billingCycle === cycle
-                                ? "bg-[#0891B2] text-white shadow-sm"
-                                : "text-[#475569] hover:bg-[#F8FAFC]"
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "text-muted-foreground hover:bg-background"
                             )}
                           >
                             {cycle === "YEARLY" ? "Yearly" : "Monthly"}
@@ -1402,17 +1402,17 @@ export default function SettingsPage() {
                             className={cn(
                               "rounded-md border p-5 text-left transition",
                               selected
-                                ? "border-[#0891B2] bg-white shadow-md ring-4 ring-[#22D3EE]/20"
-                                : "border-[rgba(15,23,42,0.06)] bg-white hover:border-[#22D3EE]"
+                                ? "border-primary bg-card shadow-md ring-4 ring-primary/20"
+                                : "border-border bg-card hover:border-primary"
                             )}
                           >
                             <div className="flex items-start justify-between gap-4">
                               <div>
-                                <p className="text-base font-semibold text-[#0F172A]">{plan.name}</p>
-                                <p className="mt-1 text-sm text-[#64748B]">{plan.description}</p>
+                                <p className="text-base font-semibold text-foreground">{plan.name}</p>
+                                <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
                               </div>
                               {isCurrentPlan ? (
-                                <span className="rounded-full bg-[#DCFCE7] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#166534]">
+                                <span className="rounded-full bg-success/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-success">
                                   Current
                                 </span>
                               ) : null}
@@ -1422,57 +1422,57 @@ export default function SettingsPage() {
                               {billingDraft?.billingCycle === "YEARLY" ? (
                                 <div className="space-y-2">
                                   <div className="flex items-end gap-2">
-                                    <span className="text-lg font-medium text-[#94A3B8] line-through">{formatMoney(originalYearlyPrice)}</span>
-                                    <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#166534]">
+                                    <span className="text-lg font-medium text-muted-foreground line-through">{formatMoney(originalYearlyPrice)}</span>
+                                    <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-success">
                                       10% off
                                     </span>
                                   </div>
                                   <div className="flex items-end gap-2">
-                                    <span className="text-3xl font-semibold text-[#0F172A]">{formatMoney(displayPrice)}</span>
-                                    <span className="pb-1 text-sm text-[#64748B]">/year</span>
+                                    <span className="text-3xl font-semibold text-foreground">{formatMoney(displayPrice)}</span>
+                                    <span className="pb-1 text-sm text-muted-foreground">/year</span>
                                   </div>
                                 </div>
                               ) : (
                                 <div className="flex items-end gap-2">
-                                  <span className="text-3xl font-semibold text-[#0F172A]">{formatMoney(displayPrice)}</span>
-                                  <span className="pb-1 text-sm text-[#64748B]">/month</span>
+                                  <span className="text-3xl font-semibold text-foreground">{formatMoney(displayPrice)}</span>
+                                  <span className="pb-1 text-sm text-muted-foreground">/month</span>
                                 </div>
                               )}
                             </div>
 
                             {billingDraft?.billingCycle === "YEARLY" ? (
-                              <p className="mt-2 text-xs font-medium text-[#0891B2]">
+                              <p className="mt-2 text-xs font-medium text-primary">
                                 {formatMoney(plan.monthlyRate)} per month when billed yearly
                               </p>
                             ) : (
-                              <p className="mt-2 text-xs text-[#64748B]">
+                              <p className="mt-2 text-xs text-muted-foreground">
                                 {formatMoney(plan.yearlyRate)} if billed yearly
                               </p>
                             )}
 
-                            <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-[#475569]">
-                              <div className="rounded-md bg-[#F8FAFC] px-3 py-2">
-                                <p className="font-semibold text-[#0F172A]">Users</p>
+                            <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-muted-foreground">
+                              <div className="rounded-md bg-background px-3 py-2">
+                                <p className="font-semibold text-foreground">Users</p>
                                 <p className="mt-1">{formatPlanLimit(plan.limits.users)}</p>
                               </div>
-                              <div className="rounded-md bg-[#F8FAFC] px-3 py-2">
-                                <p className="font-semibold text-[#0F172A]">Contacts</p>
+                              <div className="rounded-md bg-background px-3 py-2">
+                                <p className="font-semibold text-foreground">Contacts</p>
                                 <p className="mt-1">{formatPlanLimit(plan.limits.contacts)}</p>
                               </div>
-                              <div className="rounded-md bg-[#F8FAFC] px-3 py-2">
-                                <p className="font-semibold text-[#0F172A]">Storage</p>
+                              <div className="rounded-md bg-background px-3 py-2">
+                                <p className="font-semibold text-foreground">Storage</p>
                                 <p className="mt-1">{formatPlanLimit(plan.limits.storageBytes, formatBytes)}</p>
                               </div>
-                              <div className="rounded-md bg-[#F8FAFC] px-3 py-2">
-                                <p className="font-semibold text-[#0F172A]">API calls</p>
+                              <div className="rounded-md bg-background px-3 py-2">
+                                <p className="font-semibold text-foreground">API calls</p>
                                 <p className="mt-1">{formatPlanLimit(plan.limits.apiCalls)}</p>
                               </div>
                             </div>
 
                             <div className="mt-4 space-y-2">
                               {plan.features.map((feature) => (
-                                <div key={feature} className="flex items-start gap-2 text-sm text-[#334155]">
-                                  <CheckCircle2 size={15} className="mt-0.5 text-[#0891B2]" />
+                                <div key={feature} className="flex items-start gap-2 text-sm text-muted-foreground">
+                                  <CheckCircle2 size={15} className="mt-0.5 text-primary" />
                                   <span>{feature}</span>
                                 </div>
                               ))}
@@ -1482,12 +1482,12 @@ export default function SettingsPage() {
                       })}
                     </div>
 
-                    <div className="mt-5 flex flex-col gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="mt-5 flex flex-col gap-3 rounded-card border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
                       <div>
-                        <p className="text-sm font-semibold text-[#0F172A]">
+                        <p className="text-sm font-semibold text-foreground">
                           {selectedBillingPlan ? `${selectedBillingPlan.name} ${billingDraft?.billingCycle === "YEARLY" ? "yearly" : "monthly"} plan selected` : "Select a plan"}
                         </p>
-                        <p className="mt-1 text-sm text-[#64748B]">
+                        <p className="mt-1 text-sm text-muted-foreground">
                           {billingIsCancelled
                             ? "This workspace will not renew until you reactivate it."
                             : billing.nextBillingDate
@@ -1501,7 +1501,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={handleReactivateBilling}
                             disabled={!canUpdateSettings || savingSection === "billing-reactivate"}
-                            className="inline-flex items-center justify-center gap-2 rounded-md border border-[rgba(15,23,42,0.08)] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] disabled:cursor-not-allowed disabled:opacity-70"
+                            className="inline-flex items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {savingSection === "billing-reactivate" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
                             {savingSection === "billing-reactivate" ? "Reactivating..." : "Reactivate"}
@@ -1511,7 +1511,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={handleCancelBilling}
                             disabled={!canUpdateSettings || savingSection === "billing-cancel"}
-                            className="inline-flex items-center justify-center gap-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-sm font-medium text-[#991B1B] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-70"
+                            className="inline-flex items-center justify-center gap-2 rounded-md border border-destructive/10 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition hover:bg-destructive/15 disabled:cursor-not-allowed disabled:opacity-70"
                           >
                             {savingSection === "billing-cancel" ? <Loader2 size={15} className="animate-spin" /> : <AlertTriangle size={15} />}
                             {savingSection === "billing-cancel" ? "Cancelling..." : "Cancel renewal"}
@@ -1528,28 +1528,28 @@ export default function SettingsPage() {
                   </div>
 
                   <div className="mt-6 grid gap-4 lg:grid-cols-4">
-                    <div className="rounded-md bg-[#0F172A] p-5 text-white">
+                    <div className="rounded-md bg-foreground p-5 text-background">
                       <p className="text-xs uppercase tracking-[0.18em] text-white/65">Current rate</p>
                       <p className="mt-3 text-3xl font-semibold">{formatMoney(billing.currentRate)}</p>
                       <p className="mt-2 text-sm text-white/70">{billing.billingCycle === "YEARLY" ? "Billed yearly" : "Billed monthly"}</p>
                     </div>
-                    <div className="rounded-md bg-[#F8FAFC] p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-[#64748B]">Total paid</p>
-                      <p className="mt-3 text-3xl font-semibold text-[#0F172A]">{formatMoney(billing.totalPaid)}</p>
-                      <p className="mt-2 text-sm text-[#64748B]">Lifetime subscription payments</p>
+                    <div className="rounded-md bg-background p-5">
+                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Total paid</p>
+                      <p className="mt-3 text-3xl font-semibold text-foreground">{formatMoney(billing.totalPaid)}</p>
+                      <p className="mt-2 text-sm text-muted-foreground">Lifetime subscription payments</p>
                     </div>
-                    <div className="rounded-md bg-[#F8FAFC] p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-[#64748B]">Selected plan price</p>
-                      <p className="mt-3 text-3xl font-semibold text-[#0F172A]">
+                    <div className="rounded-md bg-background p-5">
+                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Selected plan price</p>
+                      <p className="mt-3 text-3xl font-semibold text-foreground">
                         {formatMoney(billingDraft?.billingCycle === "YEARLY" ? selectedBillingPlan?.yearlyRate || billing.yearlyRate : selectedBillingPlan?.monthlyRate || billing.monthlyRate)}
                       </p>
-                      <p className="mt-2 text-sm text-[#64748B]">
+                      <p className="mt-2 text-sm text-muted-foreground">
                         {billingDraft?.billingCycle === "YEARLY" ? "Yearly charge for the selected plan" : "Monthly charge for the selected plan"}
                       </p>
                     </div>
-                    <div className="rounded-md bg-[#F8FAFC] p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-[#64748B]">{billingIsCancelled ? "Cancelled on" : "Next billing date"}</p>
-                      <p className="mt-3 text-lg font-semibold text-[#0F172A]">
+                    <div className="rounded-md bg-background p-5">
+                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{billingIsCancelled ? "Cancelled on" : "Next billing date"}</p>
+                      <p className="mt-3 text-lg font-semibold text-foreground">
                         {billingIsCancelled ? formatDateTime(billing.cancelledAt) : billing.nextBillingDate ? formatDateTime(billing.nextBillingDate) : "Not scheduled"}
                       </p>
                     </div>
@@ -1576,23 +1576,23 @@ export default function SettingsPage() {
                   <SectionHeader title="Billing Invoices" description="Recent subscription billing records for this workspace." />
                   <div className="mt-6 space-y-3">
                     {billingInvoices.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] p-6 text-sm text-[#64748B]">
+                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
                         No billing invoices are available yet for this workspace.
                       </div>
                     ) : (
                       billingInvoices.map((invoice) => (
-                        <div key={invoice.id} className="flex flex-col gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div key={invoice.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
                           <div>
-                            <p className="font-medium text-[#0F172A]">{invoice.label}</p>
-                            <p className="mt-1 text-sm text-[#64748B]">
+                            <p className="font-medium text-foreground">{invoice.label}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
                               {invoice.status === "PAID" ? `Paid on ${formatDateTime(invoice.billedAt)}` : `Due ${formatDateTime(invoice.dueAt)}`}
                             </p>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", invoice.status === "PAID" ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#FEF3C7] text-[#92400E]")}>
+                            <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", invoice.status === "PAID" ? "bg-success/10 text-success" : "bg-warning/15 text-warning")}>
                               {invoice.status}
                             </span>
-                            <span className="text-sm font-semibold text-[#0F172A]">{formatMoney(invoice.amount)}</span>
+                            <span className="text-sm font-semibold text-foreground">{formatMoney(invoice.amount)}</span>
                           </div>
                         </div>
                       ))
@@ -1609,14 +1609,14 @@ export default function SettingsPage() {
             emailSettings ? (
               <div className="space-y-6">
                 <div className={cardClass}>
-                  <div className="flex items-start gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
-                    <Mail size={18} className="mt-0.5 text-[#0891B2]" />
+                  <div className="flex items-start gap-3 rounded-md border border-border bg-background p-4">
+                    <Mail size={18} className="mt-0.5 text-primary" />
                     <div className="space-y-1">
-                      <p className="font-medium text-[#0F172A]">Your personal mailbox powers all email actions</p>
-                      <p className="text-sm text-[#64748B]">
+                      <p className="font-medium text-foreground">Your personal mailbox powers all email actions</p>
+                      <p className="text-sm text-muted-foreground">
                         The SMTP and IMAP settings below are tied to your user account. Zodo Mail, lead/client quick-send, and test email all use this same mailbox.
                       </p>
-                      <p className="text-xs text-[#64748B]">
+                      <p className="text-xs text-muted-foreground">
                         {emailSettings.mailboxAddress
                           ? `Currently connected as ${emailSettings.mailboxAddress}.`
                           : "No personal mailbox is connected yet."}
@@ -1690,8 +1690,8 @@ export default function SettingsPage() {
                     </Field>
                     <div className="lg:col-span-2">
                       <div className="mb-2">
-                        <p className="text-sm font-medium text-[#0F172A] dark:text-slate-100">Signature images</p>
-                        <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
+                        <p className="text-sm font-medium text-foreground">Signature images</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
                           Add a logo and handwritten signature. SVG, PNG, JPG, and JPEG files up to 2MB are supported.
                         </p>
                       </div>
@@ -1717,18 +1717,18 @@ export default function SettingsPage() {
                           const AssetIcon = asset.icon;
                           const isUploading = savingSection === `signature-${asset.kind}`;
                           return (
-                            <div key={asset.kind} className="rounded-md border border-[#E2E8F0] p-4 dark:border-slate-700">
+                            <div key={asset.kind} className="rounded-md border border-border p-4">
                               <div className="flex min-h-[92px] items-center gap-4">
-                                <div className="flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2 dark:border-slate-600 dark:bg-slate-900">
+                                <div className="flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-border bg-background p-2">
                                   {asset.url ? (
                                     <img src={asset.url} alt={`${asset.label} preview`} className="max-h-full max-w-full object-contain" />
                                   ) : (
-                                    <AssetIcon className="h-7 w-7 text-[#94A3B8]" aria-hidden="true" />
+                                    <AssetIcon className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                                   )}
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-[#0F172A] dark:text-slate-100">{asset.label}</p>
-                                  <p className="mt-1 text-xs leading-5 text-[#64748B] dark:text-slate-400">{asset.description}</p>
+                                  <p className="text-sm font-semibold text-foreground">{asset.label}</p>
+                                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{asset.description}</p>
                                 </div>
                               </div>
                               <input
@@ -1769,15 +1769,15 @@ export default function SettingsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-4 rounded-md border border-[#BAE6FD] bg-[#F0F9FF] p-3 text-xs leading-5 text-[#075985]">
+                  <div className="mt-4 rounded-md border border-info/10 bg-info/10 p-3 text-xs leading-5 text-info">
                     Use port 465 with SSL/TLS, or port 587 with STARTTLS. Gmail needs an App Password, Microsoft 365 needs SMTP AUTH enabled, and some providers block SMTP from VPS servers until the server IP is allowed.
                   </div>
-                  <div className="mt-3 rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs leading-5 text-[#92400E]">
+                  <div className="mt-3 rounded-md border border-warning/10 bg-warning/10 p-3 text-xs leading-5 text-warning">
                     For reliable inbox delivery, the authenticated SMTP username is used as the From address. A different Sender email is used as Reply-To. Configure SPF, DKIM, and DMARC for your sending domain to reduce spam placement.
                   </div>
                   <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#475569]">
-                      {emailSettings.smtp.configured ? <CheckCircle2 size={14} className="text-[#16A34A]" /> : <AlertTriangle size={14} className="text-[#D97706]" />}
+                    <div className="inline-flex items-center gap-2 rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+                      {emailSettings.smtp.configured ? <CheckCircle2 size={14} className="text-success" /> : <AlertTriangle size={14} className="text-warning" />}
                       {emailSettings.smtp.configured ? "SMTP configured for your account" : "SMTP incomplete for your account"}
                     </div>
                     <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} />
@@ -1841,8 +1841,8 @@ export default function SettingsPage() {
                     </Field>
                   </div>
                   <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#475569]">
-                      {emailSettings.imap.configured ? <CheckCircle2 size={14} className="text-[#16A34A]" /> : <AlertTriangle size={14} className="text-[#D97706]" />}
+                    <div className="inline-flex items-center gap-2 rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+                      {emailSettings.imap.configured ? <CheckCircle2 size={14} className="text-success" /> : <AlertTriangle size={14} className="text-warning" />}
                       {emailSettings.imap.configured ? "IMAP configured for your account" : "IMAP incomplete for your account"}
                     </div>
                     <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} />
@@ -1853,7 +1853,7 @@ export default function SettingsPage() {
                 <div className={cardClass}>
                   <SectionHeader title="Test Email & Templates" description="Verify your own mailbox delivery and manage workspace email templates." />
                   <div className="mt-6 grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-                    <div className="space-y-4 rounded-md bg-[#F8FAFC] p-4">
+                    <div className="space-y-4 rounded-md bg-background p-4">
                       <fieldset disabled={!canManageEmailSettings} className="space-y-4">
                       <Field label="Send a test email">
                         <input className={fieldClass} type="email" value={testEmailAddress} onChange={(event) => setTestEmailAddress(event.target.value)} />
@@ -1861,14 +1861,14 @@ export default function SettingsPage() {
                       <button
                         onClick={handleSendTestEmail}
                         disabled={savingSection === "test-email"}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-3 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] disabled:opacity-70"
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition hover:border-primary disabled:opacity-70"
                       >
                         {savingSection === "test-email" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
                         {savingSection === "test-email" ? "Sending..." : "Send test email"}
                       </button>
                       </fieldset>
                       <div className="space-y-2">
-                        <p className="text-sm font-medium text-[#0F172A]">Templates</p>
+                        <p className="text-sm font-medium text-foreground">Templates</p>
                         {emailSettings.templates.map((template) => (
                           <button
                             key={template.id}
@@ -1877,12 +1877,12 @@ export default function SettingsPage() {
                             className={cn(
                               "w-full rounded-md border px-4 py-3 text-left transition",
                               selectedTemplateId === template.id
-                                ? "border-[#0891B2] bg-[#0891B2]/5"
-                                : "border-[rgba(15,23,42,0.06)] bg-white hover:border-[#99F6E4]"
+                                ? "border-primary bg-primary/5"
+                                : "border-border bg-card hover:border-success/30"
                             )}
                           >
-                            <p className="text-sm font-semibold text-[#0F172A]">{template.name}</p>
-                            <p className="mt-1 text-xs text-[#64748B]">{template.subject}</p>
+                            <p className="text-sm font-semibold text-foreground">{template.name}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{template.subject}</p>
                           </button>
                         ))}
                       </div>
@@ -1952,11 +1952,11 @@ export default function SettingsPage() {
                   <SectionHeader title="Security Policy" description="Set the authentication requirements and access guardrails for this workspace." />
                   <fieldset disabled={!canUpdateSettings} className="contents">
                   <div className="mt-6 grid gap-6 lg:grid-cols-2">
-                    <div className="rounded-md bg-[#F8FAFC] p-5">
+                    <div className="rounded-md bg-background p-5">
                       <div className="flex items-center justify-between gap-4">
                         <div>
-                          <p className="font-medium text-[#0F172A]">Require two-factor authentication</p>
-                          <p className="mt-1 text-sm text-[#64748B]">Owners and admins can require 2FA for every member.</p>
+                          <p className="font-medium text-foreground">Require two-factor authentication</p>
+                          <p className="mt-1 text-sm text-muted-foreground">Owners and admins can require 2FA for every member.</p>
                         </div>
                         <Toggle checked={security.enforce2FA} onChange={(next) => setSecurity({ ...security, enforce2FA: next })} />
                       </div>
@@ -1990,31 +1990,31 @@ export default function SettingsPage() {
                   <SectionHeader title="Active Sessions" description="Current active sessions for your account." />
                   <div className="mt-6 space-y-3">
                     {sessions.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] p-6 text-sm text-[#64748B]">
+                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
                         No active sessions were found.
                       </div>
                     ) : (
                       sessions.map((session) => (
-                        <div key={session.id} className="flex flex-col gap-3 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 lg:flex-row lg:items-center lg:justify-between">
+                        <div key={session.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4 lg:flex-row lg:items-center lg:justify-between">
                           <div>
                             <div className="flex items-center gap-2">
-                              <p className="font-medium text-[#0F172A]">{session.device}</p>
+                              <p className="font-medium text-foreground">{session.device}</p>
                               {session.current ? (
-                                <span className="rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#166534]">
+                                <span className="rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-success">
                                   Current
                                 </span>
                               ) : null}
                             </div>
-                            <p className="mt-1 text-sm text-[#64748B]">
+                            <p className="mt-1 text-sm text-muted-foreground">
                               {session.browser} • {session.ip} • {session.location}
                             </p>
-                            <p className="mt-1 text-xs text-[#94A3B8]">Last active {formatDateTime(session.lastActive)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">Last active {formatDateTime(session.lastActive)}</p>
                           </div>
                           <button
                             type="button"
                             disabled={session.current || !canUpdateSettings}
                             onClick={() => void handleRevokeSession(session.id)}
-                            className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-2 text-sm font-medium text-[#0F172A] transition hover:border-[#DC2626] hover:text-[#DC2626] disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-card border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:border-destructive hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             Revoke
                           </button>
@@ -2029,7 +2029,7 @@ export default function SettingsPage() {
                     title="Audit Log"
                     description="Recent profile, security, export, and access events for this workspace."
                     badge={
-                      canExportAudit ? <button onClick={handleExportAudit} className="inline-flex items-center gap-2 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] px-3 py-2 text-sm font-medium text-[#0F172A] transition hover:border-[#0891B2] hover:text-[#0891B2]">
+                      canExportAudit ? <button onClick={handleExportAudit} className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition hover:border-primary hover:text-primary">
                         <Download size={15} />
                         Export CSV
                       </button> : null
@@ -2037,22 +2037,22 @@ export default function SettingsPage() {
                   />
                   <div className="mt-6 space-y-3">
                     {auditLogs.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] p-6 text-sm text-[#64748B]">
+                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
                         No audit events have been recorded yet.
                       </div>
                     ) : (
                       auditLogs.map((log) => (
-                        <div key={log.id} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
+                        <div key={log.id} className="rounded-md border border-border bg-background p-4">
                           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                             <div>
-                              <p className="font-medium text-[#0F172A]">{log.description}</p>
-                              <p className="mt-1 text-sm text-[#64748B]">
+                              <p className="font-medium text-foreground">{log.description}</p>
+                              <p className="mt-1 text-sm text-muted-foreground">
                                 {log.module} • {log.action} {log.user ? `• ${log.user.firstName} ${log.user.lastName}` : ""}
                               </p>
                             </div>
-                            <div className="text-sm text-[#64748B]">{formatDateTime(log.createdAt)}</div>
+                            <div className="text-sm text-muted-foreground">{formatDateTime(log.createdAt)}</div>
                           </div>
-                          <p className="mt-2 text-xs text-[#94A3B8]">IP: {log.ipAddress || "Unknown"}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">IP: {log.ipAddress || "Unknown"}</p>
                         </div>
                       ))
                     )}
@@ -2071,10 +2071,10 @@ export default function SettingsPage() {
                 <fieldset disabled={!canManageNotifications} className="contents">
                 <div className="mt-6 space-y-4">
                   {notificationPreferenceItems.map((item) => (
-                    <div key={item.key} className="flex items-center justify-between gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4">
+                    <div key={item.key} className="flex items-center justify-between gap-4 rounded-md border border-border bg-background p-4">
                       <div>
-                        <p className="font-medium text-[#0F172A]">{item.label}</p>
-                        <p className="mt-1 text-sm text-[#64748B]">{item.description}</p>
+                        <p className="font-medium text-foreground">{item.label}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
                       </div>
                       <Toggle
                         checked={notifications[item.key]}
@@ -2150,7 +2150,7 @@ export default function SettingsPage() {
                     <button
                       onClick={handleInviteUser}
                       disabled={savingSection === "invite"}
-                      className="inline-flex items-center gap-2 rounded-md bg-[#0891B2] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#0E7490] disabled:opacity-70"
+                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-brand-active disabled:opacity-70"
                     >
                       {savingSection === "invite" ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
                       {savingSection === "invite" ? "Inviting..." : "Invite member"}
@@ -2162,24 +2162,24 @@ export default function SettingsPage() {
                   <SectionHeader title="Team Directory" description="Review active workspace members, their roles, and access state." />
                   <div className="mt-6 space-y-3">
                     {teamMembers.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.06)] p-6 text-sm text-[#64748B]">
+                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
                         No workspace members were found.
                       </div>
                     ) : teamMembers.map((member) => (
-                      <div key={member.id} className="flex flex-col gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F8FAFC] p-4 xl:flex-row xl:items-center xl:justify-between">
+                      <div key={member.id} className="flex flex-col gap-4 rounded-md border border-border bg-background p-4 xl:flex-row xl:items-center xl:justify-between">
                         <div>
                           <div className="flex items-center gap-3">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[#0891B2]/10 text-sm font-semibold text-[#0891B2]">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">
                               {(member.fullName || member.email).slice(0, 2).toUpperCase()}
                             </div>
                             <div>
-                              <p className="font-medium text-[#0F172A]">{member.fullName || member.email}</p>
-                              <p className="text-sm text-[#64748B]">{member.email}</p>
+                              <p className="font-medium text-foreground">{member.fullName || member.email}</p>
+                              <p className="text-sm text-muted-foreground">{member.email}</p>
                             </div>
                           </div>
                           <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                            <span className="rounded-full bg-white px-3 py-1 font-medium text-[#475569]">Status: {member.membershipStatus}</span>
-                            <span className="rounded-full bg-white px-3 py-1 font-medium text-[#475569]">Last login: {formatDateTime(member.lastLoginAt)}</span>
+                            <span className="rounded-full bg-card px-3 py-1 font-medium text-muted-foreground">Status: {member.membershipStatus}</span>
+                            <span className="rounded-full bg-card px-3 py-1 font-medium text-muted-foreground">Last login: {formatDateTime(member.lastLoginAt)}</span>
                           </div>
                         </div>
                         {canChangeUserRoles || canDeleteUsers ? <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -2197,12 +2197,12 @@ export default function SettingsPage() {
                           {canDeleteUsers ? <button
                             type="button"
                             onClick={() => void handleRemoveUser(member.id)}
-                            className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-4 py-2.5 text-sm font-medium text-[#0F172A] transition hover:border-[#DC2626] hover:text-[#DC2626]"
+                            className="rounded-card border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-destructive hover:text-destructive"
                           >
                             Remove
                           </button> : null}
                         </div> : (
-                          <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-[#475569]">
+                          <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
                             Role: {member.role?.name || "Unassigned"}
                           </span>
                         )}

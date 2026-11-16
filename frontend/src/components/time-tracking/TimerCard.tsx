@@ -119,8 +119,8 @@ export function TimerCard({
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         className={cn(
-          "inline-flex items-center gap-3 px-4 py-2 bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm",
-          timerState.isRunning && "border-[#22D3EE] shadow-[#22D3EE]/10",
+          "inline-flex items-center gap-3 px-4 py-2 bg-card rounded-card border border-border shadow-sm",
+          timerState.isRunning && "border-primary shadow-primary/10",
           className
         )}
       >
@@ -130,7 +130,7 @@ export function TimerCard({
           transition={{ repeat: Infinity, duration: 1.5 }}
           className={cn(
             "font-mono font-bold text-lg",
-            timerState.isRunning ? "text-[#0891B2]" : "text-[#94A3B8]"
+            timerState.isRunning ? "text-primary" : "text-muted-foreground"
           )}
         >
           {formatDuration(elapsedTime)}
@@ -145,9 +145,9 @@ export function TimerCard({
             "w-8 h-8 rounded-md flex items-center justify-center transition-all",
             timerState.isRunning
               ? timerState.isPaused
-                ? "bg-[#0891B2] text-white"
-                : "bg-yellow-500 text-[#0F172A]"
-              : "bg-[#0891B2] text-white"
+                ? "bg-primary text-primary-foreground"
+                : "bg-warning text-foreground"
+              : "bg-primary text-primary-foreground"
           )}
         >
           {timerState.isRunning && !timerState.isPaused ? (
@@ -165,7 +165,7 @@ export function TimerCard({
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={onStop}
-            className="w-8 h-8 rounded-md bg-red-500 text-[#0F172A] flex items-center justify-center"
+            className="w-8 h-8 rounded-md bg-destructive text-foreground flex items-center justify-center"
           >
             <Square size={12} />
           </motion.button>
@@ -181,10 +181,10 @@ export function TimerCard({
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         className={cn(
-          "bg-white rounded-md border-2 p-4 transition-all",
+          "bg-card rounded-md border-2 p-4 transition-all",
           timerState.isRunning
-            ? "border-[#22D3EE] "
-            : "border-[rgba(15,23,42,0.06)]",
+            ? "border-primary "
+            : "border-border",
           className
         )}
       >
@@ -196,7 +196,7 @@ export function TimerCard({
               placeholder="What are you working on?"
               value={timerState.description}
               onChange={(e) => onUpdateTimer({ description: e.target.value })}
-              className="border-0 shadow-none focus-visible:ring-0 px-0 text-sm placeholder:text-[#94A3B8]"
+              className="border-0 shadow-none focus-visible:ring-0 px-0 text-sm placeholder:text-muted-foreground"
             />
             <div className="flex items-center gap-2 mt-1">
               {selectedProject ? (
@@ -211,7 +211,7 @@ export function TimerCard({
                     className="w-1.5 h-1.5 rounded-full"
                     style={{
                       backgroundColor:
-                        selectedProject.color === "teal" ? "#22D3EE" : selectedProject.color,
+                        selectedProject.color === "teal" ? "hsl(var(--primary))" : selectedProject.color,
                     }}
                   />
                   {selectedProject.name}
@@ -219,7 +219,7 @@ export function TimerCard({
               ) : (
                 <button
                   onClick={() => setShowProjectDropdown(true)}
-                  className="text-xs text-[#94A3B8] hover:text-[#0891B2]"
+                  className="text-xs text-muted-foreground hover:text-primary"
                 >
                   + Add deal
                 </button>
@@ -237,8 +237,8 @@ export function TimerCard({
                   className={cn(
                     "p-1.5 rounded-md transition-colors",
                     timerState.isBillable
-                      ? "text-[#0891B2] bg-[#0891B2]/10"
-                      : "text-[#94A3B8] hover:bg-white/10"
+                      ? "text-primary bg-primary/10"
+                      : "text-muted-foreground hover:bg-brand-hover"
                   )}
                 >
                   <DollarSign size={16} />
@@ -255,7 +255,7 @@ export function TimerCard({
               transition={{ repeat: Infinity, duration: 1 }}
               className={cn(
                 "font-mono font-bold text-xl min-w-[80px] text-center",
-                timerState.isRunning ? "text-[#0891B2]" : "text-[#94A3B8]"
+                timerState.isRunning ? "text-primary" : "text-muted-foreground"
               )}
             >
               {formatDuration(elapsedTime)}
@@ -271,9 +271,9 @@ export function TimerCard({
                   "w-10 h-10 rounded-md flex items-center justify-center transition-all",
                   timerState.isRunning
                     ? timerState.isPaused
-                      ? "bg-[#0891B2] text-white "
-                      : "bg-yellow-500 text-[#0F172A] card-shadow shadow-yellow-500/30"
-                    : "bg-[#0891B2] text-white "
+                      ? "bg-primary text-primary-foreground "
+                      : "bg-warning text-foreground shadow-warning/30"
+                    : "bg-primary text-primary-foreground "
                 )}
               >
                 {timerState.isRunning && !timerState.isPaused ? (
@@ -290,7 +290,7 @@ export function TimerCard({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={onStop}
-                  className="w-10 h-10 rounded-md bg-red-500 text-[#0F172A] flex items-center justify-center card-shadow shadow-red-500/30"
+                  className="w-10 h-10 rounded-md bg-destructive text-foreground flex items-center justify-center shadow-destructive/30"
                 >
                   <Square size={16} />
                 </motion.button>
@@ -308,10 +308,10 @@ export function TimerCard({
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "bg-white rounded-md border-2 overflow-hidden transition-all",
+        "bg-card rounded-md border-2 overflow-hidden transition-all",
         timerState.isRunning
-          ? "border-[#22D3EE] card-shadow shadow-[#22D3EE]/10"
-          : "border-[rgba(15,23,42,0.06)] shadow-sm",
+          ? "border-primary shadow-primary/10"
+          : "border-border shadow-sm",
         className
       )}
     >
@@ -328,22 +328,22 @@ export function TimerCard({
       </AnimatePresence>
 
       {/* Header */}
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)] flex items-center justify-between">
+      <div className="p-4 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div
             className={cn(
               "p-2 rounded-md",
-              timerState.isRunning ? "bg-[#0891B2]/10" : "bg-white/5"
+              timerState.isRunning ? "bg-primary/10" : "bg-subtle"
             )}
           >
             <Clock
               size={18}
-              className={timerState.isRunning ? "text-[#0891B2]" : "text-[#475569]"}
+              className={timerState.isRunning ? "text-primary" : "text-muted-foreground"}
             />
           </div>
           <div>
-            <h3 className="font-semibold text-[#0F172A]">Time Tracker</h3>
-            <p className="text-xs text-[#475569]">
+            <h3 className="font-semibold text-foreground">Time Tracker</h3>
+            <p className="text-xs text-muted-foreground">
               {timerState.isRunning
                 ? timerState.isPaused
                   ? "Paused"
@@ -355,8 +355,8 @@ export function TimerCard({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="p-2 hover:bg-white/10 rounded-md transition-colors">
-              <MoreVertical size={18} className="text-[#475569]" />
+            <button className="p-2 hover:bg-brand-hover rounded-md transition-colors">
+              <MoreVertical size={18} className="text-muted-foreground" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -380,7 +380,7 @@ export function TimerCard({
           placeholder="What are you working on?"
           value={timerState.description}
           onChange={(e) => onUpdateTimer({ description: e.target.value })}
-          className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 mb-4 placeholder:text-[#94A3B8]"
+          className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 mb-4 placeholder:text-muted-foreground"
         />
 
         {/* Project & Task Selection */}
@@ -410,7 +410,7 @@ export function TimerCard({
                     className="w-2 h-2 rounded-full mr-2"
                     style={{
                       backgroundColor:
-                        project.color === "teal" ? "#22D3EE" : project.color,
+                        project.color === "teal" ? "hsl(var(--primary))" : project.color,
                     }}
                   />
                   {project.name}
@@ -442,16 +442,16 @@ export function TimerCard({
           )}
 
           {/* Billable Toggle */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-md">
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-subtle rounded-md">
             <DollarSign
               size={14}
-              className={timerState.isBillable ? "text-[#0891B2]" : "text-[#94A3B8]"}
+              className={timerState.isBillable ? "text-primary" : "text-muted-foreground"}
             />
-            <span className="text-sm text-[#475569]">Billable</span>
+            <span className="text-sm text-muted-foreground">Billable</span>
             <Switch
               checked={timerState.isBillable}
               onCheckedChange={(checked) => onUpdateTimer({ isBillable: checked })}
-              className="data-[state=checked]:bg-[#0891B2] scale-90"
+              className="data-[state=checked]:bg-primary scale-90"
             />
           </div>
         </div>
@@ -467,7 +467,7 @@ export function TimerCard({
             <span
               className={cn(
                 "text-5xl font-mono font-bold tracking-tight",
-                timerState.isRunning ? "text-[#0891B2]" : "text-gray-300"
+                timerState.isRunning ? "text-primary" : "text-border"
               )}
             >
               {formatDuration(elapsedTime)}
@@ -485,9 +485,9 @@ export function TimerCard({
                 "w-14 h-14 rounded-md flex items-center justify-center transition-all",
                 timerState.isRunning
                   ? timerState.isPaused
-                    ? "bg-[#0891B2] text-white card-shadow shadow-[#22D3EE]/30"
-                    : "bg-yellow-500 text-[#0F172A] card-shadow shadow-yellow-500/30"
-                  : "bg-[#0891B2] text-white card-shadow shadow-[#22D3EE]/30"
+                    ? "bg-primary text-primary-foreground shadow-primary/30"
+                    : "bg-warning text-foreground shadow-warning/30"
+                  : "bg-primary text-primary-foreground shadow-primary/30"
               )}
             >
               {timerState.isRunning && !timerState.isPaused ? (
@@ -507,7 +507,7 @@ export function TimerCard({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={onStop}
-                  className="w-14 h-14 rounded-md bg-red-500 text-[#0F172A] flex items-center justify-center card-shadow shadow-red-500/30"
+                  className="w-14 h-14 rounded-md bg-destructive text-foreground flex items-center justify-center shadow-destructive/30"
                 >
                   <Square size={20} />
                 </motion.button>
@@ -524,22 +524,22 @@ export function TimerCard({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="px-6 py-3 bg-[#0891B2]/5 border-t border-[#22D3EE]/10"
+            className="px-6 py-3 bg-primary/5 border-t border-primary/10"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <motion.div
                   animate={{ opacity: [1, 0.5, 1] }}
                   transition={{ repeat: Infinity, duration: 1.5 }}
-                  className="w-2 h-2 bg-[#0891B2] rounded-full"
+                  className="w-2 h-2 bg-primary rounded-full"
                 />
-                <span className="text-sm text-[#475569]">
+                <span className="text-sm text-muted-foreground">
                   {timerState.isPaused ? "Timer paused" : "Recording time"}
                   {selectedProject && ` for ${selectedProject.name}`}
                 </span>
               </div>
               {timerState.isBillable && (
-                <span className="text-sm text-[#0891B2] font-medium">
+                <span className="text-sm text-primary font-medium">
                   $75/hr
                 </span>
               )}

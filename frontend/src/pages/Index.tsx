@@ -184,12 +184,12 @@ interface ActionCenterItem {
 }
 
 const themeColors: Record<ThemeColor, { bg: string; text: string; light: string }> = {
-  teal: { bg: "bg-[#0891B2]", text: "text-[#0891B2]", light: "bg-[#0891B2]/10" },
-  gold: { bg: "bg-[#D97706]", text: "text-[#D97706]", light: "bg-[#D97706]/10" },
-  navy: { bg: "bg-[#FF7B36]", text: "text-[#FF7B36]", light: "bg-[#FF7B36]/10" },
-  green: { bg: "bg-[#01C44A]", text: "text-[#01C44A]", light: "bg-[#01C44A]/10" },
-  blue: { bg: "bg-[#0891B2]", text: "text-[#0891B2]", light: "bg-[#0891B2]/10" },
-  purple: { bg: "bg-[#6637F4]", text: "text-[#6637F4]", light: "bg-[#6637F4]/10" },
+  teal: { bg: "bg-primary", text: "text-primary", light: "bg-primary/10" },
+  gold: { bg: "bg-warning", text: "text-warning", light: "bg-warning/10" },
+  navy: { bg: "bg-accent", text: "text-accent", light: "bg-accent/10" },
+  green: { bg: "bg-success", text: "text-success", light: "bg-success/10" },
+  blue: { bg: "bg-primary", text: "text-primary", light: "bg-primary/10" },
+  purple: { bg: "bg-primary", text: "text-primary", light: "bg-primary/10" },
 };
 
 const dashboardWidgetConfig = {
@@ -227,20 +227,20 @@ const stageToLeadStatus: Record<RevenuePipelineStage, LeadStatusValue> = {
   lost: "LOST",
 };
 
-const sectionCardClassName = "bg-white rounded-md border border-[rgba(15,23,42,0.06)] card-shadow overflow-hidden";
+const sectionCardClassName = "bg-card rounded-card border border-border shadow-card overflow-hidden";
 
 function DashboardSectionHeaderSkeleton() {
   return (
-    <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
+    <div className="p-5 border-b border-border">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Skeleton className="h-9 w-9 rounded-md bg-[#F1F5F9]" />
+          <Skeleton className="h-9 w-9 rounded-md bg-subtle" />
           <div className="space-y-2">
-            <Skeleton className="h-4 w-36 bg-[#F1F5F9]" />
-            <Skeleton className="h-3 w-48 bg-[#F1F5F9]" />
+            <Skeleton className="h-4 w-36 bg-subtle" />
+            <Skeleton className="h-3 w-48 bg-subtle" />
           </div>
         </div>
-        <Skeleton className="h-4 w-24 bg-[#F1F5F9]" />
+        <Skeleton className="h-4 w-24 bg-subtle" />
       </div>
     </div>
   );
@@ -250,15 +250,15 @@ function DashboardActionCenterSkeleton() {
   return (
     <div className={sectionCardClassName}>
       <DashboardSectionHeaderSkeleton />
-      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+      <div className="divide-y divide-border">
         {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="flex items-center gap-3 px-5 py-4">
-            <Skeleton className="h-8 w-8 rounded-md bg-[#F1F5F9]" />
+            <Skeleton className="h-8 w-8 rounded-md bg-subtle" />
             <div className="flex-1 space-y-2">
-              <Skeleton className="h-3.5 w-3/4 bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-1/2 bg-[#F1F5F9]" />
+              <Skeleton className="h-3.5 w-3/4 bg-subtle" />
+              <Skeleton className="h-3 w-1/2 bg-subtle" />
             </div>
-            <Skeleton className="h-3 w-20 bg-[#F1F5F9]" />
+            <Skeleton className="h-3 w-20 bg-subtle" />
           </div>
         ))}
       </div>
@@ -268,26 +268,26 @@ function DashboardActionCenterSkeleton() {
 
 function DashboardAlertSkeleton() {
   return (
-    <div className="rounded-md border border-red-200/15 bg-[#FF2E2D]/5 px-5 py-4">
+    <div className="rounded-md border border-destructive/15 bg-destructive/5 px-5 py-4">
       <div className="flex items-start gap-3">
-        <Skeleton className="h-9 w-9 rounded-md bg-white/70" />
+        <Skeleton className="h-9 w-9 rounded-md bg-card" />
         <div className="flex-1 space-y-3">
           <div className="space-y-2">
-            <Skeleton className="h-4 w-40 bg-white/70" />
-            <Skeleton className="h-3 w-56 bg-white/70" />
+            <Skeleton className="h-4 w-40 bg-card" />
+            <Skeleton className="h-3 w-56 bg-card" />
           </div>
-          <Skeleton className="h-7 w-32 bg-white/70" />
+          <Skeleton className="h-7 w-32 bg-card" />
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-3 w-24 bg-white/70" />
-              <Skeleton className="h-3 w-16 bg-white/70" />
+              <Skeleton className="h-3 w-24 bg-card" />
+              <Skeleton className="h-3 w-16 bg-card" />
             </div>
             <div className="flex items-center justify-between gap-3">
-              <Skeleton className="h-3 w-28 bg-white/70" />
-              <Skeleton className="h-3 w-16 bg-white/70" />
+              <Skeleton className="h-3 w-28 bg-card" />
+              <Skeleton className="h-3 w-16 bg-card" />
             </div>
           </div>
-          <Skeleton className="h-8 w-36 rounded-md bg-white/70" />
+          <Skeleton className="h-8 w-36 rounded-md bg-card" />
         </div>
       </div>
     </div>
@@ -303,30 +303,30 @@ function DashboardKanbanSkeleton() {
           {Array.from({ length: 5 }).map((_, columnIndex) => (
             <div
               key={columnIndex}
-              className="rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F7F7FB] p-3 min-h-[360px]"
+              className="rounded-md border border-border bg-background p-3 min-h-[360px]"
             >
               <div className="mb-3 flex items-center justify-between gap-2">
-                <Skeleton className="h-4 w-20 bg-white" />
-                <Skeleton className="h-5 w-8 rounded bg-white" />
+                <Skeleton className="h-4 w-20 bg-card" />
+                <Skeleton className="h-5 w-8 rounded bg-card" />
               </div>
               <div className="space-y-3">
                 {Array.from({ length: 2 }).map((__, cardIndex) => (
-                  <div key={cardIndex} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+                  <div key={cardIndex} className="rounded-card border border-border bg-card p-4">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1 space-y-2">
-                          <Skeleton className="h-4 w-28 bg-[#F1F5F9]" />
-                          <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
+                          <Skeleton className="h-4 w-28 bg-subtle" />
+                          <Skeleton className="h-3 w-full bg-subtle" />
                         </div>
-                        <Skeleton className="h-3 w-14 bg-[#F1F5F9]" />
+                        <Skeleton className="h-3 w-14 bg-subtle" />
                       </div>
                       <div className="flex gap-2">
-                        <Skeleton className="h-5 w-12 rounded bg-[#F1F5F9]" />
-                        <Skeleton className="h-5 w-20 rounded bg-[#F1F5F9]" />
+                        <Skeleton className="h-5 w-12 rounded bg-subtle" />
+                        <Skeleton className="h-5 w-20 rounded bg-subtle" />
                       </div>
                       <div className="space-y-2">
-                        <Skeleton className="h-3 w-16 bg-[#F1F5F9]" />
-                        <Skeleton className="h-3 w-24 bg-[#F1F5F9]" />
+                        <Skeleton className="h-3 w-16 bg-subtle" />
+                        <Skeleton className="h-3 w-24 bg-subtle" />
                       </div>
                     </div>
                   </div>
@@ -346,23 +346,23 @@ function DashboardJobsSkeleton() {
       <DashboardSectionHeaderSkeleton />
       <div className="grid gap-4 p-5 md:grid-cols-2">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+          <div key={index} className="rounded-card border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-32 bg-[#F1F5F9]" />
-                <Skeleton className="h-3 w-24 bg-[#F1F5F9]" />
+                <Skeleton className="h-4 w-32 bg-subtle" />
+                <Skeleton className="h-3 w-24 bg-subtle" />
               </div>
-              <Skeleton className="h-5 w-16 rounded bg-[#F1F5F9]" />
+              <Skeleton className="h-5 w-16 rounded bg-subtle" />
             </div>
             <div className="mt-4 space-y-3">
-              <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
+              <Skeleton className="h-3 w-full bg-subtle" />
+              <Skeleton className="h-3 w-full bg-subtle" />
+              <Skeleton className="h-3 w-full bg-subtle" />
+              <Skeleton className="h-3 w-full bg-subtle" />
             </div>
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.06)] pt-4">
-              <Skeleton className="h-3 w-20 bg-[#F1F5F9]" />
-              <Skeleton className="h-8 w-20 rounded-md bg-[#F1F5F9]" />
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
+              <Skeleton className="h-3 w-20 bg-subtle" />
+              <Skeleton className="h-8 w-20 rounded-md bg-subtle" />
             </div>
           </div>
         ))}
@@ -375,20 +375,20 @@ function DashboardClientsSkeleton() {
   return (
     <div className={sectionCardClassName}>
       <DashboardSectionHeaderSkeleton />
-      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+      <div className="divide-y divide-border">
         {Array.from({ length: 5 }).map((_, index) => (
           <div key={index} className="px-5 py-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-4 w-28 bg-[#F1F5F9]" />
-                <Skeleton className="h-3 w-32 bg-[#F1F5F9]" />
+                <Skeleton className="h-4 w-28 bg-subtle" />
+                <Skeleton className="h-3 w-32 bg-subtle" />
               </div>
-              <Skeleton className="h-8 w-28 rounded-md bg-[#F1F5F9]" />
+              <Skeleton className="h-8 w-28 rounded-md bg-subtle" />
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Skeleton className="h-8 w-16 rounded-md bg-[#F1F5F9]" />
-              <Skeleton className="h-8 w-28 rounded-md bg-[#F1F5F9]" />
-              <Skeleton className="h-8 w-24 rounded-md bg-[#F1F5F9]" />
+              <Skeleton className="h-8 w-16 rounded-md bg-subtle" />
+              <Skeleton className="h-8 w-28 rounded-md bg-subtle" />
+              <Skeleton className="h-8 w-24 rounded-md bg-subtle" />
             </div>
           </div>
         ))}
@@ -401,16 +401,16 @@ function DashboardQueueSkeleton() {
   return (
     <div className={sectionCardClassName}>
       <DashboardSectionHeaderSkeleton />
-      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+      <div className="divide-y divide-border">
         {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-32 bg-[#F1F5F9]" />
-              <Skeleton className="h-3 w-28 bg-[#F1F5F9]" />
+              <Skeleton className="h-4 w-32 bg-subtle" />
+              <Skeleton className="h-3 w-28 bg-subtle" />
             </div>
             <div className="space-y-2 text-right">
-              <Skeleton className="ml-auto h-3 w-16 bg-[#F1F5F9]" />
-              <Skeleton className="ml-auto h-3 w-20 bg-[#F1F5F9]" />
+              <Skeleton className="ml-auto h-3 w-16 bg-subtle" />
+              <Skeleton className="ml-auto h-3 w-20 bg-subtle" />
             </div>
           </div>
         ))}
@@ -422,17 +422,17 @@ function DashboardQueueSkeleton() {
 function DashboardMobileQuickActionsSkeleton() {
   return (
     <div className={sectionCardClassName}>
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-        <Skeleton className="h-4 w-28 bg-[#F1F5F9]" />
-        <Skeleton className="mt-2 h-3 w-40 bg-[#F1F5F9]" />
+      <div className="p-4 border-b border-border">
+        <Skeleton className="h-4 w-28 bg-subtle" />
+        <Skeleton className="mt-2 h-3 w-40 bg-subtle" />
       </div>
       <div className="grid grid-cols-2 gap-3 p-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
-            <Skeleton className="h-10 w-10 rounded-md bg-[#F1F5F9]" />
-            <Skeleton className="mt-4 h-4 w-20 bg-[#F1F5F9]" />
-            <Skeleton className="mt-2 h-3 w-full bg-[#F1F5F9]" />
-            <Skeleton className="mt-2 h-3 w-4/5 bg-[#F1F5F9]" />
+          <div key={index} className="rounded-card border border-border bg-card p-4">
+            <Skeleton className="h-10 w-10 rounded-md bg-subtle" />
+            <Skeleton className="mt-4 h-4 w-20 bg-subtle" />
+            <Skeleton className="mt-2 h-3 w-full bg-subtle" />
+            <Skeleton className="mt-2 h-3 w-4/5 bg-subtle" />
           </div>
         ))}
       </div>
@@ -444,15 +444,15 @@ function DashboardMobileListSkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div className={sectionCardClassName}>
       <DashboardSectionHeaderSkeleton />
-      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+      <div className="divide-y divide-border">
         {Array.from({ length: rows }).map((_, index) => (
           <div key={index} className="px-4 py-4">
             <div className="flex items-start gap-3">
-              <Skeleton className="h-9 w-9 rounded-md bg-[#F1F5F9]" />
+              <Skeleton className="h-9 w-9 rounded-md bg-subtle" />
               <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-4 w-2/3 bg-[#F1F5F9]" />
-                <Skeleton className="h-3 w-full bg-[#F1F5F9]" />
-                <Skeleton className="h-3 w-3/4 bg-[#F1F5F9]" />
+                <Skeleton className="h-4 w-2/3 bg-subtle" />
+                <Skeleton className="h-3 w-full bg-subtle" />
+                <Skeleton className="h-3 w-3/4 bg-subtle" />
               </div>
             </div>
           </div>
@@ -808,16 +808,16 @@ function mapClient(client: DashboardClient): ClientItem {
 }
 
 function getTemperatureBadgeClasses(temperature: LeadItem["temperature"]): string {
-  if (temperature === "hot") return "bg-[#FF2E2D]/10 text-[#FF2E2D]";
-  if (temperature === "warm") return "bg-[#D97706]/10 text-[#D97706]";
-  return "bg-[#0891B2]/10 text-[#0891B2]";
+  if (temperature === "hot") return "bg-destructive/10 text-destructive";
+  if (temperature === "warm") return "bg-warning/10 text-warning";
+  return "bg-primary/10 text-primary";
 }
 
 function getJobStatusBadgeClasses(status: JobItem["status"]): string {
-  if (status === "completed") return "bg-[#01C44A]/10 text-[#01C44A]";
-  if (status === "delayed") return "bg-[#FF2E2D]/10 text-[#FF2E2D]";
-  if (status === "at-risk") return "bg-[#D97706]/10 text-[#D97706]";
-  return "bg-[#0891B2]/10 text-[#0891B2]";
+  if (status === "completed") return "bg-success/10 text-success";
+  if (status === "delayed") return "bg-destructive/10 text-destructive";
+  if (status === "at-risk") return "bg-warning/10 text-warning";
+  return "bg-primary/10 text-primary";
 }
 
 const Index = () => {
@@ -1430,11 +1430,11 @@ const Index = () => {
     return visit.scheduledAt.toDateString() === today.toDateString();
   });
   const pipelineHealthStages = [
-    { id: "lead", title: isRoofingProductVariant ? "New Lead" : "Qualification", color: "bg-[#0891B2]" },
-    { id: "contacted", title: isRoofingProductVariant ? "Qualified" : "Demo", color: "bg-[#6637F4]" },
-    { id: "estimate-sent", title: "Proposal", color: "bg-[#D97706]" },
-    { id: "negotiation", title: "Negotiation", color: "bg-[#FF7B36]" },
-    { id: "won", title: "Won", color: "bg-[#01C44A]" },
+    { id: "lead", title: isRoofingProductVariant ? "New Lead" : "Qualification", color: "bg-primary" },
+    { id: "contacted", title: isRoofingProductVariant ? "Qualified" : "Demo", color: "bg-primary" },
+    { id: "estimate-sent", title: "Proposal", color: "bg-warning" },
+    { id: "negotiation", title: "Negotiation", color: "bg-accent" },
+    { id: "won", title: "Won", color: "bg-success" },
   ].map((stage) => {
     const matchingItems = isRoofingProductVariant
       ? leads.filter((lead) => lead.stage === stage.id)
@@ -1497,31 +1497,31 @@ const Index = () => {
   }, {})).sort((left, right) => right.revenue - left.revenue).slice(0, 5);
 
   const kpiCards = [
-    { label: "Total Leads", value: leads.length.toLocaleString(), detail: `${hotLeads.length} hot leads`, icon: Target, tone: "text-[#0891B2]", bg: "bg-[#0891B2]/10" },
-    { label: "Total Deals", value: totalDeals.toLocaleString(), detail: `${openDeals.length} open opportunities`, icon: Briefcase, tone: "text-[#6637F4]", bg: "bg-[#6637F4]/10" },
-    { label: "Revenue Collected", value: revenueSummary.available ? formatMoney(revenueSummary.collected) : "Unavailable", detail: "Net of refunds", icon: DollarSign, tone: "text-[#01C44A]", bg: "bg-[#01C44A]/10" },
-    { label: "Conversion Rate", value: `${conversionRate}%`, detail: "Lead to won conversion", icon: ArrowUpRight, tone: "text-[#D97706]", bg: "bg-[#D97706]/10" },
+    { label: "Total Leads", value: leads.length.toLocaleString(), detail: `${hotLeads.length} hot leads`, icon: Target, tone: "text-primary", bg: "bg-primary/10" },
+    { label: "Total Deals", value: totalDeals.toLocaleString(), detail: `${openDeals.length} open opportunities`, icon: Briefcase, tone: "text-primary", bg: "bg-primary/10" },
+    { label: "Revenue Collected", value: revenueSummary.available ? formatMoney(revenueSummary.collected) : "Unavailable", detail: "Net of refunds", icon: DollarSign, tone: "text-success", bg: "bg-success/10" },
+    { label: "Conversion Rate", value: `${conversionRate}%`, detail: "Lead to won conversion", icon: ArrowUpRight, tone: "text-warning", bg: "bg-warning/10" },
   ];
 
   const renderPanelHeader = (title: string, description: string, Icon: ElementType) => (
-    <div className="flex items-start justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] px-5 py-4">
+    <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
       <div>
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0891B2]/10 text-[#0891B2]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary">
             <Icon size={16} />
           </div>
-          <h2 className="text-sm font-semibold text-[#0F172A]">{title}</h2>
+          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
         </div>
-        <p className="mt-1 text-xs text-[#64748B]">{description}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
       </div>
     </div>
   );
 
   const renderSalesDashboard = () => {
-    const compactCard = "rounded-xl border border-[rgba(15,23,42,0.06)] bg-white shadow-[0_10px_28px_rgba(15,23,42,0.04)]";
+    const compactCard = "rounded-[18px] border border-border bg-card shadow-card";
     const dateRange = `${currentTime.toLocaleDateString("en-US", { month: "short", day: "numeric" })} - ${new Date(currentTime.getTime() + 6 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
     const pipelineColumns = pipelineHealthStages;
-    const sourceColors = ["#22A06B", "#2F80ED", "#7C3AED", "#F97316", "#CBD5E1"];
+    const sourceColors = ["hsl(var(--chart-4))", "hsl(var(--chart-2))", "hsl(var(--chart-1))", "hsl(var(--chart-5))", "hsl(var(--border))"];
     const sourceTotal = leadSourceBreakdown.reduce((sum, source) => sum + source.count, 0);
     const upcomingActivities = todaysActivities.slice(0, 5).map((activity) => ({
           id: activity.id,
@@ -1533,52 +1533,52 @@ const Index = () => {
     const recentDeals = recentRevenueRecords.slice(0, 5);
 
     return (
-      <div className={cn("page-enter text-[#172033]", isMobile ? "space-y-4 p-3" : "min-h-[calc(100vh-48px)] space-y-4 overflow-visible p-4 pb-16")}>
+      <div className={cn("page-enter text-foreground", isMobile ? "space-y-4 p-3" : "min-h-[calc(100vh-48px)] space-y-4 overflow-visible p-4 pb-16 md:p-6")}>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-[#111827]">{getGreeting()}, {user ? user.firstName : "there"}</h1>
-            <p className="mt-0.5 text-xs text-[#64748B]">Here's what's happening with {companyName} today.</p>
+            <h1 className="crm-toolbar-title">{getGreeting()}, {user ? user.firstName : "there"}</h1>
+            <p className="mt-1 text-[13px] text-muted-foreground">Here's what's happening with {companyName} today.</p>
           </div>
-          <div className="hidden items-center gap-2 rounded-lg border border-[rgba(15,23,42,0.08)] bg-white px-3 py-2 text-xs font-medium text-[#475569] shadow-sm lg:flex">
+          <div className="hidden items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground shadow-soft lg:flex">
             <Calendar size={14} />
             {dateRange}
           </div>
         </div>
 
       {!hasAnyDashboardModuleAccess ? (
-        <div className={`${sectionCardClassName} px-5 py-4`}>
-          <h2 className="text-sm font-semibold text-[#0F172A]">Dashboard Access Limited</h2>
-          <p className="mt-1 text-sm text-[#475569]">This account can open the dashboard, but sales widgets are hidden by permissions.</p>
+        <div className={`${compactCard} px-5 py-4`}>
+          <h2 className="text-sm font-semibold text-foreground">Dashboard Access Limited</h2>
+          <p className="mt-1 text-sm text-muted-foreground">This account can open the dashboard, but sales widgets are hidden by permissions.</p>
         </div>
       ) : null}
 
         <section className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
-          { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-[#22A06B]", bg: "bg-[#E7F7EF]", trend: kpiTrends.newLeads, path: "/leads", visible: dashboardAccess.canViewLeads },
-          { label: "Open Deals", value: openDeals.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-[#7C3AED]", bg: "bg-[#F1EAFF]", path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
-          { label: "Revenue", value: revenueSummary.available ? formatMoney(revenueSummary.currentPeriod) : "Unavailable", detail: revenueSummary.available ? "Net collected in last 7 days vs prior 7 days" : "Collection data unavailable", icon: DollarSign, tone: "text-[#159A62]", bg: "bg-[#E7F7EF]", trend: kpiTrends.revenue, path: "/invoice", visible: dashboardAccess.canViewInvoices },
-          { label: "Won Deals", value: wonDeals.length.toLocaleString(), detail: "vs previous 7 days", icon: FileText, tone: "text-[#F97316]", bg: "bg-[#FFF1E8]", trend: kpiTrends.wonDeals, path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
-          { label: "Open Tasks", value: pendingTasksCount.toLocaleString(), detail: "Current snapshot", icon: Clock, tone: "text-[#2F80ED]", bg: "bg-[#EAF3FF]", path: "/tasks", visible: dashboardAccess.canViewTasks },
+          { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-brand-active", bg: "bg-brand-surface", trend: kpiTrends.newLeads, path: "/leads", visible: dashboardAccess.canViewLeads },
+          { label: "Open Deals", value: openDeals.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-primary", bg: "bg-brand-surface", path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
+          { label: "Revenue", value: revenueSummary.available ? formatMoney(revenueSummary.currentPeriod) : "Unavailable", detail: revenueSummary.available ? "Net collected in last 7 days vs prior 7 days" : "Collection data unavailable", icon: DollarSign, tone: "text-success", bg: "bg-success/10", trend: kpiTrends.revenue, path: "/invoice", visible: dashboardAccess.canViewInvoices },
+          { label: "Won Deals", value: wonDeals.length.toLocaleString(), detail: "vs previous 7 days", icon: FileText, tone: "text-warning", bg: "bg-warning/10", trend: kpiTrends.wonDeals, path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
+          { label: "Open Tasks", value: pendingTasksCount.toLocaleString(), detail: "Current snapshot", icon: Clock, tone: "text-info", bg: "bg-info/10", path: "/tasks", visible: dashboardAccess.canViewTasks },
         ].filter((card) => card.visible).map((card, index) => (
           <motion.button
             key={card.label}
             type="button"
             onClick={() => navigate(card.path)}
             whileHover={{ y: -2 }}
-              className={`${compactCard} min-h-[96px] p-4 text-left transition-shadow hover:shadow-md`}
+              className={`${compactCard} min-h-[104px] p-4 text-left transition-shadow hover:shadow-pop`}
           >
               <div className="flex items-start justify-between gap-3">
               <div>
-                  <div className={cn("mb-2 flex h-8 w-8 items-center justify-center rounded-lg", card.bg, card.tone)}>
+                  <div className={cn("mb-2.5 flex h-8 w-8 items-center justify-center rounded-[10px]", card.bg, card.tone)}>
                     <card.icon size={15} />
                   </div>
-                  <p className="text-[11px] font-medium text-[#64748B]">{card.label}</p>
-                  <p className="mt-1 text-lg font-semibold leading-none text-[#0F172A]">{isLoading ? "..." : card.value}</p>
+                  <p className="text-[11px] font-medium text-muted-foreground">{card.label}</p>
+                  <p className="mt-1 text-[22px] font-bold leading-none tracking-[-0.03em] text-foreground">{isLoading ? "..." : card.value}</p>
                   <p className={cn(
                     "mt-3 text-[11px] font-semibold",
-                    card.trend?.tone === "positive" ? "text-[#16A34A]" : card.trend?.tone === "negative" ? "text-[#EF4444]" : "text-[#64748B]",
+                    card.trend?.tone === "positive" ? "text-success" : card.trend?.tone === "negative" ? "text-destructive" : "text-muted-foreground",
                   )}>{card.trend?.label || card.detail}</p>
-                  <p className="mt-0.5 text-[10px] text-[#64748B]">{card.trend ? card.detail : "Live count from CRM data"}</p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">{card.trend ? card.detail : "Live count from CRM data"}</p>
               </div>
                 <svg className="mt-10 h-8 w-20" viewBox="0 0 100 36" fill="none" aria-hidden="true">
                   <path d={index % 2 === 0 ? "M2 31 C14 29 13 13 28 16 C43 19 40 4 55 9 C70 14 68 31 82 17 C89 9 94 11 98 14" : "M2 29 C13 25 15 23 28 24 C40 25 37 11 52 10 C67 9 66 24 78 17 C87 12 89 2 98 9"} stroke="currentColor" strokeWidth="2" className={card.tone} />
@@ -1590,41 +1590,41 @@ const Index = () => {
 
         <section className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1.65fr_0.9fr]">
           {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
-            <div className="flex h-12 items-center justify-between border-b border-[rgba(15,23,42,0.06)] px-4">
+            <div className="flex h-12 items-center justify-between border-b border-border px-4">
               <div>
-                <h2 className="text-sm font-semibold text-[#0F172A]">Sales Pipeline</h2>
-                <p className="mt-0.5 text-[10px] text-[#64748B]">{openDeals.length} open deals · {formatMoney(isRoofingProductVariant ? totalPotentialRevenue : openDealsValue)} pipeline value</p>
+                <h2 className="text-sm font-semibold text-foreground">Sales Pipeline</h2>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">{openDeals.length} open deals · {formatMoney(isRoofingProductVariant ? totalPotentialRevenue : openDealsValue)} pipeline value</p>
               </div>
-              <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-[rgba(15,23,42,0.08)] px-3 py-1.5 text-[11px] font-semibold text-[#475569] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Open Pipeline</button>
+              <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:border-primary/30 hover:text-primary">Open Pipeline</button>
             </div>
             <div className="grid min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
               {pipelineColumns.map((stage) => (
-                <div key={stage.id} className="bg-white p-2.5">
+                <div key={stage.id} className="bg-card p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className={cn("h-2 w-2 rounded-full", stage.color)} />
-                        <p className="truncate text-[11px] font-semibold text-[#0F172A]">{stage.title}</p>
+                        <p className="truncate text-[11px] font-semibold text-foreground">{stage.title}</p>
                       </div>
-                      <p className="mt-0.5 text-[10px] text-[#64748B]">{formatMoney(stage.value)}</p>
+                      <p className="mt-0.5 text-[10px] text-muted-foreground">{formatMoney(stage.value)}</p>
                     </div>
-                    <span className="rounded-full bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#334155]">{stage.count}</span>
+                    <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{stage.count}</span>
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {stage.cards.map((deal) => (
-                      <button key={deal.id} onClick={() => navigate(deal.path)} className="w-full rounded-lg border border-[rgba(15,23,42,0.07)] bg-[#FCFCFD] px-2.5 py-2 text-left transition hover:border-[#0891B2]/30 hover:bg-[#ECFEFF]">
+                      <button key={deal.id} onClick={() => navigate(deal.path)} className="w-full rounded-card border border-border bg-card px-2.5 py-2 text-left transition hover:border-primary/30 hover:bg-brand-hover">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-[11px] font-semibold text-[#334155]">{deal.name}</p>
-                            <p className="truncate text-[10px] text-[#64748B]">{deal.company}</p>
+                            <p className="truncate text-[11px] font-semibold text-muted-foreground">{deal.name}</p>
+                            <p className="truncate text-[10px] text-muted-foreground">{deal.company}</p>
                           </div>
-                          <p className="shrink-0 text-[11px] font-semibold text-[#0F172A]">{formatMoney(deal.value)}</p>
+                          <p className="shrink-0 text-[11px] font-semibold text-foreground">{formatMoney(deal.value)}</p>
                         </div>
                       </button>
                     ))}
-                    {stage.cards.length === 0 && (isRoofingProductVariant ? dashboardAccess.canCreateLeads : dashboardAccess.canCreateProjects) ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads" : "/deals")} className="w-full rounded-lg border border-dashed border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] px-2 py-3 text-center text-[10px] font-medium text-[#94A3B8] hover:border-[#0891B2]/30 hover:text-[#0891B2]">Add deal</button> : null}
+                    {stage.cards.length === 0 && (isRoofingProductVariant ? dashboardAccess.canCreateLeads : dashboardAccess.canCreateProjects) ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads" : "/deals")} className="w-full rounded-lg border border-dashed border-border bg-background px-2 py-3 text-center text-[10px] font-medium text-muted-foreground hover:border-primary/30 hover:text-primary">Add deal</button> : null}
                   </div>
-                  {stage.count > stage.cards.length ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="mt-2 text-[10px] font-semibold text-[#0891B2]">+ {stage.count - stage.cards.length} more</button> : null}
+                  {stage.count > stage.cards.length ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="mt-2 text-[10px] font-semibold text-primary">+ {stage.count - stage.cards.length} more</button> : null}
                 </div>
               ))}
             </div>
@@ -1632,41 +1632,41 @@ const Index = () => {
 
           <div className="space-y-3">
             {dashboardAccess.canViewCalendar ? <div className={`${compactCard} overflow-hidden`}>
-              <div className="flex h-11 items-center justify-between border-b border-[rgba(15,23,42,0.06)] px-4">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Upcoming Activities</h2>
-                <button onClick={() => navigate("/calendar")} className="text-[11px] font-semibold text-[#159A62]">View Calendar</button>
+              <div className="flex h-11 items-center justify-between border-b border-border px-4">
+                <h2 className="text-sm font-semibold text-foreground">Upcoming Activities</h2>
+                <button onClick={() => navigate("/calendar")} className="text-[11px] font-semibold text-brand-active">View Calendar</button>
               </div>
-              <div className="divide-y divide-[rgba(15,23,42,0.05)]">
+              <div className="divide-y divide-border">
                 {upcomingActivities.slice(0, 5).map((activity) => (
                   <div key={activity.id} className="flex items-center gap-3 px-4 py-2.5">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EAF3FF] text-[#2F80ED]"><Calendar size={13} /></div>
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-info/10 text-info"><Calendar size={13} /></div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[11px] font-medium text-[#334155]">{activity.title}</p>
-                      <p className="truncate text-[10px] text-[#64748B]">{activity.detail}</p>
+                      <p className="truncate text-[11px] font-medium text-muted-foreground">{activity.title}</p>
+                      <p className="truncate text-[10px] text-muted-foreground">{activity.detail}</p>
                     </div>
-                    <span className="text-[10px] text-[#475569]">{activity.time}</span>
-                    <span className="rounded-full bg-[#EAF7EF] px-2 py-0.5 text-[10px] font-semibold text-[#159A62]">{activity.tag}</span>
+                    <span className="text-[10px] text-muted-foreground">{activity.time}</span>
+                    <span className="rounded-full bg-brand-surface px-2 py-0.5 text-[10px] font-semibold text-brand-active">{activity.tag}</span>
                   </div>
                 ))}
-                {upcomingActivities.length === 0 && <p className="px-4 py-4 text-xs text-[#64748B]">No upcoming activities.</p>}
+                {upcomingActivities.length === 0 && <p className="px-4 py-4 text-xs text-muted-foreground">No upcoming activities.</p>}
               </div>
             </div> : null}
 
             {dashboardAccess.canViewTasks ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#0F172A]">Tasks</h2>
-                  <p className="text-[10px] text-[#64748B]">{pendingTasksCount} pending</p>
+                  <h2 className="text-sm font-semibold text-foreground">Tasks</h2>
+                  <p className="text-[10px] text-muted-foreground">{pendingTasksCount} pending</p>
                 </div>
-                <button onClick={() => navigate("/tasks")} className="text-[11px] font-semibold text-[#159A62]">View All</button>
+                <button onClick={() => navigate("/tasks")} className="text-[11px] font-semibold text-brand-active">View All</button>
               </div>
-              <p className="px-4 py-3 text-xs text-[#64748B]">{pendingTasksCount === 0 ? "No open tasks." : "Open Tasks to review due dates and assignments."}</p>
+              <p className="px-4 py-3 text-xs text-muted-foreground">{pendingTasksCount === 0 ? "No open tasks." : "Open Tasks to review due dates and assignments."}</p>
             </div> : null}
 
             {dashboardAccess.canViewAiAssistant && (dashboardAccess.canViewLeads || dashboardAccess.canViewTasks || dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Sales Highlights</h2>
-                <button onClick={() => navigate("/ai/sales-assistant")} className="text-[11px] font-semibold text-[#159A62]">Ask AI</button>
+                <h2 className="text-sm font-semibold text-foreground">Sales Highlights</h2>
+                <button onClick={() => navigate("/ai/sales-assistant")} className="text-[11px] font-semibold text-brand-active">Ask AI</button>
               </div>
               <div className="space-y-2 px-4 pb-3">
                 {[
@@ -1675,8 +1675,8 @@ const Index = () => {
                   dashboardAccess.canViewTasks && `${pendingTasksCount} open follow-ups remain`,
                   dashboardAccess.canViewProjects && `${openDeals.slice(0, 3).length} deals should have next action checked`,
                 ].filter((insight): insight is string => Boolean(insight)).map((insight) => (
-                  <button key={insight} onClick={() => navigate("/ai/sales-assistant")} className="flex w-full items-center gap-2 rounded-lg bg-[#F8FAFC] px-3 py-2 text-left text-[11px] text-[#475569] hover:bg-[#ECFEFF]">
-                    <Sparkles size={13} className="text-[#0891B2]" />
+                  <button key={insight} onClick={() => navigate("/ai/sales-assistant")} className="flex w-full items-center gap-2 rounded-lg bg-background px-3 py-2 text-left text-[11px] text-muted-foreground hover:bg-brand-hover">
+                    <Sparkles size={13} className="text-primary" />
                     {insight}
                   </button>
                 ))}
@@ -1685,17 +1685,17 @@ const Index = () => {
 
             {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-[#0F172A]">Recent Deals</h2>
-                <button onClick={() => navigate("/deals")} className="text-[11px] font-semibold text-[#159A62]">View All</button>
+                <h2 className="text-sm font-semibold text-foreground">Recent Deals</h2>
+                <button onClick={() => navigate("/deals")} className="text-[11px] font-semibold text-brand-active">View All</button>
               </div>
               <div className="px-4 pb-2">
                 {recentDeals.map((deal) => (
                   <button key={deal.id} onClick={() => navigate(deal.path)} className="grid w-full grid-cols-[1fr_auto] items-center gap-3 py-1 text-left">
                     <div className="min-w-0">
-                      <p className="truncate text-[11px] font-medium text-[#334155]">{deal.title}</p>
-                      <p className="truncate text-[10px] text-[#64748B]">{deal.type}</p>
+                      <p className="truncate text-[11px] font-medium text-muted-foreground">{deal.title}</p>
+                      <p className="truncate text-[10px] text-muted-foreground">{deal.type}</p>
                     </div>
-                    <span className="text-[11px] font-semibold text-[#0F172A]">{deal.value}</span>
+                    <span className="text-[11px] font-semibold text-foreground">{deal.value}</span>
                   </button>
                 ))}
               </div>
@@ -1706,8 +1706,8 @@ const Index = () => {
         <section className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr] xl:grid-cols-[0.72fr_0.72fr_1fr]">
           {dashboardAccess.canViewInvoices ? <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#0F172A]">Net Collections</h2>
-              <span className="text-[11px] text-[#475569]">Last 14 days</span>
+              <h2 className="text-sm font-semibold text-foreground">Net Collections</h2>
+              <span className="text-[11px] text-muted-foreground">Last 14 days</span>
             </div>
             {revenueSummary.available ? (
               <div className="space-y-4 pt-4">
@@ -1716,64 +1716,64 @@ const Index = () => {
                   { label: "Last 7 days", amount: revenueSummary.currentPeriod },
                 ].map(({ label, amount }) => (
                   <div key={label}>
-                    <div className="mb-1.5 flex items-center justify-between text-xs text-[#475569]">
+                    <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
                       <span>{label}</span>
-                      <span className="font-semibold text-[#0F172A]">{formatMoney(amount)}</span>
+                      <span className="font-semibold text-foreground">{formatMoney(amount)}</span>
                     </div>
-                    <div className="h-3 overflow-hidden rounded bg-[#E2E8F0]">
+                    <div className="h-3 overflow-hidden rounded bg-sunken">
                       <div
-                        className={cn("h-full rounded", amount < 0 ? "bg-[#EF4444]" : "bg-[#159A62]")}
+                        className={cn("h-full rounded", amount < 0 ? "bg-destructive" : "bg-success")}
                         style={{ width: `${Math.abs(amount) / Math.max(Math.abs(revenueSummary.currentPeriod), Math.abs(revenueSummary.previousPeriod), 1) * 100}%` }}
                       />
                     </div>
                   </div>
                 ))}
               </div>
-            ) : <p className="pt-4 text-xs text-[#64748B]">Collection data is unavailable.</p>}
+            ) : <p className="pt-4 text-xs text-muted-foreground">Collection data is unavailable.</p>}
           </div> : null}
 
           {dashboardAccess.canViewLeads ? <div className={`${compactCard} p-4`}>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#0F172A]">Deal Sources</h2>
-              <span className="text-[11px] text-[#475569]">All time</span>
+              <h2 className="text-sm font-semibold text-foreground">Deal Sources</h2>
+              <span className="text-[11px] text-muted-foreground">All time</span>
             </div>
             <div className="flex items-center gap-4">
-              <div className="grid h-[132px] w-[132px] place-items-center rounded-full" style={{ background: sourceTotal > 0 ? `conic-gradient(${leadSourceBreakdown.map((source, index) => `${sourceColors[index]} 0 ${(source.count / sourceTotal) * 100}%`).join(", ")})` : "#E2E8F0" }}>
-                <div className="grid h-[78px] w-[78px] place-items-center rounded-full bg-white text-center">
-                  <span className="text-lg font-semibold text-[#0F172A]">{leads.length}</span>
-                  <span className="-mt-6 text-[10px] text-[#64748B]">Total Leads</span>
+              <div className="grid h-[132px] w-[132px] place-items-center rounded-full" style={{ background: sourceTotal > 0 ? `conic-gradient(${leadSourceBreakdown.map((source, index) => `${sourceColors[index]} 0 ${(source.count / sourceTotal) * 100}%`).join(", ")})` : "hsl(var(--border))" }}>
+                <div className="grid h-[78px] w-[78px] place-items-center rounded-full bg-card text-center">
+                  <span className="text-lg font-semibold text-foreground">{leads.length}</span>
+                  <span className="-mt-6 text-[10px] text-muted-foreground">Total Leads</span>
                 </div>
               </div>
               <div className="min-w-0 flex-1 space-y-2">
                 {leadSourceBreakdown.slice(0, 5).map((source, index) => (
                   <div key={source.source} className="flex items-center justify-between gap-3 text-[11px]">
-                    <span className="flex min-w-0 items-center gap-2 truncate text-[#475569]"><span className="h-2 w-2 rounded-full" style={{ background: sourceColors[index] }} />{source.source}</span>
-                    <span className="font-medium text-[#334155]">{Math.round((source.count / sourceTotal) * 100)}%</span>
+                    <span className="flex min-w-0 items-center gap-2 truncate text-muted-foreground"><span className="h-2 w-2 rounded-full" style={{ background: sourceColors[index] }} />{source.source}</span>
+                    <span className="font-medium text-muted-foreground">{Math.round((source.count / sourceTotal) * 100)}%</span>
                   </div>
                 ))}
-                {sourceTotal === 0 && <p className="text-xs text-[#64748B]">No lead sources yet.</p>}
+                {sourceTotal === 0 && <p className="text-xs text-muted-foreground">No lead sources yet.</p>}
               </div>
             </div>
           </div> : null}
 
           {dashboardAccess.canViewAiAssistant ? <div className={`${compactCard} flex items-center gap-4 p-4`}>
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F0EEFF] text-[#6637F4]"><Sparkles size={22} /></div>
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-surface text-primary"><Sparkles size={22} /></div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold text-[#0F172A]">Let AI work for you</h2>
-              <p className="mt-1 text-[11px] text-[#64748B]">Your AI Sales Assistant is ready to help close more deals.</p>
+              <h2 className="text-sm font-semibold text-foreground">Let AI work for you</h2>
+              <p className="mt-1 text-[11px] text-muted-foreground">Your AI Sales Assistant is ready to help close more deals.</p>
             </div>
-            <button onClick={() => navigate("/ai/sales-assistant")} className="rounded-lg bg-[#159A62] px-4 py-2 text-[11px] font-semibold text-white shadow-sm">Open AI Assistant</button>
+            <button onClick={() => navigate("/ai/sales-assistant")} className="rounded-lg bg-success px-4 py-2 text-[11px] font-semibold text-success-foreground shadow-sm">Open AI Assistant</button>
           </div> : null}
         </section>
       </div>
     );
   };
   return (
-    <div className="min-h-screen w-full bg-[#F7F7FB]">
+    <div className="min-h-full w-full">
       <main>
         <header
           className={cn(
-            "crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[rgba(15,23,42,0.06)]",
+            "crm-module-header sticky top-0 z-30 bg-card backdrop-blur-sm border-b border-border",
             isMobile ? "pt-[env(safe-area-inset-top,7px)]" : "pt-0",
           )}
         >
@@ -1783,29 +1783,29 @@ const Index = () => {
                 {companyLogoUrl ? (
                   <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-md object-contain" />
                 ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0891B2]/10 text-[11px] font-bold uppercase text-[#0891B2]">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-[11px] font-bold uppercase text-primary">
                     {companyName.slice(0, 2).toUpperCase()}
                   </div>
                 )}
-                <span className="max-w-[160px] truncate text-sm font-bold text-[#0F172A] tracking-tight">{companyName}</span>
+                <span className="max-w-[160px] truncate text-sm font-bold text-foreground tracking-tight">{companyName}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => navigate("/profile")}
-                  className="p-1.5 rounded-full text-[#475569]"
+                  className="p-1.5 rounded-full text-muted-foreground"
                 >
-                  <div className="h-7 w-7 rounded-full bg-[#0891B2] flex items-center justify-center text-white text-[10px] font-bold">
+                  <div className="h-7 w-7 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-[10px] font-bold">
                     {user ? `${user.firstName[0]}${user.lastName[0]}`.toUpperCase() : "ZU"}
                   </div>
                 </button>
                 <div ref={notificationRef} className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="relative p-1.5 rounded-full text-[#475569]"
+                    className="relative p-1.5 rounded-full text-muted-foreground"
                   >
                     <Bell size={20} />
                     {unreadNotificationsCount > 0 ? (
-                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] bg-[#FF7B36] text-white text-[8px] font-bold rounded-full flex items-center justify-center border-2 border-white z-10">
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] bg-accent text-accent-foreground text-[8px] font-bold rounded-full flex items-center justify-center border-2 border-card z-10">
                         {unreadNotificationsCount}
                       </span>
                     ) : null}
@@ -1817,14 +1817,14 @@ const Index = () => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-80 bg-white border border-[rgba(15,23,42,0.06)] card-shadow rounded-md overflow-hidden z-50"
+                        className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-80 bg-card border border-border shadow-card rounded-card overflow-hidden z-50"
                       >
-                        <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
+                        <div className="p-4 border-b border-border">
                           <div className="flex items-center justify-between">
-                            <h4 className="font-semibold text-[#0F172A]">Notifications</h4>
+                            <h4 className="font-semibold text-foreground">Notifications</h4>
                             <button
                               onClick={handleMarkAllAsRead}
-                              className="text-xs text-[#0891B2] font-medium cursor-pointer hover:underline"
+                              className="text-xs text-primary font-medium cursor-pointer hover:underline"
                             >
                               Mark all as read
                             </button>
@@ -1837,8 +1837,8 @@ const Index = () => {
                               <div
                                 key={notification.id}
                                 className={cn(
-                                  "p-3 hover:bg-white transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-                                  !notification.read && "bg-[#0891B2]/5",
+                                  "p-3 hover:bg-card transition-colors cursor-pointer border-b border-border last:border-0",
+                                  !notification.read && "bg-primary/5",
                                 )}
                               >
                                 <div className="flex gap-3">
@@ -1846,20 +1846,20 @@ const Index = () => {
                                     <notification.icon size={16} className={colors.text} />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-xs font-medium text-[#0F172A]">{notification.title}</p>
-                                    <p className="text-[11px] text-[#475569] line-clamp-2">{notification.message}</p>
-                                    <p className="text-[10px] text-[#94A3B8] mt-0.5">{notification.time}</p>
+                                    <p className="text-xs font-medium text-foreground">{notification.title}</p>
+                                    <p className="text-[11px] text-muted-foreground line-clamp-2">{notification.message}</p>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">{notification.time}</p>
                                   </div>
-                                  {!notification.read ? <div className="w-1.5 h-1.5 rounded-full bg-[#0891B2] flex-shrink-0 mt-2" /> : null}
+                                  {!notification.read ? <div className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0 mt-2" /> : null}
                                 </div>
                               </div>
                             );
                           })}
                         </div>
-                        <div className="p-2.5 bg-white text-center border-t border-[rgba(15,23,42,0.06)]">
+                        <div className="p-2.5 bg-card text-center border-t border-border">
                           <button
                             onClick={() => navigate("/notifications")}
-                            className="text-xs text-[#0891B2] font-medium hover:underline"
+                            className="text-xs text-primary font-medium hover:underline"
                           >
                             View All Notifications
                           </button>
@@ -1910,7 +1910,7 @@ const Index = () => {
 
                 <button
                   onClick={toggleDarkMode}
-                  className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button text-[#475569]"
+                  className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button text-muted-foreground"
                 >
                   {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
                 </button>
@@ -1918,11 +1918,11 @@ const Index = () => {
                 <div ref={notificationRef} className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button relative overflow-visible text-[#475569]"
+                    className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button relative overflow-visible text-muted-foreground"
                   >
                     <Bell size={15} />
                     {unreadNotificationsCount > 0 ? (
-                      <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] bg-[#FF7B36] text-white text-[9px] font-bold rounded-full flex items-center justify-center border-2 border-white z-10">
+                      <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] bg-accent text-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border-2 border-card z-10">
                         {unreadNotificationsCount}
                       </span>
                     ) : null}
@@ -1934,14 +1934,14 @@ const Index = () => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-80 bg-white border border-[rgba(15,23,42,0.06)] card-shadow rounded-md overflow-hidden z-50"
+                        className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-80 bg-card border border-border shadow-card rounded-card overflow-hidden z-50"
                       >
-                        <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
+                        <div className="p-4 border-b border-border">
                           <div className="flex items-center justify-between">
-                            <h4 className="font-semibold text-[#0F172A]">Notifications</h4>
+                            <h4 className="font-semibold text-foreground">Notifications</h4>
                             <button
                               onClick={handleMarkAllAsRead}
-                              className="text-xs text-[#0891B2] font-medium cursor-pointer hover:underline"
+                              className="text-xs text-primary font-medium cursor-pointer hover:underline"
                             >
                               Mark all as read
                             </button>
@@ -1954,8 +1954,8 @@ const Index = () => {
                               <div
                                 key={notification.id}
                                 className={cn(
-                                  "p-4 hover:bg-white transition-colors cursor-pointer border-b border-[rgba(15,23,42,0.06)] last:border-0",
-                                  !notification.read && "bg-[#0891B2]/5",
+                                  "p-4 hover:bg-card transition-colors cursor-pointer border-b border-border last:border-0",
+                                  !notification.read && "bg-primary/5",
                                 )}
                               >
                                 <div className="flex gap-3">
@@ -1963,20 +1963,20 @@ const Index = () => {
                                     <notification.icon size={18} className={colors.text} />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-[#0F172A]">{notification.title}</p>
-                                    <p className="text-sm text-[#475569]">{notification.message}</p>
-                                    <p className="text-xs text-[#475569] mt-1">{notification.time}</p>
+                                    <p className="text-sm font-medium text-foreground">{notification.title}</p>
+                                    <p className="text-sm text-muted-foreground">{notification.message}</p>
+                                    <p className="text-xs text-muted-foreground mt-1">{notification.time}</p>
                                   </div>
-                                  {!notification.read ? <div className="w-2 h-2 rounded-full bg-[#0891B2] flex-shrink-0 mt-2" /> : null}
+                                  {!notification.read ? <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-2" /> : null}
                                 </div>
                               </div>
                             );
                           })}
                         </div>
-                        <div className="p-3 bg-white text-center border-t border-[rgba(15,23,42,0.06)]">
+                        <div className="p-3 bg-card text-center border-t border-border">
                           <button
                             onClick={() => navigate("/notifications")}
-                            className="text-sm text-[#0891B2] font-medium hover:underline"
+                            className="text-sm text-primary font-medium hover:underline"
                           >
                             View All Notifications
                           </button>
@@ -1986,24 +1986,24 @@ const Index = () => {
                   </AnimatePresence>
                 </div>
 
-                <div ref={profileRef} className="relative flex items-center gap-3 pl-3 ml-3 border-l border-[rgba(15,23,42,0.06)] hidden md:flex">
+                <div ref={profileRef} className="relative flex items-center gap-3 pl-3 ml-3 border-l border-border hidden md:flex">
                   <div className="text-right hidden sm:block">
-                    <p className="text-sm font-semibold text-[#0F172A]">
+                    <p className="text-sm font-semibold text-foreground">
                       {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
                     </p>
-                    <p className="text-xs text-[#94A3B8]">{user?.role || "Team Member"}</p>
+                    <p className="text-xs text-muted-foreground">{user?.role || "Team Member"}</p>
                   </div>
                   <motion.button
                     whileHover={{ scale: 1.05 }}
                     onClick={() => setShowProfileMenu(!showProfileMenu)}
                     className="relative cursor-pointer flex items-center gap-2"
                   >
-                    <div className="h-8 w-8 rounded-md bg-[#0891B2] flex items-center justify-center text-white text-xs font-bold">
+                    <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground text-xs font-bold">
                       {user ? `${user.firstName[0]}${user.lastName[0]}`.toUpperCase() : "ZU"}
                     </div>
-                    <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-[#01C44A] rounded-full border-2 border-[rgba(15,23,42,0.06)]" />
+                    <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-success rounded-full border-2 border-border" />
                   </motion.button>
-                  <ChevronDown size={16} className={cn("text-[#475569] transition-transform", showProfileMenu && "rotate-180")} />
+                  <ChevronDown size={16} className={cn("text-muted-foreground transition-transform", showProfileMenu && "rotate-180")} />
                   <AnimatePresence>
                     {showProfileMenu ? (
                       <motion.div
@@ -2011,38 +2011,38 @@ const Index = () => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute right-0 top-full mt-2 w-56 bg-white border border-[rgba(15,23,42,0.06)] card-shadow rounded-md overflow-hidden z-50"
+                        className="absolute right-0 top-full mt-2 w-56 bg-card border border-border shadow-card rounded-card overflow-hidden z-50"
                       >
-                        <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-                          <p className="font-semibold text-[#0F172A]">
+                        <div className="p-4 border-b border-border">
+                          <p className="font-semibold text-foreground">
                             {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
                           </p>
-                          <p className="text-xs text-[#475569] truncate">{user?.email || "guest@zodo.ca"}</p>
+                          <p className="text-xs text-muted-foreground truncate">{user?.email || "guest@zodo.ca"}</p>
                         </div>
                         <div className="p-2">
                           <button
                             onClick={() => navigate("/profile")}
-                            className="w-full px-3 py-2 text-left text-sm text-[#475569] hover:bg-white hover:text-[#0F172A] rounded-md transition-colors"
+                            className="w-full px-3 py-2 text-left text-sm text-muted-foreground hover:bg-card hover:text-foreground rounded-md transition-colors"
                           >
                             Profile Settings
                           </button>
                           <button
                             onClick={() => navigate("/settings")}
-                            className="w-full px-3 py-2 text-left text-sm text-[#475569] hover:bg-white hover:text-[#0F172A] rounded-md transition-colors"
+                            className="w-full px-3 py-2 text-left text-sm text-muted-foreground hover:bg-card hover:text-foreground rounded-md transition-colors"
                           >
                             Account Settings
                           </button>
                           <button
                             onClick={() => navigate("/help")}
-                            className="w-full px-3 py-2 text-left text-sm text-[#475569] hover:bg-white hover:text-[#0F172A] rounded-md transition-colors"
+                            className="w-full px-3 py-2 text-left text-sm text-muted-foreground hover:bg-card hover:text-foreground rounded-md transition-colors"
                           >
                             Help and Support
                           </button>
                         </div>
-                        <div className="p-2 border-t border-[rgba(15,23,42,0.06)]">
+                        <div className="p-2 border-t border-border">
                           <button
                             onClick={handleLogout}
-                            className="w-full px-3 py-2 text-left text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 rounded-md transition-colors"
+                            className="w-full px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10 hover:text-destructive rounded-md transition-colors"
                           >
                             Sign Out
                           </button>
@@ -2064,10 +2064,10 @@ const Index = () => {
             isMobile && `${sectionCardClassName} p-4`,
           )}>
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">
+              <h1 className="crm-toolbar-title">
                 {getGreeting()}, {user ? user.firstName : "there"}
               </h1>
-              <p className="text-xs text-[#94A3B8] mt-0.5">
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {currentTime.toLocaleDateString("en-US", {
                   weekday: "long",
                   month: "long",
@@ -2078,17 +2078,17 @@ const Index = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#0891B2] bg-[#0891B2]/10 px-2 py-1 rounded">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary bg-primary/10 px-2 py-1 rounded">
                 Live
               </span>
-              <span className="text-[10px] text-[#94A3B8]">Revenue engine updated just now</span>
+              <span className="text-[10px] text-muted-foreground">Revenue engine updated just now</span>
             </div>
           </div>
 
           {!hasAnyDashboardModuleAccess ? (
             <div className={`${sectionCardClassName} px-5 py-4`}>
-              <h2 className="text-sm font-semibold text-[#0F172A]">Dashboard Access Limited</h2>
-              <p className="mt-1 text-sm text-[#475569]">
+              <h2 className="text-sm font-semibold text-foreground">Dashboard Access Limited</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
                 This account can access the dashboard shell, but revenue widgets are hidden by permissions.
               </p>
             </div>
@@ -2104,9 +2104,9 @@ const Index = () => {
                     transition={{ delay: 0.03 }}
                     className={sectionCardClassName}
                   >
-                    <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
-                      <h2 className="text-sm font-semibold text-[#0F172A]">Quick Actions</h2>
-                      <p className="mt-1 text-[11px] text-[#94A3B8]">Jump straight into the work that moves revenue today.</p>
+                    <div className="p-4 border-b border-border">
+                      <h2 className="text-sm font-semibold text-foreground">Quick Actions</h2>
+                      <p className="mt-1 text-[11px] text-muted-foreground">Jump straight into the work that moves revenue today.</p>
                     </div>
                     <div className="grid grid-cols-2 gap-3 p-4">
                       {quickActions.map((action) => (
@@ -2116,18 +2116,18 @@ const Index = () => {
                           className={cn(
                             "rounded-md border p-4 text-left transition-colors",
                             action.variant === "default"
-                              ? "border-[#0891B2]/15 bg-[#0891B2]/5"
-                              : "border-[rgba(15,23,42,0.06)] bg-white",
+                              ? "border-primary/15 bg-primary/5"
+                              : "border-border bg-card",
                           )}
                         >
                           <div className={cn(
                             "flex h-10 w-10 items-center justify-center rounded-md",
-                            action.variant === "default" ? "bg-[#0891B2]/10 text-[#0891B2]" : "bg-[#F1F5F9] text-[#475569]",
+                            action.variant === "default" ? "bg-primary/10 text-primary" : "bg-subtle text-muted-foreground",
                           )}>
                             <action.icon size={18} />
                           </div>
-                          <p className="mt-4 text-sm font-semibold text-[#0F172A]">{action.label}</p>
-                          <p className="mt-1 line-clamp-2 text-[11px] text-[#475569]">{action.description}</p>
+                          <p className="mt-4 text-sm font-semibold text-foreground">{action.label}</p>
+                          <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{action.description}</p>
                         </button>
                       ))}
                     </div>
@@ -2145,10 +2145,10 @@ const Index = () => {
                     transition={{ delay: 0.06 }}
                     className={sectionCardClassName}
                   >
-                    <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                    <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                       <div>
-                        <h2 className="text-sm font-semibold text-[#0F172A]">Tasks & Follow-up</h2>
-                        <p className="mt-1 text-[11px] text-[#94A3B8]">
+                        <h2 className="text-sm font-semibold text-foreground">Tasks & Follow-up</h2>
+                        <p className="mt-1 text-[11px] text-muted-foreground">
                           {dashboardAccess.canViewTasks
                             ? `${pendingTasksCount} open task${pendingTasksCount === 1 ? "" : "s"} plus follow-up work across the CRM`
                             : "Priority work from leads, proposals, meetings, and collections"}
@@ -2156,24 +2156,24 @@ const Index = () => {
                       </div>
                       <button
                         onClick={() => navigate(mobileActionCenterPath)}
-                        className="text-xs font-medium text-[#0891B2] hover:underline"
+                        className="text-xs font-medium text-primary hover:underline"
                       >
                         Open
                       </button>
                     </div>
-                    <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                    <div className="divide-y divide-border">
                       {actionCenterItems.length > 0 ? actionCenterItems.map((item) => {
                         const toneClasses = item.tone === "danger"
-                          ? { bg: "bg-[#FF2E2D]/10", text: "text-[#FF2E2D]" }
+                          ? { bg: "bg-destructive/10", text: "text-destructive" }
                           : item.tone === "warning"
-                            ? { bg: "bg-[#D97706]/10", text: "text-[#D97706]" }
-                            : { bg: "bg-[#01C44A]/10", text: "text-[#01C44A]" };
+                            ? { bg: "bg-warning/10", text: "text-warning" }
+                            : { bg: "bg-success/10", text: "text-success" };
 
                         return (
                           <button
                             key={item.id}
                             onClick={() => navigate(item.path)}
-                            className="w-full px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                            className="w-full px-4 py-4 text-left transition-colors hover:bg-background"
                           >
                             <div className="flex items-start gap-3">
                               <div className={cn("mt-0.5 flex h-9 w-9 items-center justify-center rounded-md", toneClasses.bg)}>
@@ -2186,15 +2186,15 @@ const Index = () => {
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-[#0F172A]">{item.label}</p>
-                                <p className="mt-1 text-[11px] text-[#475569]">{item.detail}</p>
-                                <p className="mt-2 text-[11px] font-medium text-[#0891B2]">{item.actionLabel}</p>
+                                <p className="text-sm font-semibold text-foreground">{item.label}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">{item.detail}</p>
+                                <p className="mt-2 text-[11px] font-medium text-primary">{item.actionLabel}</p>
                               </div>
                             </div>
                           </button>
                         );
                       }) : (
-                        <div className="px-4 py-6 text-sm text-[#475569]">
+                        <div className="px-4 py-6 text-sm text-muted-foreground">
                           No priority work is queued for this account right now.
                         </div>
                       )}
@@ -2209,8 +2209,8 @@ const Index = () => {
                   className="space-y-3"
                 >
                   <div>
-                    <h2 className="text-sm font-semibold text-[#0F172A]">Revenue Snapshot</h2>
-                    <p className="mt-1 text-[11px] text-[#94A3B8]">Pipeline, proposals, and collections in one swipeable row.</p>
+                    <h2 className="text-sm font-semibold text-foreground">Revenue Snapshot</h2>
+                    <p className="mt-1 text-[11px] text-muted-foreground">Pipeline, proposals, and collections in one swipeable row.</p>
                   </div>
                   <div className="-mx-1 overflow-x-auto pb-1">
                     <div className="flex items-stretch gap-3 px-1">
@@ -2283,42 +2283,42 @@ const Index = () => {
                     transition={{ delay: 0.1 }}
                     className={sectionCardClassName}
                   >
-                    <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                    <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                       <div>
-                        <h2 className="text-sm font-semibold text-[#0F172A]">Recent Activity</h2>
-                        <p className="mt-1 text-[11px] text-[#94A3B8]">The latest alerts and updates from your workspace.</p>
+                        <h2 className="text-sm font-semibold text-foreground">Recent Activity</h2>
+                        <p className="mt-1 text-[11px] text-muted-foreground">The latest alerts and updates from your workspace.</p>
                       </div>
                       <button
                         onClick={() => navigate("/notifications")}
-                        className="text-xs font-medium text-[#0891B2] hover:underline"
+                        className="text-xs font-medium text-primary hover:underline"
                       >
                         View all
                       </button>
                     </div>
-                    <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                    <div className="divide-y divide-border">
                       {recentActivity.length > 0 ? recentActivity.map((notification) => {
                         const colors = getColorClasses(notification.color);
                         return (
                           <button
                             key={notification.id}
                             onClick={() => navigate("/notifications")}
-                            className="flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                            className="flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-background"
                           >
                             <div className={cn("flex h-9 w-9 items-center justify-center rounded-md", colors.light)}>
                               <notification.icon size={15} className={colors.text} />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
-                                <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{notification.title}</p>
-                                {!notification.read ? <span className="h-1.5 w-1.5 rounded-full bg-[#0891B2]" /> : null}
+                                <p className="text-sm font-semibold text-foreground line-clamp-1">{notification.title}</p>
+                                {!notification.read ? <span className="h-1.5 w-1.5 rounded-full bg-primary" /> : null}
                               </div>
-                              <p className="mt-1 line-clamp-2 text-[11px] text-[#475569]">{notification.message}</p>
-                              <p className="mt-2 text-[11px] text-[#94A3B8]">{notification.time}</p>
+                              <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{notification.message}</p>
+                              <p className="mt-2 text-[11px] text-muted-foreground">{notification.time}</p>
                             </div>
                           </button>
                         );
                       }) : (
-                        <div className="px-4 py-6 text-sm text-[#475569]">
+                        <div className="px-4 py-6 text-sm text-muted-foreground">
                           No recent activity has come in yet.
                         </div>
                       )}
@@ -2336,35 +2336,35 @@ const Index = () => {
                       transition={{ delay: 0.12 }}
                       className={sectionCardClassName}
                     >
-                      <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                      <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Invoices</h2>
-                          <p className="mt-1 text-[11px] text-[#94A3B8]">Invoices waiting for payment or collection follow-up.</p>
+                          <h2 className="text-sm font-semibold text-foreground">Invoices</h2>
+                          <p className="mt-1 text-[11px] text-muted-foreground">Invoices waiting for payment or collection follow-up.</p>
                         </div>
                         <button
                           onClick={() => navigate("/invoice")}
-                          className="text-xs font-medium text-[#0891B2] hover:underline"
+                          className="text-xs font-medium text-primary hover:underline"
                         >
                           Open
                         </button>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {pendingPayments.length > 0 ? pendingPayments.slice(0, 4).map((invoice) => (
                           <button
                             key={invoice.id}
                             onClick={() => navigate("/invoice")}
-                            className="w-full px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                            className="w-full px-4 py-4 text-left transition-colors hover:bg-background"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{invoice.client}</p>
-                                <p className="mt-1 text-[11px] text-[#94A3B8]">{invoice.invoiceNo} · Due {invoice.dueDate}</p>
+                                <p className="text-sm font-semibold text-foreground line-clamp-1">{invoice.client}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">{invoice.invoiceNo} · Due {invoice.dueDate}</p>
                               </div>
                               <div className="text-right">
-                                <p className="text-sm font-semibold text-[#0F172A]">{formatMoney(invoice.outstandingAmount)}</p>
+                                <p className="text-sm font-semibold text-foreground">{formatMoney(invoice.outstandingAmount)}</p>
                                 <p className={cn(
                                   "mt-1 text-[11px] font-medium",
-                                  invoice.status === "overdue" ? "text-[#FF2E2D]" : "text-[#D97706]",
+                                  invoice.status === "overdue" ? "text-destructive" : "text-warning",
                                 )}>
                                   {invoice.status === "overdue" ? "Overdue" : "Pending"}
                                 </p>
@@ -2372,7 +2372,7 @@ const Index = () => {
                             </div>
                           </button>
                         )) : (
-                          <div className="px-4 py-6 text-sm text-[#475569]">
+                          <div className="px-4 py-6 text-sm text-muted-foreground">
                             No invoices are waiting on action right now.
                           </div>
                         )}
@@ -2391,16 +2391,16 @@ const Index = () => {
                       transition={{ delay: 0.14 }}
                       className={sectionCardClassName}
                     >
-                      <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                      <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Pipeline Snapshot</h2>
-                          <p className="mt-1 text-[11px] text-[#94A3B8]">
+                          <h2 className="text-sm font-semibold text-foreground">Pipeline Snapshot</h2>
+                          <p className="mt-1 text-[11px] text-muted-foreground">
                             {totalPipelineCards} lead{totalPipelineCards === 1 ? "" : "s"} across the revenue funnel
                           </p>
                         </div>
                         <button
                           onClick={() => navigate("/leads/pipeline")}
-                          className="text-xs font-medium text-[#0891B2] hover:underline"
+                          className="text-xs font-medium text-primary hover:underline"
                         >
                           View
                         </button>
@@ -2415,14 +2415,14 @@ const Index = () => {
                             <div key={column.id}>
                               <div className="flex items-center justify-between gap-3">
                                 <div>
-                                  <p className="text-sm font-semibold text-[#0F172A]">{column.title}</p>
-                                  <p className="text-[11px] text-[#94A3B8]">{column.leads.length} lead{column.leads.length === 1 ? "" : "s"}</p>
+                                  <p className="text-sm font-semibold text-foreground">{column.title}</p>
+                                  <p className="text-[11px] text-muted-foreground">{column.leads.length} lead{column.leads.length === 1 ? "" : "s"}</p>
                                 </div>
-                                <p className="text-sm font-semibold text-[#0F172A]">{formatMoney(column.totalValue)}</p>
+                                <p className="text-sm font-semibold text-foreground">{formatMoney(column.totalValue)}</p>
                               </div>
-                              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E2E8F0]">
+                              <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunken">
                                 <div
-                                  className="h-full rounded-full bg-[#0891B2]"
+                                  className="h-full rounded-full bg-primary"
                                   style={{ width: `${width}%` }}
                                 />
                               </div>
@@ -2444,29 +2444,29 @@ const Index = () => {
                       transition={{ delay: 0.16 }}
                       className={sectionCardClassName}
                     >
-                      <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                      <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Active Deals</h2>
-                          <p className="mt-1 text-[11px] text-[#94A3B8]">Open customer opportunities already moving through the pipeline.</p>
+                          <h2 className="text-sm font-semibold text-foreground">Active Deals</h2>
+                          <p className="mt-1 text-[11px] text-muted-foreground">Open customer opportunities already moving through the pipeline.</p>
                         </div>
                         <button
                           onClick={() => navigate("/deals")}
-                          className="text-xs font-medium text-[#0891B2] hover:underline"
+                          className="text-xs font-medium text-primary hover:underline"
                         >
                           View
                         </button>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {activeJobs.length > 0 ? activeJobs.map((job) => (
                           <button
                             key={job.id}
                             onClick={() => navigate("/deals")}
-                            className="w-full px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                            className="w-full px-4 py-4 text-left transition-colors hover:bg-background"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{job.name}</p>
-                                <p className="mt-1 text-[11px] text-[#94A3B8] line-clamp-1">{job.client} · {job.deadline}</p>
+                                <p className="text-sm font-semibold text-foreground line-clamp-1">{job.name}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground line-clamp-1">{job.client} · {job.deadline}</p>
                               </div>
                               <span className={cn("rounded px-2 py-0.5 text-[10px] font-semibold", getJobStatusBadgeClasses(job.status))}>
                                 {job.statusLabel}
@@ -2474,7 +2474,7 @@ const Index = () => {
                             </div>
                           </button>
                         )) : (
-                          <div className="px-4 py-6 text-sm text-[#475569]">
+                          <div className="px-4 py-6 text-sm text-muted-foreground">
                             No active deals are in the pipeline yet.
                           </div>
                         )}
@@ -2493,25 +2493,25 @@ const Index = () => {
                       transition={{ delay: 0.18 }}
                       className={sectionCardClassName}
                     >
-                      <div className="flex items-center justify-between gap-3 border-b border-[rgba(15,23,42,0.06)] p-4">
+                      <div className="flex items-center justify-between gap-3 border-b border-border p-4">
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Recent Clients</h2>
-                          <p className="mt-1 text-[11px] text-[#94A3B8]">Recent homeowners and commercial accounts.</p>
+                          <h2 className="text-sm font-semibold text-foreground">Recent Clients</h2>
+                          <p className="mt-1 text-[11px] text-muted-foreground">Recent homeowners and commercial accounts.</p>
                         </div>
                         <button
                           onClick={() => navigate("/client-list")}
-                          className="text-xs font-medium text-[#0891B2] hover:underline"
+                          className="text-xs font-medium text-primary hover:underline"
                         >
                           View
                         </button>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {recentClients.length > 0 ? recentClients.map((client) => (
                           <div key={client.id} className="px-4 py-4">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A]">{client.name}</p>
-                                <p className="mt-1 text-[11px] text-[#94A3B8]">
+                                <p className="text-sm font-semibold text-foreground">{client.name}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">
                                   {client.lastContacted ? `Last contacted ${formatDateLabel(client.lastContacted)}` : "Newly added client"}
                                 </p>
                               </div>
@@ -2526,7 +2526,7 @@ const Index = () => {
                             </div>
                           </div>
                         )) : (
-                          <div className="px-4 py-6 text-sm text-[#475569]">
+                          <div className="px-4 py-6 text-sm text-muted-foreground">
                             No recent clients are available yet.
                           </div>
                         )}
@@ -2547,33 +2547,33 @@ const Index = () => {
                           transition={{ delay: 0.2 }}
                           className={sectionCardClassName}
                         >
-                          <div className="border-b border-[rgba(15,23,42,0.06)] p-4">
-                            <h2 className="text-sm font-semibold text-[#0F172A]">Proposal Queue</h2>
-                            <p className="mt-1 text-[11px] text-[#94A3B8]">Drafts and sent proposals ready for follow-up.</p>
+                          <div className="border-b border-border p-4">
+                            <h2 className="text-sm font-semibold text-foreground">Proposal Queue</h2>
+                            <p className="mt-1 text-[11px] text-muted-foreground">Drafts and sent proposals ready for follow-up.</p>
                           </div>
-                          <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                          <div className="divide-y divide-border">
                             {[...draftEstimates, ...sentEstimates].slice(0, 4).map((estimate) => (
                               <button
                                 key={estimate.id}
                                 onClick={() => navigate("/proposals")}
-                                className="w-full px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                                className="w-full px-4 py-4 text-left transition-colors hover:bg-background"
                               >
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{estimate.recipientName}</p>
-                                    <p className="mt-1 text-[11px] text-[#94A3B8]">
+                                    <p className="text-sm font-semibold text-foreground line-clamp-1">{estimate.recipientName}</p>
+                                    <p className="mt-1 text-[11px] text-muted-foreground">
                                       {estimate.quoteNumber} · {isEstimateDraft(estimate) ? "Draft" : "Sent"}
                                     </p>
                                   </div>
                                   <div className="text-right">
-                                    <p className="text-sm font-semibold text-[#0F172A]">{formatMoney(estimate.total)}</p>
-                                    <p className="mt-1 text-[11px] text-[#94A3B8]">Valid {formatDateLabel(estimate.validUntil)}</p>
+                                    <p className="text-sm font-semibold text-foreground">{formatMoney(estimate.total)}</p>
+                                    <p className="mt-1 text-[11px] text-muted-foreground">Valid {formatDateLabel(estimate.validUntil)}</p>
                                   </div>
                                 </div>
                               </button>
                             ))}
                             {draftEstimates.length + sentEstimates.length === 0 ? (
-                              <div className="px-4 py-6 text-sm text-[#475569]">No proposals are in the queue yet.</div>
+                              <div className="px-4 py-6 text-sm text-muted-foreground">No proposals are in the queue yet.</div>
                             ) : null}
                           </div>
                         </motion.section>
@@ -2590,11 +2590,11 @@ const Index = () => {
                           transition={{ delay: 0.22 }}
                           className={sectionCardClassName}
                         >
-                          <div className="border-b border-[rgba(15,23,42,0.06)] p-4">
-                            <h2 className="text-sm font-semibold text-[#0F172A]">Meetings</h2>
-                            <p className="mt-1 text-[11px] text-[#94A3B8]">Upcoming demos, calls, and customer meetings.</p>
+                          <div className="border-b border-border p-4">
+                            <h2 className="text-sm font-semibold text-foreground">Meetings</h2>
+                            <p className="mt-1 text-[11px] text-muted-foreground">Upcoming demos, calls, and customer meetings.</p>
                           </div>
-                          <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                          <div className="divide-y divide-border">
                             {siteVisits
                               .filter((visit) => visit.scheduledAt)
                               .sort((left, right) => (left.scheduledAt?.getTime() || 0) - (right.scheduledAt?.getTime() || 0))
@@ -2603,22 +2603,22 @@ const Index = () => {
                                 <button
                                   key={visit.id}
                                   onClick={() => navigate("/calendar")}
-                                  className="w-full px-4 py-4 text-left transition-colors hover:bg-[#F7F7FB]"
+                                  className="w-full px-4 py-4 text-left transition-colors hover:bg-background"
                                 >
                                   <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
-                                      <p className="text-sm font-semibold text-[#0F172A]">{visit.clientName}</p>
-                                      <p className="mt-1 line-clamp-1 text-[11px] text-[#94A3B8]">{visit.address}</p>
+                                      <p className="text-sm font-semibold text-foreground">{visit.clientName}</p>
+                                      <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">{visit.address}</p>
                                     </div>
                                     <div className="text-right">
-                                      <p className="text-sm font-semibold text-[#0F172A]">{formatTimeLabel(visit.scheduledAt)}</p>
-                                      <p className="mt-1 text-[11px] text-[#94A3B8]">{formatDateTimeLabel(visit.scheduledAt)}</p>
+                                      <p className="text-sm font-semibold text-foreground">{formatTimeLabel(visit.scheduledAt)}</p>
+                                      <p className="mt-1 text-[11px] text-muted-foreground">{formatDateTimeLabel(visit.scheduledAt)}</p>
                                     </div>
                                   </div>
                                 </button>
                               ))}
                             {siteVisits.filter((visit) => visit.scheduledAt).length === 0 ? (
-                              <div className="px-4 py-6 text-sm text-[#475569]">No meetings are scheduled yet.</div>
+                              <div className="px-4 py-6 text-sm text-muted-foreground">No meetings are scheduled yet.</div>
                             ) : null}
                           </div>
                         </motion.section>
@@ -2643,21 +2643,21 @@ const Index = () => {
                       transition={{ delay: 0.05 }}
                       className={sectionCardClassName}
                     >
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
+                      <div className="p-5 border-b border-border">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                              <Target size={16} className="text-[#0891B2]" />
+                            <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                              <Target size={16} className="text-primary" />
                             </div>
                             <div>
-                              <h2 className="text-sm font-semibold text-[#0F172A]">What should I do today?</h2>
-                              <p className="text-[11px] text-[#94A3B8]">Work the tasks that move revenue fastest</p>
+                              <h2 className="text-sm font-semibold text-foreground">What should I do today?</h2>
+                              <p className="text-[11px] text-muted-foreground">Work the tasks that move revenue fastest</p>
                             </div>
                           </div>
                           {dashboardAccess.canViewLeads ? (
                             <button
                               onClick={() => navigate("/leads/pipeline")}
-                              className="text-xs text-[#0891B2] font-medium hover:underline flex items-center gap-1"
+                              className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
                             >
                               Open Pipeline
                               <ArrowUpRight size={12} />
@@ -2666,19 +2666,19 @@ const Index = () => {
                         </div>
                       </div>
 
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {actionCenterItems.length > 0 ? actionCenterItems.map((item) => {
                           const toneClasses = item.tone === "danger"
-                            ? { bg: "bg-[#FF2E2D]/10", text: "text-[#FF2E2D]" }
+                            ? { bg: "bg-destructive/10", text: "text-destructive" }
                             : item.tone === "warning"
-                              ? { bg: "bg-[#D97706]/10", text: "text-[#D97706]" }
-                              : { bg: "bg-[#01C44A]/10", text: "text-[#01C44A]" };
+                              ? { bg: "bg-warning/10", text: "text-warning" }
+                              : { bg: "bg-success/10", text: "text-success" };
 
                           return (
                             <button
                               key={item.id}
                               onClick={() => navigate(item.path)}
-                              className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-[#F7F7FB] transition-colors"
+                              className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-background transition-colors"
                             >
                               <div className={cn("w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0", toneClasses.bg)}>
                                 {item.tone === "danger" ? (
@@ -2690,14 +2690,14 @@ const Index = () => {
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className="text-xs font-semibold text-[#0F172A]">{item.label}</p>
-                                <p className="text-[11px] text-[#475569]">{item.detail}</p>
+                                <p className="text-xs font-semibold text-foreground">{item.label}</p>
+                                <p className="text-[11px] text-muted-foreground">{item.detail}</p>
                               </div>
-                              <span className="text-[11px] font-medium text-[#0891B2] whitespace-nowrap">{item.actionLabel}</span>
+                              <span className="text-[11px] font-medium text-primary whitespace-nowrap">{item.actionLabel}</span>
                             </button>
                           );
                         }) : (
-                          <div className="px-5 py-6 text-sm text-[#475569]">
+                          <div className="px-5 py-6 text-sm text-muted-foreground">
                             No action center items are available for this account yet.
                           </div>
                         )}
@@ -2708,24 +2708,24 @@ const Index = () => {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.1 }}
-                      className="rounded-md border border-red-200/15 bg-[#FF2E2D]/5 px-5 py-4"
+                      className="rounded-md border border-destructive/15 bg-destructive/5 px-5 py-4"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-md bg-[#FF2E2D]/10 flex items-center justify-center flex-shrink-0">
-                          <AlertTriangle size={16} className="text-[#FF2E2D]" />
+                        <div className="w-9 h-9 rounded-md bg-destructive/10 flex items-center justify-center flex-shrink-0">
+                          <AlertTriangle size={16} className="text-destructive" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Missed Revenue Alert</h2>
-                          <p className="text-[11px] text-[#475569] mt-1">Lost momentum that can still be recovered this week.</p>
-                          <p className="text-lg font-bold text-[#FF2E2D] mt-3">{formatMoney(missedRevenueValue)}</p>
+                          <h2 className="text-sm font-semibold text-foreground">Missed Revenue Alert</h2>
+                          <p className="text-[11px] text-muted-foreground mt-1">Lost momentum that can still be recovered this week.</p>
+                          <p className="text-lg font-bold text-destructive mt-3">{formatMoney(missedRevenueValue)}</p>
                           <div className="mt-4 space-y-2">
                             <div className="flex items-center justify-between gap-3 text-xs">
-                              <span className="text-[#475569]">No follow-up</span>
-                              <span className="font-semibold text-[#0F172A]">{formatMoney(stalledLeadValue)}</span>
+                              <span className="text-muted-foreground">No follow-up</span>
+                              <span className="font-semibold text-foreground">{formatMoney(stalledLeadValue)}</span>
                             </div>
                             <div className="flex items-center justify-between gap-3 text-xs">
-                              <span className="text-[#475569]">Proposal not sent</span>
-                              <span className="font-semibold text-[#0F172A]">{formatMoney(estimateNotSentValue)}</span>
+                              <span className="text-muted-foreground">Proposal not sent</span>
+                              <span className="font-semibold text-foreground">{formatMoney(estimateNotSentValue)}</span>
                             </div>
                           </div>
                           <Button
@@ -2750,8 +2750,8 @@ const Index = () => {
               >
                 <div className="mb-3 flex items-center justify-between">
                   <div>
-                    <h2 className="text-sm font-semibold text-[#0F172A]">Revenue Snapshot</h2>
-                    <p className="text-[11px] text-[#94A3B8]">Pipeline, proposals, and collections in one view</p>
+                    <h2 className="text-sm font-semibold text-foreground">Revenue Snapshot</h2>
+                    <p className="text-[11px] text-muted-foreground">Pipeline, proposals, and collections in one view</p>
                   </div>
                 </div>
 
@@ -2817,20 +2817,20 @@ const Index = () => {
                   transition={{ delay: 0.2 }}
                   className={sectionCardClassName}
                 >
-                  <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
+                  <div className="p-5 border-b border-border">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                          <FolderKanban size={16} className="text-[#0891B2]" />
+                        <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                          <FolderKanban size={16} className="text-primary" />
                         </div>
                         <div>
-                          <h2 className="text-sm font-semibold text-[#0F172A]">Sales Pipeline</h2>
-                          <p className="text-[11px] text-[#94A3B8]">Move leads through qualification, proposal, negotiation, and close</p>
+                          <h2 className="text-sm font-semibold text-foreground">Sales Pipeline</h2>
+                          <p className="text-[11px] text-muted-foreground">Move leads through qualification, proposal, negotiation, and close</p>
                         </div>
                       </div>
                       <button
                         onClick={() => navigate("/leads/pipeline")}
-                        className="text-xs text-[#0891B2] font-medium hover:underline flex items-center gap-1"
+                        className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
                       >
                         View Pipeline
                         <ArrowUpRight size={12} />
@@ -2846,13 +2846,13 @@ const Index = () => {
                           onDragOver={(event) => event.preventDefault()}
                           onDrop={() => handleLeadDrop(column.id)}
                           className={cn(
-                            "rounded-md border border-[rgba(15,23,42,0.06)] bg-[#F7F7FB] p-3 min-h-[360px]",
+                            "rounded-md border border-border bg-background p-3 min-h-[360px]",
                             draggedLeadId && "border-dashed",
                           )}
                         >
                           <div className="flex items-center justify-between gap-2 mb-3">
-                            <h3 className="text-xs font-semibold text-[#0F172A]">{column.title}</h3>
-                            <span className="px-2 py-0.5 rounded bg-white text-[10px] font-semibold text-[#475569] border border-[rgba(15,23,42,0.06)]">
+                            <h3 className="text-xs font-semibold text-foreground">{column.title}</h3>
+                            <span className="px-2 py-0.5 rounded bg-card text-[10px] font-semibold text-muted-foreground border border-border">
                               {column.leads.length}
                             </span>
                           </div>
@@ -2865,34 +2865,34 @@ const Index = () => {
                                 onDragStart={(event) => handleLeadDragStart(event, lead.id)}
                                 onDragEnd={() => setDraggedLeadId(null)}
                                 className={cn(
-                                  "bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4 cursor-grab active:cursor-grabbing transition-all hover:shadow-md hover:border-slate-300",
+                                  "bg-card rounded-card border border-border p-4 cursor-grab active:cursor-grabbing transition-all hover:shadow-md hover:border-border",
                                   draggedLeadId === lead.id && "opacity-60",
                                 )}
                               >
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="text-sm font-semibold text-[#0F172A]">{lead.name}</p>
-                                    <p className="mt-1 text-[11px] text-[#94A3B8] flex items-start gap-1">
+                                    <p className="text-sm font-semibold text-foreground">{lead.name}</p>
+                                    <p className="mt-1 text-[11px] text-muted-foreground flex items-start gap-1">
                                       <MapPin size={12} className="mt-0.5 flex-shrink-0" />
                                       <span className="line-clamp-2">{lead.address}</span>
                                     </p>
                                   </div>
-                                  <span className="text-xs font-semibold text-[#0F172A] whitespace-nowrap">{formatMoney(lead.value)}</span>
+                                  <span className="text-xs font-semibold text-foreground whitespace-nowrap">{formatMoney(lead.value)}</span>
                                 </div>
 
                                 <div className="mt-3 flex flex-wrap gap-2">
                                   <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold capitalize", getTemperatureBadgeClasses(lead.temperature))}>
                                     {lead.temperature}
                                   </span>
-                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#F1F5F9] text-[#475569]">
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-subtle text-muted-foreground">
                                     {lead.jobType}
                                   </span>
                                 </div>
 
                                 <div className="mt-4 flex items-end justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="text-[10px] uppercase tracking-[0.14em] text-[#94A3B8]">Next Action</p>
-                                    <p className="text-xs font-medium text-[#475569]">{lead.nextAction}</p>
+                                    <p className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Next Action</p>
+                                    <p className="text-xs font-medium text-muted-foreground">{lead.nextAction}</p>
                                   </div>
                                   {dashboardAccess.canViewAiAssistant ? (
                                     <Button
@@ -2907,7 +2907,7 @@ const Index = () => {
                                 </div>
                               </div>
                             )) : (
-                              <div className="rounded-md border border-dashed border-[rgba(15,23,42,0.08)] bg-white px-4 py-6 text-center text-xs text-[#94A3B8]">
+                              <div className="rounded-card border border-dashed border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground">
                                 No items in this stage
                               </div>
                             )}
@@ -2931,20 +2931,20 @@ const Index = () => {
                       transition={{ delay: 0.25 }}
                       className={sectionCardClassName}
                     >
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
+                      <div className="p-5 border-b border-border">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                              <Briefcase size={16} className="text-[#0891B2]" />
+                            <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                              <Briefcase size={16} className="text-primary" />
                             </div>
                             <div>
-                              <h2 className="text-sm font-semibold text-[#0F172A]">Active Deals</h2>
-                              <p className="text-[11px] text-[#94A3B8]">Customer opportunities already sold or in active follow-up</p>
+                              <h2 className="text-sm font-semibold text-foreground">Active Deals</h2>
+                              <p className="text-[11px] text-muted-foreground">Customer opportunities already sold or in active follow-up</p>
                             </div>
                           </div>
                           <button
                             onClick={() => navigate("/deals")}
-                            className="text-xs text-[#0891B2] font-medium hover:underline flex items-center gap-1"
+                            className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
                           >
                             View Deals
                             <ArrowUpRight size={12} />
@@ -2954,11 +2954,11 @@ const Index = () => {
 
                       <div className="grid gap-4 p-5 md:grid-cols-2">
                         {activeJobs.length > 0 ? activeJobs.map((job) => (
-                          <div key={job.id} className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+                          <div key={job.id} className="rounded-card border border-border bg-card p-4">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{job.name}</p>
-                                <p className="text-[11px] text-[#94A3B8] line-clamp-1">{job.client}</p>
+                                <p className="text-sm font-semibold text-foreground line-clamp-1">{job.name}</p>
+                                <p className="text-[11px] text-muted-foreground line-clamp-1">{job.client}</p>
                               </div>
                               <span className={cn("px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap", getJobStatusBadgeClasses(job.status))}>
                                 {job.statusLabel}
@@ -2966,26 +2966,26 @@ const Index = () => {
                             </div>
 
                             <div className="mt-4 space-y-3 text-xs">
-                              <div className="flex items-start gap-2 text-[#475569]">
-                                <MapPin size={13} className="mt-0.5 flex-shrink-0 text-[#94A3B8]" />
+                              <div className="flex items-start gap-2 text-muted-foreground">
+                                <MapPin size={13} className="mt-0.5 flex-shrink-0 text-muted-foreground" />
                                 <span>{job.address}</span>
                               </div>
                               <div className="flex items-center justify-between gap-3">
-                                <span className="text-[#94A3B8]">Value</span>
-                                <span className="font-semibold text-[#0F172A]">{formatMoney(job.value)}</span>
+                                <span className="text-muted-foreground">Value</span>
+                                <span className="font-semibold text-foreground">{formatMoney(job.value)}</span>
                               </div>
                               <div className="flex items-center justify-between gap-3">
-                                <span className="text-[#94A3B8]">Owner</span>
-                                <span className="font-medium text-[#475569]">{job.crew}</span>
+                                <span className="text-muted-foreground">Owner</span>
+                                <span className="font-medium text-muted-foreground">{job.crew}</span>
                               </div>
                               <div className="flex items-center justify-between gap-3">
-                                <span className="text-[#94A3B8]">Deadline</span>
-                                <span className="font-medium text-[#475569]">{job.deadline}</span>
+                                <span className="text-muted-foreground">Deadline</span>
+                                <span className="font-medium text-muted-foreground">{job.deadline}</span>
                               </div>
                             </div>
 
-                            <div className="mt-4 flex items-center justify-between gap-3 border-t border-[rgba(15,23,42,0.06)] pt-4">
-                              <span className="text-[11px] text-[#94A3B8]">{job.type}</span>
+                            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
+                              <span className="text-[11px] text-muted-foreground">{job.type}</span>
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -2996,7 +2996,7 @@ const Index = () => {
                             </div>
                           </div>
                         )) : (
-                          <div className="md:col-span-2 rounded-md border border-dashed border-[rgba(15,23,42,0.08)] bg-[#F7F7FB] px-4 py-10 text-center text-sm text-[#475569]">
+                          <div className="md:col-span-2 rounded-md border border-dashed border-border bg-background px-4 py-10 text-center text-sm text-muted-foreground">
                             No active deals are in the pipeline yet.
                           </div>
                         )}
@@ -3015,20 +3015,20 @@ const Index = () => {
                       transition={{ delay: 0.3 }}
                       className={sectionCardClassName}
                     >
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
+                      <div className="p-5 border-b border-border">
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-md bg-[#0891B2]/10 flex items-center justify-center">
-                              <Users size={16} className="text-[#0891B2]" />
+                            <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                              <Users size={16} className="text-primary" />
                             </div>
                             <div>
-                              <h2 className="text-sm font-semibold text-[#0F172A]">Recent Clients</h2>
-                              <p className="text-[11px] text-[#94A3B8]">Recent homeowners and commercial accounts</p>
+                              <h2 className="text-sm font-semibold text-foreground">Recent Clients</h2>
+                              <p className="text-[11px] text-muted-foreground">Recent homeowners and commercial accounts</p>
                             </div>
                           </div>
                           <button
                             onClick={() => navigate("/client-list")}
-                            className="text-xs text-[#0891B2] font-medium hover:underline flex items-center gap-1"
+                            className="text-xs text-primary font-medium hover:underline flex items-center gap-1"
                           >
                             View Clients
                             <ArrowUpRight size={12} />
@@ -3036,13 +3036,13 @@ const Index = () => {
                         </div>
                       </div>
 
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {recentClients.length > 0 ? recentClients.map((client) => (
                           <div key={client.id} className="px-5 py-4">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#0F172A]">{client.name}</p>
-                                <p className="text-[11px] text-[#94A3B8]">
+                                <p className="text-sm font-semibold text-foreground">{client.name}</p>
+                                <p className="text-[11px] text-muted-foreground">
                                   {client.lastContacted ? `Last contacted ${formatDateLabel(client.lastContacted)}` : "Newly added client"}
                                 </p>
                               </div>
@@ -3086,7 +3086,7 @@ const Index = () => {
                             </div>
                           </div>
                         )) : (
-                          <div className="px-5 py-8 text-sm text-[#475569]">
+                          <div className="px-5 py-8 text-sm text-muted-foreground">
                             No recent clients are available yet.
                           </div>
                         )}
@@ -3108,27 +3108,27 @@ const Index = () => {
                       <DashboardQueueSkeleton />
                     ) : (
                     <div className={sectionCardClassName}>
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
-                        <h2 className="text-sm font-semibold text-[#0F172A]">Proposal Queue</h2>
-                        <p className="text-[11px] text-[#94A3B8]">Drafts and sent proposals ready for follow-up</p>
+                      <div className="p-5 border-b border-border">
+                        <h2 className="text-sm font-semibold text-foreground">Proposal Queue</h2>
+                        <p className="text-[11px] text-muted-foreground">Drafts and sent proposals ready for follow-up</p>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {[...draftEstimates, ...sentEstimates].slice(0, 4).map((estimate) => (
                           <div key={estimate.id} className="px-5 py-4 flex items-center justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{estimate.recipientName}</p>
-                              <p className="text-[11px] text-[#94A3B8]">
+                              <p className="text-sm font-semibold text-foreground line-clamp-1">{estimate.recipientName}</p>
+                              <p className="text-[11px] text-muted-foreground">
                                 {estimate.quoteNumber} · {isEstimateDraft(estimate) ? "Draft" : "Sent"}
                               </p>
                             </div>
                             <div className="text-right">
-                              <p className="text-xs font-semibold text-[#0F172A]">{formatMoney(estimate.total)}</p>
-                              <p className="text-[11px] text-[#94A3B8]">Valid {formatDateLabel(estimate.validUntil)}</p>
+                              <p className="text-xs font-semibold text-foreground">{formatMoney(estimate.total)}</p>
+                              <p className="text-[11px] text-muted-foreground">Valid {formatDateLabel(estimate.validUntil)}</p>
                             </div>
                           </div>
                         ))}
                         {draftEstimates.length + sentEstimates.length === 0 ? (
-                          <div className="px-5 py-8 text-sm text-[#475569]">No proposals are in the queue yet.</div>
+                          <div className="px-5 py-8 text-sm text-muted-foreground">No proposals are in the queue yet.</div>
                         ) : null}
                       </div>
                     </div>
@@ -3140,11 +3140,11 @@ const Index = () => {
                       <DashboardQueueSkeleton />
                     ) : (
                     <div className={sectionCardClassName}>
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
-                        <h2 className="text-sm font-semibold text-[#0F172A]">Meetings</h2>
-                        <p className="text-[11px] text-[#94A3B8]">Upcoming demos, calls, and customer meetings</p>
+                      <div className="p-5 border-b border-border">
+                        <h2 className="text-sm font-semibold text-foreground">Meetings</h2>
+                        <p className="text-[11px] text-muted-foreground">Upcoming demos, calls, and customer meetings</p>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {siteVisits
                           .filter((visit) => visit.scheduledAt)
                           .sort((left, right) => (left.scheduledAt?.getTime() || 0) - (right.scheduledAt?.getTime() || 0))
@@ -3153,18 +3153,18 @@ const Index = () => {
                             <div key={visit.id} className="px-5 py-4">
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-[#0F172A]">{visit.clientName}</p>
-                                  <p className="text-[11px] text-[#94A3B8] line-clamp-1">{visit.address}</p>
+                                  <p className="text-sm font-semibold text-foreground">{visit.clientName}</p>
+                                  <p className="text-[11px] text-muted-foreground line-clamp-1">{visit.address}</p>
                                 </div>
                                 <div className="text-right">
-                                  <p className="text-xs font-semibold text-[#0F172A]">{formatTimeLabel(visit.scheduledAt)}</p>
-                                  <p className="text-[11px] text-[#94A3B8]">{formatDateTimeLabel(visit.scheduledAt)}</p>
+                                  <p className="text-xs font-semibold text-foreground">{formatTimeLabel(visit.scheduledAt)}</p>
+                                  <p className="text-[11px] text-muted-foreground">{formatDateTimeLabel(visit.scheduledAt)}</p>
                                 </div>
                               </div>
                             </div>
                           ))}
                         {siteVisits.filter((visit) => visit.scheduledAt).length === 0 ? (
-                          <div className="px-5 py-8 text-sm text-[#475569]">No meetings are scheduled yet.</div>
+                          <div className="px-5 py-8 text-sm text-muted-foreground">No meetings are scheduled yet.</div>
                         ) : null}
                       </div>
                     </div>
@@ -3176,24 +3176,24 @@ const Index = () => {
                       <DashboardQueueSkeleton />
                     ) : (
                     <div className={sectionCardClassName}>
-                      <div className="p-5 border-b border-[rgba(15,23,42,0.06)]">
-                        <h2 className="text-sm font-semibold text-[#0F172A]">Pending Payments</h2>
-                        <p className="text-[11px] text-[#94A3B8]">Invoices waiting for payment or collection</p>
+                      <div className="p-5 border-b border-border">
+                        <h2 className="text-sm font-semibold text-foreground">Pending Payments</h2>
+                        <p className="text-[11px] text-muted-foreground">Invoices waiting for payment or collection</p>
                       </div>
-                      <div className="divide-y divide-[rgba(15,23,42,0.04)]">
+                      <div className="divide-y divide-border">
                         {pendingPayments.slice(0, 4).map((invoice) => (
                           <div key={invoice.id} className="px-5 py-4 flex items-center justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="text-sm font-semibold text-[#0F172A] line-clamp-1">{invoice.client}</p>
-                              <p className="text-[11px] text-[#94A3B8]">
+                              <p className="text-sm font-semibold text-foreground line-clamp-1">{invoice.client}</p>
+                              <p className="text-[11px] text-muted-foreground">
                                 {invoice.invoiceNo} · Due {invoice.dueDate}
                               </p>
                             </div>
                             <div className="text-right">
-                              <p className="text-xs font-semibold text-[#0F172A]">{formatMoney(invoice.outstandingAmount)}</p>
+                              <p className="text-xs font-semibold text-foreground">{formatMoney(invoice.outstandingAmount)}</p>
                               <p className={cn(
                                 "text-[11px] font-medium",
-                                invoice.status === "overdue" ? "text-[#FF2E2D]" : "text-[#D97706]",
+                                invoice.status === "overdue" ? "text-destructive" : "text-warning",
                               )}>
                                 {invoice.status === "overdue" ? "Overdue" : "Pending"}
                               </p>
@@ -3201,7 +3201,7 @@ const Index = () => {
                           </div>
                         ))}
                         {pendingPayments.length === 0 ? (
-                          <div className="px-5 py-8 text-sm text-[#475569]">No pending payments right now.</div>
+                          <div className="px-5 py-8 text-sm text-muted-foreground">No pending payments right now.</div>
                         ) : null}
                       </div>
                     </div>
@@ -3215,18 +3215,18 @@ const Index = () => {
         </div>
 
         {!isMobile ? (
-          <footer className="px-6 py-4 bg-[#F7F7FB] border-b border-[rgba(15,23,42,0.06)]">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 md:gap-4 text-xs md:text-sm text-[#94A3B8]">
+          <footer className="px-6 py-4 bg-background border-b border-border">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 md:gap-4 text-xs md:text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
                 <span>{new Date().getFullYear()}</span>
-                <span className="font-semibold text-[#0F172A]">ZODO</span>
-                <span className="text-[#0891B2] font-semibold">Dashboard</span>
+                <span className="font-semibold text-foreground">ZODO</span>
+                <span className="text-primary font-semibold">Dashboard</span>
                 <span>All rights reserved</span>
               </div>
               <div className="flex items-center gap-4">
-                <a href="/privacy-policy" className="hover:text-[#0891B2] transition-colors">Privacy</a>
-                <a href="/terms-of-service" className="hover:text-[#0891B2] transition-colors">Terms</a>
-                <a href="/help" className="hover:text-[#0891B2] transition-colors">Support</a>
+                <a href="/privacy-policy" className="hover:text-primary transition-colors">Privacy</a>
+                <a href="/terms-of-service" className="hover:text-primary transition-colors">Terms</a>
+                <a href="/help" className="hover:text-primary transition-colors">Support</a>
               </div>
             </div>
           </footer>
@@ -3241,7 +3241,7 @@ const Index = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/60 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-foreground/60 backdrop-blur-md"
             onClick={() => setShowSearchModal(false)}
           >
             <motion.div
@@ -3249,32 +3249,32 @@ const Index = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-2xl bg-white border border-[rgba(15,23,42,0.06)] card-shadow rounded-md overflow-hidden"
+              className="w-full max-w-2xl bg-card border border-border shadow-card rounded-md overflow-hidden"
             >
-              <div className="flex items-center gap-3 p-4 border-b border-[rgba(15,23,42,0.06)]">
-                <Search size={20} className="text-[#475569]" />
+              <div className="flex items-center gap-3 p-4 border-b border-border">
+                <Search size={20} className="text-muted-foreground" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   placeholder="Search actions across leads, deals, and contacts..."
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  className="flex-1 bg-transparent text-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
+                  className="flex-1 bg-transparent text-lg text-foreground placeholder:text-muted-foreground focus:outline-none"
                 />
                 <button
                   onClick={() => setShowSearchModal(false)}
-                  className="p-1.5 rounded-md hover:bg-[#F1F5F9] text-[#475569] transition-colors"
+                  className="p-1.5 rounded-md hover:bg-subtle text-muted-foreground transition-colors"
                 >
                   <X size={18} />
                 </button>
               </div>
 
               <div className="p-4">
-                <p className="text-xs font-medium text-[#475569] uppercase tracking-wider mb-3">Quick Actions</p>
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Quick Actions</p>
                 <div className="space-y-1">
                   {filteredQuickActions.length > 0 ? filteredQuickActions.map((action) => {
                     const colors = action.variant === "default"
-                      ? { light: "bg-[#0891B2]/10", text: "text-[#0891B2]" }
+                      ? { light: "bg-primary/10", text: "text-primary" }
                       : getColorClasses(action.id === "view-invoices" ? "navy" : action.id === "view-pipeline" ? "gold" : "teal");
 
                     return (
@@ -3284,35 +3284,35 @@ const Index = () => {
                           navigate(action.path);
                           setShowSearchModal(false);
                         }}
-                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-white transition-colors group"
+                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-card transition-colors group"
                       >
                         <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
                           <action.icon size={18} className={colors.text} />
                         </div>
                         <div className="text-left">
-                          <p className="text-sm font-medium text-[#0F172A] group-hover:text-[#0891B2] transition-colors">{action.label}</p>
-                          <p className="text-xs text-[#475569]">{action.description}</p>
+                          <p className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">{action.label}</p>
+                          <p className="text-xs text-muted-foreground">{action.description}</p>
                         </div>
-                        <ArrowUpRight size={14} className="ml-auto text-[#94A3B8] group-hover:text-[#0891B2] transition-colors" />
+                        <ArrowUpRight size={14} className="ml-auto text-muted-foreground group-hover:text-primary transition-colors" />
                       </button>
                     );
                   }) : (
-                    <div className="px-3 py-8 text-center text-sm text-[#475569]">
+                    <div className="px-3 py-8 text-center text-sm text-muted-foreground">
                       No dashboard actions match "{searchQuery}".
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="px-4 py-3 bg-white border-t border-[rgba(15,23,42,0.06)]">
-                <div className="flex items-center justify-between text-xs text-[#475569]">
+              <div className="px-4 py-3 bg-card border-t border-border">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <div className="flex items-center gap-4">
                     <span className="flex items-center gap-1">
-                      <kbd className="px-1.5 py-0.5 rounded bg-[#F1F5F9] border border-[rgba(15,23,42,0.06)] font-mono">Enter</kbd>
+                      <kbd className="px-1.5 py-0.5 rounded bg-subtle border border-border font-mono">Enter</kbd>
                       to select
                     </span>
                     <span className="flex items-center gap-1">
-                      <kbd className="px-1.5 py-0.5 rounded bg-[#F1F5F9] border border-[rgba(15,23,42,0.06)] font-mono">Esc</kbd>
+                      <kbd className="px-1.5 py-0.5 rounded bg-subtle border border-border font-mono">Esc</kbd>
                       to close
                     </span>
                   </div>

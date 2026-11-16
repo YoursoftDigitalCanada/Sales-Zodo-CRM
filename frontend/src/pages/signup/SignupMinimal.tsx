@@ -66,7 +66,7 @@ function MinimalField({
           display: "block",
           fontSize: 13,
           fontWeight: 600,
-          color: "#0F172A",
+          color: "hsl(var(--foreground))",
           marginBottom: 6,
           letterSpacing: "-0.01em",
         }}
@@ -82,7 +82,7 @@ function MinimalField({
             transform: "translateY(-50%)",
             width: 16,
             height: 16,
-            color: "#94A3B8",
+            color: "hsl(var(--muted-foreground))",
             pointerEvents: "none",
           }}
         />
@@ -96,31 +96,31 @@ function MinimalField({
             width: "100%",
             height: 48,
             padding: "0 40px 0 42px",
-            border: `1.5px solid ${error ? "#F43F5E" : "#E2E8F0"}`,
+            border: `1.5px solid ${error ? "hsl(var(--destructive))" : "hsl(var(--border))"}`,
             borderRadius: 8,
-            backgroundColor: "#FFFFFF",
+            backgroundColor: "hsl(var(--card))",
             fontSize: 15,
-            color: "#0F172A",
+            color: "hsl(var(--foreground))",
             outline: "none",
             transition: "border-color 200ms ease, box-shadow 200ms ease",
             fontFamily: "Urbanist, system-ui, sans-serif",
           }}
           onFocus={(e) => {
             if (!error) {
-              e.target.style.borderColor = "#0891B2";
-              e.target.style.boxShadow = "0 0 0 3px rgba(8,145,178,0.08)";
+              e.target.style.borderColor = "hsl(var(--primary))";
+              e.target.style.boxShadow = "0 0 0 3px hsl(var(--primary) / 0.08)";
             }
           }}
           onBlurCapture={(e) => {
-            e.target.style.borderColor = error ? "#F43F5E" : "#E2E8F0";
+            e.target.style.borderColor = error ? "hsl(var(--destructive))" : "hsl(var(--border))";
             e.target.style.boxShadow = "none";
           }}
         />
         {suffix}
       </div>
       {error && (
-        <p style={{ fontSize: 12, color: "#F43F5E", marginTop: 5, display: "flex", alignItems: "center", gap: 4 }}>
-          <span style={{ width: 4, height: 4, borderRadius: "50%", backgroundColor: "#F43F5E", display: "inline-block" }} />
+        <p style={{ fontSize: 12, color: "hsl(var(--destructive))", marginTop: 5, display: "flex", alignItems: "center", gap: 4 }}>
+          <span style={{ width: 4, height: 4, borderRadius: "50%", backgroundColor: "hsl(var(--destructive))", display: "inline-block" }} />
           {error}
         </p>
       )}
@@ -139,7 +139,7 @@ export default function SignupMinimal() {
     <div
       style={{
         minHeight: "100vh",
-        backgroundColor: "#F8FAFC",
+        backgroundColor: "hsl(var(--background))",
         fontFamily: "Urbanist, system-ui, sans-serif",
         display: "flex",
         flexDirection: "column",
@@ -171,11 +171,11 @@ export default function SignupMinimal() {
         >
           <Link to="/" style={{ display: "inline-flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
             <img src={logo} alt="Zodo CRM" style={{ height: 28, width: "auto" }} />
-            <span style={{ fontSize: 14, fontWeight: 600, color: "#0F172A", letterSpacing: "-0.02em" }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--foreground))", letterSpacing: "-0.02em" }}>
               Zodo
             </span>
           </Link>
-          <span style={{ fontSize: 12, color: "#94A3B8", fontWeight: 500 }}>
+          <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", fontWeight: 500 }}>
             {w.step} of {STEPS.length}
           </span>
         </div>
@@ -193,10 +193,10 @@ export default function SignupMinimal() {
                   height: 3,
                   borderRadius: 99,
                   backgroundColor: isDone
-                    ? "#10B981"
+                    ? "hsl(var(--success))"
                     : isActive
-                      ? "#0891B2"
-                      : "#E2E8F0",
+                      ? "hsl(var(--primary))"
+                      : "hsl(var(--border))",
                   transition: "background-color 300ms ease",
                 }}
               />
@@ -229,7 +229,7 @@ export default function SignupMinimal() {
                 fontWeight: 700,
                 letterSpacing: "0.1em",
                 textTransform: "uppercase",
-                color: "#0891B2",
+                color: "hsl(var(--primary))",
                 marginBottom: 8,
               }}
             >
@@ -239,7 +239,7 @@ export default function SignupMinimal() {
               style={{
                 fontSize: 28,
                 fontWeight: 700,
-                color: "#0F172A",
+                color: "hsl(var(--foreground))",
                 letterSpacing: "-0.03em",
                 lineHeight: 1.2,
                 marginBottom: 4,
@@ -255,7 +255,7 @@ export default function SignupMinimal() {
                 } as Record<number, string>)[w.step]
               }
             </h1>
-            <p style={{ fontSize: 14, color: "#475569", lineHeight: 1.6, marginBottom: 32 }}>
+            <p style={{ fontSize: 14, color: "hsl(var(--muted-foreground))", lineHeight: 1.6, marginBottom: 32 }}>
               {
                 ({
                   1: "Start your 14-day free trial. No credit card required.",
@@ -310,7 +310,7 @@ export default function SignupMinimal() {
                         background: "none",
                         border: "none",
                         cursor: "pointer",
-                        color: "#94A3B8",
+                        color: "hsl(var(--muted-foreground))",
                         padding: 4,
                       }}
                       tabIndex={-1}
@@ -327,21 +327,21 @@ export default function SignupMinimal() {
                       marginBottom: 20,
                       padding: "12px 16px",
                       borderRadius: 8,
-                      border: "1px solid #F1F5F9",
-                      backgroundColor: "#FAFBFC",
+                      border: "1px solid hsl(var(--sunken))",
+                      backgroundColor: "hsl(var(--subtle))",
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                      <span style={{ color: "#475569", fontWeight: 500 }}>Password strength</span>
+                      <span style={{ color: "hsl(var(--muted-foreground))", fontWeight: 500 }}>Password strength</span>
                       <span
                         style={{
                           fontWeight: 700,
                           color:
                             w.passwordStrength.tone === "weak"
-                              ? "#EF4444"
+                              ? "hsl(var(--destructive))"
                               : w.passwordStrength.tone === "good"
-                                ? "#D97706"
-                                : "#10B981",
+                                ? "hsl(var(--warning))"
+                                : "hsl(var(--success))",
                         }}
                       >
                         {w.passwordStrength.label}
@@ -352,7 +352,7 @@ export default function SignupMinimal() {
                         marginTop: 8,
                         height: 4,
                         borderRadius: 99,
-                        backgroundColor: "#E2E8F0",
+                        backgroundColor: "hsl(var(--border))",
                         overflow: "hidden",
                       }}
                     >
@@ -362,10 +362,10 @@ export default function SignupMinimal() {
                           borderRadius: 99,
                           backgroundColor:
                             w.passwordStrength.tone === "weak"
-                              ? "#EF4444"
+                              ? "hsl(var(--destructive))"
                               : w.passwordStrength.tone === "good"
-                                ? "#D97706"
-                                : "#10B981",
+                                ? "hsl(var(--warning))"
+                                : "hsl(var(--success))",
                         }}
                         initial={{ width: 0 }}
                         animate={{ width: `${Math.max(w.passwordStrength.value, 8)}%` }}
@@ -396,7 +396,7 @@ export default function SignupMinimal() {
                         background: "none",
                         border: "none",
                         cursor: "pointer",
-                        color: "#94A3B8",
+                        color: "hsl(var(--muted-foreground))",
                         padding: 4,
                       }}
                       tabIndex={-1}
@@ -426,7 +426,7 @@ export default function SignupMinimal() {
                     display: "block",
                     fontSize: 13,
                     fontWeight: 600,
-                    color: "#0F172A",
+                    color: "hsl(var(--foreground))",
                     marginBottom: 10,
                     letterSpacing: "-0.01em",
                   }}
@@ -446,9 +446,9 @@ export default function SignupMinimal() {
                           alignItems: "flex-start",
                           gap: 10,
                           padding: "14px 16px",
-                          border: `1.5px solid ${selected ? "#0891B2" : "#E2E8F0"}`,
+                          border: `1.5px solid ${selected ? "hsl(var(--primary))" : "hsl(var(--border))"}`,
                           borderRadius: 8,
-                          backgroundColor: selected ? "rgba(8,145,178,0.04)" : "#FFFFFF",
+                          backgroundColor: selected ? "hsl(var(--primary) / 0.04)" : "#FFFFFF",
                           cursor: "pointer",
                           textAlign: "left",
                           transition: "all 200ms ease",
@@ -461,12 +461,12 @@ export default function SignupMinimal() {
                             style={{
                               fontSize: 14,
                               fontWeight: 600,
-                              color: selected ? "#0891B2" : "#0F172A",
+                              color: selected ? "hsl(var(--primary))" : "hsl(var(--foreground))",
                             }}
                           >
                             {ct.label}
                           </div>
-                          <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>{ct.desc}</div>
+                          <div style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", marginTop: 2 }}>{ct.desc}</div>
                         </div>
                       </button>
                     );
@@ -483,7 +483,7 @@ export default function SignupMinimal() {
                     display: "block",
                     fontSize: 13,
                     fontWeight: 600,
-                    color: "#0F172A",
+                    color: "hsl(var(--foreground))",
                     marginBottom: 6,
                   }}
                 >
@@ -498,7 +498,7 @@ export default function SignupMinimal() {
                       transform: "translateY(-50%)",
                       width: 16,
                       height: 16,
-                      color: "#94A3B8",
+                      color: "hsl(var(--muted-foreground))",
                       pointerEvents: "none",
                       zIndex: 1,
                     }}
@@ -510,11 +510,11 @@ export default function SignupMinimal() {
                       width: "100%",
                       height: 48,
                       padding: "0 16px 0 42px",
-                      border: "1.5px solid #E2E8F0",
+                      border: "1.5px solid hsl(var(--border))",
                       borderRadius: 8,
-                      backgroundColor: "#FFFFFF",
+                      backgroundColor: "hsl(var(--card))",
                       fontSize: 15,
-                      color: "#0F172A",
+                      color: "hsl(var(--foreground))",
                       appearance: "none",
                       outline: "none",
                       cursor: "pointer",
@@ -534,7 +534,7 @@ export default function SignupMinimal() {
                     display: "block",
                     fontSize: 13,
                     fontWeight: 600,
-                    color: "#0F172A",
+                    color: "hsl(var(--foreground))",
                     marginBottom: 6,
                   }}
                 >
@@ -543,7 +543,7 @@ export default function SignupMinimal() {
                 <div
                   style={{
                     display: "flex",
-                    border: "1.5px solid #E2E8F0",
+                    border: "1.5px solid hsl(var(--border))",
                     borderRadius: 8,
                     overflow: "hidden",
                     marginBottom: 16,
@@ -556,15 +556,15 @@ export default function SignupMinimal() {
                       alignItems: "center",
                       gap: 6,
                       padding: "0 14px",
-                      borderRight: "1px solid #E2E8F0",
-                      backgroundColor: "#F8FAFC",
+                      borderRight: "1px solid hsl(var(--border))",
+                      backgroundColor: "hsl(var(--background))",
                       fontSize: 14,
                       fontWeight: 600,
-                      color: "#475569",
+                      color: "hsl(var(--muted-foreground))",
                       whiteSpace: "nowrap",
                     }}
                   >
-                    <Phone style={{ width: 14, height: 14, color: "#94A3B8" }} />
+                    <Phone style={{ width: 14, height: 14, color: "hsl(var(--muted-foreground))" }} />
                     {w.selectedCountry.flag} {w.selectedCountry.dialCode}
                   </div>
                   <input
@@ -579,14 +579,14 @@ export default function SignupMinimal() {
                       border: "none",
                       outline: "none",
                       fontSize: 15,
-                      color: "#0F172A",
+                      color: "hsl(var(--foreground))",
                       fontFamily: "Urbanist, system-ui, sans-serif",
                     }}
                   />
                 </div>
                 {w.fieldError("phone") && (
-                  <p style={{ fontSize: 12, color: "#F43F5E", marginBottom: 12, display: "flex", alignItems: "center", gap: 4 }}>
-                    <span style={{ width: 4, height: 4, borderRadius: "50%", backgroundColor: "#F43F5E", display: "inline-block" }} />
+                  <p style={{ fontSize: 12, color: "hsl(var(--destructive))", marginBottom: 12, display: "flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 4, height: 4, borderRadius: "50%", backgroundColor: "hsl(var(--destructive))", display: "inline-block" }} />
                     {w.fieldError("phone")}
                   </p>
                 )}
@@ -598,10 +598,10 @@ export default function SignupMinimal() {
                     gap: 8,
                     padding: "10px 14px",
                     borderRadius: 8,
-                    backgroundColor: "rgba(8,145,178,0.04)",
-                    border: "1px solid rgba(8,145,178,0.10)",
+                    backgroundColor: "hsl(var(--primary) / 0.04)",
+                    border: "1px solid hsl(var(--primary) / 0.10)",
                     fontSize: 12,
-                    color: "#0891B2",
+                    color: "hsl(var(--primary))",
                   }}
                 >
                   <Globe2 style={{ width: 14, height: 14, flexShrink: 0 }} />
@@ -625,9 +625,9 @@ export default function SignupMinimal() {
                         display: "block",
                         width: "100%",
                         padding: "20px 24px",
-                        border: `1.5px solid ${selected ? "#0891B2" : "#E2E8F0"}`,
+                        border: `1.5px solid ${selected ? "hsl(var(--primary))" : "hsl(var(--border))"}`,
                         borderRadius: 10,
-                        backgroundColor: selected ? "rgba(8,145,178,0.03)" : "#FFFFFF",
+                        backgroundColor: selected ? "hsl(var(--primary) / 0.03)" : "#FFFFFF",
                         cursor: "pointer",
                         textAlign: "left",
                         transition: "all 200ms ease",
@@ -642,8 +642,8 @@ export default function SignupMinimal() {
                             top: 16,
                             padding: "3px 10px",
                             borderRadius: 6,
-                            backgroundColor: selected ? "#D97706" : "#0F172A",
-                            color: "#FFFFFF",
+                            backgroundColor: selected ? "hsl(var(--warning))" : "hsl(var(--foreground))",
+                            color: "hsl(var(--card))",
                             fontSize: 10,
                             fontWeight: 700,
                             letterSpacing: "0.06em",
@@ -660,7 +660,7 @@ export default function SignupMinimal() {
                           fontWeight: 600,
                           textTransform: "uppercase",
                           letterSpacing: "0.06em",
-                          color: selected ? "#0891B2" : "#94A3B8",
+                          color: selected ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))",
                           marginBottom: 6,
                         }}
                       >
@@ -668,11 +668,11 @@ export default function SignupMinimal() {
                       </p>
 
                       <div style={{ display: "flex", alignItems: "baseline", gap: 4, marginBottom: 6 }}>
-                        <span style={{ fontSize: 28, fontWeight: 700, color: "#0F172A" }}>{plan.price}</span>
-                        <span style={{ fontSize: 13, color: "#94A3B8" }}>/month</span>
+                        <span style={{ fontSize: 28, fontWeight: 700, color: "hsl(var(--foreground))" }}>{plan.price}</span>
+                        <span style={{ fontSize: 13, color: "hsl(var(--muted-foreground))" }}>/month</span>
                       </div>
 
-                      <p style={{ fontSize: 13, color: "#475569", marginBottom: 14 }}>{plan.description}</p>
+                      <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 14 }}>{plan.description}</p>
 
                       <div style={{ display: "grid", gap: 6 }}>
                         {plan.features.map((f) => (
@@ -683,7 +683,7 @@ export default function SignupMinimal() {
                               alignItems: "center",
                               gap: 8,
                               fontSize: 13,
-                              color: selected ? "#0F172A" : "#475569",
+                              color: selected ? "hsl(var(--foreground))" : "hsl(var(--body-text))",
                             }}
                           >
                             <Check
@@ -691,7 +691,7 @@ export default function SignupMinimal() {
                                 width: 14,
                                 height: 14,
                                 flexShrink: 0,
-                                color: selected ? "#0891B2" : "#CBD5E1",
+                                color: selected ? "hsl(var(--primary))" : "hsl(var(--border))",
                               }}
                             />
                             {f}
@@ -709,8 +709,8 @@ export default function SignupMinimal() {
                             gap: 6,
                             padding: "8px 0",
                             borderRadius: 6,
-                            backgroundColor: "#0891B2",
-                            color: "#FFFFFF",
+                            backgroundColor: "hsl(var(--primary))",
+                            color: "hsl(var(--card))",
                             fontSize: 12,
                             fontWeight: 700,
                           }}
@@ -733,7 +733,7 @@ export default function SignupMinimal() {
                     backgroundColor: "rgba(16,185,129,0.05)",
                     border: "1px solid rgba(16,185,129,0.12)",
                     fontSize: 12,
-                    color: "#059669",
+                    color: "hsl(var(--success))",
                     marginTop: 4,
                   }}
                 >
@@ -752,7 +752,7 @@ export default function SignupMinimal() {
                     alignItems: "center",
                     gap: 12,
                     padding: "16px",
-                    border: "1.5px solid #E2E8F0",
+                    border: "1.5px solid hsl(var(--border))",
                     borderRadius: 8,
                     backgroundColor: "#FFF",
                     marginBottom: 24,
@@ -763,18 +763,18 @@ export default function SignupMinimal() {
                       width: 42,
                       height: 42,
                       borderRadius: 10,
-                      backgroundColor: "rgba(8,145,178,0.08)",
+                      backgroundColor: "hsl(var(--primary) / 0.08)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,
                     }}
                   >
-                    <Mail style={{ width: 18, height: 18, color: "#0891B2" }} />
+                    <Mail style={{ width: 18, height: 18, color: "hsl(var(--primary))" }} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <p style={{ fontSize: 14, fontWeight: 600, color: "#0F172A" }}>Email verification</p>
-                    <p style={{ fontSize: 12, color: "#94A3B8", marginTop: 4 }}>
+                    <p style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--foreground))" }}>Email verification</p>
+                    <p style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", marginTop: 4 }}>
                       We’ll verify this signup using {w.form.email || "your work email"} only.
                     </p>
                   </div>
@@ -785,17 +785,17 @@ export default function SignupMinimal() {
                   style={{
                     padding: "14px 16px",
                     borderRadius: 8,
-                    border: "1px solid #E2E8F0",
-                    backgroundColor: "#FAFBFC",
+                    border: "1px solid hsl(var(--border))",
+                    backgroundColor: "hsl(var(--subtle))",
                     marginBottom: 24,
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
                     <div>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: "#0F172A" }}>
+                      <p style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--foreground))" }}>
                         {w.hasSentOtp ? "Code sent" : "Request code"}
                       </p>
-                      <p style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>
+                      <p style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", marginTop: 2 }}>
                         {w.hasSentOtp && w.otpSentTo
                           ? `Sent to ${w.otpSentTo}. Expires in ${formatTimer(w.otpExpiresIn)}.`
                           : "We’ll send a 6-digit code to your email when requested."}
@@ -808,12 +808,12 @@ export default function SignupMinimal() {
                       style={{
                         height: 34,
                         padding: "0 14px",
-                        border: "1px solid #E2E8F0",
+                        border: "1px solid hsl(var(--border))",
                         borderRadius: 6,
                         backgroundColor: "#FFF",
                         fontSize: 12,
                         fontWeight: 600,
-                        color: "#475569",
+                        color: "hsl(var(--muted-foreground))",
                         cursor: w.isSendingOtp ? "not-allowed" : "pointer",
                         opacity: w.isSendingOtp ? 0.6 : 1,
                         display: "flex",
@@ -834,10 +834,10 @@ export default function SignupMinimal() {
                         marginTop: 10,
                         padding: "8px 12px",
                         borderRadius: 6,
-                        backgroundColor: "rgba(8,145,178,0.06)",
-                        border: "1px solid rgba(8,145,178,0.12)",
+                        backgroundColor: "hsl(var(--primary) / 0.06)",
+                        border: "1px solid hsl(var(--primary) / 0.12)",
                         fontSize: 12,
-                        color: "#0891B2",
+                        color: "hsl(var(--primary))",
                       }}
                     >
                       Demo OTP: <strong style={{ letterSpacing: "0.15em" }}>{w.otpDebugCode}</strong>
@@ -851,7 +851,7 @@ export default function SignupMinimal() {
                     display: "block",
                     fontSize: 13,
                     fontWeight: 600,
-                    color: "#0F172A",
+                    color: "hsl(var(--foreground))",
                     marginBottom: 10,
                     textAlign: "center",
                   }}
@@ -871,7 +871,7 @@ export default function SignupMinimal() {
               style={{
                 marginTop: 36,
                 paddingTop: 24,
-                borderTop: "1px solid #F1F5F9",
+                borderTop: "1px solid hsl(var(--sunken))",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
@@ -879,11 +879,11 @@ export default function SignupMinimal() {
                 gap: 12,
               }}
             >
-              <p style={{ fontSize: 13, color: "#94A3B8" }}>
+              <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))" }}>
                 Already have an account?{" "}
                 <Link
                   to="/login"
-                  style={{ color: "#0891B2", fontWeight: 600, textDecoration: "none" }}
+                  style={{ color: "hsl(var(--primary))", fontWeight: 600, textDecoration: "none" }}
                 >
                   Sign in
                 </Link>
@@ -901,7 +901,7 @@ export default function SignupMinimal() {
                       border: "none",
                       borderRadius: 8,
                       backgroundColor: "transparent",
-                      color: "#475569",
+                      color: "hsl(var(--muted-foreground))",
                       fontSize: 14,
                       fontWeight: 600,
                       cursor: "pointer",
@@ -927,8 +927,8 @@ export default function SignupMinimal() {
                       padding: "0 24px",
                       border: "none",
                       borderRadius: 8,
-                      backgroundColor: w.stepValid[w.step] ? "#0891B2" : "#CBD5E1",
-                      color: "#FFFFFF",
+                      backgroundColor: w.stepValid[w.step] ? "hsl(var(--primary))" : "hsl(var(--border))",
+                      color: "hsl(var(--card))",
                       fontSize: 14,
                       fontWeight: 600,
                       cursor: w.stepValid[w.step] ? "pointer" : "not-allowed",
@@ -952,8 +952,8 @@ export default function SignupMinimal() {
                       padding: "0 24px",
                       border: "none",
                       borderRadius: 8,
-                      backgroundColor: w.stepValid[5] && !w.isSubmitting ? "#0891B2" : "#CBD5E1",
-                      color: "#FFFFFF",
+                      backgroundColor: w.stepValid[5] && !w.isSubmitting ? "hsl(var(--primary))" : "hsl(var(--border))",
+                      color: "hsl(var(--card))",
                       fontSize: 14,
                       fontWeight: 600,
                       cursor: w.stepValid[5] && !w.isSubmitting ? "pointer" : "not-allowed",

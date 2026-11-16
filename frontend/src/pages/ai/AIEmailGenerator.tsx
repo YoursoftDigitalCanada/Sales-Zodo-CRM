@@ -93,10 +93,10 @@ export default function AIEmailGeneratorPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
-      <header className="border-b border-[#E2E8F0] bg-white px-6 py-5"><div className="mx-auto flex max-w-5xl items-center gap-3"><div className="rounded-lg bg-[#0891B2]/10 p-2 text-[#0891B2]"><Mail size={22} /></div><div><h1 className="text-2xl font-semibold text-[#0F172A]">AI Email Generator</h1><p className="text-sm text-[#64748B]">Generate editable sales emails for outreach, demos, proposals, renewals, and re-engagement.</p></div></div></header>
-      <main className="mx-auto grid max-w-5xl gap-5 px-4 py-6 lg:grid-cols-2">
-        <section className="space-y-4 rounded-lg border border-[#E2E8F0] bg-white p-5">
+    <div className="min-h-full">
+      <header className="border-b border-border bg-card px-6 py-5"><div className="mx-auto flex max-w-5xl items-center gap-3"><div className="rounded-lg bg-primary/10 p-2 text-primary"><Mail size={22} /></div><div><h1 className="crm-toolbar-title">AI Email Generator</h1><p className="text-sm text-muted-foreground">Generate editable sales emails for outreach, demos, proposals, renewals, and re-engagement.</p></div></div></header>
+      <main className="mx-auto grid w-full max-w-[1100px] gap-5 p-[18px] sm:px-5 lg:grid-cols-2">
+        <section className="space-y-4 rounded-card border border-border bg-card p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2"><Label>Template Type</Label><Select value={form.templateType} onValueChange={(v) => set("templateType", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["cold outreach", "demo follow-up", "proposal follow-up", "renewal reminder", "re-engagement"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Tone</Label><Select value={form.tone} onValueChange={(v) => set("tone", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Professional", "Friendly", "Direct"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
@@ -108,17 +108,17 @@ export default function AIEmailGeneratorPage() {
             <AiRecordPicker label="Contact" optional value={form.contactId} options={contactOptions} onChange={(value) => set("contactId", value)} placeholder="Choose a contact" searchPlaceholder="Search contact name or email..." loading={contactsQuery.isLoading} />
             <AiRecordPicker label="Organization" optional value={form.clientId} options={clientOptions} onChange={(value) => set("clientId", value)} placeholder="Choose an organization" searchPlaceholder="Search organizations..." loading={clientsQuery.isLoading} />
           </div>
-          {recordLoadFailed ? <p role="alert" className="text-sm text-red-600">Some CRM records could not be loaded. Refresh the page and try again.</p> : null}
-          {contextMessage ? <p role="status" className={`text-sm ${Object.values(requestedContext).some(Boolean) ? "text-[#0F766E]" : "text-red-600"}`}>{contextMessage}</p> : null}
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending} className="gap-2 bg-[#0891B2] hover:bg-[#0E7490]"><Wand2 size={16} />Generate Email</Button>
-          {mutation.isError ? <p role="alert" className="text-sm text-red-600">Email generation failed. Check the selected records and try again.</p> : null}
+          {recordLoadFailed ? <p role="alert" className="text-sm text-destructive">Some CRM records could not be loaded. Refresh the page and try again.</p> : null}
+          {contextMessage ? <p role="status" className={`text-sm ${Object.values(requestedContext).some(Boolean) ? "text-brand-active" : "text-destructive"}`}>{contextMessage}</p> : null}
+          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending} className="gap-2 bg-primary hover:bg-brand-active"><Wand2 size={16} />Generate Email</Button>
+          {mutation.isError ? <p role="alert" className="text-sm text-destructive">Email generation failed. Check the selected records and try again.</p> : null}
         </section>
-        <section className="rounded-lg border border-[#E2E8F0] bg-white p-5">
+        <section className="rounded-card border border-border bg-card p-5">
           <Label>Subject</Label>
           <Input className="mt-2" value={result?.subject || ""} readOnly />
           <Label className="mt-4 block">Body</Label>
           <Textarea className="mt-2 min-h-[280px]" value={result?.body || ""} onChange={(e) => setResult((current: any) => ({ ...current, body: e.target.value }))} placeholder="Generated email will appear here and stays editable before sending." />
-          {result?.draftId ? <p className="mt-3 text-sm text-[#0F766E]">Draft saved in Sales Inbox.</p> : null}
+          {result?.draftId ? <p className="mt-3 text-sm text-brand-active">Draft saved in Sales Inbox.</p> : null}
         </section>
       </main>
     </div>

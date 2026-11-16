@@ -250,12 +250,12 @@ export function GlobalCommandPalette({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="overflow-hidden border border-[rgba(15,23,42,0.06)] bg-white p-0 card-shadow sm:max-w-2xl">
+      <DialogContent className="overflow-hidden border border-border bg-card p-0 shadow-card sm:max-w-2xl">
         <DialogTitle className="sr-only">Global search and command palette</DialogTitle>
         <DialogDescription className="sr-only">
           Search pages, create items, and run global CRM actions with the keyboard.
         </DialogDescription>
-        <Command className="bg-white">
+        <Command className="bg-card">
           <CommandInput placeholder="Search pages, actions, and shortcuts..." />
           <CommandList className="max-h-[460px]">
             <CommandEmpty>No matching pages or actions found.</CommandEmpty>
@@ -271,8 +271,8 @@ export function GlobalCommandPalette({
                       onSelect={() => handleSelect(item.action)}
                       className="rounded-md px-3 py-3"
                     >
-                      <item.icon className="mr-3 h-4 w-4 text-[#0891B2]" />
-                      <span className="text-sm text-[#0F172A]">{item.label}</span>
+                      <item.icon className="mr-3 h-4 w-4 text-primary" />
+                      <span className="text-sm text-foreground">{item.label}</span>
                       {item.shortcut ? <CommandShortcut>{item.shortcut}</CommandShortcut> : null}
                     </CommandItem>
                   ))}

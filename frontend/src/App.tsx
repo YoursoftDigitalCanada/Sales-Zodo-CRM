@@ -196,7 +196,7 @@ const RouteLoadingFallback = () => (
     role="status"
     aria-live="polite"
   >
-    <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-cyan-600" />
+    <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-info" />
     <span className="sr-only">Loading page</span>
   </div>
 );
@@ -1294,30 +1294,30 @@ const AppRoutes = () => {
   return (
     <>
       {showPersistentSidebar ? (
-        <div className="flex min-h-screen overflow-x-hidden bg-[#F8FAFC]">
+        <div className="flex min-h-screen overflow-x-hidden bg-background">
           {/* Mobile top navbar */}
           <div className="mobile-navbar md:hidden">
             <button
               onClick={() => setMobileOpen(true)}
-              className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt"
+              className="touch-exempt rounded-lg p-2 text-foreground transition-colors hover:bg-brand-hover"
               aria-label="Open menu"
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
             </button>
             <div className="flex min-w-0 items-center">
               {companyLogoUrl ? (
-                <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-md object-contain" />
+                <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-lg object-contain" />
               ) : (
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0891B2]/10 text-[11px] font-bold uppercase text-[#0891B2]">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-surface text-[11px] font-bold uppercase text-brand-active">
                   {companyName.slice(0, 2).toUpperCase()}
                 </div>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={() => setCommandPaletteOpen(true)} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Search">
+              <button onClick={() => setCommandPaletteOpen(true)} className="touch-exempt rounded-lg p-2 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground" aria-label="Search">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
               </button>
-              <button onClick={() => openCalculator()} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Open calculator">
+              <button onClick={() => openCalculator()} className="touch-exempt rounded-lg p-2 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground" aria-label="Open calculator">
                 <Calculator size={18} />
               </button>
             </div>

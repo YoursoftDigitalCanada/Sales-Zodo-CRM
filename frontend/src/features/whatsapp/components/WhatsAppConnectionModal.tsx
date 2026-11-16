@@ -30,7 +30,7 @@ interface WhatsAppConnectionModalProps {
 type FormErrors = Partial<Record<"accessToken" | "phoneNumberId" | "businessAccountId" | "accountSid" | "authToken" | "whatsappNumber", string>>;
 
 const fieldClass =
-  "h-12 rounded-2xl border border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] px-4 text-sm text-[#0F172A] shadow-none placeholder:text-[#94A3B8] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20";
+  "h-12 rounded-2xl border border-border bg-background px-4 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-brand-active/20";
 
 const digitsOnly = (value: string) => value.replace(/\D/g, "");
 
@@ -189,34 +189,34 @@ export function WhatsAppConnectionModal({
   };
 
   const renderError = (message?: string) =>
-    message ? <p className="mt-1.5 text-xs text-[#DC2626]">{message}</p> : null;
+    message ? <p className="mt-1.5 text-xs text-destructive">{message}</p> : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[640px] rounded-[28px] border-none p-0 shadow-[0_40px_120px_rgba(15,23,42,0.18)]">
-        <div className="rounded-[28px] bg-white">
-          <div className="rounded-t-[28px] bg-[linear-gradient(135deg,#ECFDF5_0%,#F8FAFC_48%,#ECFEFF_100%)] px-6 py-6 sm:px-8">
+      <DialogContent className="max-w-[640px] rounded-card border-none p-0 shadow-card">
+        <div className="rounded-card bg-card">
+          <div className="rounded-t-[28px] bg-[linear-gradient(135deg,hsl(var(--success)/0.12)_0%,hsl(var(--background))_48%,hsl(var(--info)/0.12)_100%)] px-6 py-6 sm:px-8">
             <DialogHeader className="space-y-3 text-left">
-              <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#BBF7D0] bg-white/80 px-3 py-1 text-xs font-semibold text-[#166534]">
+              <div className="inline-flex w-fit items-center gap-2 rounded-full border border-success/10 bg-card px-3 py-1 text-xs font-semibold text-success">
                 <ShieldCheck size={14} />
                 Provider-owned WhatsApp number
               </div>
-              <DialogTitle className="text-2xl font-semibold text-[#0F172A]">
+              <DialogTitle className="text-2xl font-semibold text-foreground">
                 {title}
               </DialogTitle>
-              <DialogDescription className="max-w-xl text-sm text-[#475569]">
+              <DialogDescription className="max-w-xl text-sm text-muted-foreground">
                 {description}
               </DialogDescription>
             </DialogHeader>
           </div>
 
           <div className="space-y-5 px-6 py-6 sm:px-8">
-            <div className="rounded-2xl border border-[#D1FAE5] bg-[#F0FDFA] p-4 text-sm text-[#0F766E]">
+            <div className="rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-brand-active">
               <div className="flex items-start gap-3">
                 <Info size={16} className="mt-0.5 flex-shrink-0" />
                 <div>
                   <p className="font-medium">We never provision numbers on your behalf.</p>
-                  <p className="mt-1 text-[#0F766E]/80">
+                  <p className="mt-1 text-brand-active/80">
                     Connect your own {getProviderLabel(provider)} WhatsApp Business credentials and keep provider billing under your account.
                   </p>
                 </div>
@@ -226,7 +226,7 @@ export function WhatsAppConnectionModal({
             {provider === "meta" ? (
               <div className="grid gap-4">
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                  <span className="mb-2 block text-sm font-medium text-foreground">
                     Access Token
                   </span>
                   <Input
@@ -245,7 +245,7 @@ export function WhatsAppConnectionModal({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                    <span className="mb-2 block text-sm font-medium text-foreground">
                       Phone Number ID
                     </span>
                     <Input
@@ -263,7 +263,7 @@ export function WhatsAppConnectionModal({
                   </label>
 
                   <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                    <span className="mb-2 block text-sm font-medium text-foreground">
                       Business Account ID
                     </span>
                     <Input
@@ -285,7 +285,7 @@ export function WhatsAppConnectionModal({
               <div className="grid gap-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                    <span className="mb-2 block text-sm font-medium text-foreground">
                       Account SID
                     </span>
                     <Input
@@ -303,7 +303,7 @@ export function WhatsAppConnectionModal({
                   </label>
 
                   <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                    <span className="mb-2 block text-sm font-medium text-foreground">
                       Auth Token
                     </span>
                     <Input
@@ -323,11 +323,11 @@ export function WhatsAppConnectionModal({
                 </div>
 
                 <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+                  <span className="mb-2 block text-sm font-medium text-foreground">
                     WhatsApp Number
                   </span>
-                  <div className="flex h-12 items-center overflow-hidden rounded-2xl border border-[rgba(15,23,42,0.08)] bg-[#F8FAFC]">
-                    <span className="flex h-full items-center border-r border-[rgba(15,23,42,0.08)] bg-white px-4 text-sm font-medium text-[#0F172A]">
+                  <div className="flex h-12 items-center overflow-hidden rounded-2xl border border-border bg-background">
+                    <span className="flex h-full items-center border-r border-border bg-card px-4 text-sm font-medium text-foreground">
                       whatsapp:+91
                     </span>
                     <input
@@ -340,7 +340,7 @@ export function WhatsAppConnectionModal({
                       }
                       inputMode="numeric"
                       placeholder="9876543210"
-                      className="h-full w-full bg-transparent px-4 text-sm text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
+                      className="h-full w-full bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
                     />
                   </div>
                   {renderError(errors.whatsappNumber)}
@@ -348,11 +348,11 @@ export function WhatsAppConnectionModal({
               </div>
             )}
 
-            <div className="rounded-2xl border border-[rgba(15,23,42,0.08)] bg-[#F8FAFC] p-4 text-sm text-[#475569]">
+            <div className="rounded-2xl border border-border bg-background p-4 text-sm text-muted-foreground">
               <div className="flex items-start gap-3">
-                <CheckCircle2 size={16} className="mt-0.5 text-[#0F766E]" />
+                <CheckCircle2 size={16} className="mt-0.5 text-brand-active" />
                 <div>
-                  <p className="font-medium text-[#0F172A]">Before you connect</p>
+                  <p className="font-medium text-foreground">Before you connect</p>
                   <p className="mt-1">
                     Verify the number is already enabled for WhatsApp Business messaging inside your {getProviderLabel(provider)} account.
                   </p>
@@ -361,19 +361,19 @@ export function WhatsAppConnectionModal({
             </div>
           </div>
 
-          <DialogFooter className="border-t border-[rgba(15,23,42,0.08)] px-6 py-5 sm:px-8">
+          <DialogFooter className="border-t border-border px-6 py-5 sm:px-8">
             <Button
               type="button"
               variant="outline"
               onClick={handleTestConnection}
-              className="h-11 rounded-xl border-[#CBD5E1] px-5"
+              className="h-11 rounded-xl border-border px-5"
             >
               Test Connection
             </Button>
             <Button
               type="button"
               onClick={handleConnect}
-              className="h-11 rounded-xl bg-[#0F766E] px-5 text-white hover:bg-[#115E59]"
+              className="h-11 rounded-xl bg-brand-active px-5 text-primary-foreground hover:bg-success"
             >
               Connect WhatsApp
             </Button>

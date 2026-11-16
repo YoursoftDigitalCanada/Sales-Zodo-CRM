@@ -130,7 +130,7 @@ export default function SalesLandingPage() {
             {workflow.map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="rounded-[1.5rem] border border-border/60 bg-white p-6 shadow-[0_18px_46px_rgba(15,23,42,0.06)]">
+                <div key={item.title} className="rounded-[1.5rem] border border-border/60 bg-card p-6 shadow-[0_18px_46px_rgba(15,23,42,0.06)]">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-cyan/15 bg-brand-cyan/[0.06]">
                     <Icon className="h-5 w-5 text-brand-cyan" />
                   </div>

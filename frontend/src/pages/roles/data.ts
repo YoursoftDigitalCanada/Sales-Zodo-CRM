@@ -158,11 +158,11 @@ export const permissionModules: PermissionModule[] = [
 
 export const defaultRoles: Role[] = [
     {
-        id: "r1", name: "Super Admin", description: "Full system access with all permissions", color: "#DC2626", usersCount: 2, isSystem: true, createdAt: "Jan 1, 2025",
+        id: "r1", name: "Super Admin", description: "Full system access with all permissions", color: "hsl(var(--destructive))", usersCount: 2, isSystem: true, createdAt: "Jan 1, 2025",
         permissions: Object.fromEntries(permissionModules.map((m) => [m.id, ["view", "create", "edit", "delete"] as ("view" | "create" | "edit" | "delete")[]])),
     },
     {
-        id: "r2", name: "Admin", description: "Administrative access excluding system settings", color: "#D97706", usersCount: 4, isSystem: true, createdAt: "Jan 1, 2025",
+        id: "r2", name: "Admin", description: "Administrative access excluding system settings", color: "hsl(var(--warning))", usersCount: 4, isSystem: true, createdAt: "Jan 1, 2025",
         permissions: {
             contacts: ["view", "create", "edit", "delete"], deals: ["view", "create", "edit", "delete"],
             reports: ["view", "create", "edit"], email: ["view", "create", "edit", "delete"],
@@ -172,7 +172,7 @@ export const defaultRoles: Role[] = [
         },
     },
     {
-        id: "r3", name: "Sales Manager", description: "Manage sales team, deals, and pipeline", color: "#0891B2", usersCount: 6, isSystem: false, createdAt: "Feb 12, 2025",
+        id: "r3", name: "Sales Manager", description: "Manage sales team, deals, and pipeline", color: "hsl(var(--primary))", usersCount: 6, isSystem: false, createdAt: "Feb 12, 2025",
         permissions: {
             contacts: ["view", "create", "edit"], deals: ["view", "create", "edit", "delete"],
             reports: ["view", "create"], email: ["view", "create"],
@@ -182,7 +182,7 @@ export const defaultRoles: Role[] = [
         },
     },
     {
-        id: "r4", name: "Sales Rep", description: "Standard sales representative access", color: "#16A34A", usersCount: 12, isSystem: false, createdAt: "Mar 5, 2025",
+        id: "r4", name: "Sales Rep", description: "Standard sales representative access", color: "hsl(var(--success))", usersCount: 12, isSystem: false, createdAt: "Mar 5, 2025",
         permissions: {
             contacts: ["view", "create", "edit"], deals: ["view", "create", "edit"],
             reports: ["view"], email: ["view", "create"],
@@ -192,7 +192,7 @@ export const defaultRoles: Role[] = [
         },
     },
     {
-        id: "r5", name: "Marketing", description: "Marketing team with campaign and analytics access", color: "#7C3AED", usersCount: 5, isSystem: false, createdAt: "Apr 10, 2025",
+        id: "r5", name: "Marketing", description: "Marketing team with campaign and analytics access", color: "hsl(var(--primary))", usersCount: 5, isSystem: false, createdAt: "Apr 10, 2025",
         permissions: {
             contacts: ["view"], deals: ["view"],
             reports: ["view", "create"], email: ["view", "create", "edit"],
@@ -202,7 +202,7 @@ export const defaultRoles: Role[] = [
         },
     },
     {
-        id: "r6", name: "Viewer", description: "Read-only access across the platform", color: "#94A3B8", usersCount: 8, isSystem: true, createdAt: "Jan 1, 2025",
+        id: "r6", name: "Viewer", description: "Read-only access across the platform", color: "hsl(var(--muted-foreground))", usersCount: 8, isSystem: true, createdAt: "Jan 1, 2025",
         permissions: {
             contacts: ["view"], deals: ["view"],
             reports: ["view"], email: ["view"],

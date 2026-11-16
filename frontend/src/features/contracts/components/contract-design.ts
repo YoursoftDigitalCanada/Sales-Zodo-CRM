@@ -18,7 +18,7 @@ export function resolvePreviewText(value: string, fields: PreviewFields): string
 }
 
 const baseTheme: ContractDesign["theme"] = {
-  accentColor: "#0f766e", fontFamily: "helvetica", pageSize: "A4", showLogo: true,
+  accentColor: "hsl(var(--brand-active))", fontFamily: "helvetica", pageSize: "A4", showLogo: true,
 };
 
 export function legacyContractDesign(description = "", terms = "", notes = ""): ContractDesign {

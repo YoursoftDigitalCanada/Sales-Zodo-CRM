@@ -284,13 +284,13 @@ const STRUCTURED_NOTE_REGEX = /^\[(.+?) \| (.+?)\]\n([\s\S]+)$/;
 // ── Helpers ─────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-    NEW: { label: "New", color: "text-blue-700", bg: "bg-blue-50 border-blue-200" },
-    CONTACTED: { label: "Contacted", color: "text-cyan-700", bg: "bg-cyan-50 border-cyan-200" },
-    QUALIFIED: { label: "Qualified", color: "text-violet-700", bg: "bg-violet-50 border-violet-200" },
-    PROPOSAL: { label: "Proposal", color: "text-amber-700", bg: "bg-amber-50 border-amber-200" },
-    NEGOTIATION: { label: "Negotiation", color: "text-orange-700", bg: "bg-orange-50 border-orange-200" },
-    WON: { label: "Won", color: "text-green-700", bg: "bg-green-50 border-green-200" },
-    LOST: { label: "Lost", color: "text-red-700", bg: "bg-red-50 border-red-200" },
+    NEW: { label: "New", color: "text-info", bg: "bg-info border-info" },
+    CONTACTED: { label: "Contacted", color: "text-info", bg: "bg-info border-info" },
+    QUALIFIED: { label: "Qualified", color: "text-primary", bg: "bg-primary border-primary" },
+    PROPOSAL: { label: "Proposal", color: "text-warning", bg: "bg-warning border-warning" },
+    NEGOTIATION: { label: "Negotiation", color: "text-warning", bg: "bg-warning border-warning" },
+    WON: { label: "Won", color: "text-success", bg: "bg-success border-success" },
+    LOST: { label: "Lost", color: "text-destructive", bg: "bg-destructive border-destructive" },
 };
 
 const MANUAL_STAGE_OPTIONS = [
@@ -304,9 +304,9 @@ const MANUAL_STAGE_OPTIONS = [
 ] as const;
 
 const TEMP_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string; bg: string }> = {
-    COLD: { label: "Cold", icon: Snowflake, color: "text-blue-600", bg: "bg-blue-50" },
-    WARM: { label: "Warm", icon: Flame, color: "text-amber-600", bg: "bg-amber-50" },
-    HOT: { label: "Hot", icon: Zap, color: "text-red-600", bg: "bg-red-50" },
+    COLD: { label: "Cold", icon: Snowflake, color: "text-info", bg: "bg-info" },
+    WARM: { label: "Warm", icon: Flame, color: "text-warning", bg: "bg-warning" },
+    HOT: { label: "Hot", icon: Zap, color: "text-destructive", bg: "bg-destructive" },
 };
 
 const formatCurrency = (val: number | string | null | undefined) => {
@@ -436,12 +436,12 @@ const PipelineProgress = ({ currentStatus }: { currentStatus: string }) => {
                     const cfg = STATUS_CONFIG[stage];
                     return (
                         <div key={stage} className="flex items-center flex-1">
-                            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${active ? "bg-[#6637F4] text-white shadow-sm" : "bg-gray-100 text-gray-400"
+                            <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold transition-all ${active ? "bg-primary text-primary-foreground shadow-sm" : "bg-sunken text-muted-foreground"
                                 }`}>
                                 {i + 1}
                             </div>
                             {i < PIPELINE_STAGES.length - 1 && (
-                                <div className={`flex-1 h-0.5 mx-1 ${active && i < idx ? "bg-[#6637F4]" : "bg-gray-200"}`} />
+                                <div className={`flex-1 h-0.5 mx-1 ${active && i < idx ? "bg-primary" : "bg-border"}`} />
                             )}
                         </div>
                     );
@@ -449,7 +449,7 @@ const PipelineProgress = ({ currentStatus }: { currentStatus: string }) => {
             </div>
             <div className="flex justify-between px-0.5">
                 {PIPELINE_STAGES.map(s => (
-                    <span key={s} className="text-[9px] text-gray-400 text-center" style={{ width: "20%" }}>
+                    <span key={s} className="text-[9px] text-muted-foreground text-center" style={{ width: "20%" }}>
                         {STATUS_CONFIG[s]?.label}
                     </span>
                 ))}
@@ -501,7 +501,7 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
             <DialogContent className="sm:max-w-[480px]">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-lg">
-                        <ArrowRightLeft className="h-5 w-5 text-[#6637F4]" />
+                        <ArrowRightLeft className="h-5 w-5 text-primary" />
                         {lead.convertedToDealId ? "Complete Lead Conversion" : "Convert Lead to Deal"}
                     </DialogTitle>
                     <DialogDescription>
@@ -514,60 +514,60 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                 <div className="space-y-6 py-2">
                     {/* Client Type */}
                     <div className="space-y-3">
-                        <Label className="text-sm font-semibold text-[#0F172A]">Client Type</Label>
+                        <Label className="text-sm font-semibold text-foreground">Client Type</Label>
                         <div className="grid grid-cols-2 gap-3">
                             <button
                                 type="button"
                                 onClick={() => setClientType("INDIVIDUAL")}
                                 className={`p-4 rounded-lg border-2 text-center transition-all ${clientType === "INDIVIDUAL"
-                                    ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                                    : "border-gray-200 hover:border-gray-300"
+                                    ? "border-primary bg-primary/5 shadow-sm"
+                                    : "border-border hover:border-border"
                                     }`}
                             >
-                                <User className={`h-6 w-6 mx-auto mb-2 ${clientType === "INDIVIDUAL" ? "text-[#6637F4]" : "text-gray-400"}`} />
-                                <p className={`text-sm font-medium ${clientType === "INDIVIDUAL" ? "text-[#6637F4]" : "text-gray-600"}`}>Individual</p>
-                                <p className="text-xs text-gray-400 mt-1">Person / Freelancer</p>
+                                <User className={`h-6 w-6 mx-auto mb-2 ${clientType === "INDIVIDUAL" ? "text-primary" : "text-muted-foreground"}`} />
+                                <p className={`text-sm font-medium ${clientType === "INDIVIDUAL" ? "text-primary" : "text-body-text"}`}>Individual</p>
+                                <p className="text-xs text-muted-foreground mt-1">Person / Freelancer</p>
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setClientType("COMPANY")}
                                 className={`p-4 rounded-lg border-2 text-center transition-all ${clientType === "COMPANY"
-                                    ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                                    : "border-gray-200 hover:border-gray-300"
+                                    ? "border-primary bg-primary/5 shadow-sm"
+                                    : "border-border hover:border-border"
                                     }`}
                             >
-                                <Building2 className={`h-6 w-6 mx-auto mb-2 ${clientType === "COMPANY" ? "text-[#6637F4]" : "text-gray-400"}`} />
-                                <p className={`text-sm font-medium ${clientType === "COMPANY" ? "text-[#6637F4]" : "text-gray-600"}`}>Company</p>
-                                <p className="text-xs text-gray-400 mt-1">Business / Organization</p>
+                                <Building2 className={`h-6 w-6 mx-auto mb-2 ${clientType === "COMPANY" ? "text-primary" : "text-muted-foreground"}`} />
+                                <p className={`text-sm font-medium ${clientType === "COMPANY" ? "text-primary" : "text-body-text"}`}>Company</p>
+                                <p className="text-xs text-muted-foreground mt-1">Business / Organization</p>
                             </button>
                         </div>
                     </div>
 
                     {/* Preview */}
-                    <div className="p-4 rounded-lg border bg-gray-50/50 space-y-2">
-                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">What will be created</p>
+                    <div className="p-4 rounded-lg border bg-subtle/50 space-y-2">
+                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">What will be created</p>
                         <div className="space-y-1.5">
                             <div className="flex items-center gap-2 text-sm">
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                                 <span>Create or link a <strong>{clientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
                             </div>
                             <div className="flex items-center gap-2 text-sm">
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                                 <span>Create or link contact: <strong>{lead.firstName} {lead.lastName}</strong></span>
                             </div>
                             <div className="flex items-center gap-2 text-sm">
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                                 <span>Sales deal linked to this lead</span>
                             </div>
                             <div className="flex items-center gap-2 text-sm">
-                                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                                 <span>Lead marked as <strong>Won</strong></span>
                             </div>
                         </div>
                     </div>
 
                     {error && (
-                        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{error}</div>
+                        <div className="p-3 rounded-lg bg-destructive border border-destructive text-sm text-destructive">{error}</div>
                     )}
                 </div>
 
@@ -576,7 +576,7 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                     <Button
                         onClick={handleConvert}
                         disabled={loading}
-                        className="bg-green-600 hover:bg-green-700 text-white gap-2"
+                        className="bg-success hover:bg-success text-success-foreground gap-2"
                     >
                         {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
                         {loading ? "Converting..." : lead.convertedToDealId ? "Complete Conversion" : "Convert to Deal"}
@@ -885,25 +885,25 @@ const LeadDetailPage = () => {
 
     if (isLoading) {
         return (
-            <div className="min-h-screen bg-[#F9FAFB] flex items-center justify-center">
-                <Loader2 className="animate-spin text-[#14B8A6]" size={40} />
+            <div className="min-h-full flex items-center justify-center">
+                <Loader2 className="animate-spin text-primary" size={40} />
             </div>
         );
     }
 
     if (loadError || !lead) {
         return (
-            <div className="min-h-screen bg-[#F9FAFB] px-4 py-8 sm:px-6 lg:px-8">
+            <div className="page-shell sm:px-6 lg:px-8">
                 <div className="mx-auto max-w-3xl">
                     <Button variant="ghost" className="mb-6 gap-2" onClick={handleBackNavigation}>
                         <ArrowLeft size={16} /> Back to {backLabel}
                     </Button>
-                    <div className="rounded-md border border-[#E5E7EB] bg-white px-6 py-12 text-center shadow-sm">
-                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF2F2] text-[#DC2626]">
+                    <div className="rounded-card border border-border bg-card px-6 py-12 text-center shadow-sm">
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
                             <AlertTriangle size={24} aria-hidden="true" />
                         </div>
-                        <h1 className="text-xl font-semibold text-[#111827]">Lead unavailable</h1>
-                        <p className="mx-auto mt-2 max-w-lg text-sm text-[#64748B]">
+                        <h1 className="crm-toolbar-title">Lead unavailable</h1>
+                        <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
                             {loadError || "This lead could not be found."}
                         </p>
                         <Button className="mt-6" onClick={() => navigate("/leads")}>
@@ -938,13 +938,13 @@ const LeadDetailPage = () => {
     // ── Render ────────────────────────────────────────────────────────────
 
     return (
-        <div className="min-h-screen bg-[#F9FAFB] pb-24 md:pb-0">
+        <div className="min-h-full pb-24 md:pb-0">
             <style>{`
                 @keyframes fadeSlideUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
             `}</style>
 
             {/* ═══════════ STICKY HEADER ═══════════ */}
-            <header className="crm-module-header sticky top-0 z-30 bg-white border-b border-[#E5E7EB] shadow-[0_2px_4px_rgba(0,0,0,0.05)]">
+            <header className="crm-module-header sticky top-0 z-30 bg-card border-b border-border shadow-sm">
                 <div className="px-6 pt-3 pb-1">
                     <Breadcrumb><BreadcrumbList>
                         <BreadcrumbItem><BreadcrumbLink href="/dashboard" className="text-xs">Dashboard</BreadcrumbLink></BreadcrumbItem>
@@ -962,33 +962,33 @@ const LeadDetailPage = () => {
                             </BreadcrumbLink>
                         </BreadcrumbItem>
                         <BreadcrumbSeparator />
-                        <BreadcrumbItem><BreadcrumbPage className="text-xs font-semibold text-[#14B8A6]">{fullName}</BreadcrumbPage></BreadcrumbItem>
+                        <BreadcrumbItem><BreadcrumbPage className="text-xs font-semibold text-primary">{fullName}</BreadcrumbPage></BreadcrumbItem>
                     </BreadcrumbList></Breadcrumb>
                 </div>
                 <div className="px-4 pb-3 flex flex-col gap-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
                     <div className="flex items-center gap-3 min-w-0">
-                        <button onClick={handleBackNavigation} className="p-1.5 rounded-lg hover:bg-[#F9FAFB] text-[#6B7280] transition-colors flex-shrink-0"><ArrowLeft size={18} /></button>
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#14B8A6] to-[#0D9488] flex items-center justify-center text-white font-bold text-sm flex-shrink-0 shadow-sm">
+                        <button onClick={handleBackNavigation} className="p-1.5 rounded-lg hover:bg-background text-muted-foreground transition-colors flex-shrink-0"><ArrowLeft size={18} /></button>
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center text-primary-foreground font-bold text-sm flex-shrink-0 shadow-sm">
                             {getInitials(lead.firstName, lead.lastName)}
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                                <h1 className="text-lg font-bold text-[#111827] truncate">{fullName}</h1>
+                                <h1 className="text-lg font-bold text-foreground truncate">{fullName}</h1>
                                 <Badge variant="outline" className={`${statusCfg.bg} ${statusCfg.color} font-medium text-[10px]`}>{statusCfg.label}</Badge>
                                 <Badge variant="outline" className={`${tempCfg.bg} ${tempCfg.color} font-medium text-[10px] gap-0.5`}><TempIcon className="h-3 w-3" />{tempCfg.label}</Badge>
-                                {isConverted && <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#DCFCE7] text-[#166534]">✓ Converted</span>}
+                                {isConverted && <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success/10 text-success">✓ Converted</span>}
                             </div>
-                            <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
                                 {lead.companyName && <><Building2 className="inline h-3 w-3 mr-0.5" />{lead.companyName} · </>}
-                                {ownerName !== "Unassigned" && <>Assigned to <span className="font-medium text-[#6B7280]">{ownerName}</span> · </>}
-                                Created by <span className="font-medium text-[#6B7280]">{creatorName}</span> · {formatDate(lead.createdAt)}
+                                {ownerName !== "Unassigned" && <>Assigned to <span className="font-medium text-muted-foreground">{ownerName}</span> · </>}
+                                Created by <span className="font-medium text-muted-foreground">{creatorName}</span> · {formatDate(lead.createdAt)}
                             </p>
                         </div>
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <div className="w-full min-w-[150px] sm:w-auto">
                             <Select value={lead.status} onValueChange={handleManualStageChange} disabled={!canUpdateLeads || isUpdatingStage}>
-                                <SelectTrigger className="h-9 rounded-lg border-[#E5E7EB] bg-white text-xs font-medium">
+                                <SelectTrigger className="h-9 rounded-lg border-border bg-card text-xs font-medium">
                                     <SelectValue placeholder="Change stage" />
                                 </SelectTrigger>
                                 <SelectContent align="end">
@@ -1002,18 +1002,18 @@ const LeadDetailPage = () => {
                         </div>
                         {canViewSalesAssistant && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/sales-assistant?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Sparkles size={14} />Ask AI</Button>}
                         {canViewLeadScoring && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/lead-scoring?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Target size={14} />Score Lead</Button>}
-                        {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" && <Button size="sm" onClick={handleQualifyLead} className="inline-flex bg-[#0891B2] text-white hover:bg-[#0E7490] gap-1.5 text-xs"><TrendingUp size={14} />Qualify Lead</Button>}
+                        {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" && <Button size="sm" onClick={handleQualifyLead} className="inline-flex bg-primary text-primary-foreground hover:bg-brand-active gap-1.5 text-xs"><TrendingUp size={14} />Qualify Lead</Button>}
                         {canViewTasks && <Button variant="outline" size="sm" onClick={() => navigate("/tasks")} className="hidden lg:inline-flex gap-1.5 text-xs"><CheckSquare size={14} />Tasks</Button>}
                         {canViewMeetings && <Button variant="outline" size="sm" onClick={() => navigate("/meetings")} className="hidden lg:inline-flex gap-1.5 text-xs"><Calendar size={14} />Meetings</Button>}
-                        {lead.phone && <a href={`tel:${lead.phone}`} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] text-xs font-medium text-[#374151] hover:bg-[#F9FAFB] transition-all"><Phone size={14} className="text-[#14B8A6]" />Call</a>}
-                        {lead.email && <button type="button" onClick={() => setShowComposeEmail(true)} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] text-xs font-medium text-[#374151] hover:bg-[#F9FAFB] transition-all"><Mail size={14} className="text-[#14B8A6]" />Email</button>}
+                        {lead.phone && <a href={`tel:${lead.phone}`} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-background transition-all"><Phone size={14} className="text-primary" />Call</a>}
+                        {lead.email && <button type="button" onClick={() => setShowComposeEmail(true)} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-background transition-all"><Mail size={14} className="text-primary" />Email</button>}
                         <WhatsAppActionButton
                             contactName={fullName}
                             phoneNumber={lead.phone}
                             className="hidden sm:inline-flex h-auto px-3 py-2"
                         />
-                        {hasDeal && canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 text-green-600 border-green-200 hover:bg-green-50 text-xs"><ExternalLink size={14} />View Deal</Button></Link>}
-                        {canConvert && <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs shadow-sm"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert"}</Button>}
+                        {hasDeal && canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 text-success border-success hover:bg-success text-xs"><ExternalLink size={14} />View Deal</Button></Link>}
+                        {canConvert && <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-success hover:bg-success text-success-foreground gap-1.5 text-xs shadow-sm"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert"}</Button>}
                     </div>
                 </div>
                 {/* Pipeline Progress Bar */}
@@ -1023,53 +1023,53 @@ const LeadDetailPage = () => {
             </header>
 
             {/* ═══════════ MAIN CONTENT ═══════════ */}
-            <div className="p-4 md:p-6 max-w-[1400px] mx-auto space-y-5">
+            <div className="page-shell max-w-[1400px]">
 
                 {/* Convert/Converted Banner */}
                 {canConvert && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                        <div><h3 className="font-semibold text-green-800 text-sm">Ready to convert?</h3><p className="text-xs text-green-600 mt-0.5">{hasDeal ? "Complete the lead conversion using its linked account, contact, and deal." : "Turn this lead into an account, contact, and sales deal."}</p></div>
-                        <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-green-600 hover:bg-green-700 text-white gap-1.5 text-xs"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert to Deal"}</Button>
+                    <div className="flex flex-col gap-3 rounded-xl border border-success bg-success p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
+                        <div><h3 className="font-semibold text-success text-sm">Ready to convert?</h3><p className="text-xs text-success mt-0.5">{hasDeal ? "Complete the lead conversion using its linked account, contact, and deal." : "Turn this lead into an account, contact, and sales deal."}</p></div>
+                        <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-success hover:bg-success text-success-foreground gap-1.5 text-xs"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert to Deal"}</Button>
                     </div>
                 )}
                 {isConverted && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-green-200 bg-green-50 p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                        <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-600" /><div><h3 className="font-semibold text-green-800 text-sm">Lead Converted</h3><p className="text-xs text-green-600">Account, contact, and deal linked on {formatDate(lead.convertedAt)}</p></div></div>
+                    <div className="flex flex-col gap-3 rounded-xl border border-success bg-success p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
+                        <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-success" /><div><h3 className="font-semibold text-success text-sm">Lead Converted</h3><p className="text-xs text-success">Account, contact, and deal linked on {formatDate(lead.convertedAt)}</p></div></div>
                         <div className="flex flex-wrap items-center gap-2">
-                            {canViewClients && lead.convertedToClientId && <Link to={`/client-list/${lead.convertedToClientId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Account</Button></Link>}
-                            {canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 border-green-300 text-green-700 hover:bg-green-100 text-xs"><ExternalLink size={14} />Deal</Button></Link>}
+                            {canViewClients && lead.convertedToClientId && <Link to={`/client-list/${lead.convertedToClientId}`}><Button variant="outline" size="sm" className="gap-1.5 border-success text-success hover:bg-success text-xs"><ExternalLink size={14} />Account</Button></Link>}
+                            {canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 border-success text-success hover:bg-success text-xs"><ExternalLink size={14} />Deal</Button></Link>}
                         </div>
                     </div>
                 )}
                 {needsReview && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    <div className="rounded-xl border border-warning bg-warning p-4 text-sm text-warning">
                         This lead was marked converted, but its deal link is missing. Review the conversion before continuing.
                     </div>
                 )}
 
-                <div className="rounded-xl border border-[#B2F5EA] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
+                <div className="rounded-xl border border-success/10 bg-card p-4 shadow-card" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
                     <div className="mb-3 flex items-center justify-between">
                         <div>
-                            <h3 className="text-sm font-semibold text-[#0F172A]">Automation Links</h3>
-                            <p className="text-xs text-[#64748B]">New leads prepare the account, lead contact, and first follow-up. A deal is created only after qualification.</p>
+                            <h3 className="text-sm font-semibold text-foreground">Automation Links</h3>
+                            <p className="text-xs text-muted-foreground">New leads prepare the account, lead contact, and first follow-up. A deal is created only after qualification.</p>
                         </div>
-                        <span className="rounded-full bg-[#F0FDFA] px-2.5 py-1 text-[10px] font-semibold uppercase text-[#0F766E]">Sales flow</span>
+                        <span className="rounded-full bg-success/10 px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-active">Sales flow</span>
                     </div>
                     <div className="grid gap-3 md:grid-cols-3">
-                        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                            <p className="text-[11px] font-semibold uppercase text-[#64748B]">Organization</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToClient?.clientName || lead.companyName || "Preparing account"}</p>
-                            {lead.convertedToClientId && canViewClients ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open account</Link> : null}
+                        <div className="rounded-lg border border-border bg-background p-3">
+                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Organization</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToClient?.clientName || lead.companyName || "Preparing account"}</p>
+                            {lead.convertedToClientId && canViewClients ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary"><ExternalLink size={12} />Open account</Link> : null}
                         </div>
-                        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                            <p className="text-[11px] font-semibold uppercase text-[#64748B]">Lead Contact</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToContact?.contactName || fullName || "Preparing contact"}</p>
-                            <p className="mt-2 text-xs text-[#64748B]">{lead.convertedToContact?.email || lead.email || "Linked to the organization"}</p>
+                        <div className="rounded-lg border border-border bg-background p-3">
+                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Lead Contact</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToContact?.contactName || fullName || "Preparing contact"}</p>
+                            <p className="mt-2 text-xs text-muted-foreground">{lead.convertedToContact?.email || lead.email || "Linked to the organization"}</p>
                         </div>
-                        <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-                            <p className="text-[11px] font-semibold uppercase text-[#64748B]">Deal</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-[#0F172A]">{lead.convertedToDeal?.name || (lead.status === "QUALIFIED" ? "Qualification deal ready" : "Not created yet")}</p>
-                            {lead.convertedToDealId && canViewDeals ? <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0891B2]"><ExternalLink size={12} />Open deal</Link> : !lead.convertedToDealId ? <p className="mt-2 text-xs text-[#64748B]">Created when qualified or converted.</p> : null}
+                        <div className="rounded-lg border border-border bg-background p-3">
+                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Deal</p>
+                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToDeal?.name || (lead.status === "QUALIFIED" ? "Qualification deal ready" : "Not created yet")}</p>
+                            {lead.convertedToDealId && canViewDeals ? <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary"><ExternalLink size={12} />Open deal</Link> : !lead.convertedToDealId ? <p className="mt-2 text-xs text-muted-foreground">Created when qualified or converted.</p> : null}
                         </div>
                     </div>
                 </div>
@@ -1077,22 +1077,22 @@ const LeadDetailPage = () => {
                 {/* ═══════════ KPI STATS ROW ═══════════ */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
                     {[
-                        { icon: <DollarSign size={18} />, bg: "bg-[#CCFBF1]", color: "text-[#0D9488]", label: "Deal Value", value: formatCurrency(lead.potentialValue) },
+                        { icon: <DollarSign size={18} />, bg: "bg-success/10", color: "text-primary", label: "Deal Value", value: formatCurrency(lead.potentialValue) },
                         { icon: <TempIcon size={18} />, bg: tempCfg.bg, color: tempCfg.color, label: "Temperature", value: tempCfg.label },
-                        { icon: <TrendingUp size={18} />, bg: "bg-[#EDE9FE]", color: "text-[#7C3AED]", label: "Lead Source", value: lead.leadSource?.name || "Direct" },
-                        { icon: <Clock size={18} />, bg: "bg-[#EFF6FF]", color: "text-[#2563EB]", label: "Lead Age", value: `${leadAge} day${leadAge !== 1 ? 's' : ''}` },
+                        { icon: <TrendingUp size={18} />, bg: "bg-primary/10", color: "text-primary", label: "Lead Source", value: lead.leadSource?.name || "Direct" },
+                        { icon: <Clock size={18} />, bg: "bg-info/10", color: "text-info", label: "Lead Age", value: `${leadAge} day${leadAge !== 1 ? 's' : ''}` },
                     ].map((s, i) => (
-                        <div key={i} className="bg-white rounded-xl border border-[#E5E7EB] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.08)] transition-all duration-200 hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5" style={{ animation: `fadeSlideUp 0.4s ease ${100 + i * 80}ms both` }}>
+                        <div key={i} className="bg-card rounded-card border border-border p-4 shadow-card transition-all duration-200 hover:shadow-panel hover:-translate-y-0.5" style={{ animation: `fadeSlideUp 0.4s ease ${100 + i * 80}ms both` }}>
                             <div className="flex items-center gap-3">
                                 <div className={`w-10 h-10 rounded-lg ${s.bg} flex items-center justify-center ${s.color}`}>{s.icon}</div>
-                                <div><div className="text-xl font-bold text-[#111827]">{s.value}</div><div className="text-[11px] text-[#6B7280] font-medium">{s.label}</div></div>
+                                <div><div className="text-xl font-bold text-foreground">{s.value}</div><div className="text-[11px] text-muted-foreground font-medium">{s.label}</div></div>
                             </div>
                         </div>
                     ))}
                 </div>
 
                 {isMobile && (
-                    <div className="sticky top-[78px] z-20 -mx-1 overflow-x-auto rounded-2xl bg-white/95 px-1 py-2 shadow-sm backdrop-blur">
+                    <div className="sticky top-[78px] z-20 -mx-1 overflow-x-auto rounded-2xl bg-card px-1 py-2 shadow-sm backdrop-blur">
                         <div className="flex gap-2 px-1">
                             {[
                                 { id: "overview", label: "Info" },
@@ -1104,7 +1104,7 @@ const LeadDetailPage = () => {
                                     type="button"
                                     variant={activeTab === tab.id ? "default" : "outline"}
                                     size="sm"
-                                    className={activeTab === tab.id ? "bg-[#14B8A6] hover:bg-[#0D9488]" : ""}
+                                    className={activeTab === tab.id ? "bg-primary hover:bg-primary" : ""}
                                     onClick={() => scrollToSection(tab.id as "overview" | "notes" | "activity")}
                                 >
                                     {tab.label}
@@ -1118,9 +1118,9 @@ const LeadDetailPage = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
                     {/* CARD 1: Contact & Lead Info */}
-                    <div ref={infoSectionRef} className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 200ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#CCFBF1] flex items-center justify-center"><User size={14} className="text-[#0D9488]" /></div><h3 className="text-sm font-semibold text-[#111827]">Contact Information</h3></div>
+                    <div ref={infoSectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 200ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><User size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Contact Information</h3></div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
                             {[
@@ -1132,17 +1132,17 @@ const LeadDetailPage = () => {
                                 { l: "Champion / Influencer", v: lead.spouseCoOwnerName }, { l: "Assigned To", v: ownerName },
                                 { l: "Lead Owner", v: sourcingOwnerName }, { l: "Created By", v: creatorName },
                             ].filter(r => r.v).map((r, i) => (
-                                <div key={i} className="py-1"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium">{r.l}</p>
-                                    {r.href ? <a href={r.href} className="text-[#14B8A6] hover:underline font-medium text-sm" target={r.href.startsWith('http') ? '_blank' : undefined} rel={r.href.startsWith('http') ? 'noreferrer' : undefined}>{r.v}</a> : <p className="font-medium text-[#111827]">{r.v}</p>}
+                                <div key={i} className="py-1"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{r.l}</p>
+                                    {r.href ? <a href={r.href} className="text-primary hover:underline font-medium text-sm" target={r.href.startsWith('http') ? '_blank' : undefined} rel={r.href.startsWith('http') ? 'noreferrer' : undefined}>{r.v}</a> : <p className="font-medium text-foreground">{r.v}</p>}
                                 </div>
                             ))}
                         </div>
                     </div>
 
                     {/* CARD 2: Company & Sales Need */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 280ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FEF3C7] flex items-center justify-center"><Building2 size={14} className="text-[#D97706]" /></div><h3 className="text-sm font-semibold text-[#111827]">Company & Sales Need</h3></div>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 280ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/15 flex items-center justify-center"><Building2 size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Company & Sales Need</h3></div>
                         </div>
                         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
                             {[
@@ -1152,22 +1152,22 @@ const LeadDetailPage = () => {
                                 { l: "Users / Seats", v: lead.numberOfUsers != null ? String(lead.numberOfUsers) : undefined },
                                 { l: "Preferred Contact", v: lead.preferredContactMethod },
                             ].filter(r => r.v).map((r, i) => (
-                                <div key={i} className="py-1"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium">{r.l}</p><p className="font-medium text-[#111827]">{r.v}</p></div>
+                                <div key={i} className="py-1"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{r.l}</p><p className="font-medium text-foreground">{r.v}</p></div>
                             ))}
                         </div>
-                        {lead.useCase && <div className="mt-3 pt-3 border-t border-[#F1F5F9]"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium mb-1">Use Case</p><p className="text-sm text-[#111827] bg-[#F9FAFB] p-3 rounded-lg">{lead.useCase}</p></div>}
-                        {lead.issueDescription && <div className="mt-3 pt-3 border-t border-[#F1F5F9]"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium mb-1">Pain Points</p><p className="text-sm text-[#111827] bg-[#F9FAFB] p-3 rounded-lg">{lead.issueDescription}</p></div>}
+                        {lead.useCase && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Use Case</p><p className="text-sm text-foreground bg-background p-3 rounded-lg">{lead.useCase}</p></div>}
+                        {lead.issueDescription && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Pain Points</p><p className="text-sm text-foreground bg-background p-3 rounded-lg">{lead.issueDescription}</p></div>}
                     </div>
 
                     {/* CARD 3: Qualification & Budget */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 360ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#DBEAFE] flex items-center justify-center"><ClipboardList size={14} className="text-[#2563EB]" /></div><h3 className="text-sm font-semibold text-[#111827]">Qualification & Budget</h3></div>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 360ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/15 flex items-center justify-center"><ClipboardList size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Qualification & Budget</h3></div>
                         </div>
                         {/* Verification badges */}
                         <div className="flex flex-wrap gap-2 mb-3">
                             {[{ k: lead.confirmedName, l: "Name" }, { k: lead.confirmedPhone, l: "Phone" }, { k: lead.confirmedEmail, l: "Email" }, { k: lead.confirmedAddress, l: "Address" }].map(item => (
-                                <span key={item.l} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${item.k ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#F3F4F6] text-[#9CA3AF]"}`}>
+                                <span key={item.l} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${item.k ? "bg-success/10 text-success" : "bg-subtle text-muted-foreground"}`}>
                                     {item.k ? <CheckCircle2 size={10} /> : <X size={10} />}{item.l}
                                 </span>
                             ))}
@@ -1180,49 +1180,49 @@ const LeadDetailPage = () => {
                                 { l: "Top Priority", v: lead.topPriority }, { l: "Procurement Review?", v: lead.isHOA },
                                 { l: "Procurement Notes", v: lead.hoaRestrictions },
                             ].filter(r => r.v).map((r, i, arr) => (
-                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-[#F1F5F9]' : ''}`}>
-                                    <span className="text-xs text-[#6B7280]">{r.l}</span><span className="text-sm font-medium text-[#374151]">{r.v}</span>
+                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-border' : ''}`}>
+                                    <span className="text-xs text-muted-foreground">{r.l}</span><span className="text-sm font-medium text-foreground">{r.v}</span>
                                 </div>
                             ))}
                         </div>
                     </div>
 
                     {/* CARD 4: Sales Assessment */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 440ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FCE7F3] flex items-center justify-center"><Shield size={14} className="text-[#DB2777]" /></div><h3 className="text-sm font-semibold text-[#111827]">Sales Assessment</h3></div>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 440ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center"><Shield size={14} className="text-[#DB2777]" /></div><h3 className="text-sm font-semibold text-foreground">Sales Assessment</h3></div>
                         </div>
                         <div className="space-y-0">
                             {[
                                 { l: "Lead Score", v: formatLeadScore(lead.leadScore, lead.leadScoreScale) },
                                 { l: "Next Step", v: lead.nextStep }, { l: "Follow-Up", v: lead.followUpDateTime ? formatDate(lead.followUpDateTime) : undefined },
                             ].filter(r => r.v).map((r, i, arr) => (
-                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-[#F1F5F9]' : ''}`}>
-                                    <span className="text-xs text-[#6B7280]">{r.l}</span><span className="text-sm font-medium text-[#374151]">{r.v}</span>
+                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-border' : ''}`}>
+                                    <span className="text-xs text-muted-foreground">{r.l}</span><span className="text-sm font-medium text-foreground">{r.v}</span>
                                 </div>
                             ))}
                         </div>
-                        {lead.disqualifiedReason && <div className="mt-3 p-2 rounded-lg bg-[#FEE2E2] text-xs text-[#FF2E2D] font-medium">⚠️ Disqualified: {lead.disqualifiedReason}</div>}
-                        {lead.qualificationCallNotes && <div className="mt-3 pt-3 border-t border-[#F1F5F9]"><p className="text-[10px] text-[#9CA3AF] uppercase tracking-wider font-medium mb-1">Qualification Notes</p><p className="text-sm text-[#111827] bg-[#F9FAFB] p-3 rounded-lg whitespace-pre-wrap">{lead.qualificationCallNotes}</p></div>}
+                        {lead.disqualifiedReason && <div className="mt-3 p-2 rounded-lg bg-destructive/15 text-xs text-destructive font-medium">⚠️ Disqualified: {lead.disqualifiedReason}</div>}
+                        {lead.qualificationCallNotes && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Qualification Notes</p><p className="text-sm text-foreground bg-background p-3 rounded-lg whitespace-pre-wrap">{lead.qualificationCallNotes}</p></div>}
                     </div>
 
                     {/* CARD 5: Related Deals */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 520ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#CCFBF1] flex items-center justify-center"><DollarSign size={14} className="text-[#0D9488]" /></div><h3 className="text-sm font-semibold text-[#111827]">Related Deals</h3><span className="text-xs bg-[#F1F5F9] text-[#6B7280] px-2 py-0.5 rounded-full font-medium">{relatedProjects.length}</span></div>
-                            <button onClick={() => navigate('/deals')} className="text-xs font-medium text-[#14B8A6] hover:text-[#0D9488]">View All →</button>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 520ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><DollarSign size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Related Deals</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{relatedProjects.length}</span></div>
+                            <button onClick={() => navigate('/deals')} className="text-xs font-medium text-primary hover:text-primary">View All →</button>
                         </div>
-                        {loadingProjects ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div> :
-                            relatedProjects.length === 0 ? <div className="text-center py-8"><DollarSign size={24} className="text-[#D1D5DB] mx-auto mb-2" /><p className="text-xs text-[#9CA3AF]">No deals linked to this lead yet</p></div> :
+                        {loadingProjects ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
+                            relatedProjects.length === 0 ? <div className="text-center py-8"><DollarSign size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No deals linked to this lead yet</p></div> :
                                 <div className="space-y-2">{relatedProjects.slice(0, 4).map((project: any) => {
                                     const status = String(project.status || 'PENDING').toUpperCase();
-                                    const statusColor = status === 'COMPLETED' ? 'bg-[#DCFCE7] text-[#166534]' : status === 'ON_HOLD' ? 'bg-[#FEF3C7] text-[#92400E]' : status === 'CANCELLED' ? 'bg-[#FEE2E2] text-[#991B1B]' : 'bg-[#DBEAFE] text-[#1E40AF]';
+                                    const statusColor = status === 'COMPLETED' ? 'bg-success/10 text-success' : status === 'ON_HOLD' ? 'bg-warning/15 text-warning' : status === 'CANCELLED' ? 'bg-destructive/15 text-destructive' : 'bg-info/15 text-info';
                                     const value = Number(project.contractValue || project.budget || 0);
                                     return (
-                                        <div key={project.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-[#F9FAFB] transition-colors cursor-pointer" onClick={() => navigate(`/deals?dealId=${project.id}`)}>
+                                        <div key={project.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-background transition-colors cursor-pointer" onClick={() => navigate(`/deals?dealId=${project.id}`)}>
                                             <div className="min-w-0 flex-1">
-                                                <p className="text-sm font-medium text-[#111827] truncate">{project.name}</p>
-                                                <div className="flex items-center gap-2 mt-1 text-xs text-[#6B7280]">
+                                                <p className="text-sm font-medium text-foreground truncate">{project.name}</p>
+                                                <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                                                     {project.projectNumber && <span>{project.projectNumber}</span>}
                                                     {value > 0 && <span>{formatCurrency(value)}</span>}
                                                     {project._count?.projectTasks ? <span>{project._count.projectTasks} tasks</span> : null}
@@ -1235,20 +1235,20 @@ const LeadDetailPage = () => {
                     </div>
 
                     {/* CARD 6: Related Tasks */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 600ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FFF7ED] flex items-center justify-center"><CheckSquare size={14} className="text-[#EA580C]" /></div><h3 className="text-sm font-semibold text-[#111827]">Deal Tasks</h3><span className="text-xs bg-[#F1F5F9] text-[#6B7280] px-2 py-0.5 rounded-full font-medium">{relatedTasks.length}</span></div>
-                            <button onClick={() => navigate('/tasks')} className="text-xs font-medium text-[#14B8A6] hover:text-[#0D9488]">{openRelatedTasks} open</button>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 600ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-accent/5 flex items-center justify-center"><CheckSquare size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Deal Tasks</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{relatedTasks.length}</span></div>
+                            <button onClick={() => navigate('/tasks')} className="text-xs font-medium text-primary hover:text-primary">{openRelatedTasks} open</button>
                         </div>
-                        {loadingTasks ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div> :
-                            relatedTasks.length === 0 ? <div className="text-center py-8"><CheckSquare size={24} className="text-[#D1D5DB] mx-auto mb-2" /><p className="text-xs text-[#9CA3AF]">No deal tasks linked to this lead yet</p></div> :
+                        {loadingTasks ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
+                            relatedTasks.length === 0 ? <div className="text-center py-8"><CheckSquare size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No deal tasks linked to this lead yet</p></div> :
                                 <div className="space-y-2">{relatedTasks.slice(0, 4).map((task: any) => (
-                                    <div key={task.id} className="py-2 px-2 rounded-lg hover:bg-[#F9FAFB] transition-colors">
+                                    <div key={task.id} className="py-2 px-2 rounded-lg hover:bg-background transition-colors">
                                         <div className="flex items-center justify-between gap-2">
-                                            <p className="text-sm font-medium text-[#111827] truncate">{task.title}</p>
-                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${String(task.status || '').toUpperCase() === 'DONE' ? 'bg-[#DCFCE7] text-[#166534]' : 'bg-[#DBEAFE] text-[#1E40AF]'}`}>{String(task.status || 'TODO').replace(/_/g, ' ')}</span>
+                                            <p className="text-sm font-medium text-foreground truncate">{task.title}</p>
+                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${String(task.status || '').toUpperCase() === 'DONE' ? 'bg-success/10 text-success' : 'bg-info/15 text-info'}`}>{String(task.status || 'TODO').replace(/_/g, ' ')}</span>
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1 text-xs text-[#6B7280]">
+                                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                                             {task.project?.name && <span>{task.project.name}</span>}
                                             {task.dueDate && <span>Due {formatDate(task.dueDate)}</span>}
                                         </div>
@@ -1257,42 +1257,42 @@ const LeadDetailPage = () => {
                     </div>
 
                     {/* CARD 7: Quotes */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 680ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FEF9C3] flex items-center justify-center"><FileText size={14} className="text-[#CA8A04]" /></div><h3 className="text-sm font-semibold text-[#111827]">Quotes</h3><span className="text-xs bg-[#F1F5F9] text-[#6B7280] px-2 py-0.5 rounded-full font-medium">{quotes.length}</span></div>
-                            <button onClick={() => navigate('/quotes')} className="text-xs font-medium text-[#14B8A6] hover:text-[#0D9488]">View All →</button>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 680ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/10 flex items-center justify-center"><FileText size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Quotes</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{quotes.length}</span></div>
+                            <button onClick={() => navigate('/quotes')} className="text-xs font-medium text-primary hover:text-primary">View All →</button>
                         </div>
-                        {loadingQuotes ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div> :
-                            quotes.length === 0 ? <div className="text-center py-8"><FileText size={24} className="text-[#D1D5DB] mx-auto mb-2" /><p className="text-xs text-[#9CA3AF]">No quotes linked to this lead yet</p></div> :
+                        {loadingQuotes ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
+                            quotes.length === 0 ? <div className="text-center py-8"><FileText size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No quotes linked to this lead yet</p></div> :
                                 <div className="space-y-2">{quotes.slice(0, 4).map((quote: any) => (
-                                    <div key={quote.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-[#F9FAFB] transition-colors cursor-pointer" onClick={() => navigate('/quotes')}>
+                                    <div key={quote.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-background transition-colors cursor-pointer" onClick={() => navigate('/quotes')}>
                                         <div className="min-w-0 flex-1">
-                                            <p className="text-sm font-medium text-[#111827] truncate">{quote.quoteNumber}</p>
-                                            <div className="flex items-center gap-2 mt-1 text-xs text-[#6B7280]">
+                                            <p className="text-sm font-medium text-foreground truncate">{quote.quoteNumber}</p>
+                                            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                                                 <span>{formatCurrency(quote.total)}</span>
                                                 {quote.validUntil && <span>Valid until {formatDate(quote.validUntil)}</span>}
                                             </div>
                                         </div>
-                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#7C3AED]">{String(quote.status || 'DRAFT').replace(/_/g, ' ')}</span>
+                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">{String(quote.status || 'DRAFT').replace(/_/g, ' ')}</span>
                                     </div>
                                 ))}</div>}
                     </div>
 
                     {/* CARD 8: Emails */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 760ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#EFF6FF] flex items-center justify-center"><Mail size={14} className="text-[#2563EB]" /></div><h3 className="text-sm font-semibold text-[#111827]">Emails</h3><span className="text-xs bg-[#F1F5F9] text-[#6B7280] px-2 py-0.5 rounded-full font-medium">{emails.length}</span></div>
-                            <button onClick={() => navigate('/letterbox')} className="text-xs font-medium text-[#14B8A6] hover:text-[#0D9488]">Open Zodo Mail →</button>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 760ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/10 flex items-center justify-center"><Mail size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Emails</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{emails.length}</span></div>
+                            <button onClick={() => navigate('/letterbox')} className="text-xs font-medium text-primary hover:text-primary">Open Zodo Mail →</button>
                         </div>
-                        {loadingEmails ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div> :
-                            emails.length === 0 ? <div className="text-center py-8"><Mail size={24} className="text-[#D1D5DB] mx-auto mb-2" /><p className="text-xs text-[#9CA3AF]">No mailbox emails linked to this lead yet</p></div> :
+                        {loadingEmails ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
+                            emails.length === 0 ? <div className="text-center py-8"><Mail size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No mailbox emails linked to this lead yet</p></div> :
                                 <div className="space-y-2">{emails.slice(0, 4).map((email: any) => (
-                                    <div key={email.id} className="py-2 px-2 rounded-lg hover:bg-[#F9FAFB] transition-colors">
+                                    <div key={email.id} className="py-2 px-2 rounded-lg hover:bg-background transition-colors">
                                         <div className="flex items-center justify-between gap-2">
-                                            <p className="text-sm font-medium text-[#111827] truncate">{email.subject || "(No subject)"}</p>
-                                            {!email.isRead && <span className="w-2 h-2 rounded-full bg-[#14B8A6] flex-shrink-0" />}
+                                            <p className="text-sm font-medium text-foreground truncate">{email.subject || "(No subject)"}</p>
+                                            {!email.isRead && <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />}
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1 text-xs text-[#6B7280]">
+                                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                                             <span className="truncate">{email.fromAddress || email.fromName || "Unknown sender"}</span>
                                             <span>{timeAgo(email.sentAt || email.receivedAt || email.createdAt)}</span>
                                         </div>
@@ -1301,65 +1301,65 @@ const LeadDetailPage = () => {
                     </div>
 
                     {/* CARD 11: Documents */}
-                    <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1000ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#EDE9FE] flex items-center justify-center"><FolderOpen size={14} className="text-[#7C3AED]" /></div><h3 className="text-sm font-semibold text-[#111827]">Documents</h3><span className="text-xs bg-[#F1F5F9] text-[#6B7280] px-2 py-0.5 rounded-full font-medium">{documents.length}</span></div>
+                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1000ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center"><FolderOpen size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Documents</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{documents.length}</span></div>
                         </div>
-                        {loadingDocs ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[#14B8A6]" size={20} /></div> :
-                            documents.length === 0 ? <div className="text-center py-8"><FolderOpen size={24} className="text-[#D1D5DB] mx-auto mb-2" /><p className="text-xs text-[#9CA3AF]">No documents linked to this lead yet</p></div> :
+                        {loadingDocs ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
+                            documents.length === 0 ? <div className="text-center py-8"><FolderOpen size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No documents linked to this lead yet</p></div> :
                                 <div className="space-y-2">{documents.slice(0, 4).map((doc: any) => {
                                     const ext = doc.extension || doc.name?.split('.').pop() || '';
                                     const sizeKb = doc.size ? (Number(doc.size) / 1024).toFixed(1) : '—';
                                     return (
-                                        <div key={doc.id} className="flex items-center gap-3 py-2 px-2 rounded-lg hover:bg-[#F9FAFB] transition-colors">
-                                            <div className="w-8 h-8 rounded-lg bg-[#EDE9FE] flex items-center justify-center flex-shrink-0">
-                                                <FileText size={14} className="text-[#7C3AED]" />
+                                        <div key={doc.id} className="flex items-center gap-3 py-2 px-2 rounded-lg hover:bg-background transition-colors">
+                                            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                                                <FileText size={14} className="text-primary" />
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <p className="text-sm font-medium text-[#111827] truncate">{doc.originalName || doc.name}</p>
-                                                <p className="text-[10px] text-[#9CA3AF]">{sizeKb} KB · {String(ext).toUpperCase()} · {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : ''}</p>
+                                                <p className="text-sm font-medium text-foreground truncate">{doc.originalName || doc.name}</p>
+                                                <p className="text-[10px] text-muted-foreground">{sizeKb} KB · {String(ext).toUpperCase()} · {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : ''}</p>
                                             </div>
-                                            <a href={getDownloadUrl(doc.id)} target="_blank" rel="noreferrer" className="text-[#14B8A6] hover:text-[#0D9488] p-1"><Download size={14} /></a>
+                                            <a href={getDownloadUrl(doc.id)} target="_blank" rel="noreferrer" className="text-primary hover:text-primary p-1"><Download size={14} /></a>
                                         </div>
                                     );
                                 })}</div>}
                     </div>
 
                     {/* CARD 12: Notes */}
-                    <div ref={notesSectionRef} className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1080ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#FEF9C3] flex items-center justify-center"><FileText size={14} className="text-[#CA8A04]" /></div><h3 className="text-sm font-semibold text-[#111827]">Notes</h3></div>
+                    <div ref={notesSectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1080ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/10 flex items-center justify-center"><FileText size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Notes</h3></div>
                         </div>
-                        <div className="bg-[#F9FAFB] p-3 rounded-lg mb-3 border border-[#E5E7EB]">
-                            <Textarea placeholder="Type your note here..." className="resize-none min-h-[60px] bg-white text-sm" value={newNote} onChange={(e) => setNewNote(e.target.value)} disabled={!canUpdateLeads} />
-                            <div className="flex justify-end mt-2"><Button size="sm" className="bg-[#14B8A6] text-white hover:bg-[#0D9488] text-xs" onClick={handleAddNote} disabled={!canUpdateLeads || !newNote.trim() || isSavingNote}>{isSavingNote && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}Save Note</Button></div>
+                        <div className="bg-background p-3 rounded-lg mb-3 border border-border">
+                            <Textarea placeholder="Type your note here..." className="resize-none min-h-[60px] bg-card text-sm" value={newNote} onChange={(e) => setNewNote(e.target.value)} disabled={!canUpdateLeads} />
+                            <div className="flex justify-end mt-2"><Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary text-xs" onClick={handleAddNote} disabled={!canUpdateLeads || !newNote.trim() || isSavingNote}>{isSavingNote && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}Save Note</Button></div>
                         </div>
-                        {notes.length === 0 ? <p className="text-center text-xs text-[#9CA3AF] py-4">No notes yet</p> :
+                        {notes.length === 0 ? <p className="text-center text-xs text-muted-foreground py-4">No notes yet</p> :
                             <div className="space-y-2 max-h-[200px] overflow-y-auto">{notes.map(note => (
-                                <div key={note.id} className="bg-[#FFFBEB] p-3 rounded-lg border border-[#FDE68A]/50"><p className="text-sm text-[#111827] whitespace-pre-wrap">{getVisibleLeadNotes(note.content)}</p><p className="text-[10px] text-[#9CA3AF] mt-1">{note.author} · {note.date}</p></div>
+                                <div key={note.id} className="bg-warning/10 p-3 rounded-lg border border-warning/50"><p className="text-sm text-foreground whitespace-pre-wrap">{getVisibleLeadNotes(note.content)}</p><p className="text-[10px] text-muted-foreground mt-1">{note.author} · {note.date}</p></div>
                             ))}</div>}
                     </div>
 
                     {/* CARD 13: Activity Timeline */}
-                    <div ref={activitySectionRef} className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.12)] hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1160ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#F1F5F9]">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-[#EFF6FF] flex items-center justify-center"><Clock size={14} className="text-[#2563EB]" /></div><h3 className="text-sm font-semibold text-[#111827]">Recent Activity</h3></div>
+                    <div ref={activitySectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1160ms both' }}>
+                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
+                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/10 flex items-center justify-center"><Clock size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Recent Activity</h3></div>
                         </div>
                         <div className="max-h-[280px] overflow-y-auto -mx-1 px-1"><ActivityTimeline entityType="Lead" entityId={id!} /></div>
                     </div>
 
                     {/* Tags card (full width) */}
                     {lead.tags && lead.tags.length > 0 && (
-                        <div className="bg-white rounded-xl border border-[#E5E7EB] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] lg:col-span-2" style={{ animation: 'fadeSlideUp 0.4s ease 840ms both' }}>
-                            <div className="flex items-center gap-2 mb-3"><div className="w-7 h-7 rounded-lg bg-[#CCFBF1] flex items-center justify-center"><Tag size={14} className="text-[#0D9488]" /></div><h3 className="text-sm font-semibold text-[#111827]">Tags</h3></div>
-                            <div className="flex flex-wrap gap-2">{lead.tags.map((tag) => <span key={tag.id} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-[#14B8A6]/10 text-[#0D9488]"><Tag size={10} className="mr-1" />{tag.name}</span>)}</div>
+                        <div className="bg-card rounded-card border border-border p-5 shadow-card lg:col-span-2" style={{ animation: 'fadeSlideUp 0.4s ease 840ms both' }}>
+                            <div className="flex items-center gap-2 mb-3"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><Tag size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Tags</h3></div>
+                            <div className="flex flex-wrap gap-2">{lead.tags.map((tag) => <span key={tag.id} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary"><Tag size={10} className="mr-1" />{tag.name}</span>)}</div>
                         </div>
                     )}
                 </div>
             </div>
 
             {isMobile && (
-                <div className="fixed inset-x-4 bottom-4 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-[rgba(15,23,42,0.08)] bg-white/95 p-2 shadow-2xl backdrop-blur">
+                <div className="fixed inset-x-4 bottom-4 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-border bg-card p-2 shadow-panel backdrop-blur">
                     <Button
                         type="button"
                         variant="outline"
@@ -1382,7 +1382,7 @@ const LeadDetailPage = () => {
                     </Button>
                     {canUpdateLeads && <Button
                         type="button"
-                        className="rounded-xl bg-[#14B8A6] hover:bg-[#0D9488]"
+                        className="rounded-xl bg-primary hover:bg-primary"
                         onClick={() => navigate("/leads", { state: { editLeadId: lead.id } })}
                     >
                         <Pencil size={15} className="mr-1.5" />
@@ -1416,8 +1416,8 @@ const LeadDetailPage = () => {
 
 const InfoRow = ({ label, value }: { label: string; value: string }) => (
     <div className="flex flex-col gap-0.5">
-        <span className="text-xs text-[#475569]">{label}</span>
-        <span className="text-sm font-medium text-[#0F172A]">{value}</span>
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-sm font-medium text-foreground">{value}</span>
     </div>
 );
 

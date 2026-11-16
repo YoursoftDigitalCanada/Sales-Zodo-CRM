@@ -227,30 +227,30 @@ interface TaskCategory {
 // ============================================
 
 const taskStatuses = [
-  { id: "backlog", name: "Backlog", color: "#64748B", bgColor: "#F1F5F9", icon: Inbox },
-  { id: "todo", name: "Todo", color: "#0891B2", bgColor: "#E0F7FA", icon: Circle },
-  { id: "in_progress", name: "In Progress", color: "#3B82F6", bgColor: "#EFF6FF", icon: Play },
-  { id: "completed", name: "Done", color: "#10B981", bgColor: "#ECFDF5", icon: CheckCircle2 },
-  { id: "cancelled", name: "Canceled", color: "#EF4444", bgColor: "#FEF2F2", icon: X },
+  { id: "backlog", name: "Backlog", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: Inbox },
+  { id: "todo", name: "Todo", color: "hsl(var(--primary))", bgColor: "hsl(var(--success) / 0.1)", icon: Circle },
+  { id: "in_progress", name: "In Progress", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: Play },
+  { id: "completed", name: "Done", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
+  { id: "cancelled", name: "Canceled", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: X },
 ];
 
 const taskPriorities = [
-  { id: "low", name: "Low", color: "#64748B", bgColor: "#F1F5F9", icon: Flag },
-  { id: "medium", name: "Medium", color: "#D97706", bgColor: "#FFF7ED", icon: Flag },
-  { id: "high", name: "High", color: "#F59E0B", bgColor: "#FFFBEB", icon: Flag },
+  { id: "low", name: "Low", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: Flag },
+  { id: "medium", name: "Medium", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Flag },
+  { id: "high", name: "High", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Flag },
 ];
 
 const taskCategories: TaskCategory[] = [
-  { id: "follow_up", name: "Follow-up", icon: MessageSquare, color: "#0891B2" },
-  { id: "demo", name: "Demo", icon: CalendarClock, color: "#3B82F6" },
-  { id: "proposal", name: "Proposal", icon: FileText, color: "#D97706" },
-  { id: "qualification", name: "Qualification", icon: Target, color: "#10B981" },
-  { id: "internal", name: "Internal", icon: Briefcase, color: "#64748B" },
-  { id: "handoff", name: "Handoff", icon: Users, color: "#8B5CF6" },
-  { id: "other", name: "Other", icon: FolderOpen, color: "#06B6D4" },
+  { id: "follow_up", name: "Follow-up", icon: MessageSquare, color: "hsl(var(--primary))" },
+  { id: "demo", name: "Demo", icon: CalendarClock, color: "hsl(var(--info))" },
+  { id: "proposal", name: "Proposal", icon: FileText, color: "hsl(var(--warning))" },
+  { id: "qualification", name: "Qualification", icon: Target, color: "hsl(var(--success))" },
+  { id: "internal", name: "Internal", icon: Briefcase, color: "hsl(var(--muted-foreground))" },
+  { id: "handoff", name: "Handoff", icon: Users, color: "hsl(var(--primary))" },
+  { id: "other", name: "Other", icon: FolderOpen, color: "hsl(var(--info))" },
 ];
 
-const PROJECT_COLORS = ["#3B82F6", "#10B981", "#8B5CF6", "#F59E0B", "#EC4899", "#EF4444", "#06B6D4", "#F97316"];
+const PROJECT_COLORS = ["hsl(var(--info))", "hsl(var(--success))", "hsl(var(--primary))", "hsl(var(--warning))", "#EC4899", "hsl(var(--destructive))", "hsl(var(--info))", "hsl(var(--warning))"];
 const DEFAULT_TASK_CATEGORY = "follow_up";
 
 
@@ -302,7 +302,7 @@ const isUuid = (value?: string) => (
 
 const getProjectColor = (key?: string): string => {
   if (!key) {
-    return "#8B5CF6";
+    return "hsl(var(--primary))";
   }
 
   const hash = [...key].reduce((sum, char) => sum + char.charCodeAt(0), 0);
@@ -477,7 +477,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-white rounded-md p-5 border border-[rgba(15,23,42,0.06)] hover:border-[#6637F4]/30 hover:shadow-lg  transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
       <div
         className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
@@ -486,25 +486,25 @@ const StatCard = ({
 
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-sm text-[#94A3B8] mb-1">{title}</p>
-          <p className="text-2xl font-bold text-[#0F172A]">{value}</p>
-          {subtitle && <p className="text-xs text-[#475569] mt-1">{subtitle}</p>}
+          <p className="text-sm text-muted-foreground mb-1">{title}</p>
+          <p className="text-2xl font-bold text-foreground">{value}</p>
+          {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
           {trend && (
             <div className="flex items-center gap-1 mt-2">
               {trend.value >= 0 ? (
-                <ArrowUpRight size={14} className="text-green-500" />
+                <ArrowUpRight size={14} className="text-success" />
               ) : (
-                <ArrowDownRight size={14} className="text-red-500" />
+                <ArrowDownRight size={14} className="text-destructive" />
               )}
               <span
                 className={cn(
                   "text-xs font-semibold",
-                  trend.value >= 0 ? "text-green-600" : "text-red-600"
+                  trend.value >= 0 ? "text-success" : "text-destructive"
                 )}
               >
                 {Math.abs(trend.value)}%
               </span>
-              <span className="text-xs text-[#475569]">{trend.label}</span>
+              <span className="text-xs text-muted-foreground">{trend.label}</span>
             </div>
           )}
         </div>
@@ -561,9 +561,9 @@ const TaskListItem = ({
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: -20 }}
-      whileHover={{ backgroundColor: "#F7F7FB" }}
+      whileHover={{ backgroundColor: "hsl(var(--subtle))" }}
       className={cn(
-        "group flex items-start gap-4 p-4 border-b border-[rgba(15,23,42,0.06)] cursor-pointer transition-all",
+        "group flex items-start gap-4 p-4 border-b border-border cursor-pointer transition-all",
         task.status === "completed" && "opacity-60"
       )}
       onClick={onClick}
@@ -576,10 +576,10 @@ const TaskListItem = ({
           className={cn(
             "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all",
             task.status === "completed"
-              ? "bg-green-500 border-green-500 text-[#0F172A]"
+              ? "bg-success border-success text-foreground"
               : canUpdate
-                ? "border-slate-300 hover:border-[#6637F4]"
-                : "border-slate-300 cursor-default"
+                ? "border-border hover:border-primary"
+                : "border-border cursor-default"
           )}
         >
           {task.status === "completed" && <Check size={12} />}
@@ -594,8 +594,8 @@ const TaskListItem = ({
             <div className="flex items-center gap-2">
               <h3
                 className={cn(
-                  "font-medium text-[#0F172A] truncate",
-                  task.status === "completed" && "line-through text-[#475569]"
+                  "font-medium text-foreground truncate",
+                  task.status === "completed" && "line-through text-muted-foreground"
                 )}
               >
                 {task.title}
@@ -609,14 +609,14 @@ const TaskListItem = ({
                   className="opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   {task.isStarred ? (
-                    <Star size={16} className="text-yellow-500 fill-yellow-500" />
+                    <Star size={16} className="text-warning fill-warning" />
                   ) : (
-                    <Star size={16} className="text-[#475569] hover:text-yellow-500" />
+                    <Star size={16} className="text-muted-foreground hover:text-warning" />
                   )}
                 </button>
               ) : null}
               {task.isRecurring && (
-                <Repeat size={14} className="text-[#475569]" />
+                <Repeat size={14} className="text-muted-foreground" />
               )}
             </div>
 
@@ -653,9 +653,9 @@ const TaskListItem = ({
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium",
-                    overdue && "bg-red-100 text-red-600",
-                    dueToday && !overdue && "bg-yellow-100 text-yellow-600",
-                    !overdue && !dueToday && "bg-white/5 text-[#475569]"
+                    overdue && "bg-destructive text-destructive",
+                    dueToday && !overdue && "bg-warning text-warning",
+                    !overdue && !dueToday && "bg-subtle text-muted-foreground"
                   )}
                 >
                   <CalendarIcon size={10} />
@@ -665,7 +665,7 @@ const TaskListItem = ({
 
               {/* Subtasks */}
               {task.subtasks && task.subtasks.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-[#94A3B8]">
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <ListChecks size={12} />
                   {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
                 </span>
@@ -673,7 +673,7 @@ const TaskListItem = ({
 
               {/* Attachments */}
               {task.attachments && task.attachments > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-[#94A3B8]">
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Paperclip size={12} />
                   {task.attachments}
                 </span>
@@ -681,7 +681,7 @@ const TaskListItem = ({
 
               {/* Comments */}
               {task.comments && task.comments > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-[#94A3B8]">
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <MessageSquare size={12} />
                   {task.comments}
                 </span>
@@ -714,15 +714,15 @@ const TaskListItem = ({
             {task.assignees && task.assignees.length > 0 && (
               <div className="flex -space-x-2">
                 {task.assignees.slice(0, 3).map((assignee) => (
-                  <Avatar key={assignee.id} className="h-7 w-7 border-2 border-white">
+                  <Avatar key={assignee.id} className="h-7 w-7 border-2 border-card">
                     <AvatarImage src={assignee.avatar} />
-                    <AvatarFallback className="text-xs bg-slate-200">
+                    <AvatarFallback className="text-xs bg-border">
                       {getInitials(assignee.name)}
                     </AvatarFallback>
                   </Avatar>
                 ))}
                 {task.assignees.length > 3 && (
-                  <div className="h-7 w-7 rounded-full bg-white/5 border-2 border-white flex items-center justify-center text-xs font-medium text-[#475569]">
+                  <div className="h-7 w-7 rounded-full bg-subtle border-2 border-card flex items-center justify-center text-xs font-medium text-muted-foreground">
                     +{task.assignees.length - 3}
                   </div>
                 )}
@@ -768,7 +768,7 @@ const TaskListItem = ({
                   ) : null}
                   {(canDelete && (canUpdate || canCreate)) ? <DropdownMenuSeparator /> : null}
                   {canDelete ? (
-                    <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600">
+                    <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive">
                       <Trash2 size={14} className="mr-2" /> Delete
                     </DropdownMenuItem>
                   ) : null}
@@ -822,10 +822,10 @@ const TaskCard = ({
       transition={{ delay }}
       whileHover={{ y: -4 }}
       className={cn(
-        "relative bg-white rounded-md border overflow-hidden transition-all group cursor-pointer",
+        "relative bg-card rounded-md border overflow-hidden transition-all group cursor-pointer",
         task.status === "completed"
-          ? "border-[rgba(15,23,42,0.06)] opacity-70"
-          : "border-[rgba(15,23,42,0.06)] hover:border-[#6637F4]/30 hover:shadow-lg "
+          ? "border-border opacity-70"
+          : "border-border hover:border-primary/30 hover:shadow-lg "
       )}
       onClick={onClick}
     >
@@ -843,18 +843,18 @@ const TaskCard = ({
         {canUpdate ? (
           <button
             onClick={onToggleStar}
-            className="p-1.5 rounded-md bg-white/80 backdrop-blur-sm hover:bg-white"
+            className="p-1.5 rounded-md bg-card backdrop-blur-sm hover:bg-card"
           >
             {task.isStarred ? (
-              <Star size={14} className="text-yellow-500 fill-yellow-500" />
+              <Star size={14} className="text-warning fill-warning" />
             ) : (
-              <Star size={14} className="text-[#475569]" />
+              <Star size={14} className="text-muted-foreground" />
             )}
           </button>
         ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md bg-white/80 backdrop-blur-sm hover:bg-white">
+            <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md bg-card backdrop-blur-sm hover:bg-card">
               <MoreHorizontal size={14} />
             </Button>
           </DropdownMenuTrigger>
@@ -869,7 +869,7 @@ const TaskCard = ({
             ) : null}
             {canDelete ? <DropdownMenuSeparator /> : null}
             {canDelete ? (
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-sm text-red-600">
+              <DropdownMenuItem onClick={onDelete} className="rounded-md text-sm text-destructive">
                 <Trash2 size={14} className="mr-2" /> Delete
               </DropdownMenuItem>
             ) : null}
@@ -913,16 +913,16 @@ const TaskCard = ({
             className={cn(
               "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0 mt-0.5",
               task.status === "completed"
-                ? "bg-green-500 border-green-500 text-[#0F172A]"
-                : "border-slate-300 hover:border-[#6637F4]"
+                ? "bg-success border-success text-foreground"
+                : "border-border hover:border-primary"
             )}
           >
             {task.status === "completed" && <Check size={12} />}
           </button>
           <h3
             className={cn(
-              "font-semibold text-[#0F172A] line-clamp-2",
-              task.status === "completed" && "line-through text-[#475569]"
+              "font-semibold text-foreground line-clamp-2",
+              task.status === "completed" && "line-through text-muted-foreground"
             )}
           >
             {task.title}
@@ -931,7 +931,7 @@ const TaskCard = ({
 
         {/* Description */}
         {task.description && (
-          <p className="text-sm text-[#94A3B8] line-clamp-2 mb-3">
+          <p className="text-sm text-muted-foreground line-clamp-2 mb-3">
             {task.description}
           </p>
         )}
@@ -940,8 +940,8 @@ const TaskCard = ({
         {task.subtasks && task.subtasks.length > 0 && (
           <div className="mb-3">
             <div className="flex items-center justify-between text-xs mb-1">
-              <span className="text-[#94A3B8]">Subtasks</span>
-              <span className="font-medium text-[#0F172A]">
+              <span className="text-muted-foreground">Subtasks</span>
+              <span className="font-medium text-foreground">
                 {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
               </span>
             </div>
@@ -955,9 +955,9 @@ const TaskCard = ({
             <span
               className={cn(
                 "inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium",
-                overdue && "bg-red-100 text-red-600",
-                dueToday && !overdue && "bg-yellow-100 text-yellow-600",
-                !overdue && !dueToday && "bg-white/5 text-[#475569]"
+                overdue && "bg-destructive text-destructive",
+                dueToday && !overdue && "bg-warning text-warning",
+                !overdue && !dueToday && "bg-subtle text-muted-foreground"
               )}
             >
               <CalendarIcon size={12} />
@@ -989,26 +989,26 @@ const TaskCard = ({
         })()}
 
         {/* Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-[rgba(15,23,42,0.06)]">
+        <div className="flex items-center justify-between pt-3 border-t border-border">
           {/* Assignees */}
           <div className="flex -space-x-2">
             {task.assignees?.slice(0, 4).map((assignee) => (
-              <Avatar key={assignee.id} className="h-6 w-6 border-2 border-white">
+              <Avatar key={assignee.id} className="h-6 w-6 border-2 border-card">
                 <AvatarImage src={assignee.avatar} />
-                <AvatarFallback className="text-[10px] bg-slate-200">
+                <AvatarFallback className="text-[10px] bg-border">
                   {getInitials(assignee.name)}
                 </AvatarFallback>
               </Avatar>
             ))}
             {task.assignees && task.assignees.length > 4 && (
-              <div className="h-6 w-6 rounded-full bg-white/5 border-2 border-white flex items-center justify-center text-[10px] font-medium text-[#475569]">
+              <div className="h-6 w-6 rounded-full bg-subtle border-2 border-card flex items-center justify-center text-[10px] font-medium text-muted-foreground">
                 +{task.assignees.length - 4}
               </div>
             )}
           </div>
 
           {/* Meta */}
-          <div className="flex items-center gap-3 text-[#475569]">
+          <div className="flex items-center gap-3 text-muted-foreground">
             {task.attachments && task.attachments > 0 && (
               <span className="flex items-center gap-1 text-xs">
                 <Paperclip size={12} />
@@ -1074,8 +1074,8 @@ const KanbanColumn = ({
               <StatusIcon size={16} style={{ color: status.color }} />
             </div>
             <div>
-              <h3 className="font-semibold text-[#0F172A] text-sm">{status.name}</h3>
-              <p className="text-xs text-[#94A3B8]">{tasks.length} tasks</p>
+              <h3 className="font-semibold text-foreground text-sm">{status.name}</h3>
+              <p className="text-xs text-muted-foreground">{tasks.length} tasks</p>
             </div>
           </div>
           <span
@@ -1091,7 +1091,7 @@ const KanbanColumn = ({
       <div
         className={cn(
           "min-h-[400px] max-h-[calc(100vh-350px)] overflow-y-auto p-3 space-y-3 rounded-b-xl border border-t-0 transition-all duration-200",
-          isDragOver ? "bg-[#6637F4]/5 ring-2 ring-[#6637F4] ring-inset" : "bg-[#F7F7FB]/50"
+          isDragOver ? "bg-primary/5 ring-2 ring-primary ring-inset" : "bg-background/50"
         )}
         style={{ borderColor: `${status.color}20` }}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setIsDragOver(true); }}
@@ -1128,7 +1128,7 @@ const KanbanColumn = ({
                   transition={{ delay: index * 0.05 }}
                   whileHover={{ y: -2 }}
                   onClick={() => onTaskClick(task)}
-                  className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-3 hover:shadow-md hover:border-slate-300 transition-all group"
+                  className="bg-card rounded-card border border-border p-3 hover:shadow-md hover:border-border transition-all group"
                 >
                   {/* Priority Bar */}
                   <div
@@ -1146,18 +1146,18 @@ const KanbanColumn = ({
                       className={cn(
                         "w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0 mt-0.5",
                         task.status === "completed"
-                          ? "bg-green-500 border-green-500 text-[#0F172A]"
+                          ? "bg-success border-success text-foreground"
                           : canUpdate
-                            ? "border-slate-300 hover:border-[#6637F4]"
-                            : "border-slate-300 cursor-default"
+                            ? "border-border hover:border-primary"
+                            : "border-border cursor-default"
                       )}
                     >
                       {task.status === "completed" && <Check size={10} />}
                     </button>
                     <h4
                       className={cn(
-                        "font-medium text-[#0F172A] text-sm line-clamp-2",
-                        task.status === "completed" && "line-through text-[#475569]"
+                        "font-medium text-foreground text-sm line-clamp-2",
+                        task.status === "completed" && "line-through text-muted-foreground"
                       )}
                     >
                       {task.title}
@@ -1183,9 +1183,9 @@ const KanbanColumn = ({
                       <span
                         className={cn(
                           "inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium",
-                          overdue && "bg-red-100 text-red-600",
-                          dueToday && !overdue && "bg-yellow-100 text-yellow-600",
-                          !overdue && !dueToday && "bg-white/5 text-[#94A3B8]"
+                          overdue && "bg-destructive text-destructive",
+                          dueToday && !overdue && "bg-warning text-warning",
+                          !overdue && !dueToday && "bg-subtle text-muted-foreground"
                         )}
                       >
                         <CalendarIcon size={10} />
@@ -1197,7 +1197,7 @@ const KanbanColumn = ({
                   {/* Subtasks */}
                   {task.subtasks && task.subtasks.length > 0 && (
                     <div className="mb-2">
-                      <div className="flex items-center gap-2 text-xs text-[#94A3B8]">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <ListChecks size={12} />
                         <span>
                           {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
@@ -1211,13 +1211,13 @@ const KanbanColumn = ({
                   )}
 
                   {/* Footer */}
-                  <div className="flex items-center justify-between pt-2 border-t border-[rgba(15,23,42,0.06)]">
+                  <div className="flex items-center justify-between pt-2 border-t border-border">
                     {/* Assignees */}
                     <div className="flex -space-x-1">
                       {task.assignees?.slice(0, 3).map((assignee) => (
-                        <Avatar key={assignee.id} className="h-5 w-5 border border-white">
+                        <Avatar key={assignee.id} className="h-5 w-5 border border-card">
                           <AvatarImage src={assignee.avatar} />
-                          <AvatarFallback className="text-[8px] bg-slate-200">
+                          <AvatarFallback className="text-[8px] bg-border">
                             {getInitials(assignee.name)}
                           </AvatarFallback>
                         </Avatar>
@@ -1232,19 +1232,19 @@ const KanbanColumn = ({
                             e.stopPropagation();
                             onToggleStar(task);
                           }}
-                          className="p-1 rounded hover:bg-white/10"
+                          className="p-1 rounded hover:bg-brand-hover"
                         >
                           {task.isStarred ? (
-                            <Star size={12} className="text-yellow-500 fill-yellow-500" />
+                            <Star size={12} className="text-warning fill-warning" />
                           ) : (
-                            <Star size={12} className="text-[#475569]" />
+                            <Star size={12} className="text-muted-foreground" />
                           )}
                         </button>
                       ) : null}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                          <button className="p-1 rounded hover:bg-white/10">
-                            <MoreHorizontal size={12} className="text-[#475569]" />
+                          <button className="p-1 rounded hover:bg-brand-hover">
+                            <MoreHorizontal size={12} className="text-muted-foreground" />
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-40 rounded-md">
@@ -1254,7 +1254,7 @@ const KanbanColumn = ({
                             </DropdownMenuItem>
                           ) : null}
                           {canDelete ? (
-                            <DropdownMenuItem onClick={() => onDelete(task)} className="rounded-md text-sm text-red-600">
+                            <DropdownMenuItem onClick={() => onDelete(task)} className="rounded-md text-sm text-destructive">
                               <Trash2 size={12} className="mr-2" /> Delete
                             </DropdownMenuItem>
                           ) : null}
@@ -1270,16 +1270,16 @@ const KanbanColumn = ({
 
         {tasks.length === 0 && (
           <div className="flex flex-col items-center justify-center py-8 text-center">
-            <StatusIcon size={24} className="text-[#475569] mb-2" />
-            <p className="text-sm text-[#94A3B8]">No tasks</p>
-            <p className="text-xs text-[#CBD5E1] mt-0.5">Drag tasks here</p>
+            <StatusIcon size={24} className="text-muted-foreground mb-2" />
+            <p className="text-sm text-muted-foreground">No tasks</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Drag tasks here</p>
           </div>
         )}
 
         {/* Drop indicator */}
         {isDragOver && (
-          <div className="border-2 border-dashed border-[#6637F4] rounded-lg p-3 flex items-center justify-center">
-            <p className="text-xs text-[#6637F4] font-medium">Drop to move to {status.name}</p>
+          <div className="border-2 border-dashed border-primary rounded-lg p-3 flex items-center justify-center">
+            <p className="text-xs text-primary font-medium">Drop to move to {status.name}</p>
           </div>
         )}
       </div>
@@ -1455,12 +1455,12 @@ const TaskFormDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0EEFF] sticky top-0 bg-white z-10">
+        <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {task ? "Edit Task" : "Create Task"}
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               {task ? "Update task details" : "Add a new task to your list"}
             </DialogDescription>
           </DialogHeader>
@@ -1469,8 +1469,8 @@ const TaskFormDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Title */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              Task Title <span className="text-red-500">*</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              Task Title <span className="text-destructive">*</span>
             </Label>
             <Input
               value={formData.title}
@@ -1483,7 +1483,7 @@ const TaskFormDialog = ({
 
           {/* Description */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Description</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
             <Textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -1496,7 +1496,7 @@ const TaskFormDialog = ({
           {/* Status & Priority */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Status</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Status</Label>
               <Select
                 value={formData.status}
                 onValueChange={(val) => setFormData({ ...formData, status: val as Task["status"] })}
@@ -1517,7 +1517,7 @@ const TaskFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Priority</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
               <Select
                 value={formData.priority}
                 onValueChange={(val) => setFormData({ ...formData, priority: val as Task["priority"] })}
@@ -1542,7 +1542,7 @@ const TaskFormDialog = ({
           {/* Deal & Category */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Deal</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Deal</Label>
               <Select
                 value={formData.project}
                 onValueChange={(val) => setFormData({ ...formData, project: val })}
@@ -1567,7 +1567,7 @@ const TaskFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Category</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Category</Label>
               <Select
                 value={formData.category}
                 onValueChange={(val) => setFormData({ ...formData, category: val })}
@@ -1592,7 +1592,7 @@ const TaskFormDialog = ({
           {/* CRM Reference */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Reference Type</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
               <Select
                 value={formData.referenceDoctype || "none"}
                 onValueChange={(val) => setFormData({ ...formData, referenceDoctype: val === "none" ? "" : val as Task["referenceDoctype"] })}
@@ -1613,7 +1613,7 @@ const TaskFormDialog = ({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Reference ID</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Reference ID</Label>
               <Input
                 value={formData.referenceDocname}
                 onChange={(e) => setFormData({ ...formData, referenceDocname: e.target.value })}
@@ -1626,7 +1626,7 @@ const TaskFormDialog = ({
           {/* Due Date & Estimated Time */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Due Date</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1651,9 +1651,9 @@ const TaskFormDialog = ({
               </Popover>
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Estimated Time (minutes)</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Estimated Time (minutes)</Label>
               <div className="relative">
-                <Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="number"
                   value={formData.estimatedTime}
@@ -1667,15 +1667,15 @@ const TaskFormDialog = ({
 
           {/* Assignees */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Assignees</Label>
-            <div className="border border-[rgba(15,23,42,0.06)] rounded-md p-3">
+            <Label className="text-sm font-medium text-muted-foreground">Assignees</Label>
+            <div className="border border-border rounded-md p-3">
               {/* Selected Assignees */}
               {selectedAssignees.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-3">
                   {selectedAssignees.map((assignee) => (
                     <div
                       key={assignee.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-[#6637F4]/10 rounded-md"
+                      className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-md"
                     >
                       <Avatar className="h-5 w-5">
                         <AvatarImage src={assignee.avatar} />
@@ -1683,12 +1683,12 @@ const TaskFormDialog = ({
                           {getInitials(assignee.name)}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="text-sm text-[#0F172A]">{assignee.name}</span>
+                      <span className="text-sm text-foreground">{assignee.name}</span>
                       {canAssign ? (
                         <button
                           type="button"
                           onClick={() => toggleAssignee(assignee)}
-                          className="text-[#475569] hover:text-red-500"
+                          className="text-muted-foreground hover:text-destructive"
                         >
                           <X size={14} />
                         </button>
@@ -1701,13 +1701,13 @@ const TaskFormDialog = ({
               {canAssign ? <>
                 {/* Search input */}
                 <div className="relative mb-2">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="text"
                     value={assigneeSearch}
                     onChange={(e) => setAssigneeSearch(e.target.value)}
                     placeholder="Search team members..."
-                    className="w-full h-8 pl-8 pr-3 rounded-md bg-[#F7F7FB] border border-[rgba(15,23,42,0.06)] text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-1 focus:ring-[#6637F4]/30 transition-colors"
+                    className="w-full h-8 pl-8 pr-3 rounded-md bg-background border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors"
                   />
                 </div>
 
@@ -1715,8 +1715,8 @@ const TaskFormDialog = ({
                 <div className="max-h-[160px] overflow-y-auto space-y-0.5">
                 {loadingUsers ? (
                   <div className="flex items-center justify-center py-4">
-                    <RefreshCw size={14} className="animate-spin text-[#94A3B8] mr-2" />
-                    <span className="text-xs text-[#94A3B8]">Loading team members...</span>
+                    <RefreshCw size={14} className="animate-spin text-muted-foreground mr-2" />
+                    <span className="text-xs text-muted-foreground">Loading team members...</span>
                   </div>
                 ) : (() => {
                   const filtered = availableUsers.filter(
@@ -1726,7 +1726,7 @@ const TaskFormDialog = ({
                   );
                   if (filtered.length === 0) {
                     return (
-                      <div className="text-xs text-[#94A3B8] py-3 text-center">
+                      <div className="text-xs text-muted-foreground py-3 text-center">
                         {availableUsers.length === 0 ? "No team members found" : "No matching members"}
                       </div>
                     );
@@ -1741,22 +1741,22 @@ const TaskFormDialog = ({
                         className={cn(
                           "flex items-center gap-3 w-full px-2.5 py-2 rounded-md text-left transition-colors",
                           isSelected
-                            ? "bg-[#6637F4]/8 border border-[#6637F4]/20"
-                            : "hover:bg-[#F7F7FB] border border-transparent"
+                            ? "bg-primary/8 border border-primary/20"
+                            : "hover:bg-background border border-transparent"
                         )}
                       >
                         <Avatar className="h-7 w-7">
                           <AvatarImage src={user.avatar} />
-                          <AvatarFallback className="text-[10px] bg-slate-100">
+                          <AvatarFallback className="text-[10px] bg-sunken">
                             {getInitials(user.name)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-[#0F172A] truncate">{user.name}</p>
-                          <p className="text-[10px] text-[#94A3B8] truncate">{user.email}</p>
+                          <p className="text-sm font-medium text-foreground truncate">{user.name}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{user.email}</p>
                         </div>
                         {isSelected && (
-                          <CheckCircle2 size={16} className="text-[#6637F4] flex-shrink-0" />
+                          <CheckCircle2 size={16} className="text-primary flex-shrink-0" />
                         )}
                       </button>
                     );
@@ -1764,22 +1764,22 @@ const TaskFormDialog = ({
                 })()}
                 </div>
               </> : (
-                <p className="text-xs text-[#64748B]">You can keep the existing assignee, but changing assignment requires task assignment permission.</p>
+                <p className="text-xs text-muted-foreground">You can keep the existing assignee, but changing assignment requires task assignment permission.</p>
               )}
             </div>
           </div>
 
           {/* Subtasks */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Subtasks</Label>
-            <div className="border border-[rgba(15,23,42,0.06)] rounded-md p-3">
+            <Label className="text-sm font-medium text-muted-foreground">Subtasks</Label>
+            <div className="border border-border rounded-md p-3">
               {/* Existing Subtasks */}
               {subtasks.length > 0 && (
                 <div className="space-y-2 mb-3">
                   {subtasks.map((subtask) => (
                     <div
                       key={subtask.id}
-                      className="flex items-center gap-3 p-2 bg-[#F7F7FB] rounded-md"
+                      className="flex items-center gap-3 p-2 bg-background rounded-md"
                     >
                       <button
                         type="button"
@@ -1787,8 +1787,8 @@ const TaskFormDialog = ({
                         className={cn(
                           "w-4 h-4 rounded border flex items-center justify-center transition-all",
                           subtask.completed
-                            ? "bg-green-500 border-green-500 text-[#0F172A]"
-                            : "border-slate-300"
+                            ? "bg-success border-success text-foreground"
+                            : "border-border"
                         )}
                       >
                         {subtask.completed && <Check size={10} />}
@@ -1796,7 +1796,7 @@ const TaskFormDialog = ({
                       <span
                         className={cn(
                           "flex-1 text-sm",
-                          subtask.completed && "line-through text-[#475569]"
+                          subtask.completed && "line-through text-muted-foreground"
                         )}
                       >
                         {subtask.title}
@@ -1804,7 +1804,7 @@ const TaskFormDialog = ({
                       <button
                         type="button"
                         onClick={() => removeSubtask(subtask.id)}
-                        className="text-[#475569] hover:text-red-500"
+                        className="text-muted-foreground hover:text-destructive"
                       >
                         <X size={14} />
                       </button>
@@ -1842,9 +1842,9 @@ const TaskFormDialog = ({
 
           {/* Tags */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Tags</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Tags</Label>
             <div className="relative">
-              <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+              <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={formData.tags}
                 onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
@@ -1855,18 +1855,18 @@ const TaskFormDialog = ({
           </div>
 
           {/* Recurring Toggle */}
-          <div className="flex items-center justify-between p-3 bg-[#F7F7FB] rounded-md">
+          <div className="flex items-center justify-between p-3 bg-background rounded-md">
             <div className="flex items-center gap-3">
-              <Repeat size={18} className="text-[#94A3B8]" />
+              <Repeat size={18} className="text-muted-foreground" />
               <div>
-                <span className="font-medium text-[#0F172A]">Recurring Task</span>
-                <p className="text-xs text-[#94A3B8]">This task repeats on a schedule</p>
+                <span className="font-medium text-foreground">Recurring Task</span>
+                <p className="text-xs text-muted-foreground">This task repeats on a schedule</p>
               </div>
             </div>
             <Switch
               checked={formData.isRecurring}
               onCheckedChange={(checked) => setFormData({ ...formData, isRecurring: checked })}
-              className="data-[state=checked]:bg-[#6637F4]"
+              className="data-[state=checked]:bg-primary"
             />
           </div>
 
@@ -1877,7 +1877,7 @@ const TaskFormDialog = ({
             <Button
               type="submit"
               disabled={!formData.title.trim()}
-              className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
               {task ? (
                 <>
@@ -1940,7 +1940,7 @@ const TaskDetailsDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0EEFF]">
+        <div className="p-6 border-b border-border bg-brand-surface">
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-4">
               <button
@@ -1949,10 +1949,10 @@ const TaskDetailsDialog = ({
                 className={cn(
                   "w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all mt-1",
                   task.status === "completed"
-                    ? "bg-green-500 border-green-500 text-[#0F172A]"
+                    ? "bg-success border-success text-foreground"
                     : canUpdate
-                      ? "border-slate-300 hover:border-[#6637F4]"
-                      : "border-slate-300 cursor-default"
+                      ? "border-border hover:border-primary"
+                      : "border-border cursor-default"
                 )}
               >
                 {task.status === "completed" && <Check size={14} />}
@@ -1960,8 +1960,8 @@ const TaskDetailsDialog = ({
               <div>
                 <h2
                   className={cn(
-                    "text-xl font-bold text-[#0F172A]",
-                    task.status === "completed" && "line-through text-[#475569]"
+                    "text-xl font-bold text-foreground",
+                    task.status === "completed" && "line-through text-muted-foreground"
                   )}
                 >
                   {task.title}
@@ -1987,24 +1987,24 @@ const TaskDetailsDialog = ({
             {canUpdate ? (
               <button
                 onClick={onToggleStar}
-                className="p-2 rounded-md hover:bg-white/10 transition-colors"
+                className="p-2 rounded-md hover:bg-brand-hover transition-colors"
               >
                 {task.isStarred ? (
-                  <Star size={20} className="text-yellow-500 fill-yellow-500" />
+                  <Star size={20} className="text-warning fill-warning" />
                 ) : (
-                  <Star size={20} className="text-[#475569]" />
+                  <Star size={20} className="text-muted-foreground" />
                 )}
               </button>
             ) : null}
           </div>
         </div>
 
-        <div className="p-4 md:p-6 space-y-4 md:space-y-6">
+          <div className="space-y-4 p-5">
           {/* Description */}
           {task.description && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-2">Description</h3>
-              <p className="text-sm text-[#475569] whitespace-pre-wrap">{task.description}</p>
+              <h3 className="text-sm font-semibold text-foreground mb-2">Description</h3>
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{task.description}</p>
             </div>
           )}
 
@@ -2012,24 +2012,24 @@ const TaskDetailsDialog = ({
           <div className="grid grid-cols-2 gap-4">
             {/* Deal */}
             {task.project && (
-              <div className="p-4 bg-[#F7F7FB] rounded-md">
-                <p className="text-xs text-[#475569] mb-1">Deal</p>
+              <div className="p-4 bg-background rounded-md">
+                <p className="text-xs text-muted-foreground mb-1">Deal</p>
                 <div className="flex items-center gap-2">
                   <div
                     className="w-3 h-3 rounded-full"
                     style={{ backgroundColor: task.projectColor }}
                   />
-                  <span className="font-medium text-[#0F172A]">{task.project}</span>
+                  <span className="font-medium text-foreground">{task.project}</span>
                 </div>
               </div>
             )}
 
             {/* Category */}
-            <div className="p-4 bg-[#F7F7FB] rounded-md">
-              <p className="text-xs text-[#475569] mb-1">Category</p>
+            <div className="p-4 bg-background rounded-md">
+              <p className="text-xs text-muted-foreground mb-1">Category</p>
               <div className="flex items-center gap-2">
                 <CategoryIcon size={16} style={{ color: categoryInfo.color }} />
-                <span className="font-medium text-[#0F172A]">{categoryInfo.name}</span>
+                <span className="font-medium text-foreground">{categoryInfo.name}</span>
               </div>
             </div>
 
@@ -2038,15 +2038,15 @@ const TaskDetailsDialog = ({
               <div
                 className={cn(
                   "p-4 rounded-md",
-                  overdue ? "bg-red-50 border border-red-100" : "bg-[#F7F7FB]"
+                  overdue ? "bg-destructive border border-destructive" : "bg-background"
                 )}
               >
-                <p className={cn("text-xs mb-1", overdue ? "text-red-500" : "text-[#475569]")}>
+                <p className={cn("text-xs mb-1", overdue ? "text-destructive" : "text-muted-foreground")}>
                   Due Date
                 </p>
                 <div className="flex items-center gap-2">
-                  <CalendarIcon size={16} className={overdue ? "text-red-500" : "text-[#94A3B8]"} />
-                  <span className={cn("font-medium", overdue ? "text-red-600" : "text-[#0F172A]")}>
+                  <CalendarIcon size={16} className={overdue ? "text-destructive" : "text-muted-foreground"} />
+                  <span className={cn("font-medium", overdue ? "text-destructive" : "text-foreground")}>
                     {formatDate(task.dueDate)}
                     {overdue && " (Overdue)"}
                   </span>
@@ -2056,15 +2056,15 @@ const TaskDetailsDialog = ({
 
             {/* Estimated Time */}
             {task.estimatedTime && (
-              <div className="p-4 bg-[#F7F7FB] rounded-md">
-                <p className="text-xs text-[#475569] mb-1">Estimated Time</p>
+              <div className="p-4 bg-background rounded-md">
+                <p className="text-xs text-muted-foreground mb-1">Estimated Time</p>
                 <div className="flex items-center gap-2">
-                  <Clock size={16} className="text-[#94A3B8]" />
-                  <span className="font-medium text-[#0F172A]">
+                  <Clock size={16} className="text-muted-foreground" />
+                  <span className="font-medium text-foreground">
                     {formatTime(task.estimatedTime)}
                   </span>
                   {task.actualTime && (
-                    <span className="text-sm text-[#475569]">
+                    <span className="text-sm text-muted-foreground">
                       ({formatTime(task.actualTime)} spent)
                     </span>
                   )}
@@ -2088,24 +2088,24 @@ const TaskDetailsDialog = ({
           {/* Assignees */}
           {task.assignees && task.assignees.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-3">
+              <h3 className="text-sm font-semibold text-foreground mb-3">
                 Assignees ({task.assignees.length})
               </h3>
               <div className="flex flex-wrap gap-2">
                 {task.assignees.map((assignee) => (
                   <div
                     key={assignee.id}
-                    className="flex items-center gap-2 px-3 py-2 bg-[#F7F7FB] rounded-md"
+                    className="flex items-center gap-2 px-3 py-2 bg-background rounded-md"
                   >
                     <Avatar className="h-7 w-7">
                       <AvatarImage src={assignee.avatar} />
-                      <AvatarFallback className="text-xs bg-slate-200">
+                      <AvatarFallback className="text-xs bg-border">
                         {getInitials(assignee.name)}
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="text-sm font-medium text-[#0F172A]">{assignee.name}</p>
-                      <p className="text-xs text-[#94A3B8]">{assignee.email}</p>
+                      <p className="text-sm font-medium text-foreground">{assignee.name}</p>
+                      <p className="text-xs text-muted-foreground">{assignee.email}</p>
                     </div>
                   </div>
                 ))}
@@ -2117,10 +2117,10 @@ const TaskDetailsDialog = ({
           {task.subtasks && task.subtasks.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-[#0F172A]">
+                <h3 className="text-sm font-semibold text-foreground">
                   Subtasks ({task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length})
                 </h3>
-                <span className="text-sm text-[#6637F4] font-medium">{subtaskProgress}%</span>
+                <span className="text-sm text-primary font-medium">{subtaskProgress}%</span>
               </div>
               <Progress value={subtaskProgress} className="h-2 mb-3" />
               <div className="space-y-2">
@@ -2133,16 +2133,16 @@ const TaskDetailsDialog = ({
                       }
                     }}
                     className={cn(
-                      "flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md transition-colors",
-                      canUpdate ? "cursor-pointer hover:bg-white/10" : "cursor-default"
+                      "flex items-center gap-3 p-3 bg-background rounded-md transition-colors",
+                      canUpdate ? "cursor-pointer hover:bg-brand-hover" : "cursor-default"
                     )}
                   >
                     <div
                       className={cn(
                         "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all",
                         subtask.completed
-                          ? "bg-green-500 border-green-500 text-[#0F172A]"
-                          : "border-slate-300"
+                          ? "bg-success border-success text-foreground"
+                          : "border-border"
                       )}
                     >
                       {subtask.completed && <Check size={12} />}
@@ -2150,7 +2150,7 @@ const TaskDetailsDialog = ({
                     <span
                       className={cn(
                         "flex-1 text-sm",
-                        subtask.completed && "line-through text-[#475569]"
+                        subtask.completed && "line-through text-muted-foreground"
                       )}
                     >
                       {subtask.title}
@@ -2164,12 +2164,12 @@ const TaskDetailsDialog = ({
           {/* Tags */}
           {task.tags && task.tags.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-[#0F172A] mb-3">Tags</h3>
+              <h3 className="text-sm font-semibold text-foreground mb-3">Tags</h3>
               <div className="flex flex-wrap gap-2">
                 {task.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="px-3 py-1 bg-[#6637F4]/10 text-[#6637F4] rounded-md text-sm font-medium"
+                    className="px-3 py-1 bg-primary/10 text-primary rounded-md text-sm font-medium"
                   >
                     #{tag}
                   </span>
@@ -2179,25 +2179,25 @@ const TaskDetailsDialog = ({
           )}
 
           {/* Activity Info */}
-          <div className="pt-4 border-t border-[rgba(15,23,42,0.06)]">
-            <div className="flex items-center justify-between text-sm text-[#94A3B8]">
+          <div className="pt-4 border-t border-border">
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
               <span>Created by {task.createdBy}</span>
               <span>{formatDate(task.createdAt)}</span>
             </div>
             {task.completedDate && (
-              <p className="text-sm text-green-600 mt-1">
+              <p className="text-sm text-success mt-1">
                 Completed on {formatDate(task.completedDate)}
               </p>
             )}
           </div>
         </div>
 
-        <DialogFooter className="p-6 pt-0 gap-3 border-t border-[rgba(15,23,42,0.06)]">
+        <DialogFooter className="p-6 pt-0 gap-3 border-t border-border">
           {canDelete ? (
             <Button
               variant="outline"
               onClick={onDelete}
-              className="rounded-md text-red-600 border-red-200 hover:bg-red-50"
+              className="rounded-md text-destructive border-destructive hover:bg-destructive"
             >
               <Trash2 size={16} className="mr-2" />
               Delete
@@ -2206,7 +2206,7 @@ const TaskDetailsDialog = ({
           {canUpdate ? (
             <Button
               onClick={onEdit}
-              className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md"
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
               <Pencil size={16} className="mr-2" />
               Edit Task
@@ -2261,8 +2261,8 @@ const TaskSidebar = ({
   return (
     <div className="space-y-6">
       {/* Quick Filters */}
-      <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4">
-        <h3 className="font-semibold text-[#0F172A] mb-3">Quick Filters</h3>
+      <div className="bg-card rounded-card border border-border p-4">
+        <h3 className="font-semibold text-foreground mb-3">Quick Filters</h3>
         <div className="space-y-1">
           <button
             onClick={() => {
@@ -2273,8 +2273,8 @@ const TaskSidebar = ({
             className={cn(
               "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
               !selectedProject && !selectedCategory && !quickFilter && !showStarredOnly
-                ? "bg-[#6637F4]/10 text-[#6637F4]"
-                : "hover:bg-[#F7F7FB] text-[#475569]"
+                ? "bg-primary/10 text-primary"
+                : "hover:bg-background text-muted-foreground"
             )}
           >
             <div className="flex items-center gap-2">
@@ -2288,8 +2288,8 @@ const TaskSidebar = ({
             className={cn(
               "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
               showStarredOnly
-                ? "bg-yellow-50 text-yellow-600"
-                : "hover:bg-[#F7F7FB] text-[#475569]"
+                ? "bg-warning text-warning"
+                : "hover:bg-background text-muted-foreground"
             )}
           >
             <div className="flex items-center gap-2">
@@ -2303,8 +2303,8 @@ const TaskSidebar = ({
             className={cn(
               "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
               quickFilter === "today"
-                ? "bg-[#6637F4]/10 text-[#6637F4]"
-                : "hover:bg-[#F7F7FB] text-[#475569]"
+                ? "bg-primary/10 text-primary"
+                : "hover:bg-background text-muted-foreground"
             )}
           >
             <div className="flex items-center gap-2">
@@ -2318,8 +2318,8 @@ const TaskSidebar = ({
             className={cn(
               "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
               quickFilter === "upcoming"
-                ? "bg-[#6637F4]/10 text-[#6637F4]"
-                : "hover:bg-[#F7F7FB] text-[#475569]"
+                ? "bg-primary/10 text-primary"
+                : "hover:bg-background text-muted-foreground"
             )}
           >
             <div className="flex items-center gap-2">
@@ -2333,8 +2333,8 @@ const TaskSidebar = ({
             className={cn(
               "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
               quickFilter === "overdue"
-                ? "bg-red-50 text-red-600"
-                : "hover:bg-red-50 text-red-600"
+                ? "bg-destructive text-destructive"
+                : "hover:bg-destructive text-destructive"
             )}
           >
             <div className="flex items-center gap-2">
@@ -2347,9 +2347,9 @@ const TaskSidebar = ({
       </div>
 
       {/* Deals */}
-      <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4">
+      <div className="bg-card rounded-card border border-border p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-[#0F172A]">Deals</h3>
+          <h3 className="font-semibold text-foreground">Deals</h3>
           <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={onCreateProject}>
             <Plus size={14} />
           </Button>
@@ -2362,8 +2362,8 @@ const TaskSidebar = ({
               className={cn(
                 "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
                 selectedProject === project.id
-                  ? "bg-[#6637F4]/10 text-[#6637F4]"
-                  : "hover:bg-[#F7F7FB] text-[#475569]"
+                  ? "bg-primary/10 text-primary"
+                  : "hover:bg-background text-muted-foreground"
               )}
             >
               <div className="flex items-center gap-2">
@@ -2373,15 +2373,15 @@ const TaskSidebar = ({
                 />
                 <span className="font-medium text-sm truncate">{project.name}</span>
               </div>
-              <span className="text-xs text-[#475569]">{project.taskCount}</span>
+              <span className="text-xs text-muted-foreground">{project.taskCount}</span>
             </button>
           ))}
         </div>
       </div>
 
       {/* Categories */}
-      <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4">
-        <h3 className="font-semibold text-[#0F172A] mb-3">Categories</h3>
+      <div className="bg-card rounded-card border border-border p-4">
+        <h3 className="font-semibold text-foreground mb-3">Categories</h3>
         <div className="space-y-1">
           {taskCategories.map((category) => (
             <button
@@ -2390,8 +2390,8 @@ const TaskSidebar = ({
               className={cn(
                 "w-full flex items-center gap-2 px-3 py-2 rounded-md transition-colors",
                 selectedCategory === category.id
-                  ? "bg-[#6637F4]/10 text-[#6637F4]"
-                  : "hover:bg-[#F7F7FB] text-[#475569]"
+                  ? "bg-primary/10 text-primary"
+                  : "hover:bg-background text-muted-foreground"
               )}
             >
               <category.icon size={16} style={{ color: category.color }} />
@@ -2402,15 +2402,15 @@ const TaskSidebar = ({
       </div>
 
       {/* Options */}
-      <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4">
-        <h3 className="font-semibold text-[#0F172A] mb-3">Options</h3>
+      <div className="bg-card rounded-card border border-border p-4">
+        <h3 className="font-semibold text-foreground mb-3">Options</h3>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-[#475569]">Show Completed</span>
+            <span className="text-sm text-muted-foreground">Show Completed</span>
             <Switch
               checked={showCompleted}
               onCheckedChange={onToggleShowCompleted}
-              className="data-[state=checked]:bg-[#6637F4]"
+              className="data-[state=checked]:bg-primary"
             />
           </div>
         </div>
@@ -2941,11 +2941,11 @@ const TasksPage = () => {
   const completedCount = tasks.filter((t) => t.status === "completed").length;
 
   return (
-    <div className="min-h-screen bg-[#F7F7FB]">
+    <div className="min-h-full">
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
@@ -3017,9 +3017,9 @@ const TasksPage = () => {
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className="page-shell">
           {contactContext ? (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-[#ECFEFF] px-4 py-3 text-sm text-[#155E75]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-info/10 bg-brand-hover px-4 py-3 text-sm text-success">
               <span>Showing tasks linked to <strong>{contactContext.label}</strong>.</span>
               <div className="flex gap-2">
                 {canCreateTasks ? <Button variant="outline" size="sm" onClick={() => { setCurrentTask(null); setIsFormOpen(true); }}>Add contact task</Button> : null}
@@ -3034,34 +3034,34 @@ const TasksPage = () => {
               value={tasks.length}
               subtitle={`${taskCounts.completed} completed`}
               icon={ListTodo}
-              color="#6637F4"
+              color="hsl(var(--primary))"
             />
             <StatCard
               title="To Do"
               value={todoCount}
               icon={Circle}
-              color="#64748B"
+              color="hsl(var(--muted-foreground))"
               delay={0.1}
             />
             <StatCard
               title="In Progress"
               value={inProgressCount}
               icon={Play}
-              color="#3B82F6"
+              color="hsl(var(--info))"
               delay={0.2}
             />
             <StatCard
               title="Overdue"
               value={taskCounts.overdue}
               icon={AlertCircle}
-              color="#EF4444"
+              color="hsl(var(--destructive))"
               delay={0.3}
             />
             <StatCard
               title="Completed"
               value={completedCount}
               icon={CheckCircle2}
-              color="#10B981"
+              color="hsl(var(--success))"
               delay={0.4}
             />
           </div>
@@ -3094,26 +3094,26 @@ const TasksPage = () => {
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
+                className="bg-card rounded-card border border-border overflow-hidden"
               >
                 {/* Tabs & Filters */}
-                <div className="p-3 sm:p-4 border-b border-[rgba(15,23,42,0.06)]">
+                <div className="p-3 sm:p-4 border-b border-border">
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
                     <div className="flex items-center justify-between mb-3 sm:mb-4 overflow-x-auto">
-                      <TabsList className="bg-white/5 rounded-md p-1 flex-shrink-0">
-                        <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-white">
+                      <TabsList className="bg-subtle rounded-md p-1 flex-shrink-0">
+                        <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-card">
                           All ({filteredTasks.length})
                         </TabsTrigger>
-                        <TabsTrigger value="backlog" className="rounded-md data-[state=active]:bg-white">
+                        <TabsTrigger value="backlog" className="rounded-md data-[state=active]:bg-card">
                           Backlog ({backlogCount})
                         </TabsTrigger>
-                        <TabsTrigger value="todo" className="rounded-md data-[state=active]:bg-white">
+                        <TabsTrigger value="todo" className="rounded-md data-[state=active]:bg-card">
                           To Do ({todoCount})
                         </TabsTrigger>
-                        <TabsTrigger value="in_progress" className="rounded-md data-[state=active]:bg-white">
+                        <TabsTrigger value="in_progress" className="rounded-md data-[state=active]:bg-card">
                           In Progress ({inProgressCount})
                         </TabsTrigger>
-                        <TabsTrigger value="completed" className="rounded-md data-[state=active]:bg-white">
+                        <TabsTrigger value="completed" className="rounded-md data-[state=active]:bg-card">
                           Completed ({completedCount})
                         </TabsTrigger>
                       </TabsList>
@@ -3122,12 +3122,12 @@ const TasksPage = () => {
                     {/* Search & Sort */}
                     <div className="flex items-center gap-3">
                       <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search tasks..."
-                          className="pl-9 h-10 rounded-md border-[rgba(15,23,42,0.06)]"
+                          className="pl-9 h-10 rounded-md border-border"
                         />
                       </div>
 
@@ -3193,14 +3193,14 @@ const TasksPage = () => {
                     >
                       {isLoading ? (
                         <div className="p-12 text-center">
-                          <RefreshCw size={32} className="text-[#94A3B8] mx-auto mb-3 animate-spin" />
-                          <p className="text-[#94A3B8] font-medium">Loading tasks...</p>
+                          <RefreshCw size={32} className="text-muted-foreground mx-auto mb-3 animate-spin" />
+                          <p className="text-muted-foreground font-medium">Loading tasks...</p>
                         </div>
                       ) : filteredTasks.length === 0 ? (
                         <div className="p-12 text-center">
-                          <ListTodo size={48} className="text-[#475569] mx-auto mb-3" />
-                          <p className="text-[#94A3B8] font-medium">No tasks found</p>
-                          <p className="text-[#475569] text-sm">Try adjusting your filters or create a new task</p>
+                          <ListTodo size={48} className="text-muted-foreground mx-auto mb-3" />
+                          <p className="text-muted-foreground font-medium">No tasks found</p>
+                          <p className="text-muted-foreground text-sm">Try adjusting your filters or create a new task</p>
                         </div>
                       ) : (
                         <div>
@@ -3244,14 +3244,14 @@ const TasksPage = () => {
                     >
                       {isLoading ? (
                         <div className="text-center py-12">
-                          <RefreshCw size={32} className="text-[#94A3B8] mx-auto mb-3 animate-spin" />
-                          <p className="text-[#94A3B8] font-medium">Loading tasks...</p>
+                          <RefreshCw size={32} className="text-muted-foreground mx-auto mb-3 animate-spin" />
+                          <p className="text-muted-foreground font-medium">Loading tasks...</p>
                         </div>
                       ) : filteredTasks.length === 0 ? (
                         <div className="text-center py-12">
-                          <ListTodo size={48} className="text-[#475569] mx-auto mb-3" />
-                          <p className="text-[#94A3B8] font-medium">No tasks found</p>
-                          <p className="text-[#475569] text-sm">Try adjusting your filters</p>
+                          <ListTodo size={48} className="text-muted-foreground mx-auto mb-3" />
+                          <p className="text-muted-foreground font-medium">No tasks found</p>
+                          <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -3387,7 +3387,7 @@ const TasksPage = () => {
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteTask}
-              className="bg-red-500 hover:bg-red-600 rounded-md"
+              className="bg-destructive hover:bg-destructive rounded-md"
             >
               Delete
             </AlertDialogAction>

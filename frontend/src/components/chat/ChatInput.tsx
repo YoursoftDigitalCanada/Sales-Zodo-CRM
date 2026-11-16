@@ -171,21 +171,21 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   const quickEmojis = ["👍", "❤️", "😊", "😂", "🎉", "🔥", "👏", "💯"];
 
   return (
-    <div className="bg-white border-t border-[rgba(15,23,42,0.06)] p-4">
+    <div className="bg-card border-t border-border p-4">
       <div className="max-w-3xl mx-auto">
         {/* Reply Preview */}
         {replyingTo && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-3 p-3 bg-white/5 rounded-md border-l-4 border-[#22D3EE] flex items-center justify-between"
+            className="mb-3 p-3 bg-subtle rounded-md border-l-4 border-primary flex items-center justify-between"
           >
             <div className="flex-1 min-w-0">
-              <p className="text-xs text-[#0891B2] font-medium mb-1">Replying to message</p>
-              <p className="text-sm text-[#475569] truncate">{replyingTo.content}</p>
+              <p className="text-xs text-primary font-medium mb-1">Replying to message</p>
+              <p className="text-sm text-muted-foreground truncate">{replyingTo.content}</p>
             </div>
-            <button onClick={onCancelReply} className="p-1 hover:bg-gray-200 rounded-md ml-2">
-              <X size={16} className="text-[#475569]" />
+            <button onClick={onCancelReply} className="p-1 hover:bg-border rounded-md ml-2">
+              <X size={16} className="text-muted-foreground" />
             </button>
           </motion.div>
         )}
@@ -198,26 +198,26 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 disabled={disabled}
-                className="p-2.5 hover:bg-white/10 rounded-md transition-all disabled:opacity-50"
+                className="p-2.5 hover:bg-brand-hover rounded-md transition-all disabled:opacity-50"
               >
-                <Paperclip size={20} className="text-[#475569]" />
+                <Paperclip size={20} className="text-muted-foreground" />
               </motion.button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
               <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                <ImageIcon size={16} className="mr-2 text-[#0891B2]" />
+                <ImageIcon size={16} className="mr-2 text-primary" />
                 Photo & Video
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                <FileText size={16} className="mr-2 text-[#D97706]" />
+                <FileText size={16} className="mr-2 text-warning" />
                 Document
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleInsertLocation}>
-                <MapPin size={16} className="mr-2 text-red-500" />
+                <MapPin size={16} className="mr-2 text-destructive" />
                 Location
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleInsertContact}>
-                <Contact size={16} className="mr-2 text-blue-500" />
+                <Contact size={16} className="mr-2 text-info" />
                 Contact
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -241,7 +241,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
               onChange={(e) => setMessageInput(e.target.value)}
               onKeyDown={handleKeyDown}
               disabled={disabled}
-              className="pr-12 py-3 bg-white/5 border-[rgba(15,23,42,0.06)] rounded-md focus:border-[#22D3EE] focus:ring-[#22D3EE]/20"
+              className="pr-12 py-3 bg-subtle border-border rounded-md focus:border-primary focus:ring-primary/20"
             />
 
             {/* Emoji Button */}
@@ -249,9 +249,9 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
               <DropdownMenuTrigger asChild>
                 <button
                   disabled={disabled}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 hover:bg-border rounded-md transition-all disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Smile size={18} className="text-[#94A3B8]" />
+                  <Smile size={18} className="text-muted-foreground" />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="p-2">
@@ -265,7 +265,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
                         setMessageInput((prev) => prev + emoji);
                         setShowEmojiPicker(false);
                       }}
-                      className="p-2 hover:bg-white/10 rounded-md text-xl transition-colors"
+                      className="p-2 hover:bg-brand-hover rounded-md text-xl transition-colors"
                     >
                       {emoji}
                     </button>
@@ -282,7 +282,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
               whileTap={{ scale: 0.95 }}
               onClick={handleSend}
               disabled={disabled}
-              className="p-3 bg-[#0891B2] text-white rounded-md hover:bg-[#0891B2]/90 transition-all  disabled:opacity-50"
+              className="p-3 bg-primary text-primary-foreground rounded-md hover:bg-brand-active transition-all disabled:opacity-50"
             >
               <Send size={20} />
             </motion.button>
@@ -292,9 +292,9 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
               whileTap={{ scale: 0.95 }}
               onClick={handleVoiceInput}
               disabled={disabled}
-              className="p-3 bg-white/5 text-[#475569] rounded-md hover:bg-gray-200 transition-all disabled:opacity-50"
+              className="p-3 bg-subtle text-muted-foreground rounded-md hover:bg-border transition-all disabled:opacity-50"
             >
-              <Mic size={20} className={isRecording ? "text-[#0891B2]" : undefined} />
+              <Mic size={20} className={isRecording ? "text-primary" : undefined} />
             </motion.button>
           )}
         </div>

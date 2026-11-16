@@ -31,10 +31,10 @@ type LeadCaptureFormProps = {
 };
 
 const inputClassName =
-  "h-12 w-full rounded-2xl border border-border/70 bg-white px-4 text-sm text-foreground outline-none transition-all duration-200 placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/15";
+  "h-12 w-full rounded-2xl border border-border/70 bg-card px-4 text-sm text-foreground outline-none transition-all duration-200 placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/15";
 
 const selectClassName =
-  "h-12 w-full rounded-2xl border border-border/70 bg-white px-4 text-sm text-foreground outline-none transition-all duration-200 focus:border-accent focus:ring-2 focus:ring-accent/15";
+  "h-12 w-full rounded-2xl border border-border/70 bg-card px-4 text-sm text-foreground outline-none transition-all duration-200 focus:border-accent focus:ring-2 focus:ring-accent/15";
 
 export function LeadCaptureForm({
   title,
@@ -92,7 +92,7 @@ export function LeadCaptureForm({
 
   return (
     <div
-      className="overflow-hidden rounded-[2rem] border border-border/60 bg-white/96 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.10)] backdrop-blur md:p-8"
+      className="overflow-hidden rounded-[2rem] border border-border/60 bg-card/96 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.10)] backdrop-blur md:p-8"
       data-testid={`${testIdPrefix}-wrapper`}
     >
       <div className="max-w-xl">
@@ -245,7 +245,7 @@ export function LeadCaptureForm({
             name="message"
             value={formData.message}
             onChange={handleChange}
-            className="min-h-[140px] w-full rounded-[1.5rem] border border-border/70 bg-white px-4 py-3 text-sm text-foreground outline-none transition-all duration-200 placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/15"
+            className="min-h-[140px] w-full rounded-[1.5rem] border border-border/70 bg-card px-4 py-3 text-sm text-foreground outline-none transition-all duration-200 placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/15"
             placeholder={messagePlaceholder}
             required
             data-testid={`${testIdPrefix}-message-input`}

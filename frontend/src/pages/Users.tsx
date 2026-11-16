@@ -257,24 +257,24 @@ function formatDateTime(dateString?: string | null): string {
 function getStatusColor(status: UserStatus) {
   switch (status) {
     case "active":
-      return { bg: "bg-green-50", text: "text-green-600", dot: "bg-green-500" };
+      return { bg: "bg-success", text: "text-success", dot: "bg-success" };
     case "inactive":
-      return { bg: "bg-slate-50", text: "text-slate-500", dot: "bg-slate-400" };
+      return { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground" };
     case "pending":
-      return { bg: "bg-amber-50", text: "text-amber-600", dot: "bg-amber-500" };
+      return { bg: "bg-warning", text: "text-warning", dot: "bg-warning" };
     case "suspended":
-      return { bg: "bg-red-50", text: "text-red-600", dot: "bg-red-500" };
+      return { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive" };
     default:
-      return { bg: "bg-slate-50", text: "text-slate-500", dot: "bg-slate-400" };
+      return { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground" };
   }
 }
 
 function PresenceBadge({ user }: { user: UserRecord }) {
   return <span className={cn(
     "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium",
-    user.isOnline ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-600",
+    user.isOnline ? "bg-success text-success" : "bg-sunken text-body-text",
   )}>
-    <span className={cn("h-1.5 w-1.5 rounded-full", user.isOnline ? "bg-green-500" : "bg-slate-400")} />
+    <span className={cn("h-1.5 w-1.5 rounded-full", user.isOnline ? "bg-success" : "bg-muted-foreground")} />
     {user.isOnline ? "Online" : "Offline"}
   </span>;
 }
@@ -290,7 +290,7 @@ function getRoleVisual(roleName?: string | null): {
     || normalized.includes("owner")
     || normalized.includes("super admin")
   ) {
-    return { color: "#EF4444", icon: Crown };
+    return { color: "hsl(var(--destructive))", icon: Crown };
   }
 
   if (
@@ -299,7 +299,7 @@ function getRoleVisual(roleName?: string | null): {
     || normalized.includes("supervisor")
     || normalized.includes("head")
   ) {
-    return { color: "#8B5CF6", icon: ShieldCheck };
+    return { color: "hsl(var(--primary))", icon: ShieldCheck };
   }
 
   if (
@@ -307,10 +307,10 @@ function getRoleVisual(roleName?: string | null): {
     || normalized.includes("read only")
     || normalized.includes("readonly")
   ) {
-    return { color: "#64748B", icon: Eye };
+    return { color: "hsl(var(--muted-foreground))", icon: Eye };
   }
 
-  return { color: "#0891B2", icon: User };
+  return { color: "hsl(var(--primary))", icon: User };
 }
 
 function toUiStatus(user: WorkspaceUserEntity): UserStatus {
@@ -509,10 +509,10 @@ const StatCard = ({
   delay?: number;
 }) => {
   const colorClasses = {
-    teal: { bg: "bg-[#0891B2]", light: "bg-[#0891B2]/10", text: "text-[#0891B2]" },
-    gold: { bg: "bg-[#D97706]", light: "bg-[#D97706]/10", text: "text-[#D97706]" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    blue: { bg: "bg-blue-500", light: "bg-blue-500/10", text: "text-blue-500" },
+    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
+    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
+    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
+    blue: { bg: "bg-info", light: "bg-info/10", text: "text-info" },
   } as const;
 
   const colors = colorClasses[color];
@@ -523,24 +523,24 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-5 transition-all hover:border-[#22D3EE]/30 hover:shadow-lg"
+      className="relative overflow-hidden rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
     >
       <div className={cn("absolute -right-4 -top-4 h-20 w-20 rounded-full opacity-10", colors.bg)} />
       <div className="relative flex items-start justify-between">
         <div>
-          <p className="mb-1 text-sm text-[#94A3B8]">{title}</p>
-          <p className="text-xl font-bold text-[#0F172A] sm:text-2xl">{value}</p>
+          <p className="mb-1 text-sm text-muted-foreground">{title}</p>
+          <p className="text-xl font-bold text-foreground sm:text-2xl">{value}</p>
           {change !== undefined && (
             <div className="mt-2 flex items-center gap-1">
               {change >= 0 ? (
-                <ArrowUpRight size={14} className="text-green-500" />
+                <ArrowUpRight size={14} className="text-success" />
               ) : (
-                <ArrowDownRight size={14} className="text-red-500" />
+                <ArrowDownRight size={14} className="text-destructive" />
               )}
-              <span className={cn("text-xs font-semibold", change >= 0 ? "text-green-600" : "text-red-600")}>
+              <span className={cn("text-xs font-semibold", change >= 0 ? "text-success" : "text-destructive")}>
                 {Math.abs(change)}%
               </span>
-              {changeLabel && <span className="text-xs text-[#475569]">{changeLabel}</span>}
+              {changeLabel && <span className="text-xs text-muted-foreground">{changeLabel}</span>}
             </div>
           )}
         </div>
@@ -596,10 +596,10 @@ const UserCard = ({
       transition={{ delay }}
       whileHover={{ y: -4 }}
       className={cn(
-        "group relative overflow-hidden rounded-md border bg-white transition-all",
+        "group relative overflow-hidden rounded-md border bg-card transition-all",
         isSelected
-          ? "border-[#22D3EE] ring-2 ring-[#22D3EE]/20"
-          : "border-[rgba(15,23,42,0.06)] hover:border-[#22D3EE]/30 hover:shadow-lg",
+          ? "border-primary ring-2 ring-primary/20"
+          : "border-border hover:border-primary/30 hover:shadow-lg",
       )}
     >
       {canSelect && (
@@ -613,7 +613,7 @@ const UserCard = ({
           <Checkbox
             checked={isSelected}
             onCheckedChange={() => onSelect()}
-            className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+            className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
           />
         </div>
       )}
@@ -627,7 +627,7 @@ const UserCard = ({
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md bg-white/80 hover:bg-white">
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md bg-card hover:bg-card">
               <MoreHorizontal size={16} />
             </Button>
           </DropdownMenuTrigger>
@@ -671,7 +671,7 @@ const UserCard = ({
             )}
             {canManageStatus && canDelete && <DropdownMenuSeparator />}
             {canDelete && (
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+              <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
                 <Trash2 size={14} className="mr-2" />
                 Delete User
               </DropdownMenuItem>
@@ -689,19 +689,19 @@ const UserCard = ({
               className="mx-auto h-20 w-20 rounded-md object-cover"
             />
           ) : (
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-md bg-[#F1F5F9] text-xl font-bold text-[#0F172A] sm:text-2xl">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-md bg-subtle text-xl font-bold text-foreground sm:text-2xl">
               {getInitials(user.fullName)}
             </div>
           )}
           {user.isOnline && (
-            <span className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-4 border-white bg-green-500" />
+            <span className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-4 border-card bg-success" />
           )}
         </div>
 
-        <h3 className="mb-1 font-semibold text-[#0F172A] transition-colors group-hover:text-[#0891B2]">
+        <h3 className="mb-1 font-semibold text-foreground transition-colors group-hover:text-primary">
           {user.fullName}
         </h3>
-        <p className="mb-3 text-sm text-[#94A3B8]">{user.position || "Team Member"}</p>
+        <p className="mb-3 text-sm text-muted-foreground">{user.position || "Team Member"}</p>
 
         <div className="mb-4 flex items-center justify-center gap-2">
           <span
@@ -715,23 +715,23 @@ const UserCard = ({
 
         <div className="flex items-center justify-center gap-3 text-xs">
           <PresenceBadge user={user} />
-          {user.department && <span className="text-[#475569]">{user.department}</span>}
+          {user.department && <span className="text-muted-foreground">{user.department}</span>}
         </div>
       </div>
 
-      <div className="border-t border-[rgba(15,23,42,0.06)] bg-[#F8FAFC]/50 px-6 py-4">
+      <div className="border-t border-border bg-background/50 px-6 py-4">
         <div className="flex items-center justify-between text-xs">
           <div className="text-center">
-            <p className="font-semibold text-[#0F172A]">{metrics.tasksCompleted}</p>
-            <p className="text-[#475569]">Task Logs</p>
+            <p className="font-semibold text-foreground">{metrics.tasksCompleted}</p>
+            <p className="text-muted-foreground">Task Logs</p>
           </div>
           <div className="text-center">
-            <p className="font-semibold text-[#0F172A]">{metrics.projectsCount}</p>
-            <p className="text-[#475569]">Deal Logs</p>
+            <p className="font-semibold text-foreground">{metrics.projectsCount}</p>
+            <p className="text-muted-foreground">Deal Logs</p>
           </div>
           <div className="text-center">
-            <p className="font-semibold text-[#0F172A]">{metrics.loginCount}</p>
-            <p className="text-[#475569]">Recent Logins</p>
+            <p className="font-semibold text-foreground">{metrics.loginCount}</p>
+            <p className="text-muted-foreground">Recent Logins</p>
           </div>
         </div>
       </div>
@@ -773,13 +773,13 @@ const UserRow = ({
   const roleVisual = getRoleVisual(user.roleName);
 
   return (
-    <TableRow className="group hover:bg-[#F8FAFC]">
+    <TableRow className="group hover:bg-background">
       {canSelect && (
         <TableCell>
           <Checkbox
             checked={isSelected}
             onCheckedChange={() => onSelect()}
-            className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+            className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
           />
         </TableCell>
       )}
@@ -793,19 +793,19 @@ const UserRow = ({
                 className="h-10 w-10 rounded-md object-cover"
               />
             ) : (
-              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#F1F5F9] text-sm font-bold text-[#0F172A]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-md bg-subtle text-sm font-bold text-foreground">
                 {getInitials(user.fullName)}
               </div>
             )}
             {user.isOnline && (
-              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-green-500" />
+              <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card bg-success" />
             )}
           </div>
           <div>
-            <p className="font-medium text-[#0F172A] transition-colors group-hover:text-[#0891B2]">
+            <p className="font-medium text-foreground transition-colors group-hover:text-primary">
               {user.fullName}
             </p>
-            <p className="text-sm text-[#94A3B8]">{user.email}</p>
+            <p className="text-sm text-muted-foreground">{user.email}</p>
           </div>
         </div>
       </TableCell>
@@ -819,15 +819,15 @@ const UserRow = ({
         </span>
       </TableCell>
       <TableCell>
-        <span className="text-sm text-[#475569]">{user.department || "-"}</span>
+        <span className="text-sm text-muted-foreground">{user.department || "-"}</span>
       </TableCell>
       <TableCell>
         <PresenceBadge user={user} />
       </TableCell>
       <TableCell>
         <div className="space-y-1">
-          <p className="text-sm text-[#475569]">{user.isOnline ? `Online since ${getRelativeTime(user.onlineSince)}` : `Last seen ${getRelativeTime(user.lastSeenAt)}`}</p>
-          <p className="text-xs text-[#94A3B8]">Last login {getRelativeTime(user.lastLogin)}</p>
+          <p className="text-sm text-muted-foreground">{user.isOnline ? `Online since ${getRelativeTime(user.onlineSince)}` : `Last seen ${getRelativeTime(user.lastSeenAt)}`}</p>
+          <p className="text-xs text-muted-foreground">Last login {getRelativeTime(user.lastLogin)}</p>
         </div>
       </TableCell>
       <TableCell className="text-right">
@@ -836,7 +836,7 @@ const UserRow = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView}>
-                  <Eye size={16} className="text-[#475569]" />
+                  <Eye size={16} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>View Profile</TooltipContent>
@@ -845,7 +845,7 @@ const UserRow = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
-                    <Pencil size={16} className="text-[#475569]" />
+                    <Pencil size={16} className="text-muted-foreground" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Edit User</TooltipContent>
@@ -855,7 +855,7 @@ const UserRow = ({
           {(canSendEmail || canManageStatus || canDelete) && <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                <MoreVertical size={16} className="text-[#475569]" />
+                <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 rounded-md">
@@ -888,7 +888,7 @@ const UserRow = ({
               )}
               {canManageStatus && canDelete && <DropdownMenuSeparator />}
               {canDelete && (
-                <DropdownMenuItem onClick={onDelete} className="rounded-md text-red-600 focus:text-red-600">
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
                   <Trash2 size={14} className="mr-2" />
                   Delete User
                 </DropdownMenuItem>
@@ -980,12 +980,12 @@ const UserFormDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={isMobile ? "left-0 top-auto bottom-0 max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl p-0" : "max-h-[90vh] overflow-y-auto rounded-md p-0 sm:max-w-[600px]"}>
-        <div className="sticky top-0 z-10 border-b border-[rgba(15,23,42,0.06)] bg-white p-6">
+        <div className="sticky top-0 z-10 border-b border-border bg-card p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {user ? "Edit User" : "Add New User"}
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               {user ? "Update team member details" : "Create a new team member account"}
             </DialogDescription>
           </DialogHeader>
@@ -994,16 +994,16 @@ const UserFormDialog = ({
         <form onSubmit={handleSubmit} className="space-y-6 p-6">
           <div className="flex items-center gap-6">
             <div className="relative">
-              <div className="flex h-20 w-20 items-center justify-center rounded-md bg-[#F1F5F9] text-xl font-bold text-[#0F172A]">
+              <div className="flex h-20 w-20 items-center justify-center rounded-md bg-subtle text-xl font-bold text-foreground">
                 {formData.fullName ? getInitials(formData.fullName) : <User size={28} />}
               </div>
-              <div className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-md bg-[#E2E8F0] text-[#64748B]">
+              <div className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-md bg-sunken text-muted-foreground">
                 <Camera size={14} />
               </div>
             </div>
             <div>
-              <p className="font-medium text-[#0F172A]">Profile Avatar</p>
-              <p className="text-sm text-[#94A3B8]">
+              <p className="font-medium text-foreground">Profile Avatar</p>
+              <p className="text-sm text-muted-foreground">
                 Avatar initials are generated automatically for user accounts.
               </p>
             </div>
@@ -1011,64 +1011,64 @@ const UserFormDialog = ({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">
-                Full Name <span className="text-red-500">*</span>
+              <Label className="text-sm font-medium text-muted-foreground">
+                Full Name <span className="text-destructive">*</span>
               </Label>
               <div className="relative">
-                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={formData.fullName}
                   onChange={(event) => setFormData((current) => ({ ...current, fullName: event.target.value }))}
                   placeholder="Avery Thompson"
-                  className="h-11 rounded-md border-[rgba(15,23,42,0.06)] pl-10 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                  className="h-11 rounded-md border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
                   required
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">
-                Email Address <span className="text-red-500">*</span>
+              <Label className="text-sm font-medium text-muted-foreground">
+                Email Address <span className="text-destructive">*</span>
               </Label>
               <div className="relative">
-                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="email"
                   value={formData.email}
                   onChange={(event) => setFormData((current) => ({ ...current, email: event.target.value }))}
                   placeholder="avery@zodo.ca"
-                  className="h-11 rounded-md border-[rgba(15,23,42,0.06)] pl-10 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                  className="h-11 rounded-md border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
                   disabled={Boolean(user)}
                   required
                 />
               </div>
-              {user && <p className="text-xs text-[#94A3B8]">Email changes are handled from the employee profile record.</p>}
+              {user && <p className="text-xs text-muted-foreground">Email changes are handled from the employee profile record.</p>}
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Phone Number</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Phone Number</Label>
               <div className="relative">
-                <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={formData.phone}
                   onChange={(event) => setFormData((current) => ({ ...current, phone: event.target.value }))}
                   placeholder="+1 (555) 123-4567"
-                  className="h-11 rounded-md border-[rgba(15,23,42,0.06)] pl-10 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                  className="h-11 rounded-md border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Position / Title</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Position / Title</Label>
               <div className="relative">
-                <Briefcase size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                <Briefcase size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={formData.position}
                   onChange={(event) => setFormData((current) => ({ ...current, position: event.target.value }))}
                   placeholder="Production Manager"
-                  className="h-11 rounded-md border-[rgba(15,23,42,0.06)] pl-10 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                  className="h-11 rounded-md border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </div>
             </div>
@@ -1076,7 +1076,7 @@ const UserFormDialog = ({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Role</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Role</Label>
               <Select
                 value={formData.roleId || SELECT_NONE_VALUE}
                 disabled={!canAssignRole}
@@ -1087,7 +1087,7 @@ const UserFormDialog = ({
                   }))
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+                <SelectTrigger className="h-11 rounded-md border-border">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1110,7 +1110,7 @@ const UserFormDialog = ({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Department</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Department</Label>
               <Select
                 value={formData.department || SELECT_NONE_VALUE}
                 onValueChange={(value) =>
@@ -1120,7 +1120,7 @@ const UserFormDialog = ({
                   }))
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+                <SelectTrigger className="h-11 rounded-md border-border">
                   <SelectValue placeholder="Select department" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1141,13 +1141,13 @@ const UserFormDialog = ({
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Status</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Status</Label>
             <Select
               value={formData.status}
               disabled={!canManageStatus}
               onValueChange={(value) => setFormData((current) => ({ ...current, status: value as UserStatus }))}
             >
-              <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+              <SelectTrigger className="h-11 rounded-md border-border">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="rounded-md">
@@ -1164,10 +1164,10 @@ const UserFormDialog = ({
           </div>
 
           {!user && (
-            <div className="flex items-center justify-between rounded-md bg-[#F8FAFC] p-4">
+            <div className="flex items-center justify-between rounded-md bg-background p-4">
               <div>
-                <p className="font-medium text-[#0F172A]">Send Invitation Email</p>
-                <p className="text-sm text-[#94A3B8]">
+                <p className="font-medium text-foreground">Send Invitation Email</p>
+                <p className="text-sm text-muted-foreground">
                   Email the user a secure welcome link instead of manually sharing a password.
                 </p>
               </div>
@@ -1187,7 +1187,7 @@ const UserFormDialog = ({
             <Button
               type="submit"
               disabled={saving || !formData.fullName || !formData.email || !formData.roleId}
-              className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90"
+              className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active"
             >
               {saving ? (
                 <>
@@ -1282,12 +1282,12 @@ const RoleFormDialog = ({
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogContent className={isMobile ? "left-0 top-auto bottom-0 max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl p-0" : "max-h-[90vh] overflow-y-auto rounded-md p-0 sm:max-w-[760px]"}>
-        <div className="sticky top-0 z-10 border-b border-[rgba(15,23,42,0.06)] bg-white p-6">
+        <div className="sticky top-0 z-10 border-b border-border bg-card p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {role ? "Edit Role" : "Create Role"}
             </DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogDescription className="text-muted-foreground">
               Manage tenant-specific permissions for this role.
             </DialogDescription>
           </DialogHeader>
@@ -1296,30 +1296,30 @@ const RoleFormDialog = ({
         <form onSubmit={handleSubmit} className="space-y-6 p-6">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Role Name</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Role Name</Label>
               <Input
                 value={formValues.name}
                 onChange={(event) => setFormValues((current) => ({ ...current, name: event.target.value }))}
                 placeholder="Production Manager"
-                className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Permission Count</Label>
-              <div className="flex h-11 items-center rounded-md border border-[rgba(15,23,42,0.06)] px-4 text-sm text-[#475569]">
+              <Label className="text-sm font-medium text-muted-foreground">Permission Count</Label>
+              <div className="flex h-11 items-center rounded-md border border-border px-4 text-sm text-muted-foreground">
                 {formValues.permissionIds.length} permissions selected
               </div>
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Description</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
             <Textarea
               value={formValues.description}
               onChange={(event) => setFormValues((current) => ({ ...current, description: event.target.value }))}
               placeholder="Access level for estimating, production planning, and team coordination."
-              className="resize-none rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+              className="resize-none rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               rows={3}
             />
           </div>
@@ -1327,8 +1327,8 @@ const RoleFormDialog = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold text-[#0F172A]">Permissions</h3>
-                <p className="text-sm text-[#94A3B8]">Choose the actions this role can perform.</p>
+                <h3 className="font-semibold text-foreground">Permissions</h3>
+                <p className="text-sm text-muted-foreground">Choose the actions this role can perform.</p>
               </div>
               <Badge variant="outline" className="rounded-md">
                 {permissions.length} available
@@ -1337,22 +1337,22 @@ const RoleFormDialog = ({
 
             <div className="space-y-4">
               {permissionGroups.map(([module, modulePermissions]) => (
-                <div key={module} className="rounded-md border border-[rgba(15,23,42,0.06)] p-4">
-                  <h4 className="mb-3 font-medium text-[#0F172A]">{module}</h4>
+                <div key={module} className="rounded-md border border-border p-4">
+                  <h4 className="mb-3 font-medium text-foreground">{module}</h4>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {modulePermissions.map((permission) => (
                       <label
                         key={permission.id}
-                        className="flex items-start gap-3 rounded-md bg-[#F8FAFC] p-3"
+                        className="flex items-start gap-3 rounded-md bg-background p-3"
                       >
                         <Checkbox
                           checked={formValues.permissionIds.includes(permission.id)}
                           onCheckedChange={(checked) => togglePermission(permission.id, Boolean(checked))}
-                          className="mt-0.5 border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+                          className="mt-0.5 border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                         />
                         <div>
-                          <p className="text-sm font-medium text-[#0F172A]">{permission.name}</p>
-                          <p className="text-xs text-[#94A3B8]">{permission.code}</p>
+                          <p className="text-sm font-medium text-foreground">{permission.name}</p>
+                          <p className="text-xs text-muted-foreground">{permission.code}</p>
                         </div>
                       </label>
                     ))}
@@ -1366,7 +1366,7 @@ const RoleFormDialog = ({
             <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
               Cancel
             </Button>
-            <Button type="submit" disabled={saving} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+            <Button type="submit" disabled={saving} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
               {saving ? (
                 <>
                   <RefreshCw size={16} className="mr-2 animate-spin" />
@@ -1424,13 +1424,13 @@ const UserProfileDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={isMobile ? "left-0 top-auto bottom-0 max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl p-0" : "max-h-[90vh] overflow-y-auto rounded-md p-0 sm:max-w-[760px]"}>
-        <div className="relative h-32 bg-[#F1F5F9]">
+        <div className="relative h-32 bg-subtle">
           <div className="absolute inset-0 opacity-10" />
           <Button
             variant="ghost"
             size="icon"
             onClick={onClose}
-            className="absolute right-4 top-4 h-8 w-8 rounded-md bg-white/20 text-[#0F172A] hover:bg-white/30"
+            className="absolute right-4 top-4 h-8 w-8 rounded-md bg-white/20 text-foreground hover:bg-white/30"
           >
             <X size={16} />
           </Button>
@@ -1444,20 +1444,20 @@ const UserProfileDialog = ({
                   <img
                     src={user.avatarUrl}
                     alt={user.fullName}
-                    className="h-28 w-28 rounded-md border-4 border-white object-cover shadow-lg"
+                    className="h-28 w-28 rounded-md border-4 border-card object-cover shadow-lg"
                   />
                 ) : (
-                  <div className="flex h-28 w-28 items-center justify-center rounded-md border-4 border-white bg-[#F1F5F9] text-3xl font-bold text-[#0F172A] shadow-lg">
+                  <div className="flex h-28 w-28 items-center justify-center rounded-md border-4 border-card bg-subtle text-3xl font-bold text-foreground shadow-lg">
                     {getInitials(user.fullName)}
                   </div>
                 )}
                 {user.isOnline && (
-                  <span className="absolute bottom-1 right-1 h-5 w-5 rounded-full border-4 border-white bg-green-500" />
+                  <span className="absolute bottom-1 right-1 h-5 w-5 rounded-full border-4 border-card bg-success" />
                 )}
               </div>
               <div className="flex-1 pb-2">
                 <div className="mb-1 flex flex-wrap items-center gap-3">
-                  <h2 className="text-2xl font-bold text-[#0F172A]">{user.fullName}</h2>
+                  <h2 className="text-xl font-bold text-foreground">{user.fullName}</h2>
                   <span
                     className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium"
                     style={{ backgroundColor: `${roleVisual.color}15`, color: roleVisual.color }}
@@ -1466,10 +1466,10 @@ const UserProfileDialog = ({
                     {user.roleName}
                   </span>
                 </div>
-                <p className="text-[#94A3B8]">{user.position || "Team Member"}</p>
+                <p className="text-muted-foreground">{user.position || "Team Member"}</p>
               </div>
               {canEdit && (
-                <Button onClick={onEdit} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                <Button onClick={onEdit} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
                   <Pencil size={16} className="mr-2" />
                   Edit Profile
                 </Button>
@@ -1480,96 +1480,96 @@ const UserProfileDialog = ({
           <div className="mb-6 flex flex-wrap items-center gap-4">
             <PresenceBadge user={user} />
             {user.department && (
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#475569]">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-background px-3 py-1.5 text-sm text-muted-foreground">
                 <Building2 size={14} />
                 {user.department}
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F8FAFC] px-3 py-1.5 text-sm text-[#475569]">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-background px-3 py-1.5 text-sm text-muted-foreground">
               <MapPin size={14} />
               {user.position || "No title assigned"}
             </span>
           </div>
 
           <Tabs defaultValue="overview" className="w-full">
-            <TabsList className="mb-6 w-full justify-start rounded-md bg-[#F8FAFC] p-1">
-              <TabsTrigger value="overview" className="rounded-md data-[state=active]:bg-white">
+            <TabsList className="mb-6 w-full justify-start rounded-md bg-background p-1">
+              <TabsTrigger value="overview" className="rounded-md data-[state=active]:bg-card">
                 Overview
               </TabsTrigger>
-              {canViewAudit && <TabsTrigger value="activity" className="rounded-md data-[state=active]:bg-white">
+              {canViewAudit && <TabsTrigger value="activity" className="rounded-md data-[state=active]:bg-card">
                 Activity
               </TabsTrigger>}
-              <TabsTrigger value="permissions" className="rounded-md data-[state=active]:bg-white">
+              <TabsTrigger value="permissions" className="rounded-md data-[state=active]:bg-card">
                 Permissions
               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#0F172A]">{metrics.tasksCompleted}</p>
-                  <p className="text-sm text-[#94A3B8]">Task Logs</p>
+                <div className="rounded-md bg-background p-4 text-center">
+                  <p className="text-2xl font-bold text-foreground">{metrics.tasksCompleted}</p>
+                  <p className="text-sm text-muted-foreground">Task Logs</p>
                 </div>
-                <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#0891B2]">{metrics.projectsCount}</p>
-                  <p className="text-sm text-[#94A3B8]">Deal Logs</p>
+                <div className="rounded-md bg-background p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{metrics.projectsCount}</p>
+                  <p className="text-sm text-muted-foreground">Deal Logs</p>
                 </div>
-                <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#D97706]">{metrics.loginCount}</p>
-                  <p className="text-sm text-[#94A3B8]">Recent Login Events</p>
+                <div className="rounded-md bg-background p-4 text-center">
+                  <p className="text-2xl font-bold text-warning">{metrics.loginCount}</p>
+                  <p className="text-sm text-muted-foreground">Recent Login Events</p>
                 </div>
-                <div className="rounded-md bg-[#F8FAFC] p-4 text-center">
-                  <p className="text-2xl font-bold text-[#8B5CF6]">{role?.permissions.length || 0}</p>
-                  <p className="text-sm text-[#94A3B8]">Permissions</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <h3 className="font-semibold text-[#0F172A]">Contact Information</h3>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="flex items-center gap-3 rounded-md bg-[#F8FAFC] p-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#0891B2]/10">
-                      <Mail size={18} className="text-[#0891B2]" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-[#475569]">Email</p>
-                      <p className="text-sm font-medium text-[#0F172A]">{user.email}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-md bg-[#F8FAFC] p-4">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#D97706]/10">
-                      <Phone size={18} className="text-[#D97706]" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-[#475569]">Phone</p>
-                      <p className="text-sm font-medium text-[#0F172A]">{user.phone || "Not provided"}</p>
-                    </div>
-                  </div>
+                <div className="rounded-md bg-background p-4 text-center">
+                  <p className="text-2xl font-bold text-primary">{role?.permissions.length || 0}</p>
+                  <p className="text-sm text-muted-foreground">Permissions</p>
                 </div>
               </div>
 
               <div className="space-y-4">
-                <h3 className="font-semibold text-[#0F172A]">Account Details</h3>
+                <h3 className="font-semibold text-foreground">Contact Information</h3>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="rounded-md bg-[#F8FAFC] p-4">
-                    <p className="mb-1 text-xs text-[#475569]">Member Since</p>
-                    <p className="text-sm font-medium text-[#0F172A]">{formatDate(user.createdAt)}</p>
+                  <div className="flex items-center gap-3 rounded-md bg-background p-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10">
+                      <Mail size={18} className="text-primary" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="text-sm font-medium text-foreground">{user.email}</p>
+                    </div>
                   </div>
-                  <div className="rounded-md bg-[#F8FAFC] p-4">
-                    <p className="mb-1 text-xs text-[#475569]">Account Status</p>
+                  <div className="flex items-center gap-3 rounded-md bg-background p-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-warning/10">
+                      <Phone size={18} className="text-warning" />
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Phone</p>
+                      <p className="text-sm font-medium text-foreground">{user.phone || "Not provided"}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <h3 className="font-semibold text-foreground">Account Details</h3>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="rounded-md bg-background p-4">
+                    <p className="mb-1 text-xs text-muted-foreground">Member Since</p>
+                    <p className="text-sm font-medium text-foreground">{formatDate(user.createdAt)}</p>
+                  </div>
+                  <div className="rounded-md bg-background p-4">
+                    <p className="mb-1 text-xs text-muted-foreground">Account Status</p>
                     <p className={cn("text-sm font-medium", statusColors.text)}>{user.status.charAt(0).toUpperCase() + user.status.slice(1)}</p>
                   </div>
-                  <div className="rounded-md bg-[#F8FAFC] p-4">
-                    <p className="mb-1 text-xs text-[#475569]">Last Login</p>
-                    <p className="text-sm font-medium text-[#0F172A]">{getRelativeTime(user.lastLogin)}</p>
+                  <div className="rounded-md bg-background p-4">
+                    <p className="mb-1 text-xs text-muted-foreground">Last Login</p>
+                    <p className="text-sm font-medium text-foreground">{getRelativeTime(user.lastLogin)}</p>
                   </div>
-                  <div className="rounded-md bg-[#F8FAFC] p-4">
-                    <p className="mb-1 text-xs text-[#475569]">{user.isOnline ? "Online Since" : "Last Seen"}</p>
-                    <p className="text-sm font-medium text-[#0F172A]">{formatDateTime(user.isOnline ? user.onlineSince : user.lastSeenAt)}</p>
+                  <div className="rounded-md bg-background p-4">
+                    <p className="mb-1 text-xs text-muted-foreground">{user.isOnline ? "Online Since" : "Last Seen"}</p>
+                    <p className="text-sm font-medium text-foreground">{formatDateTime(user.isOnline ? user.onlineSince : user.lastSeenAt)}</p>
                   </div>
-                  {!user.isOnline && user.lastLogoutAt && <div className="rounded-md bg-[#F8FAFC] p-4">
-                    <p className="mb-1 text-xs text-[#475569]">Last Logout</p>
-                    <p className="text-sm font-medium text-[#0F172A]">{formatDateTime(user.lastLogoutAt)}</p>
+                  {!user.isOnline && user.lastLogoutAt && <div className="rounded-md bg-background p-4">
+                    <p className="mb-1 text-xs text-muted-foreground">Last Logout</p>
+                    <p className="text-sm font-medium text-foreground">{formatDateTime(user.lastLogoutAt)}</p>
                   </div>}
                 </div>
               </div>
@@ -1581,7 +1581,7 @@ const UserProfileDialog = ({
 
             <TabsContent value="permissions" className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-[#0F172A]">Role & Permissions</h3>
+                <h3 className="font-semibold text-foreground">Role & Permissions</h3>
                 {canManagePermissions && (
                   <Button variant="outline" size="sm" className="rounded-md" onClick={onManagePermissions}>
                     <Settings size={14} className="mr-2" />
@@ -1590,7 +1590,7 @@ const UserProfileDialog = ({
                 )}
               </div>
 
-              <div className="rounded-md border border-[rgba(15,23,42,0.06)] p-4">
+              <div className="rounded-md border border-border p-4">
                 <div className="flex items-center gap-4">
                   <div
                     className="flex h-12 w-12 items-center justify-center rounded-md"
@@ -1599,8 +1599,8 @@ const UserProfileDialog = ({
                     <roleVisual.icon size={24} style={{ color: roleVisual.color }} />
                   </div>
                   <div className="flex-1">
-                    <p className="font-semibold text-[#0F172A]">{user.roleName}</p>
-                    <p className="text-sm text-[#94A3B8]">{role?.description || "Role details are managed per tenant."}</p>
+                    <p className="font-semibold text-foreground">{user.roleName}</p>
+                    <p className="text-sm text-muted-foreground">{role?.description || "Role details are managed per tenant."}</p>
                   </div>
                   {canChangeRole && (
                     <Button variant="outline" size="sm" className="rounded-md" onClick={onChangeRole}>
@@ -1611,20 +1611,20 @@ const UserProfileDialog = ({
               </div>
 
               <div className="space-y-3">
-                <h4 className="text-sm font-medium text-[#475569]">Granted Permissions</h4>
+                <h4 className="text-sm font-medium text-muted-foreground">Granted Permissions</h4>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {role?.permissions.length ? (
                     role.permissions.map((permission) => (
-                      <div key={permission.id} className="flex items-center gap-3 rounded-md bg-green-50 p-3">
-                        <CheckCircle2 size={16} className="text-green-500" />
+                      <div key={permission.id} className="flex items-center gap-3 rounded-md bg-success p-3">
+                        <CheckCircle2 size={16} className="text-success" />
                         <div>
-                          <p className="text-sm text-green-700">{permission.name}</p>
-                          <p className="text-xs text-green-600">{permission.code}</p>
+                          <p className="text-sm text-success">{permission.name}</p>
+                          <p className="text-xs text-success">{permission.code}</p>
                         </div>
                       </div>
                     ))
                   ) : (
-                    <div className="rounded-md bg-[#F8FAFC] p-4 text-sm text-[#94A3B8]">
+                    <div className="rounded-md bg-background p-4 text-sm text-muted-foreground">
                       No permissions are assigned to this role yet.
                     </div>
                   )}
@@ -1682,10 +1682,10 @@ const InviteUsersDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="rounded-md p-0 sm:max-w-[520px]">
-        <div className="border-b border-[rgba(15,23,42,0.06)] bg-white p-6">
+        <div className="border-b border-border bg-card p-6">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">Invite Team Members</DialogTitle>
-            <DialogDescription className="text-[#94A3B8]">
+            <DialogTitle className="text-xl font-bold text-foreground">Invite Team Members</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
               Send secure invitations to join this workspace.
             </DialogDescription>
           </DialogHeader>
@@ -1693,21 +1693,21 @@ const InviteUsersDialog = ({
 
         <div className="space-y-5 p-6">
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              Email Addresses <span className="text-red-500">*</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              Email Addresses <span className="text-destructive">*</span>
             </Label>
             <Textarea
               value={emails}
               onChange={(event) => setEmails(event.target.value)}
               placeholder={"one@company.com\ntwo@company.com"}
               rows={4}
-              className="resize-none rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+              className="resize-none rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
-            <p className="text-xs text-[#475569]">Separate multiple email addresses with commas or new lines.</p>
+            <p className="text-xs text-muted-foreground">Separate multiple email addresses with commas or new lines.</p>
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">Assign Role</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Assign Role</Label>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {roles.map((role) => {
                 const roleVisual = getRoleVisual(role.name);
@@ -1721,8 +1721,8 @@ const InviteUsersDialog = ({
                     className={cn(
                       "flex items-center gap-3 rounded-md border-2 p-4 text-left transition-all",
                       roleId === role.id
-                        ? "border-[#22D3EE] bg-[#0891B2]/5"
-                        : "border-[rgba(15,23,42,0.06)] hover:border-slate-300",
+                        ? "border-primary bg-primary/5"
+                        : "border-border hover:border-border",
                     )}
                   >
                     <div
@@ -1732,10 +1732,10 @@ const InviteUsersDialog = ({
                       <roleVisual.icon size={20} style={{ color: roleVisual.color }} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="font-medium text-[#0F172A]">{role.name}</p>
-                      <p className="truncate text-xs text-[#94A3B8]">{role.description || "Tenant role"}</p>
+                      <p className="font-medium text-foreground">{role.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">{role.description || "Tenant role"}</p>
                     </div>
-                    {roleId === role.id && <CheckCircle2 size={18} className="text-[#0891B2]" />}
+                    {roleId === role.id && <CheckCircle2 size={18} className="text-primary" />}
                   </motion.button>
                 );
               })}
@@ -1743,8 +1743,8 @@ const InviteUsersDialog = ({
           </div>
 
           {emails.trim() && (
-            <div className="rounded-md bg-[#F8FAFC] p-4">
-              <p className="mb-2 text-sm font-medium text-[#0F172A]">Invitations will be sent to:</p>
+            <div className="rounded-md bg-background p-4">
+              <p className="mb-2 text-sm font-medium text-foreground">Invitations will be sent to:</p>
               <div className="flex flex-wrap gap-2">
                 {emails
                   .split(/[,\n]/)
@@ -1753,9 +1753,9 @@ const InviteUsersDialog = ({
                   .map((email) => (
                     <span
                       key={email}
-                      className="inline-flex items-center gap-1 rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-2 py-1 text-sm"
+                      className="inline-flex items-center gap-1 rounded-card border border-border bg-card px-2 py-1 text-sm"
                     >
-                      <Mail size={12} className="text-[#475569]" />
+                      <Mail size={12} className="text-muted-foreground" />
                       {email}
                     </span>
                   ))}
@@ -1771,7 +1771,7 @@ const InviteUsersDialog = ({
           <Button
             onClick={handleInvite}
             disabled={sending || !emails.trim() || !roleId}
-            className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90"
+            className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active"
           >
             {sending ? (
               <>
@@ -1828,11 +1828,11 @@ const RolesSection = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#0F172A]">Roles & Permissions</h2>
-          <p className="text-sm text-[#94A3B8]">Manage real tenant roles and permission sets</p>
+          <h2 className="text-lg font-semibold text-foreground">Roles & Permissions</h2>
+          <p className="text-sm text-muted-foreground">Manage real tenant roles and permission sets</p>
         </div>
         {canCreate && (
-          <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90 sm:w-auto">
+          <Button onClick={onCreate} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active sm:w-auto">
             <Plus size={16} className="mr-2" />
             Create Role
           </Button>
@@ -1853,7 +1853,7 @@ const RolesSection = ({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.08 }}
               whileHover={{ y: -4 }}
-              className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-5 transition-all hover:border-[#22D3EE]/30 hover:shadow-lg"
+              className="rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
             >
               <div className="mb-4 flex items-start justify-between">
                 <div className="flex items-center gap-3">
@@ -1865,11 +1865,11 @@ const RolesSection = ({
                   </div>
                   <div>
                     <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-[#0F172A]">{role.name}</h3>
-                      {role.isDefault && <Badge className="rounded-md bg-[#0891B2]/10 text-[#0891B2]">Default</Badge>}
+                      <h3 className="font-semibold text-foreground">{role.name}</h3>
+                      {role.isDefault && <Badge className="rounded-md bg-primary/10 text-primary">Default</Badge>}
                       {role.isSystemRole && <Badge variant="secondary" className="rounded-md">System</Badge>}
                     </div>
-                    <p className="text-sm text-[#94A3B8]">{role.description || "Tenant role without a description"}</p>
+                    <p className="text-sm text-muted-foreground">{role.description || "Tenant role without a description"}</p>
                   </div>
                 </div>
                 {(canEdit || canDuplicate || canDelete) && <DropdownMenu>
@@ -1895,7 +1895,7 @@ const RolesSection = ({
                     {canDelete && (
                       <DropdownMenuItem
                         onClick={() => onDelete(role)}
-                        className="rounded-md text-red-600 focus:text-red-600"
+                        className="rounded-md text-destructive focus:text-destructive"
                         disabled={role.isSystemRole || role.isDefault || role.employeesCount > 0}
                       >
                         <Trash2 size={14} className="mr-2" />
@@ -1916,7 +1916,7 @@ const RolesSection = ({
                   {visiblePermissions.map((permission) => (
                     <span
                       key={permission.id}
-                      className="rounded-md bg-[#F8FAFC] px-2 py-1 text-xs text-[#475569]"
+                      className="rounded-md bg-background px-2 py-1 text-xs text-muted-foreground"
                     >
                       {permission.name}
                     </span>
@@ -1926,7 +1926,7 @@ const RolesSection = ({
                   <button
                     type="button"
                     onClick={() => toggleExpandedRole(role.id)}
-                    className="inline-flex items-center gap-2 rounded-md bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-medium text-[#0891B2] transition-colors hover:bg-[#0891B2]/10"
+                    className="inline-flex items-center gap-2 rounded-md bg-background px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
                   >
                     <ChevronDown
                       size={12}
@@ -1935,14 +1935,14 @@ const RolesSection = ({
                     {isExpanded ? "Show less" : `+${hiddenCount} more`}
                   </button>
                 )}
-                <div className="flex items-center justify-between border-t border-[rgba(15,23,42,0.06)] pt-4">
+                <div className="flex items-center justify-between border-t border-border pt-4">
                   <div className="flex items-center gap-2">
-                    <Users size={14} className="text-[#475569]" />
-                    <span className="text-sm text-[#94A3B8]">{role.employeesCount} users</span>
+                    <Users size={14} className="text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">{role.employeesCount} users</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Shield size={14} className="text-[#475569]" />
-                    <span className="text-sm text-[#94A3B8]">{role.permissions.length} permissions</span>
+                    <Shield size={14} className="text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">{role.permissions.length} permissions</span>
                   </div>
                 </div>
               </div>
@@ -1979,11 +1979,11 @@ const DepartmentsSection = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#0F172A]">Departments</h2>
-          <p className="text-sm text-[#94A3B8]">Tenant department data shared with employee management</p>
+          <h2 className="text-lg font-semibold text-foreground">Departments</h2>
+          <p className="text-sm text-muted-foreground">Tenant department data shared with employee management</p>
         </div>
         {canCreate && (
-          <Button onClick={onCreate} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+          <Button onClick={onCreate} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
             <Plus size={16} className="mr-2" />
             Add Department
           </Button>
@@ -1998,7 +1998,7 @@ const DepartmentsSection = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.08 }}
             whileHover={{ y: -4 }}
-            className="group cursor-pointer rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-5 transition-all hover:border-[#22D3EE]/30 hover:shadow-lg"
+            className="group cursor-pointer rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
             onClick={() => onViewMembers(department)}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -2052,7 +2052,7 @@ const DepartmentsSection = ({
                         event.preventDefault();
                         onDelete(department);
                       }}
-                      className="rounded-md text-red-600 focus:text-red-600"
+                      className="rounded-md text-destructive focus:text-destructive"
                     >
                       <Trash2 size={14} className="mr-2" />
                       Delete
@@ -2062,21 +2062,21 @@ const DepartmentsSection = ({
               </DropdownMenu>}
             </div>
 
-            <h3 className="mb-1 font-semibold text-[#0F172A] transition-colors group-hover:text-[#0891B2]">
+            <h3 className="mb-1 font-semibold text-foreground transition-colors group-hover:text-primary">
               {department.name}
             </h3>
             {department.headName && (
-              <p className="mb-3 text-sm text-[#94A3B8]">Head: {department.headName}</p>
+              <p className="mb-3 text-sm text-muted-foreground">Head: {department.headName}</p>
             )}
 
             <div className="space-y-3">
-              <p className="line-clamp-2 text-sm text-[#475569]">{department.description}</p>
-              <div className="flex items-center justify-between border-t border-[rgba(15,23,42,0.06)] pt-3">
+              <p className="line-clamp-2 text-sm text-muted-foreground">{department.description}</p>
+              <div className="flex items-center justify-between border-t border-border pt-3">
                 <div className="flex items-center gap-2">
-                  <Users size={14} className="text-[#475569]" />
-                  <span className="text-sm text-[#94A3B8]">{department.employeeCount} members</span>
+                  <Users size={14} className="text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">{department.employeeCount} members</span>
                 </div>
-                <span className="text-sm text-[#94A3B8]">${department.budget.toLocaleString()}</span>
+                <span className="text-sm text-muted-foreground">${department.budget.toLocaleString()}</span>
               </div>
             </div>
           </motion.div>
@@ -2118,12 +2118,12 @@ const ActivityLogSection = ({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-[#0F172A]">Activity Log</h2>
-          <p className="text-sm text-[#94A3B8]">Tenant-wide employee and user activity for this workspace</p>
+          <h2 className="text-lg font-semibold text-foreground">Activity Log</h2>
+          <p className="text-sm text-muted-foreground">Tenant-wide employee and user activity for this workspace</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <Select value={filterAction} onValueChange={onFilterChange}>
-            <SelectTrigger className="h-9 w-full rounded-md border-[rgba(15,23,42,0.06)] sm:w-44">
+            <SelectTrigger className="h-9 w-full rounded-md border-border sm:w-44">
               <SelectValue placeholder="Filter by action" />
             </SelectTrigger>
             <SelectContent className="rounded-md">
@@ -2150,7 +2150,7 @@ const ActivityLogSection = ({
             const device = parseDevice(log.userAgent);
             const actorName = resolveAuditActorName(log, user);
             return (
-              <div key={log.id} className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
+              <div key={log.id} className="rounded-2xl border border-border bg-card p-4 shadow-sm">
                 <div className="flex items-start gap-3">
                   {user?.avatarUrl ? (
                     <img
@@ -2159,26 +2159,26 @@ const ActivityLogSection = ({
                       className="h-10 w-10 rounded-xl object-cover"
                     />
                   ) : (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F1F5F9] text-xs font-bold text-[#0F172A]">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-subtle text-xs font-bold text-foreground">
                       {getInitials(actorName)}
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="font-medium text-[#0F172A]">{actorName}</p>
-                      <span className="text-xs text-[#94A3B8]">{getRelativeTime(log.createdAt)}</span>
+                      <p className="font-medium text-foreground">{actorName}</p>
+                      <span className="text-xs text-muted-foreground">{getRelativeTime(log.createdAt)}</span>
                     </div>
-                    <p className="mt-1 text-sm text-[#475569]">{log.description}</p>
-                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-[#64748B]">
-                      <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 capitalize">
+                    <p className="mt-1 text-sm text-muted-foreground">{log.description}</p>
+                    <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                      <span className="rounded-full bg-background px-2.5 py-1 capitalize">
                         {log.action.replace(/_/g, " ").toLowerCase()}
                       </span>
-                      <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1">{log.module || "-"}</span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#F8FAFC] px-2.5 py-1">
+                      <span className="rounded-full bg-background px-2.5 py-1">{log.module || "-"}</span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1">
                         {device === "Mobile" ? <Smartphone size={12} /> : <Monitor size={12} />}
                         {device}
                       </span>
-                      <span className="rounded-full bg-[#F8FAFC] px-2.5 py-1 font-mono">{log.ipAddress || "-"}</span>
+                      <span className="rounded-full bg-background px-2.5 py-1 font-mono">{log.ipAddress || "-"}</span>
                     </div>
                   </div>
                 </div>
@@ -2186,16 +2186,16 @@ const ActivityLogSection = ({
             );
           })}
           {filteredLogs.length === 0 && (
-            <div className="rounded-md border border-[rgba(15,23,42,0.06)] bg-white py-10 text-center text-[#94A3B8]">
+            <div className="rounded-card border border-border bg-card py-10 text-center text-muted-foreground">
               No activity found for the selected filter.
             </div>
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
+        <div className="overflow-hidden rounded-card border border-border bg-card">
           <Table>
             <TableHeader>
-              <TableRow className="bg-[#F8FAFC]">
+              <TableRow className="bg-background">
                 <TableHead>User</TableHead>
                 <TableHead>Action</TableHead>
                 <TableHead>Module</TableHead>
@@ -2211,7 +2211,7 @@ const ActivityLogSection = ({
                 const device = parseDevice(log.userAgent);
                 const actorName = resolveAuditActorName(log, user);
                 return (
-                  <TableRow key={log.id} className="hover:bg-[#F8FAFC]">
+                  <TableRow key={log.id} className="hover:bg-background">
                     <TableCell>
                       <div className="flex items-center gap-3">
                         {user?.avatarUrl ? (
@@ -2221,47 +2221,47 @@ const ActivityLogSection = ({
                             className="h-8 w-8 rounded-md object-cover"
                           />
                         ) : (
-                          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#F1F5F9] text-xs font-bold text-[#0F172A]">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-subtle text-xs font-bold text-foreground">
                             {getInitials(actorName)}
                           </div>
                         )}
-                        <span className="font-medium text-[#0F172A]">
+                        <span className="font-medium text-foreground">
                           {actorName}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        {log.action === "LOGIN" && <LogIn size={16} className="text-green-500" />}
-                        {log.action === "LOGOUT" && <LogOut size={16} className="text-[#64748B]" />}
-                        {!["LOGIN", "LOGOUT"].includes(log.action) && <Activity size={16} className="text-[#475569]" />}
-                        <span className="text-sm capitalize text-[#475569]">{log.action.replace(/_/g, " ").toLowerCase()}</span>
+                        {log.action === "LOGIN" && <LogIn size={16} className="text-success" />}
+                        {log.action === "LOGOUT" && <LogOut size={16} className="text-muted-foreground" />}
+                        {!["LOGIN", "LOGOUT"].includes(log.action) && <Activity size={16} className="text-muted-foreground" />}
+                        <span className="text-sm capitalize text-muted-foreground">{log.action.replace(/_/g, " ").toLowerCase()}</span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-[#475569]">{log.module || "-"}</span>
+                      <span className="text-sm text-muted-foreground">{log.module || "-"}</span>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-[#94A3B8]">{log.description}</span>
+                      <span className="text-sm text-muted-foreground">{log.description}</span>
                     </TableCell>
                     <TableCell>
-                      <span className="inline-flex items-center gap-1 text-sm text-[#94A3B8]">
+                      <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
                         {device === "Mobile" ? <Smartphone size={14} /> : <Monitor size={14} />}
                         {device}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="font-mono text-sm text-[#475569]">{log.ipAddress || "-"}</span>
+                      <span className="font-mono text-sm text-muted-foreground">{log.ipAddress || "-"}</span>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-[#94A3B8]">{getRelativeTime(log.createdAt)}</span>
+                      <span className="text-sm text-muted-foreground">{getRelativeTime(log.createdAt)}</span>
                     </TableCell>
                   </TableRow>
                 );
               })}
               {filteredLogs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-[#94A3B8]">
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                     No activity found for the selected filter.
                   </TableCell>
                 </TableRow>
@@ -2930,9 +2930,9 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-full">
       <main className="flex-1 transition-all duration-300">
-        <header className="crm-module-header sticky top-0 z-30 border-b border-[rgba(15,23,42,0.06)] bg-white/80 backdrop-blur-md">
+        <header className="crm-module-header sticky top-0 z-30 border-b border-border bg-card backdrop-blur-md">
           <div className="px-6 py-4">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
@@ -2963,20 +2963,20 @@ export default function UsersPage() {
                 )}
 
                 <NotificationBell
-                  buttonClassName="border-0 bg-white/5 p-2.5 hover:bg-slate-200"
-                  iconClassName="text-[#475569]"
+                  buttonClassName="border-0 bg-subtle p-2.5 hover:bg-border"
+                  iconClassName="text-muted-foreground"
                   iconSize={20}
                 />
 
-                <div className="flex items-center gap-3 border-l border-[rgba(15,23,42,0.06)] pl-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#F1F5F9] font-bold text-[#0F172A]">
+                <div className="flex items-center gap-3 border-l border-border pl-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-md bg-subtle font-bold text-foreground">
                     SA
                   </div>
                   <div className="hidden sm:block">
-                    <p className="text-sm font-semibold text-[#0F172A]">SAdmin</p>
-                    <p className="text-xs text-[#94A3B8]">Administrator</p>
+                    <p className="text-sm font-semibold text-foreground">SAdmin</p>
+                    <p className="text-xs text-muted-foreground">Administrator</p>
                   </div>
-                  <ChevronDown size={16} className="text-[#475569]" />
+                  <ChevronDown size={16} className="text-muted-foreground" />
                 </div>
               </div>
             </div>
@@ -2996,8 +2996,8 @@ export default function UsersPage() {
                   className={cn(
                     "flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-all",
                     activeTab === tab.id
-                      ? "border-[#22D3EE] text-[#0891B2]"
-                      : "border-transparent text-[#94A3B8] hover:text-[#475569]",
+                      ? "border-primary text-primary"
+                      : "border-transparent text-muted-foreground hover:text-muted-foreground",
                   )}
                 >
                   <tab.icon size={16} />
@@ -3018,23 +3018,23 @@ export default function UsersPage() {
                 <StatCard title="Pending Invites" value={stats.pendingUsers} icon={Clock} color="gold" delay={0.24} />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-card p-4">
                 <div className="flex flex-wrap items-center gap-3">
                   {canBulkManageUsers && (
                     <Checkbox
                       checked={allVisibleSelected}
                       onCheckedChange={handleSelectAll}
-                      className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+                      className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                     />
                   )}
 
                   <div className="relative w-full sm:w-auto">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={searchTerm}
                       onChange={(event) => setSearchTerm(event.target.value)}
                       placeholder="Search users..."
-                      className="h-10 w-full rounded-md border-[rgba(15,23,42,0.06)] pl-9 focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 sm:w-64"
+                      className="h-10 w-full rounded-md border-border pl-9 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-64"
                     />
                   </div>
 
@@ -3044,13 +3044,13 @@ export default function UsersPage() {
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.95 }}
-                        className="flex items-center gap-2 rounded-md bg-[#0891B2]/10 px-3 py-1.5"
+                        className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-1.5"
                       >
-                        <span className="text-sm font-medium text-[#0891B2]">{selectedUsers.length} selected</span>
-                        <div className="h-4 w-px bg-[#0891B2]/30" />
+                        <span className="text-sm font-medium text-primary">{selectedUsers.length} selected</span>
+                        <div className="h-4 w-px bg-primary/30" />
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-7 rounded-md text-[#0891B2]">
+                            <Button variant="ghost" size="sm" className="h-7 rounded-md text-primary">
                               Actions <ChevronDown size={14} className="ml-1" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -3073,15 +3073,15 @@ export default function UsersPage() {
                             )}
                             {canManageUserStatus && canDeleteUsers && <DropdownMenuSeparator />}
                             {canDeleteUsers && (
-                              <DropdownMenuItem onClick={() => handleBulkAction("delete")} className="rounded-md text-red-600 focus:text-red-600">
+                              <DropdownMenuItem onClick={() => handleBulkAction("delete")} className="rounded-md text-destructive focus:text-destructive">
                                 <Trash2 size={14} className="mr-2" />
                                 Delete
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        <button onClick={() => setSelectedUsers([])} className="rounded-md p-1 hover:bg-[#0891B2]/20">
-                          <X size={14} className="text-[#0891B2]" />
+                        <button onClick={() => setSelectedUsers([])} className="rounded-md p-1 hover:bg-primary/20">
+                          <X size={14} className="text-primary" />
                         </button>
                       </motion.div>
                     )}
@@ -3090,7 +3090,7 @@ export default function UsersPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Select value={filterRole} onValueChange={setFilterRole}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-[rgba(15,23,42,0.06)] sm:w-36">
+                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-36">
                       <SelectValue placeholder="Role" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3104,7 +3104,7 @@ export default function UsersPage() {
                   </Select>
 
                   <Select value={filterStatus} onValueChange={setFilterStatus}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-[rgba(15,23,42,0.06)] sm:w-36">
+                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-36">
                       <SelectValue placeholder="Status" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3118,7 +3118,7 @@ export default function UsersPage() {
                   </Select>
 
                   <Select value={filterDepartment} onValueChange={setFilterDepartment}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-[rgba(15,23,42,0.06)] sm:w-44">
+                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-44">
                       <SelectValue placeholder="Department" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3131,12 +3131,12 @@ export default function UsersPage() {
                     </SelectContent>
                   </Select>
 
-                  <div className="hidden items-center rounded-md bg-[#F8FAFC] p-1 sm:flex">
+                  <div className="hidden items-center rounded-md bg-background p-1 sm:flex">
                     <button
                       onClick={() => setViewMode("grid")}
                       className={cn(
                         "rounded-md p-2 transition-all",
-                        viewMode === "grid" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#94A3B8] hover:text-[#475569]",
+                        viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground",
                       )}
                     >
                       <LayoutGrid size={18} />
@@ -3145,14 +3145,14 @@ export default function UsersPage() {
                       onClick={() => setViewMode("list")}
                       className={cn(
                         "rounded-md p-2 transition-all",
-                        viewMode === "list" ? "bg-white text-[#0891B2] shadow-sm" : "text-[#94A3B8] hover:text-[#475569]",
+                        viewMode === "list" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground",
                       )}
                     >
                       <List size={18} />
                     </button>
                   </div>
 
-                  <Button variant="outline" onClick={() => void loadPageData()} className="rounded-md border-[rgba(15,23,42,0.06)]">
+                  <Button variant="outline" onClick={() => void loadPageData()} className="rounded-md border-border">
                     <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
                   </Button>
                 </div>
@@ -3160,7 +3160,7 @@ export default function UsersPage() {
 
               {loading ? (
                 <div className="flex items-center justify-center py-20">
-                  <RefreshCw size={32} className="animate-spin text-[#0891B2]" />
+                  <RefreshCw size={32} className="animate-spin text-primary" />
                 </div>
               ) : isMobile || viewMode === "grid" ? (
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -3189,16 +3189,16 @@ export default function UsersPage() {
                   </AnimatePresence>
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-md border border-[rgba(15,23,42,0.06)] bg-white">
+                <div className="overflow-hidden rounded-card border border-border bg-card">
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-[#F8FAFC]">
+                      <TableRow className="bg-background">
                         {canBulkManageUsers && (
                           <TableHead className="w-12">
                             <Checkbox
                               checked={allVisibleSelected}
                               onCheckedChange={handleSelectAll}
-                              className="border-[#22D3EE] data-[state=checked]:border-[#22D3EE] data-[state=checked]:bg-[#0891B2]"
+                              className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                             />
                           </TableHead>
                         )}
@@ -3239,17 +3239,17 @@ export default function UsersPage() {
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center rounded-md border border-[rgba(15,23,42,0.06)] bg-white py-20"
+                  className="flex flex-col items-center justify-center rounded-card border border-border bg-card py-20"
                 >
-                  <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-md bg-[#F8FAFC]">
-                    <Users size={40} className="text-[#475569]" />
+                  <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-md bg-background">
+                    <Users size={40} className="text-muted-foreground" />
                   </div>
-                  <h3 className="mb-2 text-lg font-semibold text-[#0F172A]">No users found</h3>
-                  <p className="mb-6 text-center text-[#94A3B8]">
+                  <h3 className="mb-2 text-lg font-semibold text-foreground">No users found</h3>
+                  <p className="mb-6 text-center text-muted-foreground">
                     {searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
                   </p>
                   {canInviteUsers && (
-                    <Button onClick={handleCreateUser} className="rounded-md bg-[#0891B2] text-white hover:bg-[#0891B2]/90">
+                    <Button onClick={handleCreateUser} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
                       <UserPlus size={16} className="mr-2" />
                       Add User
                     </Button>
@@ -3336,7 +3336,7 @@ export default function UsersPage() {
             }
           }}
           size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-[#0891B2] text-white shadow-lg hover:bg-[#0891B2]/90 sm:hidden"
+          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
           aria-label="Create Team Item"
         >
           <Plus size={20} />
@@ -3421,7 +3421,7 @@ export default function UsersPage() {
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-[#0F172A]">
+            <AlertDialogTitle className="text-foreground">
               Delete {deleteTarget?.type ? `${deleteTarget.type.charAt(0).toUpperCase()}${deleteTarget.type.slice(1)}` : "Item"}?
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -3430,7 +3430,7 @@ export default function UsersPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void confirmDelete()} className="rounded-md bg-red-500 text-white hover:bg-red-600">
+            <AlertDialogAction onClick={() => void confirmDelete()} className="rounded-md bg-destructive text-destructive-foreground hover:bg-destructive">
               <Trash2 size={16} className="mr-2" />
               Delete
             </AlertDialogAction>

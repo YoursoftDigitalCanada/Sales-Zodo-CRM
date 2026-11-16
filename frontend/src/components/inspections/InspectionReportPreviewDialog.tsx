@@ -37,14 +37,14 @@ const InspectionReportPreviewDialog = ({
           <DialogDescription>{subtitle || fileName}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 border-b border-gray-200 bg-[#F8FAFC] px-4 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between sm:pr-16">
+        <div className="flex flex-col gap-3 border-b border-border bg-background px-4 py-4 pr-14 sm:flex-row sm:items-center sm:justify-between sm:pr-16">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-[#1E40AF]/10">
-              <FileText size={20} className="text-[#1E40AF]" />
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-info/10">
+              <FileText size={20} className="text-info" />
             </div>
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-semibold text-[#0F172A] sm:text-base">{title}</h3>
-              <p className="truncate text-xs text-[#64748B]">
+              <h3 className="truncate text-sm font-semibold text-foreground sm:text-base">{title}</h3>
+              <p className="truncate text-xs text-muted-foreground">
                 {subtitle || fileName}
               </p>
             </div>
@@ -54,7 +54,7 @@ const InspectionReportPreviewDialog = ({
             type="button"
             variant="outline"
             size="sm"
-            className="w-full rounded-lg border-gray-200 sm:w-auto"
+            className="w-full rounded-lg border-border sm:w-auto"
             onClick={onDownload}
             disabled={!pdfUrl || loading}
           >
@@ -65,26 +65,26 @@ const InspectionReportPreviewDialog = ({
 
         <div className="overflow-auto p-4" style={{ maxHeight: "calc(95vh - 84px)" }}>
           {loading ? (
-            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-gray-200 bg-white">
-              <Loader2 size={32} className="animate-spin text-[#1E40AF]" />
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-card">
+              <Loader2 size={32} className="animate-spin text-info" />
               <div className="text-center">
-                <p className="text-sm font-medium text-[#0F172A]">Generating inspection PDF</p>
-                <p className="text-xs text-[#64748B]">We&apos;re building the report and opening it here for review.</p>
+                <p className="text-sm font-medium text-foreground">Generating inspection PDF</p>
+                <p className="text-xs text-muted-foreground">We&apos;re building the report and opening it here for review.</p>
               </div>
             </div>
           ) : pdfUrl ? (
             <iframe
               src={pdfUrl}
               title={fileName}
-              className="w-full rounded-lg border border-gray-200 bg-white"
+              className="w-full rounded-card border border-border bg-card"
               style={{ height: "78vh" }}
             />
           ) : (
-            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-gray-200 bg-white px-6 text-center">
-              <FileText size={36} className="text-[#94A3B8]" />
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-border bg-card px-6 text-center">
+              <FileText size={36} className="text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium text-[#0F172A]">Preview unavailable</p>
-                <p className="text-xs text-[#64748B]">Try generating the inspection report again.</p>
+                <p className="text-sm font-medium text-foreground">Preview unavailable</p>
+                <p className="text-xs text-muted-foreground">Try generating the inspection report again.</p>
               </div>
             </div>
           )}

@@ -182,96 +182,96 @@ export default function PublicContractSign() {
       : "/assets/zodo-logo-dark.svg";
   const money = view?.contract.showValue !== false && view && new Intl.NumberFormat("en-CA", { style: "currency", currency: view.contract.currency || "CAD" }).format(view.contract.value);
 
-  return <main className="min-h-screen bg-[#eef3f5] text-[#192a33]">
+  return <main className="min-h-screen bg-sunken text-foreground">
     <div className="h-1.5 w-full bg-[linear-gradient(to_right,#50abd7_0_25%,#7cb447_25%_50%,#ed862f_50%_75%,#f5c444_75%_100%)]" />
-    <header className="border-b border-[#d7e1e5] bg-white">
+    <header className="border-b border-border bg-card">
       <div className="mx-auto flex min-h-20 max-w-[1500px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-7">
         <div className="flex min-w-0 items-center gap-4">
           <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-11 max-w-36 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />
-          <div className="min-w-0 border-l border-[#dce5e7] pl-4"><p className="truncate text-sm font-semibold">{view?.company.name || "Contract signing"}</p><p className="text-xs text-[#657781]">Secure document review</p></div>
+          <div className="min-w-0 border-l border-border pl-4"><p className="truncate text-sm font-semibold">{view?.company.name || "Contract signing"}</p><p className="text-xs text-muted-foreground">Secure document review</p></div>
         </div>
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[#52646f]"><LockKeyhole className="h-4 w-4 text-[#4f8b38]" />Private signing link</div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-success" />Private signing link</div>
       </div>
     </header>
 
-    {loading && <div className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-20 text-sm text-[#52646f]"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
-    {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-red-200 bg-white p-6 text-red-700">{error}</div>}
+    {loading && <div className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-20 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
+    {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-destructive bg-card p-6 text-destructive">{error}</div>}
     {view && <div className="mx-auto max-w-[1500px] px-0 pb-12 sm:px-5 sm:pt-5">
-      <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-[#d7e1e5] bg-white sm:border xl:grid-cols-[340px_minmax(0,1fr)_340px]">
-        <section className="min-w-0 border-b border-[#e2e9ec] bg-white px-4 py-4 sm:px-6 xl:border-b-0 xl:border-r xl:py-6">
-            <p className="text-xs font-semibold uppercase text-[#377fa8]">{view.contract.contractNumber}</p>
+      <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-border bg-card sm:border xl:grid-cols-[340px_minmax(0,1fr)_340px]">
+        <section className="min-w-0 border-b border-border bg-card px-4 py-4 sm:px-6 xl:border-b-0 xl:border-r xl:py-6">
+            <p className="text-xs font-semibold uppercase text-info">{view.contract.contractNumber}</p>
             <h1 className="mt-1 break-words text-xl font-semibold sm:text-2xl">{view.contract.title}</h1>
-            <p className="mt-1 text-sm text-[#52646f]">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
         </section>
-        <div id="contract-pdf" className="min-w-0">{view.declinedAt ? <div className="flex min-h-72 items-center justify-center bg-[#f5f7f8] px-6 text-center text-sm text-[#52646f]">This signing request has ended. The document remains in the contract record.</div> : <ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
+        <div id="contract-pdf" className="min-w-0">{view.declinedAt ? <div className="flex min-h-72 items-center justify-center bg-subtle px-6 text-center text-sm text-muted-foreground">This signing request has ended. The document remains in the contract record.</div> : <ContractSigningPdfViewer url={`${baseUrl}/pdf`} placement={view.canSign ? placement : null} signaturePreview={view.canSign ? signaturePreview : null}
             onPlace={view.canSign ? setPlacement : () => {}} activeTool={activeTool} datePlacement={view.canSign ? datePlacement : null} datePreview={view.canSign ? datePreview : null}
             onPlaceDate={view.canSign ? setDatePlacement : () => {}} onReady={onPdfReady} version={pdfVersion} />}</div>
 
-        <aside className="min-w-0 border-t border-[#d7e1e5] bg-white xl:border-l xl:border-t-0">
+        <aside className="min-w-0 border-t border-border bg-card xl:border-l xl:border-t-0">
           <div className="p-5 sm:p-6 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto">
-            <div aria-label="Signing progress" className="mb-6 grid grid-cols-2 gap-2 border-b border-[#e2e9ec] pb-5 text-xs font-medium">
-              <div className={view.customerSignedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
-              <div className={view.signedAt ? "text-[#4f8b38]" : "text-[#657781]"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
+            <div aria-label="Signing progress" className="mb-6 grid grid-cols-2 gap-2 border-b border-border pb-5 text-xs font-medium">
+              <div className={view.customerSignedAt ? "text-success" : "text-muted-foreground"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
+              <div className={view.signedAt ? "text-success" : "text-muted-foreground"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
             </div>
             {view.declinedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-700"><X className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive text-destructive"><X className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract declined</h2>
-              <p className="mt-2 text-sm leading-6 text-[#52646f]">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
-              {view.declineReason && <p className="mt-3 break-words text-sm text-[#52646f]">Reason: {view.declineReason}</p>}
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
+              {view.declineReason && <p className="mt-3 break-words text-sm text-muted-foreground">Reason: {view.declineReason}</p>}
             </div> : view.signedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf6e9] text-[#4f8b38]"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract fully signed</h2>
-              <p className="mt-2 text-sm leading-6 text-[#52646f]">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
               <Button variant="outline" className="mt-6 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Download signed PDF</a></Button>
             </div> : view.role === "customer" && view.customerSignedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#edf6e9] text-[#4f8b38]"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">You have signed</h2>
-              <p className="mt-2 text-sm leading-6 text-[#52646f]">Your signature was recorded on {new Date(view.customerSignedAt).toLocaleString("en-CA")}. Waiting for {view.company.name} to sign. The final PDF will be available after both parties sign.</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Your signature was recorded on {new Date(view.customerSignedAt).toLocaleString("en-CA")}. Waiting for {view.company.name} to sign. The final PDF will be available after both parties sign.</p>
             </div> : view.canSign ? <>
-              <div className="flex items-start gap-3"><FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-[#377fa8]" /><div><h2 className="text-lg font-semibold">{view.role === "owner" ? "Company signature" : "Review and sign"}</h2><p className="mt-1 text-sm leading-6 text-[#52646f]">{view.role === "owner" ? "The customer has signed. Review their signed PDF, then add your signature." : "Review the PDF, create your signature, then choose where it belongs."}</p></div></div>
-              <p className="mt-3 text-xs text-[#657781]">This link expires {formatDate(view.expiresAt)}.</p>
+              <div className="flex items-start gap-3"><FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-info" /><div><h2 className="text-lg font-semibold">{view.role === "owner" ? "Company signature" : "Review and sign"}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{view.role === "owner" ? "The customer has signed. Review their signed PDF, then add your signature." : "Review the PDF, create your signature, then choose where it belongs."}</p></div></div>
+              <p className="mt-3 text-xs text-muted-foreground">This link expires {formatDate(view.expiresAt)}.</p>
               <div className="mt-6 space-y-2"><label htmlFor="signer-name" className="text-sm font-medium">Full legal name</label><Input id="signer-name" autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name as it appears on the agreement" /></div>
-              <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Your signature</p>
+              <div className="mt-6 border-t border-border pt-5"><p className="text-sm font-medium">Your signature</p>
                 <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Signature method">
-                  <Button type="button" variant={signatureMode === "DRAWN" ? "default" : "outline"} className={signatureMode === "DRAWN" ? "bg-[#377fa8] hover:bg-[#2a688c]" : ""} onClick={() => { setSignatureMode("DRAWN"); setPlacement(null); }}><PenLine className="mr-2 h-4 w-4" />Draw</Button>
-                  <Button type="button" variant={signatureMode === "TYPED" ? "default" : "outline"} className={signatureMode === "TYPED" ? "bg-[#377fa8] hover:bg-[#2a688c]" : ""} onClick={() => { setSignatureMode("TYPED"); setPlacement(null); }}><Type className="mr-2 h-4 w-4" />Type</Button>
+                  <Button type="button" variant={signatureMode === "DRAWN" ? "default" : "outline"} className={signatureMode === "DRAWN" ? "bg-info hover:bg-info" : ""} onClick={() => { setSignatureMode("DRAWN"); setPlacement(null); }}><PenLine className="mr-2 h-4 w-4" />Draw</Button>
+                  <Button type="button" variant={signatureMode === "TYPED" ? "default" : "outline"} className={signatureMode === "TYPED" ? "bg-info hover:bg-info" : ""} onClick={() => { setSignatureMode("TYPED"); setPlacement(null); }}><Type className="mr-2 h-4 w-4" />Type</Button>
                 </div>
                 {signatureMode === "DRAWN" ? <div className="mt-4"><ContractSignaturePad onChange={(dataUrl) => { setDrawnSignature(dataUrl); setPlacement(null); }} /></div>
-                  : <div className="mt-4 flex min-h-28 items-center justify-center border border-[#cbd7db] bg-[#fbfcfd] px-3 font-serif text-2xl italic text-[#192a33]">{name.trim() || "Your name appears here"}</div>}
+                  : <div className="mt-4 flex min-h-28 items-center justify-center border border-border bg-subtle px-3 font-serif text-2xl italic text-foreground">{name.trim() || "Your name appears here"}</div>}
               </div>
-              <div className="mt-6 border-t border-[#e2e9ec] pt-5"><p className="text-sm font-medium">Place on document</p>
-                <p className="mt-1 text-sm leading-6 text-[#52646f]">{placement ? `Placed on page ${placement.page}. Drag to move it or use the corner handle to resize it.` : "Click a location on any PDF page to place your signature."}</p>
+              <div className="mt-6 border-t border-border pt-5"><p className="text-sm font-medium">Place on document</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">{placement ? `Placed on page ${placement.page}. Drag to move it or use the corner handle to resize it.` : "Click a location on any PDF page to place your signature."}</p>
                 {signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setActiveTool("signature"); document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Move className="mr-2 h-4 w-4" />{placement ? `Move signature on page ${placement.page}` : "Choose position"}</Button>}
-                {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#4f8b38]"><Check className="h-4 w-4" />Signature position selected</div>}
+                {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-success"><Check className="h-4 w-4" />Signature position selected</div>}
                 {placement && <div className="mt-4 space-y-3">
-                  <label className="block text-xs font-medium text-[#52646f]" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
+                  <label className="block text-xs font-medium text-muted-foreground" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
                   <input id="signature-width" type="range" min="12" max={Math.floor(Math.min(0.8, 1 - placement.x) * 100)} step="1" value={Math.round(placement.width * 100)}
                     onChange={(event) => setPlacement((current) => current && { ...current, width: Math.min(Number(event.target.value) / 100, 1 - current.x) })}
-                    className="w-full accent-[#377fa8]" />
-                  <label className="block text-xs font-medium text-[#52646f]" htmlFor="signature-height">Height <span className="float-right tabular-nums">{Math.round(placement.height * 100)}%</span></label>
+                    className="w-full accent-info" />
+                  <label className="block text-xs font-medium text-muted-foreground" htmlFor="signature-height">Height <span className="float-right tabular-nums">{Math.round(placement.height * 100)}%</span></label>
                   <input id="signature-height" type="range" min="4" max={Math.floor(Math.min(0.4, 1 - placement.y) * 100)} step="1" value={Math.round(placement.height * 100)}
                     onChange={(event) => setPlacement((current) => current && { ...current, height: Math.min(Number(event.target.value) / 100, 1 - current.y) })}
-                    className="w-full accent-[#377fa8]" />
+                    className="w-full accent-info" />
                 </div>}
               </div>
-              <div className="mt-6 border-t border-[#e2e9ec] pt-5">
+              <div className="mt-6 border-t border-border pt-5">
                 <p className="text-sm font-medium">Date on document</p>
                 {datePreview ? <>
-                  <output aria-label="Current signing date" className="mt-3 block border border-[#cbd7db] bg-[#fbfcfd] px-3 py-2 text-sm font-medium">{datePreview}</output>
+                  <output aria-label="Current signing date" className="mt-3 block border border-border bg-subtle px-3 py-2 text-sm font-medium">{datePreview}</output>
                   <button type="button" role="switch" aria-checked={includeTime} onClick={() => setIncludeTime((current) => !current)} className="mt-3 flex w-full items-center justify-between text-left text-sm">
-                    <span>Include time</span><span aria-hidden="true" className={`flex h-5 w-9 items-center rounded-full p-0.5 ${includeTime ? "bg-[#377fa8]" : "bg-[#a9b8be]"}`}><span className={`h-4 w-4 rounded-full bg-white transition-transform ${includeTime ? "translate-x-4" : ""}`} /></span>
+                    <span>Include time</span><span aria-hidden="true" className={`flex h-5 w-9 items-center rounded-full p-0.5 ${includeTime ? "bg-info" : "bg-muted-foreground"}`}><span className={`h-4 w-4 rounded-full bg-card transition-transform ${includeTime ? "translate-x-4" : ""}`} /></span>
                   </button>
-                  <p className="mt-2 text-xs text-[#657781]">The final date and time are recorded when you sign.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">The final date and time are recorded when you sign.</p>
                   <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setActiveTool("date"); document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Move className="mr-2 h-4 w-4" />{datePlacement ? `Move date on page ${datePlacement.page}` : "Place date on PDF"}</Button>
                   <Button type="button" variant="ghost" className="mt-2 w-full" onClick={() => { setDatePreviewAt(null); setDatePlacement(null); setActiveTool("signature"); }}><X className="mr-2 h-4 w-4" />Remove date</Button>
                 </> : <Button type="button" variant="outline" disabled={dateBusy} className="mt-3 w-full" onClick={addCurrentDate}>{dateBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarDays className="mr-2 h-4 w-4" />}Add current date</Button>}
               </div>
-              <label className="mt-6 flex items-start gap-3 border-t border-[#e2e9ec] pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-[#377fa8]" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
-              {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
-              <Button type="button" onClick={sign} disabled={!canSubmit} className="mt-5 h-11 w-full bg-[#377fa8] text-white hover:bg-[#2a688c]">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
+              <label className="mt-6 flex items-start gap-3 border-t border-border pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-info" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
+              {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
+              <Button type="button" onClick={sign} disabled={!canSubmit} className="mt-5 h-11 w-full bg-info text-white hover:bg-info">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
               <Button variant="ghost" className="mt-2 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />{view.role === "owner" ? "Open customer-signed PDF" : "Open original PDF"}</a></Button>
-            </> : <div className="py-8 text-sm text-[#52646f]">This contract is being processed. Please refresh in a moment.</div>}
-            {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
+            </> : <div className="py-8 text-sm text-muted-foreground">This contract is being processed. Please refresh in a moment.</div>}
+            {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-destructive text-destructive hover:bg-destructive hover:text-destructive"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
           </div>
         </aside>
       </div>
@@ -280,7 +280,7 @@ export default function PublicContractSign() {
       <DialogContent>
         <DialogHeader><DialogTitle>Stop this signing request?</DialogTitle><DialogDescription>Declining ends this signing request for both parties. Any signature already recorded will stay in the contract history.</DialogDescription></DialogHeader>
         <div className="space-y-2"><label htmlFor="decline-reason" className="text-sm font-medium">Reason (optional)</label><Textarea id="decline-reason" maxLength={1000} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Tell the other party why you are declining" /></div>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" disabled={submitting} onClick={() => setDeclineOpen(false)}>Keep reviewing</Button><Button type="button" variant="destructive" disabled={submitting} onClick={decline}>{submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
       </DialogContent>
     </Dialog>

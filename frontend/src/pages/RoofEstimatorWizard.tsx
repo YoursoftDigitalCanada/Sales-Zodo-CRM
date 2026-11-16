@@ -347,8 +347,8 @@ const MOBILE_PAGE_BOTTOM_PADDING = "calc(132px + var(--mobile-browser-bottom-off
 
 const inputBaseStyle: React.CSSProperties = {
   width: "100%", borderRadius: 8,
-  border: "1px solid #CBD5E1", fontSize: 13, outline: "none",
-  background: "#fff", color: "#0F172A", transition: "border-color .15s",
+  border: "1px solid hsl(var(--border))", fontSize: 13, outline: "none",
+  background: "#fff", color: "hsl(var(--foreground))", transition: "border-color .15s",
   boxSizing: "border-box",
 };
 
@@ -396,9 +396,9 @@ const responsiveInlineBetween = (isCompact: boolean): React.CSSProperties => ({
 function Field({ label, children, hint, compact }: { label: string; children: React.ReactNode; hint?: string; compact?: boolean }) {
   return (
     <div style={{ marginBottom: compact ? 10 : 16 }}>
-      <label style={{ display: "block", fontSize: compact ? 11 : 12, fontWeight: 600, color: "#475569", marginBottom: compact ? 3 : 5 }}>{label}</label>
+      <label style={{ display: "block", fontSize: compact ? 11 : 12, fontWeight: 600, color: "hsl(var(--muted-foreground))", marginBottom: compact ? 3 : 5 }}>{label}</label>
       {children}
-      {hint && <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 3 }}>{hint}</div>}
+      {hint && <div style={{ fontSize: 11, color: "hsl(var(--muted-foreground))", marginTop: 3 }}>{hint}</div>}
     </div>
   );
 }
@@ -408,7 +408,7 @@ function NumberInput({ value, onChange, prefix, suffix, ...rest }: {
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   return (
     <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-      {prefix && <span style={{ position: "absolute", left: 12, color: "#94A3B8", fontSize: 13, pointerEvents: "none" }}>{prefix}</span>}
+      {prefix && <span style={{ position: "absolute", left: 12, color: "hsl(var(--muted-foreground))", fontSize: 13, pointerEvents: "none" }}>{prefix}</span>}
       <input
         type="number"
         value={value || ""}
@@ -416,7 +416,7 @@ function NumberInput({ value, onChange, prefix, suffix, ...rest }: {
         style={{ ...inputStyle, paddingLeft: prefix ? 28 : 14, paddingRight: suffix ? 36 : 14 }}
         {...rest}
       />
-      {suffix && <span style={{ position: "absolute", right: 12, color: "#94A3B8", fontSize: 12, pointerEvents: "none" }}>{suffix}</span>}
+      {suffix && <span style={{ position: "absolute", right: 12, color: "hsl(var(--muted-foreground))", fontSize: 12, pointerEvents: "none" }}>{suffix}</span>}
     </div>
   );
 }
@@ -435,8 +435,8 @@ function StepIndicator({ current }: { current: number }) {
               <div style={{
                 width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
                 fontWeight: 700, fontSize: 14,
-                background: done ? "#10B981" : active ? "linear-gradient(135deg,#6637F4,#5429D9)" : "#F1F5F9",
-                color: done || active ? "#fff" : "#94A3B8",
+                background: done ? "hsl(var(--success))" : active ? "linear-gradient(135deg,hsl(var(--primary)),hsl(var(--primary)))" : "hsl(var(--sunken))",
+                color: done || active ? "#fff" : "hsl(var(--muted-foreground))",
                 boxShadow: active ? "0 2px 12px rgba(102,55,244,.3)" : "none",
                 transition: "all .3s ease",
               }}>
@@ -446,13 +446,13 @@ function StepIndicator({ current }: { current: number }) {
               </div>
               <span style={{
                 fontSize: 10, fontWeight: 600,
-                color: active ? "#6637F4" : done ? "#10B981" : "#94A3B8",
+                color: active ? "hsl(var(--primary))" : done ? "hsl(var(--success))" : "hsl(var(--muted-foreground))",
               }}>{s.label}</span>
             </div>
             {i < STEPS.length - 1 && (
               <div style={{
                 width: 40, height: 3, borderRadius: 2, margin: "0 4px", marginBottom: 18,
-                background: done ? "#10B981" : "#E2E8F0",
+                background: done ? "hsl(var(--success))" : "hsl(var(--border))",
                 transition: "background .3s ease",
               }} />
             )}
@@ -1577,7 +1577,7 @@ export default function RoofEstimatorWizard() {
       {/* Back to list */}
       <button onClick={() => navigate("/roof-estimator")} style={{
         display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
-        color: "#64748B", fontSize: isMobile ? 12 : 13, fontWeight: 500, cursor: "pointer", marginBottom: isMobile ? 10 : 16,
+        color: "hsl(var(--muted-foreground))", fontSize: isMobile ? 12 : 13, fontWeight: 500, cursor: "pointer", marginBottom: isMobile ? 10 : 16,
         padding: 0,
       }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>
@@ -1590,7 +1590,7 @@ export default function RoofEstimatorWizard() {
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 6,
               padding: "6px 12px", borderRadius: 999, background: "rgba(15,23,42,.04)",
-              border: "1px solid #E2E8F0", color: "#334155", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em",
+              border: "1px solid hsl(var(--border))", color: "hsl(var(--foreground))", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em",
             }}>
               {estimateId ? "Editing Estimate" : "EagleView Sandbox Workspace"}
             </span>
@@ -1598,18 +1598,18 @@ export default function RoofEstimatorWizard() {
               <span style={{
                 display: "inline-flex", alignItems: "center", gap: 6,
                 padding: "6px 12px", borderRadius: 999, background: "rgba(16,185,129,.08)",
-                border: "1px solid rgba(16,185,129,.15)", color: "#047857", fontSize: 11, fontWeight: 700,
+                border: "1px solid rgba(16,185,129,.15)", color: "hsl(var(--success))", fontSize: 11, fontWeight: 700,
               }}>
                 EagleView Connected
               </span>
             )}
           </div>
 
-          <h1 style={{ fontSize: isMobile ? 20 : 28, fontWeight: 900, color: "#0F172A", marginBottom: isMobile ? 4 : 6, letterSpacing: "-0.03em" }}>
+          <h1 style={{ fontSize: isMobile ? 20 : 28, fontWeight: 900, color: "hsl(var(--foreground))", marginBottom: isMobile ? 4 : 6, letterSpacing: "-0.03em" }}>
             {estimateId ? "Edit Estimate" : "Create Estimate"}
           </h1>
           {!isMobile && (
-          <p style={{ color: "#64748B", fontSize: 14, maxWidth: 760, lineHeight: 1.6, marginBottom: 14 }}>
+          <p style={{ color: "hsl(var(--muted-foreground))", fontSize: 14, maxWidth: 760, lineHeight: 1.6, marginBottom: 14 }}>
             Capture contact details, pull EagleView roof measurements, price the job, and generate the estimate from one cleaner workspace.
           </p>
           )}
@@ -1628,13 +1628,13 @@ export default function RoofEstimatorWizard() {
             ].map((chip) => (
               <div key={chip.label} style={{
                 padding: isMobile ? "7px 10px" : "10px 12px", borderRadius: isMobile ? 10 : 12, background: "#fff",
-                border: "1px solid #E2E8F0", boxShadow: "0 1px 3px rgba(15,23,42,.04)",
+                border: "1px solid hsl(var(--border))", boxShadow: "0 1px 3px rgba(15,23,42,.04)",
                 minWidth: 0,
               }}>
-                <div style={{ fontSize: isMobile ? 9 : 10, color: "#94A3B8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: isMobile ? 2 : 4 }}>
+                <div style={{ fontSize: isMobile ? 9 : 10, color: "hsl(var(--muted-foreground))", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: isMobile ? 2 : 4 }}>
                   {chip.label}
                 </div>
-                <div style={{ fontSize: isMobile ? 12 : 13, color: "#0F172A", fontWeight: 700, overflowWrap: "anywhere" }}>{chip.value}</div>
+                <div style={{ fontSize: isMobile ? 12 : 13, color: "hsl(var(--foreground))", fontWeight: 700, overflowWrap: "anywhere" }}>{chip.value}</div>
               </div>
             ))}
           </div>
@@ -1643,16 +1643,16 @@ export default function RoofEstimatorWizard() {
         {walletBalance !== null && (
           <div style={{
             minWidth: 0, width: isCompact ? "100%" : 280, maxWidth: isCompact ? "100%" : 280, background: "#fff", borderRadius: 16,
-            border: "1px solid #E2E8F0", boxShadow: "0 8px 28px rgba(15,23,42,.06)",
+            border: "1px solid hsl(var(--border))", boxShadow: "0 8px 28px rgba(15,23,42,.06)",
             padding: "16px 18px",
           }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
               Wallet Check
             </div>
-            <div style={{ fontSize: 20, fontWeight: 900, color: walletBalance >= 20 ? "#047857" : "#B91C1C", marginBottom: 4 }}>
+            <div style={{ fontSize: 20, fontWeight: 900, color: walletBalance >= 20 ? "hsl(var(--success))" : "hsl(var(--destructive))", marginBottom: 4 }}>
               ${walletBalance.toFixed(2)}
             </div>
-            <div style={{ fontSize: 12, color: "#64748B", lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", lineHeight: 1.5 }}>
               {walletBalance >= 20 ? "Ready to charge $20.00 when you generate this estimate." : "Add funds before generating the final estimate."}
             </div>
           </div>
@@ -1663,11 +1663,11 @@ export default function RoofEstimatorWizard() {
         <aside className="roof-estimator-nav" style={{
           background: "#fff",
           borderRadius: isMobile ? 14 : 18,
-          border: "1px solid #E2E8F0",
+          border: "1px solid hsl(var(--border))",
           boxShadow: "0 10px 30px rgba(15,23,42,.05)",
           padding: isMobile ? 10 : 16,
         }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 12 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 12 }}>
             Estimator Sections
           </div>
           <div className="roof-estimator-nav-list">
@@ -1678,9 +1678,9 @@ export default function RoofEstimatorWizard() {
                   key={section.id}
                   onClick={() => moveToSection(section.id)}
                   style={{
-                    border: isActive ? "1px solid rgba(102,55,244,.32)" : "1px solid #E2E8F0",
+                    border: isActive ? "1px solid rgba(102,55,244,.32)" : "1px solid hsl(var(--border))",
                     background: isActive ? "linear-gradient(135deg, rgba(102,55,244,.10), rgba(102,55,244,.03))" : "#fff",
-                    color: isActive ? "#4C1D95" : "#334155",
+                    color: isActive ? "hsl(var(--primary))" : "hsl(var(--foreground))",
                     borderRadius: 16,
                     padding: isMobile ? "8px 10px" : "12px 14px",
                     cursor: "pointer",
@@ -1692,23 +1692,23 @@ export default function RoofEstimatorWizard() {
                   <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                     <div style={{
                       width: isMobile ? 30 : 38, height: isMobile ? 30 : 38, borderRadius: isMobile ? 8 : 12,
-                      background: isActive ? "#6637F4" : "#F8FAFC",
-                      color: isActive ? "#fff" : "#64748B",
+                      background: isActive ? "hsl(var(--primary))" : "hsl(var(--subtle))",
+                      color: isActive ? "#fff" : "hsl(var(--muted-foreground))",
                       display: "flex", alignItems: "center", justifyContent: "center",
                       fontSize: isMobile ? 14 : 18, flexShrink: 0,
                     }}>
                       {section.icon}
                     </div>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: isMobile ? 11 : 13, fontWeight: 800, color: isActive ? "#4C1D95" : "#0F172A" }}>{section.shortLabel}</div>
-                      <div style={{ fontSize: 11, color: "#64748B", marginTop: 3, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.35 }}>
+                      <div style={{ fontSize: isMobile ? 11 : 13, fontWeight: 800, color: isActive ? "hsl(var(--primary))" : "hsl(var(--foreground))" }}>{section.shortLabel}</div>
+                      <div style={{ fontSize: 11, color: "hsl(var(--muted-foreground))", marginTop: 3, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.35 }}>
                         {sectionSummaries[section.id]}
                       </div>
                     </div>
                   </div>
                   <div style={{
                     width: 18, height: 18, borderRadius: "50%",
-                    background: sectionReady[section.id] ? "#10B981" : isActive ? "#E9D5FF" : "#E2E8F0",
+                    background: sectionReady[section.id] ? "hsl(var(--success))" : isActive ? "hsl(var(--primary) / 0.1)" : "hsl(var(--border))",
                     color: "#fff", fontSize: 11, fontWeight: 800,
                     display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
                   }}>
@@ -1724,13 +1724,13 @@ export default function RoofEstimatorWizard() {
           <div style={{
             background: "#fff",
             borderRadius: isMobile ? 14 : 20,
-            border: "1px solid #E2E8F0",
+            border: "1px solid hsl(var(--border))",
             boxShadow: "0 16px 36px rgba(15,23,42,.05)",
             overflow: "hidden",
           }}>
             <div style={{
               padding: isMobile ? "14px 12px 12px" : "22px 24px 18px",
-              borderBottom: "1px solid #E2E8F0",
+              borderBottom: "1px solid hsl(var(--border))",
               background: "linear-gradient(180deg, rgba(248,250,252,1) 0%, rgba(255,255,255,1) 100%)",
               display: "flex",
               justifyContent: "space-between",
@@ -1741,7 +1741,7 @@ export default function RoofEstimatorWizard() {
               <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 10 : 14, minWidth: 0, flex: 1 }}>
                 <div style={{
                   width: isMobile ? 36 : 48, height: isMobile ? 36 : 48, borderRadius: isMobile ? 10 : 16,
-                  background: "linear-gradient(135deg,#6637F4,#4F46E5)",
+                  background: "linear-gradient(135deg,hsl(var(--primary)),hsl(var(--primary)))",
                   color: "#fff",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: isMobile ? 16 : 22,
@@ -1750,24 +1750,24 @@ export default function RoofEstimatorWizard() {
                   {activeSectionConfig.icon}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: isMobile ? 15 : 20, fontWeight: 900, color: "#0F172A", letterSpacing: "-0.02em" }}>
+                  <div style={{ fontSize: isMobile ? 15 : 20, fontWeight: 900, color: "hsl(var(--foreground))", letterSpacing: "-0.02em" }}>
                     {activeSectionConfig.title}
                   </div>
-                  <div style={{ fontSize: isMobile ? 11 : 13, color: "#64748B", marginTop: isMobile ? 2 : 4, lineHeight: 1.5 }}>
+                  <div style={{ fontSize: isMobile ? 11 : 13, color: "hsl(var(--muted-foreground))", marginTop: isMobile ? 2 : 4, lineHeight: 1.5 }}>
                     {activeSectionConfig.description}
                   </div>
                 </div>
               </div>
               <div style={{
                 padding: isMobile ? "7px 10px" : "10px 12px", borderRadius: isMobile ? 8 : 12,
-                background: "#fff", border: "1px solid #E2E8F0",
+                background: "#fff", border: "1px solid hsl(var(--border))",
                 minWidth: 0,
                 width: isCompact ? "100%" : "auto",
               }}>
-                <div style={{ fontSize: isMobile ? 9 : 10, fontWeight: 800, color: "#94A3B8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: isMobile ? 2 : 4 }}>
+                <div style={{ fontSize: isMobile ? 9 : 10, fontWeight: 800, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: isMobile ? 2 : 4 }}>
                   Current Focus
                 </div>
-                <div style={{ fontSize: isMobile ? 12 : 14, fontWeight: 800, color: "#0F172A" }}>
+                <div style={{ fontSize: isMobile ? 12 : 14, fontWeight: 800, color: "hsl(var(--foreground))" }}>
                   Section {activeSectionIndex + 1} of {ESTIMATE_SECTIONS.length}
                 </div>
               </div>
@@ -1781,7 +1781,7 @@ export default function RoofEstimatorWizard() {
           <div className="roof-estimator-action-bar" style={{
             marginTop: isMobile ? 12 : 18,
             paddingTop: isMobile ? 12 : 18,
-            borderTop: "1px solid #E2E8F0",
+            borderTop: "1px solid hsl(var(--border))",
             position: isMobile ? "sticky" : "static",
             bottom: isMobile ? MOBILE_ACTION_BAR_OFFSET : "auto",
             background: isMobile ? "rgba(255,255,255,.96)" : "transparent",
@@ -1799,15 +1799,15 @@ export default function RoofEstimatorWizard() {
                 marginRight: isMobile ? 0 : "auto",
                 gridColumn: isMobile ? "1 / -1" : undefined,
                 fontSize: 12,
-                color: activeSection === "address" || activeSection === "summary" ? "#DC2626" : "#64748B",
+                color: activeSection === "address" || activeSection === "summary" ? "hsl(var(--destructive))" : "hsl(var(--muted-foreground))",
               }}>
                 {currentSectionValidation.message}
               </div>
             )}
             {activeSection !== "client" && (
               <button onClick={handlePreviousSection} disabled={saving} style={{
-                padding: isMobile ? "8px 14px" : "10px 18px", borderRadius: 8, border: "1px solid #CBD5E1",
-                background: "#fff", color: "#475569", fontSize: isMobile ? 12 : 13, fontWeight: 600,
+                padding: isMobile ? "8px 14px" : "10px 18px", borderRadius: 8, border: "1px solid hsl(var(--border))",
+                background: "#fff", color: "hsl(var(--muted-foreground))", fontSize: isMobile ? 12 : 13, fontWeight: 600,
                 cursor: "pointer", opacity: saving ? 0.7 : 1,
                 width: isMobile ? "100%" : undefined,
               }}>
@@ -1818,7 +1818,7 @@ export default function RoofEstimatorWizard() {
               <>
                 <button onClick={handleComplete} disabled={!canGenerateEstimate} style={{
                   padding: isMobile ? "8px 16px" : "10px 22px", borderRadius: 8, border: "none",
-                  background: "linear-gradient(135deg,#10B981,#059669)", color: "#fff",
+                  background: "linear-gradient(135deg,hsl(var(--success)),hsl(var(--success)))", color: "#fff",
                   fontSize: isMobile ? 12 : 13, fontWeight: 700, cursor: canGenerateEstimate ? "pointer" : "not-allowed",
                   display: "flex", alignItems: "center", gap: 6,
                   boxShadow: "0 2px 8px rgba(16,185,129,.25)", opacity: canGenerateEstimate ? 1 : 0.55,
@@ -1833,7 +1833,7 @@ export default function RoofEstimatorWizard() {
             ) : (
               <button onClick={handleNextSection} disabled={saving} style={{
                 padding: isMobile ? "8px 16px" : "10px 22px", borderRadius: 8, border: "none",
-                background: "linear-gradient(135deg,#6637F4,#4F46E5)", color: "#fff",
+                background: "linear-gradient(135deg,hsl(var(--primary)),hsl(var(--primary)))", color: "#fff",
                 fontSize: isMobile ? 12 : 13, fontWeight: 700, cursor: "pointer",
                 display: "flex", alignItems: "center", gap: 6,
                 boxShadow: "0 2px 8px rgba(102,55,244,.25)", opacity: saving ? 0.7 : 1,
@@ -1850,22 +1850,22 @@ export default function RoofEstimatorWizard() {
 
         <aside className="roof-estimator-preview" style={{
           background: "#fff", borderRadius: 20,
-          border: "1px solid #E2E8F0", boxShadow: "0 16px 36px rgba(15,23,42,.05)",
+          border: "1px solid hsl(var(--border))", boxShadow: "0 16px 36px rgba(15,23,42,.05)",
           overflow: "hidden",
         }}>
           <div style={{
-            padding: "16px 18px", borderBottom: "1px solid #E2E8F0",
-            fontSize: 14, fontWeight: 800, color: "#0F172A",
+            padding: "16px 18px", borderBottom: "1px solid hsl(var(--border))",
+            fontSize: 14, fontWeight: 800, color: "hsl(var(--foreground))",
             ...responsiveInlineBetween(isCompact),
           }}>
             <span>📊 Live Estimate Preview</span>
-            <span style={{ fontSize: 11, color: hasValidEagleViewMeasurement ? "#047857" : "#94A3B8", fontWeight: 700 }}>
+            <span style={{ fontSize: 11, color: hasValidEagleViewMeasurement ? "hsl(var(--success))" : "hsl(var(--muted-foreground))", fontWeight: 700 }}>
               {hasValidEagleViewMeasurement ? "Roof data ready" : "Awaiting roof data"}
             </span>
           </div>
           <div style={{
-            padding: 14, background: "#F8FAFC", display: "grid", gap: 12,
-            borderBottom: "1px solid #E2E8F0",
+            padding: 14, background: "hsl(var(--background))", display: "grid", gap: 12,
+            borderBottom: "1px solid hsl(var(--border))",
           }}>
             {previewImageUrl || obliquePreviewImages.length > 0 ? (
               <>
@@ -1892,7 +1892,7 @@ export default function RoofEstimatorWizard() {
             ) : (
               <div style={{
                 minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center",
-                textAlign: "center", color: "#94A3B8", borderRadius: 16, background: "#F1F5F9", border: "1px dashed #CBD5E1",
+                textAlign: "center", color: "hsl(var(--muted-foreground))", borderRadius: 16, background: "hsl(var(--surface-subtle))", border: "1px dashed hsl(var(--border))",
               }}>
                 <div>
                   <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -1904,20 +1904,20 @@ export default function RoofEstimatorWizard() {
           <div style={{ padding: "16px 18px" }}>
             <div style={{ ...responsiveGrid(isCompact, "1fr 1fr"), marginBottom: 14 }}>
               <div style={{
-                padding: "10px 12px", borderRadius: 12, background: "#F8FAFC", border: "1px solid #E2E8F0",
+                padding: "10px 12px", borderRadius: 12, background: "hsl(var(--background))", border: "1px solid hsl(var(--border))",
               }}>
-                <div style={{ fontSize: 10, color: "#94A3B8", textTransform: "uppercase", fontWeight: 800, marginBottom: 4 }}>Client</div>
-                <div style={{ fontSize: 13, color: "#0F172A", fontWeight: 700, overflowWrap: "anywhere" }}>{data.clientName || "Not selected"}</div>
+                <div style={{ fontSize: 10, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", fontWeight: 800, marginBottom: 4 }}>Client</div>
+                <div style={{ fontSize: 13, color: "hsl(var(--foreground))", fontWeight: 700, overflowWrap: "anywhere" }}>{data.clientName || "Not selected"}</div>
               </div>
               <div style={{
-                padding: "10px 12px", borderRadius: 12, background: "#F8FAFC", border: "1px solid #E2E8F0",
+                padding: "10px 12px", borderRadius: 12, background: "hsl(var(--background))", border: "1px solid hsl(var(--border))",
               }}>
-                <div style={{ fontSize: 10, color: "#94A3B8", textTransform: "uppercase", fontWeight: 800, marginBottom: 4 }}>Company</div>
-                <div style={{ fontSize: 13, color: "#0F172A", fontWeight: 700, overflowWrap: "anywhere" }}>{data.clientCompany || "—"}</div>
+                <div style={{ fontSize: 10, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", fontWeight: 800, marginBottom: 4 }}>Company</div>
+                <div style={{ fontSize: 13, color: "hsl(var(--foreground))", fontWeight: 700, overflowWrap: "anywhere" }}>{data.clientCompany || "—"}</div>
               </div>
             </div>
             {data.address && (
-              <div style={{ fontSize: 13, color: "#0F172A", fontWeight: 600, marginBottom: 10, overflowWrap: "anywhere" }}>{data.address}</div>
+              <div style={{ fontSize: 13, color: "hsl(var(--foreground))", fontWeight: 600, marginBottom: 10, overflowWrap: "anywhere" }}>{data.address}</div>
             )}
             <div style={{ ...responsiveGrid(isCompact, "1fr 1fr", "1fr 1fr", 8) }}>
               <MiniStat label="Roof Area" value={`${data.roofAreaSqft.toLocaleString()} sq ft`} />
@@ -1926,31 +1926,31 @@ export default function RoofEstimatorWizard() {
               <MiniStat label="Roof Type" value={data.roofType ? data.roofType.charAt(0).toUpperCase() + data.roofType.slice(1) : "—"} />
             </div>
             {/* Running totals */}
-            <div style={{ marginTop: 14, borderTop: "1px solid #E2E8F0", paddingTop: 14 }}>
+            <div style={{ marginTop: 14, borderTop: "1px solid hsl(var(--border))", paddingTop: 14 }}>
               {[
                 { label: "Materials", value: totalMaterialCost },
                 { label: "Labor", value: totalLaborCost },
                 { label: "Equipment", value: totalEquipmentCost },
               ].map((r) => (
                 <div key={r.label} style={{ ...responsiveInlineBetween(isCompact), fontSize: 12, marginBottom: 4 }}>
-                  <span style={{ color: "#64748B" }}>{r.label}</span>
-                  <span style={{ color: "#0F172A", fontWeight: 600 }}>{fmt(r.value)}</span>
+                  <span style={{ color: "hsl(var(--muted-foreground))" }}>{r.label}</span>
+                  <span style={{ color: "hsl(var(--foreground))", fontWeight: 600 }}>{fmt(r.value)}</span>
                 </div>
               ))}
-              <div style={{ height: 1, background: "#E2E8F0", margin: "6px 0" }} />
+              <div style={{ height: 1, background: "hsl(var(--border))", margin: "6px 0" }} />
               {[
                 { label: `Overhead (${data.overheadPercent}%)`, value: overheadAmount },
                 { label: `Profit (${data.profitMarginPercent}%)`, value: profitAmount },
                 { label: `Tax (${data.taxPercent}%)`, value: taxAmount },
               ].map((r) => (
                 <div key={r.label} style={{ ...responsiveInlineBetween(isCompact), fontSize: 11, marginBottom: 3 }}>
-                  <span style={{ color: "#94A3B8" }}>{r.label}</span>
-                  <span style={{ color: "#475569", fontWeight: 500 }}>{fmt(r.value)}</span>
+                  <span style={{ color: "hsl(var(--muted-foreground))" }}>{r.label}</span>
+                  <span style={{ color: "hsl(var(--muted-foreground))", fontWeight: 500 }}>{fmt(r.value)}</span>
                 </div>
               ))}
               <div style={{
                 ...responsiveSplitRow(isCompact), fontSize: 16,
-                fontWeight: 800, color: "#6637F4", paddingTop: 10, marginTop: 6, borderTop: "2px solid #6637F4",
+                fontWeight: 800, color: "hsl(var(--primary))", paddingTop: 10, marginTop: 6, borderTop: "2px solid hsl(var(--primary))",
               }}>
                 <span>TOTAL</span>
                 <span>{fmt(finalPrice)}</span>
@@ -1965,9 +1965,9 @@ export default function RoofEstimatorWizard() {
             }}>
               <span>💳</span>
               <div>
-                <div style={{ color: "#475569", fontWeight: 500 }}>Each estimate costs <strong style={{ color: "#6637F4" }}>$20.00</strong></div>
+                <div style={{ color: "hsl(var(--muted-foreground))", fontWeight: 500 }}>Each estimate costs <strong style={{ color: "hsl(var(--primary))" }}>$20.00</strong></div>
                 {walletBalance !== null && (
-                  <div style={{ color: walletBalance >= 20 ? "#059669" : "#DC2626", fontWeight: 600, marginTop: 2 }}>
+                  <div style={{ color: walletBalance >= 20 ? "hsl(var(--success))" : "hsl(var(--destructive))", fontWeight: 600, marginTop: 2 }}>
                     Balance: ${walletBalance.toFixed(2)} {walletBalance >= 20 ? "✔" : "— Insufficient"}
                   </div>
                 )}
@@ -1986,19 +1986,19 @@ function PreviewImageCard({ label, imageUrl, minHeight }: { label: string; image
   return (
     <div style={{
       borderRadius: 16,
-      background: "#FFFFFF",
-      border: "1px solid #E2E8F0",
+      background: "hsl(var(--card))",
+      border: "1px solid hsl(var(--border))",
       overflow: "hidden",
       boxShadow: "0 6px 18px rgba(15,23,42,.06)",
     }}>
       <div style={{
         padding: "10px 12px",
-        borderBottom: "1px solid #E2E8F0",
+        borderBottom: "1px solid hsl(var(--border))",
         fontSize: 11,
         fontWeight: 800,
         letterSpacing: ".04em",
         textTransform: "uppercase",
-        color: "#475569",
+        color: "hsl(var(--muted-foreground))",
       }}>
         {label}
       </div>
@@ -2007,7 +2007,7 @@ function PreviewImageCard({ label, imageUrl, minHeight }: { label: string; image
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#F8FAFC",
+        background: "hsl(var(--background))",
         padding: 10,
       }}>
         <img
@@ -2029,10 +2029,10 @@ function PreviewImageCard({ label, imageUrl, minHeight }: { label: string; image
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div style={{
-      background: "#F8FAFC", borderRadius: 8, padding: "8px 10px",
+      background: "hsl(var(--background))", borderRadius: 8, padding: "8px 10px",
     }}>
-      <div style={{ fontSize: 10, color: "#94A3B8", marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{value}</div>
+      <div style={{ fontSize: 10, color: "hsl(var(--muted-foreground))", marginBottom: 2 }}>{label}</div>
+      <div style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>{value}</div>
     </div>
   );
 }
@@ -2101,8 +2101,8 @@ function Step1ClientInfo({
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>👤 Client / Lead Information</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Choose whether this estimate is for a client or lead, then auto-fill the form from the selected record.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>👤 Client / Lead Information</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Choose whether this estimate is for a client or lead, then auto-fill the form from the selected record.</p>
         </>
       )}
 
@@ -2122,9 +2122,9 @@ function Step1ClientInfo({
                 style={{
                   padding: isCompact ? "8px 8px" : "10px 12px",
                   borderRadius: isCompact ? 8 : 10,
-                  border: isActive ? "1px solid #0891B2" : "1px solid #CBD5E1",
-                  background: isActive ? "rgba(8,145,178,.10)" : "#FFFFFF",
-                  color: isActive ? "#0F172A" : "#475569",
+                  border: isActive ? "1px solid hsl(var(--primary))" : "1px solid hsl(var(--border))",
+                  background: isActive ? "hsl(var(--primary) / .10)" : "#FFFFFF",
+                  color: isActive ? "hsl(var(--foreground))" : "hsl(var(--body-text))",
                   fontSize: isCompact ? 12 : 13,
                   fontWeight: 700,
                   cursor: "pointer",
@@ -2135,7 +2135,7 @@ function Step1ClientInfo({
                   alignItems: "center",
                   justifyContent: "center",
                   gap: isCompact ? 4 : 6,
-                  boxShadow: isActive ? "0 8px 18px rgba(8,145,178,.14)" : "none",
+                  boxShadow: isActive ? "0 8px 18px hsl(var(--primary) / .14)" : "none",
                   minWidth: 0,
                 }}
               >
@@ -2213,10 +2213,10 @@ function Step1ClientInfo({
           marginBottom: isCompact ? 10 : 14,
           padding: isCompact ? "8px 10px" : "12px 14px",
           borderRadius: isCompact ? 8 : 10,
-          border: "1px dashed #CBD5E1",
-          background: "#F8FAFC",
+          border: "1px dashed hsl(var(--border))",
+          background: "hsl(var(--background))",
           fontSize: isCompact ? 11 : 12,
-          color: "#64748B",
+          color: "hsl(var(--muted-foreground))",
           lineHeight: 1.6,
           whiteSpace: "normal",
           overflowWrap: "anywhere",
@@ -2230,12 +2230,12 @@ function Step1ClientInfo({
           <span style={{
             padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 600,
             background: data.sourceType === "client" ? "rgba(102,55,244,.1)" : "rgba(234,88,12,.1)",
-            color: data.sourceType === "client" ? "#6637F4" : "#EA580C",
+            color: data.sourceType === "client" ? "hsl(var(--primary))" : "hsl(var(--warning))",
           }}>
             {data.sourceType === "client" ? "✓ Client Selected" : "✓ Lead Selected"}
           </span>
           <button onClick={onClearSelection} style={{
-            fontSize: 11, color: "#94A3B8", background: "none", border: "none", cursor: "pointer", textDecoration: "underline",
+            fontSize: 11, color: "hsl(var(--muted-foreground))", background: "none", border: "none", cursor: "pointer", textDecoration: "underline",
           }}>Clear</button>
         </div>
       )}
@@ -2275,8 +2275,8 @@ function Step2Address({ data, up, onAddressInput, onSelectAddress, eagleViewLoad
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>📍 Address & Roof Measurement</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Enter an Omaha, Nebraska property address and EagleView sandbox will provide the roof measurements.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>📍 Address & Roof Measurement</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Enter an Omaha, Nebraska property address and EagleView sandbox will provide the roof measurements.</p>
         </>
       )}
 
@@ -2288,8 +2288,8 @@ function Step2Address({ data, up, onAddressInput, onSelectAddress, eagleViewLoad
           value={data.address}
           onValueChange={onAddressInput}
           onSelectAddress={(details) => void onSelectAddress(details)}
-          className={isCompact ? "h-10 rounded-md border-[rgba(15,23,42,0.06)] text-[12px] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20" : "h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"}
-          iconClassName="text-[#475569]"
+          className={isCompact ? "h-10 rounded-md border-border text-[12px] focus:border-primary focus:ring-2 focus:ring-primary/20" : "h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"}
+          iconClassName="text-muted-foreground"
         />
       </Field>
 
@@ -2300,8 +2300,8 @@ function Step2Address({ data, up, onAddressInput, onSelectAddress, eagleViewLoad
           background: "rgba(102,55,244,.06)", borderRadius: 10, marginBottom: 16,
           border: "1px solid rgba(102,55,244,.15)",
         }}>
-          <div style={{ width: 16, height: 16, border: "2px solid #CBD5E1", borderTopColor: "#6637F4", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
-          <div style={{ fontSize: 13, color: "#6637F4", fontWeight: 500 }}>
+          <div style={{ width: 16, height: 16, border: "2px solid hsl(var(--border))", borderTopColor: "hsl(var(--primary))", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
+          <div style={{ fontSize: 13, color: "hsl(var(--primary))", fontWeight: 500 }}>
             {eagleViewStatus || "Loading EagleView sandbox data…"}
           </div>
         </div>
@@ -2315,7 +2315,7 @@ function Step2Address({ data, up, onAddressInput, onSelectAddress, eagleViewLoad
           marginBottom: 16,
           border: "1px solid rgba(220,38,38,.18)",
           fontSize: 13,
-          color: "#B91C1C",
+          color: "hsl(var(--destructive))",
           fontWeight: 500,
         }}>
           {eagleViewError}
@@ -2328,7 +2328,7 @@ function Step2Address({ data, up, onAddressInput, onSelectAddress, eagleViewLoad
           <span style={{
             padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 600,
             background: "rgba(59,130,246,.12)",
-            color: "#1D4ED8",
+            color: "hsl(var(--info))",
           }}>
             📡 EagleView Sandbox Measurement
           </span>
@@ -2417,8 +2417,8 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>🧱 Material Pricing</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Enter quantity and unit price for each material. Line totals auto-calculate.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>🧱 Material Pricing</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Enter quantity and unit price for each material. Line totals auto-calculate.</p>
         </>
       )}
 
@@ -2432,13 +2432,13 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
             <div
               key={mat.label}
               style={{
-                border: "1px solid #E2E8F0",
+                border: "1px solid hsl(var(--border))",
                 borderRadius: 12,
                 padding: 12,
-                background: "#F8FAFC",
+                background: "hsl(var(--background))",
               }}
             >
-              <div style={{ fontSize: 13, color: "#0F172A", fontWeight: 700, marginBottom: 10 }}>{mat.label}</div>
+              <div style={{ fontSize: 13, color: "hsl(var(--foreground))", fontWeight: 700, marginBottom: 10 }}>{mat.label}</div>
               <div style={responsiveGrid(true, "1fr 80px 120px", "repeat(auto-fit, minmax(150px, 1fr))", 10)}>
                 <Field label="Qty">
                   <NumberInput value={data[mat.qtyKey] as number} onChange={(v) => up(mat.qtyKey, v as any)} />
@@ -2447,8 +2447,8 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
                   <NumberInput value={data[mat.priceKey] as number} onChange={(v) => up(mat.priceKey, v as any)} prefix="$" />
                 </Field>
               </div>
-              <div style={{ fontSize: 12, color: "#64748B" }}>
-                Line total: <strong style={{ color: "#0F172A" }}>{fmtLine(data[mat.qtyKey] as number, data[mat.priceKey] as number)}</strong>
+              <div style={{ fontSize: 12, color: "hsl(var(--muted-foreground))" }}>
+                Line total: <strong style={{ color: "hsl(var(--foreground))" }}>{fmtLine(data[mat.qtyKey] as number, data[mat.priceKey] as number)}</strong>
               </div>
             </div>
           ))}
@@ -2456,22 +2456,22 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 80px 120px 100px", gap: 8, marginBottom: 6, padding: "0 2px" }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Material</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Qty</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Unit Price</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase", textAlign: "right" }}>Line Total</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Material</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Qty</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Unit Price</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", textAlign: "right" }}>Line Total</span>
           </div>
 
           {materials.map((mat) => (
             <div key={mat.label} style={{
               display: "grid", gridTemplateColumns: "1fr 80px 120px 100px", gap: 8,
               alignItems: "center", padding: "6px 2px",
-              borderBottom: "1px solid #F1F5F9",
+              borderBottom: "1px solid hsl(var(--sunken))",
             }}>
-              <span style={{ fontSize: 13, color: "#0F172A", fontWeight: 500 }}>{mat.label}</span>
+              <span style={{ fontSize: 13, color: "hsl(var(--foreground))", fontWeight: 500 }}>{mat.label}</span>
               <NumberInput value={data[mat.qtyKey] as number} onChange={(v) => up(mat.qtyKey, v as any)} />
               <NumberInput value={data[mat.priceKey] as number} onChange={(v) => up(mat.priceKey, v as any)} prefix="$" />
-              <span style={{ fontSize: 13, fontWeight: 600, color: "#475569", textAlign: "right" }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--muted-foreground))", textAlign: "right" }}>
                 {fmtLine(data[mat.qtyKey] as number, data[mat.priceKey] as number)}
               </span>
             </div>
@@ -2480,12 +2480,12 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
       )}
 
       {/* Other Materials — dynamic rows */}
-      <div style={{ marginTop: 20, borderTop: "1px solid #E2E8F0", paddingTop: 16 }}>
+      <div style={{ marginTop: 20, borderTop: "1px solid hsl(var(--border))", paddingTop: 16 }}>
         <div style={{ ...responsiveInlineBetween(isCompact), marginBottom: 10 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#0F172A" }}>Other Materials</span>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "hsl(var(--foreground))" }}>Other Materials</span>
           <button onClick={addMaterial} style={{
-            padding: "6px 14px", borderRadius: 6, border: "1px solid #6637F4",
-            background: "rgba(102,55,244,.06)", color: "#6637F4", fontSize: 12,
+            padding: "6px 14px", borderRadius: 6, border: "1px solid hsl(var(--primary))",
+            background: "rgba(102,55,244,.06)", color: "hsl(var(--primary))", fontSize: 12,
             fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 4,
           }}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -2493,20 +2493,20 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
           </button>
         </div>
         {otherMaterials.length === 0 && (
-          <div style={{ fontSize: 12, color: "#94A3B8", padding: "10px 0" }}>No additional materials added yet.</div>
+          <div style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", padding: "10px 0" }}>No additional materials added yet.</div>
         )}
         {!isCompact && otherMaterials.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 80px 120px 100px 36px", gap: 8, marginBottom: 6 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Name</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Qty</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Unit Price</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase", textAlign: "right" }}>Total</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Name</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Qty</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase" }}>Unit Price</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", textAlign: "right" }}>Total</span>
             <span />
           </div>
         )}
         {otherMaterials.map((m, idx) => (
           isCompact ? (
-            <div key={idx} style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: 12, background: "#FFFFFF", marginBottom: 8 }}>
+            <div key={idx} style={{ border: "1px solid hsl(var(--border))", borderRadius: 12, padding: 12, background: "hsl(var(--card))", marginBottom: 8 }}>
               <Field label="Name">
                 <input value={m.name} onChange={(e) => updateMaterial(idx, "name", e.target.value)}
                   placeholder="e.g. Drip Edge" style={inputStyle} />
@@ -2520,12 +2520,12 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
                 </Field>
               </div>
               <div style={{ ...responsiveInlineBetween(true) }}>
-                <span style={{ fontSize: 12, color: "#64748B" }}>Total: <strong style={{ color: "#0F172A" }}>{fmtLine(m.qty || 1, m.cost || 0)}</strong></span>
+                <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))" }}>Total: <strong style={{ color: "hsl(var(--foreground))" }}>{fmtLine(m.qty || 1, m.cost || 0)}</strong></span>
                 <button onClick={() => removeMaterial(idx)} title="Remove" style={{
                   padding: "8px 10px",
                   display: "flex", alignItems: "center", justifyContent: "center",
-                  borderRadius: 8, border: "1px solid #FEE2E2", background: "#FFF5F5",
-                  color: "#EF4444", cursor: "pointer", flexShrink: 0,
+                  borderRadius: 8, border: "1px solid hsl(var(--destructive) / 0.1)", background: "hsl(var(--destructive) / 0.1)",
+                  color: "hsl(var(--destructive))", cursor: "pointer", flexShrink: 0,
                 }}>
                   Remove
                 </button>
@@ -2537,13 +2537,13 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
                 placeholder="e.g. Drip Edge" style={inputStyle} />
               <NumberInput value={m.qty} onChange={(v) => updateMaterial(idx, "qty", v)} />
               <NumberInput value={m.cost} onChange={(v) => updateMaterial(idx, "cost", v)} prefix="$" />
-              <span style={{ fontSize: 13, fontWeight: 600, color: "#475569", textAlign: "right" }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--muted-foreground))", textAlign: "right" }}>
                 {fmtLine(m.qty || 1, m.cost || 0)}
               </span>
               <button onClick={() => removeMaterial(idx)} title="Remove" style={{
                 width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center",
-                borderRadius: 6, border: "1px solid #FEE2E2", background: "#FFF5F5",
-                color: "#EF4444", cursor: "pointer", flexShrink: 0,
+                borderRadius: 6, border: "1px solid hsl(var(--destructive) / 0.1)", background: "hsl(var(--destructive) / 0.1)",
+                color: "hsl(var(--destructive))", cursor: "pointer", flexShrink: 0,
               }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -2559,8 +2559,8 @@ function Step3Materials({ data, up, total, otherMaterials, onOtherMaterialsChang
         padding: "14px 18px", background: "rgba(102,55,244,.06)", borderRadius: 10,
         marginTop: 12,
       }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "#475569" }}>Total Material Cost</span>
-        <span style={{ fontSize: 20, fontWeight: 800, color: "#6637F4" }}>{fmt(total)}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--muted-foreground))" }}>Total Material Cost</span>
+        <span style={{ fontSize: 20, fontWeight: 800, color: "hsl(var(--primary))" }}>{fmt(total)}</span>
       </div>
     </div>
   );
@@ -2579,8 +2579,8 @@ function Step4Labor({ data, up, total, isCompact = false, hideHeader = false }: 
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>👷 Labor Inputs</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Enter labor details. Total = Workers × Days × Rate.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>👷 Labor Inputs</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Enter labor details. Total = Workers × Days × Rate.</p>
         </>
       )}
 
@@ -2591,7 +2591,7 @@ function Step4Labor({ data, up, total, isCompact = false, hideHeader = false }: 
         <Field label="Rate per Worker / Day" compact={isCompact}><NumberInput value={data.laborRatePerWorker} onChange={(v) => up("laborRatePerWorker", v)} prefix="$" /></Field>
       </div>
 
-      <div style={{ fontSize: 13, color: "#64748B", padding: "12px 0", borderBottom: "1px solid #E2E8F0", overflowWrap: "anywhere" }}>
+      <div style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", padding: "12px 0", borderBottom: "1px solid hsl(var(--border))", overflowWrap: "anywhere" }}>
         <strong>{data.numberOfLaborers}</strong> workers × <strong>{data.daysRequired}</strong> days × <strong>${data.laborRatePerWorker.toLocaleString()}</strong>/day
       </div>
 
@@ -2600,8 +2600,8 @@ function Step4Labor({ data, up, total, isCompact = false, hideHeader = false }: 
         padding: "14px 18px", background: "rgba(102,55,244,.06)", borderRadius: 10,
         marginTop: 12,
       }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "#475569" }}>Total Labor Cost</span>
-        <span style={{ fontSize: 20, fontWeight: 800, color: "#6637F4" }}>{fmt(total)}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--muted-foreground))" }}>Total Labor Cost</span>
+        <span style={{ fontSize: 20, fontWeight: 800, color: "hsl(var(--primary))" }}>{fmt(total)}</span>
       </div>
     </div>
   );
@@ -2620,8 +2620,8 @@ function Step5Extras({ data, up, total, isCompact = false, hideHeader = false }:
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>🔧 Equipment & Extra Costs</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Add any additional costs for equipment, permits, and disposal.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>🔧 Equipment & Extra Costs</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Add any additional costs for equipment, permits, and disposal.</p>
         </>
       )}
 
@@ -2638,8 +2638,8 @@ function Step5Extras({ data, up, total, isCompact = false, hideHeader = false }:
         padding: "14px 18px", background: "rgba(102,55,244,.06)", borderRadius: 10,
         marginTop: 8,
       }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: "#475569" }}>Total Equipment & Extras</span>
-        <span style={{ fontSize: 20, fontWeight: 800, color: "#6637F4" }}>{fmt(total)}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: "hsl(var(--muted-foreground))" }}>Total Equipment & Extras</span>
+        <span style={{ fontSize: 20, fontWeight: 800, color: "hsl(var(--primary))" }}>{fmt(total)}</span>
       </div>
     </div>
   );
@@ -2658,8 +2658,8 @@ function Step6Profit({ data, up, subtotal, overheadAmount, profitAmount, taxAmou
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>💰 Profit & Overhead</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Set your overhead, profit margin, and tax percentages.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>💰 Profit & Overhead</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Set your overhead, profit margin, and tax percentages.</p>
         </>
       )}
 
@@ -2671,10 +2671,10 @@ function Step6Profit({ data, up, subtotal, overheadAmount, profitAmount, taxAmou
 
       {/* Breakdown */}
       <div style={{
-        background: "#F8FAFC", borderRadius: 12, padding: "18px 20px", marginTop: 16,
-        border: "1px solid #E2E8F0",
+        background: "hsl(var(--background))", borderRadius: 12, padding: "18px 20px", marginTop: 16,
+        border: "1px solid hsl(var(--border))",
       }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#0F172A", marginBottom: 12 }}>Cost Breakdown</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 12 }}>Cost Breakdown</div>
         {[
           { label: "Subtotal (Materials + Labor + Extras)", value: subtotal },
           { label: `Overhead (${data.overheadPercent}%)`, value: overheadAmount },
@@ -2683,15 +2683,15 @@ function Step6Profit({ data, up, subtotal, overheadAmount, profitAmount, taxAmou
         ].map((r) => (
           <div key={r.label} style={{
             ...responsiveInlineBetween(isCompact), padding: "6px 0",
-            fontSize: 13, borderBottom: "1px solid #E2E8F0",
+            fontSize: 13, borderBottom: "1px solid hsl(var(--border))",
           }}>
-            <span style={{ color: "#64748B" }}>{r.label}</span>
-            <span style={{ color: "#0F172A", fontWeight: 600 }}>{fmt(r.value)}</span>
+            <span style={{ color: "hsl(var(--muted-foreground))" }}>{r.label}</span>
+            <span style={{ color: "hsl(var(--foreground))", fontWeight: 600 }}>{fmt(r.value)}</span>
           </div>
         ))}
         <div style={{
           ...responsiveSplitRow(isCompact, "baseline"), paddingTop: 12,
-          fontSize: 18, fontWeight: 800, color: "#6637F4",
+          fontSize: 18, fontWeight: 800, color: "hsl(var(--primary))",
         }}>
           <span>Final Estimate</span>
           <span>{fmt(finalPrice)}</span>
@@ -2717,65 +2717,65 @@ function Step7Final({ data, totalMaterialCost, totalLaborCost, totalEquipmentCos
     <div>
       {!hideHeader && (
         <>
-          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#0F172A", marginBottom: 4 }}>📋 Estimate Summary</h2>
-          <p style={{ fontSize: 13, color: "#64748B", marginBottom: 20 }}>Review your complete estimate before finalizing.</p>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 4 }}>📋 Estimate Summary</h2>
+          <p style={{ fontSize: 13, color: "hsl(var(--muted-foreground))", marginBottom: 20 }}>Review your complete estimate before finalizing.</p>
         </>
       )}
 
       {/* Client Info */}
       <div style={{
-        background: "#F8FAFC", borderRadius: 12, padding: "16px 20px", marginBottom: 16,
-        border: "1px solid #E2E8F0",
+        background: "hsl(var(--background))", borderRadius: 12, padding: "16px 20px", marginBottom: 16,
+        border: "1px solid hsl(var(--border))",
       }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: "#0F172A", marginBottom: 8 }}>👤 Client Information</div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 8 }}>👤 Client Information</div>
         <div style={{ ...responsiveGrid(isCompact, "1fr 1fr"), fontSize: 12 }}>
-          <div><span style={{ color: "#94A3B8" }}>Name</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientName || "—"}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Email</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientEmail || "—"}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Phone</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientPhone || "—"}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Company</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientCompany || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Name</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientName || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Email</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientEmail || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Phone</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientPhone || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Company</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.clientCompany || "—"}</div></div>
         </div>
       </div>
 
       {/* Property Info */}
       <div style={{
-        background: "#F8FAFC", borderRadius: 12, padding: "16px 20px", marginBottom: 16,
-        border: "1px solid #E2E8F0",
+        background: "hsl(var(--background))", borderRadius: 12, padding: "16px 20px", marginBottom: 16,
+        border: "1px solid hsl(var(--border))",
       }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: "#0F172A", marginBottom: 8 }}>🏠 Property Details</div>
+        <div style={{ fontSize: 13, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 8 }}>🏠 Property Details</div>
         <div style={{ ...responsiveGrid(isCompact, "1fr 1fr 1fr"), fontSize: 12 }}>
-          <div><span style={{ color: "#94A3B8" }}>Address</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.address || "—"}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Roof Area</span><div style={{ color: "#0F172A", fontWeight: 500 }}>{data.roofAreaSqft.toLocaleString()} sq ft</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Roof Squares</span><div style={{ color: "#0F172A", fontWeight: 500 }}>{roofSquares.toFixed(1)}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Pitch</span><div style={{ color: "#0F172A", fontWeight: 500 }}>{data.pitch}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Type</span><div style={{ color: "#0F172A", fontWeight: 500, textTransform: "capitalize" }}>{data.roofType}</div></div>
-          <div><span style={{ color: "#94A3B8" }}>Shingle</span><div style={{ color: "#0F172A", fontWeight: 500, overflowWrap: "anywhere" }}>{data.shingleType || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Address</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.address || "—"}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Roof Area</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500 }}>{data.roofAreaSqft.toLocaleString()} sq ft</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Roof Squares</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500 }}>{roofSquares.toFixed(1)}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Pitch</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500 }}>{data.pitch}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Type</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, textTransform: "capitalize" }}>{data.roofType}</div></div>
+          <div><span style={{ color: "hsl(var(--muted-foreground))" }}>Shingle</span><div style={{ color: "hsl(var(--foreground))", fontWeight: 500, overflowWrap: "anywhere" }}>{data.shingleType || "—"}</div></div>
         </div>
       </div>
 
       {/* Full Breakdown */}
       <div style={{
         background: "#fff", borderRadius: 12, padding: "20px 22px",
-        border: "1px solid #E2E8F0",
+        border: "1px solid hsl(var(--border))",
       }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#0F172A", marginBottom: 14 }}>Complete Cost Breakdown</div>
+        <div style={{ fontSize: 14, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 14 }}>Complete Cost Breakdown</div>
         {[
-          { label: "Materials", value: totalMaterialCost, color: "#3B82F6" },
-          { label: "Labor", value: totalLaborCost, color: "#8B5CF6" },
-          { label: "Equipment & Extras", value: totalEquipmentCost, color: "#F59E0B" },
+          { label: "Materials", value: totalMaterialCost, color: "hsl(var(--info))" },
+          { label: "Labor", value: totalLaborCost, color: "hsl(var(--primary))" },
+          { label: "Equipment & Extras", value: totalEquipmentCost, color: "hsl(var(--warning))" },
         ].map((r) => (
           <div key={r.label} style={{
             ...responsiveInlineBetween(isCompact),
-            padding: "8px 0", borderBottom: "1px solid #F1F5F9",
+            padding: "8px 0", borderBottom: "1px solid hsl(var(--sunken))",
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <div style={{ width: 8, height: 8, borderRadius: "50%", background: r.color }} />
-              <span style={{ fontSize: 13, color: "#475569" }}>{r.label}</span>
+              <span style={{ fontSize: 13, color: "hsl(var(--muted-foreground))" }}>{r.label}</span>
             </div>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{fmt(r.value)}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>{fmt(r.value)}</span>
           </div>
         ))}
 
-        <div style={{ height: 1, background: "#E2E8F0", margin: "8px 0" }} />
+        <div style={{ height: 1, background: "hsl(var(--border))", margin: "8px 0" }} />
 
         {[
           { label: `Overhead (${data.overheadPercent}%)`, value: overheadAmount },
@@ -2785,26 +2785,26 @@ function Step7Final({ data, totalMaterialCost, totalLaborCost, totalEquipmentCos
           <div key={r.label} style={{
             ...responsiveInlineBetween(isCompact), padding: "6px 0", fontSize: 13,
           }}>
-            <span style={{ color: "#64748B" }}>{r.label}</span>
-            <span style={{ color: "#0F172A", fontWeight: 600 }}>{fmt(r.value)}</span>
+            <span style={{ color: "hsl(var(--muted-foreground))" }}>{r.label}</span>
+            <span style={{ color: "hsl(var(--foreground))", fontWeight: 600 }}>{fmt(r.value)}</span>
           </div>
         ))}
 
         {/* Final price */}
         <div style={{
           ...responsiveSplitRow(isCompact),
-          marginTop: 12, paddingTop: 16, borderTop: "2px solid #6637F4",
+          marginTop: 12, paddingTop: 16, borderTop: "2px solid hsl(var(--primary))",
         }}>
           <div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#6637F4" }}>{fmt(finalPrice)}</div>
-            <div style={{ fontSize: 11, color: "#64748B" }}>Price per square: {fmt(pricePerSquare)}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "hsl(var(--primary))" }}>{fmt(finalPrice)}</div>
+            <div style={{ fontSize: 11, color: "hsl(var(--muted-foreground))" }}>Price per square: {fmt(pricePerSquare)}</div>
           </div>
           <div style={{
             background: "rgba(102,55,244,.08)", borderRadius: 10, padding: "10px 16px", textAlign: "center",
             width: isCompact ? "100%" : "auto",
           }}>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#6637F4" }}>{roofSquares.toFixed(1)}</div>
-            <div style={{ fontSize: 10, color: "#64748B" }}>Roof Squares</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "hsl(var(--primary))" }}>{roofSquares.toFixed(1)}</div>
+            <div style={{ fontSize: 10, color: "hsl(var(--muted-foreground))" }}>Roof Squares</div>
           </div>
         </div>
       </div>
@@ -2821,18 +2821,18 @@ function Step7Final({ data, totalMaterialCost, totalLaborCost, totalEquipmentCos
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{
             width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center",
-            background: "linear-gradient(135deg,#6637F4,#5429D9)", color: "#fff", fontSize: 16,
+            background: "linear-gradient(135deg,hsl(var(--primary)),hsl(var(--primary)))", color: "#fff", fontSize: 16,
           }}>💳</div>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>Generate Estimate — $20.00</div>
-            <div style={{ fontSize: 11, color: "#64748B" }}>This amount will be deducted from your wallet</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--foreground))" }}>Generate Estimate — $20.00</div>
+            <div style={{ fontSize: 11, color: "hsl(var(--muted-foreground))" }}>This amount will be deducted from your wallet</div>
           </div>
         </div>
         {walletBalance !== null && (
           <div style={{
             padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 700,
             background: walletBalance >= 20 ? "rgba(16,185,129,.1)" : "rgba(239,68,68,.1)",
-            color: walletBalance >= 20 ? "#059669" : "#DC2626",
+            color: walletBalance >= 20 ? "hsl(var(--success))" : "hsl(var(--destructive))",
           }}>
             Balance: ${walletBalance.toFixed(2)} {walletBalance >= 20 ? "✔" : "✖"}
           </div>

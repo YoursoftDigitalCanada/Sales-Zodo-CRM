@@ -93,11 +93,11 @@ export function ChatSidebar({
     });
 
   return (
-    <div className={cn("w-80 bg-white border-r border-[rgba(15,23,42,0.06)] flex flex-col", className)}>
+    <div className={cn("w-80 bg-card border-r border-border flex flex-col", className)}>
       {/* Header */}
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)]">
+      <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-xl font-bold text-[#0F172A]">Messages</h1>
+          <h1 className="text-xl font-bold text-foreground">Messages</h1>
           <div className="flex items-center gap-2">
             {canCreate && (
               <Tooltip>
@@ -106,7 +106,7 @@ export function ChatSidebar({
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={onNewChat}
-                    className="p-2 bg-[#0891B2] text-white rounded-md hover:bg-[#0891B2]/90 transition-all "
+                    className="p-2 bg-primary text-primary-foreground rounded-md hover:bg-brand-active transition-all "
                   >
                     <Plus size={18} />
                   </motion.button>
@@ -119,9 +119,9 @@ export function ChatSidebar({
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="p-2 hover:bg-white/10 rounded-md transition-all"
+                  className="p-2 hover:bg-brand-hover rounded-md transition-all"
                 >
-                  <MoreVertical size={18} className="text-[#475569]" />
+                  <MoreVertical size={18} className="text-muted-foreground" />
                 </motion.button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
@@ -151,13 +151,13 @@ export function ChatSidebar({
 
         {/* Search */}
         <div className="relative">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
+          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
             placeholder="Search conversations..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10 bg-white/5 border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-[#22D3EE]/20"
+            className="pl-10 bg-subtle border-border focus:border-primary focus:ring-primary/20"
           />
         </div>
 
@@ -172,8 +172,8 @@ export function ChatSidebar({
               className={cn(
                 "px-3 py-1.5 text-xs font-medium rounded-md transition-all capitalize",
                 filterType === filter
-                  ? "bg-[#0891B2] text-white "
-                  : "bg-white/5 text-[#475569] hover:bg-gray-200"
+                  ? "bg-primary text-primary-foreground "
+                  : "bg-subtle text-muted-foreground hover:bg-border"
               )}
             >
               {filter}
@@ -187,11 +187,11 @@ export function ChatSidebar({
         <div className="p-2">
           {filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
-                <MessageSquare size={24} className="text-[#94A3B8]" />
+              <div className="w-16 h-16 bg-subtle rounded-full flex items-center justify-center mb-4">
+                <MessageSquare size={24} className="text-muted-foreground" />
               </div>
-              <p className="text-[#475569] font-medium">No conversations found</p>
-              <p className="text-[#94A3B8] text-sm mt-1">Start a new chat to get going</p>
+              <p className="text-muted-foreground font-medium">No conversations found</p>
+              <p className="text-muted-foreground text-sm mt-1">Start a new chat to get going</p>
             </div>
           ) : (
             <AnimatePresence>
@@ -215,28 +215,28 @@ export function ChatSidebar({
                           className={cn(
                             "w-full flex items-start gap-3 p-3 rounded-md transition-all text-left group relative",
                             isSelected
-                              ? "bg-[#0891B2]/10 border border-[#22D3EE]/20"
-                              : "hover:bg-white/5"
+                              ? "bg-primary/10 border border-primary/20"
+                              : "hover:bg-subtle"
                           )}
                         >
                           {/* Pin indicator */}
                           {conversation.isPinned && (
                             <div className="absolute top-2 right-2">
-                              <Pin size={12} className="text-[#0891B2]" />
+                              <Pin size={12} className="text-primary" />
                             </div>
                           )}
 
                           {/* Avatar */}
                           <div className="relative flex-shrink-0">
                             {conversation.type === "group" ? (
-                              <div className="w-12 h-12 bg-[#F1F5F9]/70 rounded-md flex items-center justify-center">
-                                <Users size={20} className="text-[#0F172A]" />
+                              <div className="w-12 h-12 bg-subtle/70 rounded-md flex items-center justify-center">
+                                <Users size={20} className="text-foreground" />
                               </div>
                             ) : (
                               <div className="relative">
                                 <Avatar className="w-12 h-12 rounded-md">
                                   <AvatarImage src={otherParticipant.avatar} />
-                                  <AvatarFallback className="bg-[#F1F5F9] text-[#0F172A] rounded-md">
+                                  <AvatarFallback className="bg-subtle text-foreground rounded-md">
                                     {getInitials(otherParticipant.name)}
                                   </AvatarFallback>
                                 </Avatar>
@@ -251,21 +251,21 @@ export function ChatSidebar({
                               <span
                                 className={cn(
                                   "font-semibold truncate",
-                                  isSelected ? "text-[#0891B2]" : "text-[#0F172A]"
+                                  isSelected ? "text-primary" : "text-foreground"
                                 )}
                               >
                                 {displayName}
                               </span>
-                              <span className="text-xs text-[#94A3B8] flex-shrink-0 ml-2">
+                              <span className="text-xs text-muted-foreground flex-shrink-0 ml-2">
                                 {conversation.lastMessage &&
                                   formatMessageTime(conversation.lastMessage.timestamp)}
                               </span>
                             </div>
 
                             <div className="flex items-center justify-between">
-                              <p className="text-sm text-[#475569] truncate pr-2">
+                              <p className="text-sm text-muted-foreground truncate pr-2">
                                 {conversation.lastMessage?.senderId === currentUser.id && (
-                                  <span className="text-[#94A3B8]">You: </span>
+                                  <span className="text-muted-foreground">You: </span>
                                 )}
                                 {conversation.lastMessage?.attachments?.length ? (
                                   <span className="flex items-center gap-1">
@@ -278,9 +278,9 @@ export function ChatSidebar({
                               </p>
 
                               <div className="flex items-center gap-2 flex-shrink-0">
-                                {conversation.isMuted && <BellOff size={14} className="text-[#94A3B8]" />}
+                                {conversation.isMuted && <BellOff size={14} className="text-muted-foreground" />}
                                 {conversation.unreadCount > 0 && (
-                                  <span className="min-w-[20px] h-5 bg-[#0891B2] text-white text-xs font-bold rounded-full flex items-center justify-center px-1.5">
+                                  <span className="min-w-[20px] h-5 bg-primary text-primary-foreground text-xs font-bold rounded-full flex items-center justify-center px-1.5">
                                     {conversation.unreadCount}
                                   </span>
                                 )}
@@ -292,8 +292,8 @@ export function ChatSidebar({
                         {/* Context Menu Trigger */}
                         {(canCreate || canDelete) && (
                           <DropdownMenuTrigger asChild>
-                            <button className="absolute top-3 right-3 p-1 opacity-0 group-hover:opacity-100 hover:bg-gray-200 rounded transition-all">
-                              <MoreVertical size={14} className="text-[#475569]" />
+                            <button className="absolute top-3 right-3 p-1 opacity-0 group-hover:opacity-100 hover:bg-border rounded transition-all">
+                              <MoreVertical size={14} className="text-muted-foreground" />
                             </button>
                           </DropdownMenuTrigger>
                         )}
@@ -317,7 +317,7 @@ export function ChatSidebar({
                           {canDelete && (
                             <DropdownMenuItem
                               onClick={() => onDeleteConversation(conversation.id)}
-                              className="text-red-600"
+                              className="text-destructive"
                             >
                               <Trash2 size={16} className="mr-2" />
                               Delete

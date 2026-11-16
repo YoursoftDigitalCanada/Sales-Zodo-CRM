@@ -118,40 +118,40 @@ interface User {
 
 const columnColors = {
   teal: {
-    bg: "bg-[#0891B2]/10",
-    border: "border-[#22D3EE]/20",
-    text: "text-[#0891B2]",
-    dot: "bg-[#0891B2]",
-    header: "from-[#22D3EE]/20/5",
+    bg: "bg-primary/10",
+    border: "border-primary/20",
+    text: "text-primary",
+    dot: "bg-primary",
+    header: "from-primary/20/5",
   },
   gold: {
-    bg: "bg-[#D97706]/10",
-    border: "border-[#FBBF24]/20",
-    text: "text-[#D97706]",
-    dot: "bg-[#D97706]",
-    header: "from-[#FBBF24]/20/5",
+    bg: "bg-warning/10",
+    border: "border-warning/20",
+    text: "text-warning",
+    dot: "bg-warning",
+    header: "from-warning/20/5",
   },
   purple: {
-    bg: "bg-purple-500/10",
-    border: "border-purple-500/20",
-    text: "text-purple-500",
-    dot: "bg-purple-500",
-    header: "from-purple-500/20 to-purple-500/5",
+    bg: "bg-primary/10",
+    border: "border-primary/20",
+    text: "text-primary",
+    dot: "bg-primary",
+    header: "from-primary/20 to-primary/5",
   },
   green: {
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/20",
-    text: "text-emerald-500",
-    dot: "bg-emerald-500",
-    header: "from-emerald-500/20 to-emerald-500/5",
+    bg: "bg-success/10",
+    border: "border-success/20",
+    text: "text-success",
+    dot: "bg-success",
+    header: "from-success/20 to-success/5",
   },
 };
 
 const priorityColors = {
-  low: { bg: "bg-white/5", text: "text-[#475569]", label: "Low" },
-  medium: { bg: "bg-blue-100", text: "text-[#0891B2]", label: "Medium" },
-  high: { bg: "bg-orange-100", text: "text-orange-600", label: "High" },
-  urgent: { bg: "bg-red-100", text: "text-red-600", label: "Urgent" },
+  low: { bg: "bg-subtle", text: "text-muted-foreground", label: "Low" },
+  medium: { bg: "bg-info", text: "text-primary", label: "Medium" },
+  high: { bg: "bg-warning", text: "text-warning", label: "High" },
+  urgent: { bg: "bg-destructive", text: "text-destructive", label: "Urgent" },
 };
 
 const defaultColumns: KanbanColumn[] = [
@@ -231,9 +231,9 @@ const TaskCard = ({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         className={cn(
-          "group bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4",
+          "group bg-card rounded-card border border-border p-4",
           canMove && "cursor-grab active:cursor-grabbing",
-          "hover:border-[#22D3EE]/30 hover:shadow-lg  transition-all",
+          "hover:border-primary/30 hover:shadow-lg  transition-all",
           isDragging && "shadow-lg rotate-2"
         )}
       >
@@ -242,7 +242,7 @@ const TaskCard = ({
         <div className="flex items-center gap-2">
           <GripVertical
             size={14}
-            className="text-[#475569] opacity-0 group-hover:opacity-100 transition-opacity"
+            className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
           />
           {task.priority && (
             <span
@@ -259,8 +259,8 @@ const TaskCard = ({
 
         {(canEdit || canMove || canDelete) && <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="p-1 rounded-md hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all">
-              <MoreHorizontal size={14} className="text-[#475569]" />
+            <button className="p-1 rounded-md hover:bg-brand-hover opacity-0 group-hover:opacity-100 transition-all">
+              <MoreHorizontal size={14} className="text-muted-foreground" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48 rounded-md">
@@ -276,7 +276,7 @@ const TaskCard = ({
               className="rounded-md"
               disabled={task.status === "todo"}
             >
-              <Circle size={14} className="mr-2 text-[#0891B2]" />
+              <Circle size={14} className="mr-2 text-primary" />
               Move to To Do
             </DropdownMenuItem>}
             {canMove && <DropdownMenuItem
@@ -284,7 +284,7 @@ const TaskCard = ({
               className="rounded-md"
               disabled={task.status === "in-progress"}
             >
-              <Timer size={14} className="mr-2 text-[#D97706]" />
+              <Timer size={14} className="mr-2 text-warning" />
               Move to In Progress
             </DropdownMenuItem>}
             {canMove && <DropdownMenuItem
@@ -292,7 +292,7 @@ const TaskCard = ({
               className="rounded-md"
               disabled={task.status === "review"}
             >
-              <AlertCircle size={14} className="mr-2 text-purple-500" />
+              <AlertCircle size={14} className="mr-2 text-primary" />
               Move to Review
             </DropdownMenuItem>}
             {canMove && <DropdownMenuItem
@@ -300,13 +300,13 @@ const TaskCard = ({
               className="rounded-md"
               disabled={task.status === "done"}
             >
-              <CheckCircle2 size={14} className="mr-2 text-emerald-500" />
+              <CheckCircle2 size={14} className="mr-2 text-success" />
               Move to Done
             </DropdownMenuItem>}
             {canDelete && (canEdit || canMove) && <DropdownMenuSeparator />}
             {canDelete && <DropdownMenuItem
               onClick={onDelete}
-              className="rounded-md text-red-600 focus:text-red-600 focus:bg-red-50"
+              className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
             >
               <Trash2 size={14} className="mr-2" />
               Delete Task
@@ -316,13 +316,13 @@ const TaskCard = ({
       </div>
 
       {/* Task Title */}
-      <h4 className="font-semibold text-[#0F172A] mb-2 line-clamp-2">
+      <h4 className="font-semibold text-foreground mb-2 line-clamp-2">
         {task.title}
       </h4>
 
       {/* Description */}
       {task.description && (
-        <p className="text-sm text-[#94A3B8] mb-3 line-clamp-2">
+        <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
           {task.description}
         </p>
       )}
@@ -343,7 +343,7 @@ const TaskCard = ({
             </span>
           ))}
           {task.tags.length > 3 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/5 text-[#94A3B8]">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-subtle text-muted-foreground">
               +{task.tags.length - 3}
             </span>
           )}
@@ -351,21 +351,21 @@ const TaskCard = ({
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between pt-3 border-t border-[rgba(15,23,42,0.06)]">
+      <div className="flex items-center justify-between pt-3 border-t border-border">
         {/* Assignee */}
         {task.assignee ? (
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] text-[10px] font-bold">
+            <div className="w-6 h-6 rounded-full bg-subtle flex items-center justify-center text-foreground text-[10px] font-bold">
               {task.assignee
                 .split(" ")
                 .map((n) => n[0])
                 .join("")
                 .toUpperCase()}
             </div>
-            <span className="text-xs text-[#94A3B8]">{task.assignee}</span>
+            <span className="text-xs text-muted-foreground">{task.assignee}</span>
           </div>
         ) : (
-          <div className="flex items-center gap-1 text-xs text-[#475569]">
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <User size={12} />
             <span>Unassigned</span>
           </div>
@@ -373,7 +373,7 @@ const TaskCard = ({
 
         {/* Due Date */}
         {task.dueDate && (
-          <div className="flex items-center gap-1 text-xs text-[#475569]">
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
             <Calendar size={12} />
             <span>
               {new Date(task.dueDate).toLocaleDateString("en-US", {
@@ -485,7 +485,7 @@ const KanbanColumnComponent = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "flex flex-col bg-[#F8FAFC]/50 rounded-md border-2 border-dashed transition-all h-full",
+        "flex flex-col bg-background/50 rounded-md border-2 border-dashed transition-all h-full",
         isDragOver
           ? `${colors.border} ${colors.bg} scale-[1.01] shadow-lg`
           : "border-transparent"
@@ -497,7 +497,7 @@ const KanbanColumnComponent = ({
       {/* Column Header — sticky so it stays visible while scrolling */}
       <div
         className={cn(
-          "p-4 rounded-t-2xl sticky top-0 z-10 bg-[#F8FAFC] backdrop-blur-sm",
+          "p-4 rounded-t-2xl sticky top-0 z-10 bg-background backdrop-blur-sm",
           colors.header
         )}
       >
@@ -512,8 +512,8 @@ const KanbanColumnComponent = ({
               <Icon size={18} className={colors.text} />
             </div>
             <div>
-              <h3 className="font-semibold text-[#0F172A]">{column.title}</h3>
-              <p className="text-xs text-[#475569]">
+              <h3 className="font-semibold text-foreground">{column.title}</h3>
+              <p className="text-xs text-muted-foreground">
                 {column.tasks.length} {column.tasks.length === 1 ? "task" : "tasks"}
               </p>
             </div>
@@ -580,7 +580,7 @@ const KanbanColumnComponent = ({
             >
               <Icon size={24} className={cn(colors.text, "opacity-50")} />
             </div>
-            <p className="text-[#475569] text-sm mb-3">No tasks yet</p>
+            <p className="text-muted-foreground text-sm mb-3">No tasks yet</p>
             {canCreate && (
               <button
                 onClick={onAddTask}
@@ -698,9 +698,9 @@ const TaskDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[500px] rounded-md p-0 overflow-hidden">
         {/* Header */}
-        <div className="p-6 border-b border-[rgba(15,23,42,0.06)] bg-[#F0FDFA]">
+        <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-[#0F172A]">
+            <DialogTitle className="text-xl font-bold text-foreground">
               {task ? "Edit Task" : "Create New Task"}
             </DialogTitle>
           </DialogHeader>
@@ -709,8 +709,8 @@ const TaskDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Title */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              Task Title <span className="text-red-500">*</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              Task Title <span className="text-destructive">*</span>
             </Label>
             <Input
               value={formData.title}
@@ -719,13 +719,13 @@ const TaskDialog = ({
               }
               placeholder="Enter task title..."
               required
-              className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+              className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
 
           {/* Description */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
+            <Label className="text-sm font-medium text-muted-foreground">
               Description
             </Label>
             <Textarea
@@ -734,45 +734,45 @@ const TaskDialog = ({
                 setFormData({ ...formData, description: e.target.value })
               }
               placeholder="Add a description..."
-              className="min-h-[100px] rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20 resize-none"
+              className="min-h-[100px] rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
             />
           </div>
 
           {/* Status & Priority */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Status</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Status</Label>
               <Select
                 value={formData.status}
                 onValueChange={(val) =>
                   setFormData({ ...formData, status: val })
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+                <SelectTrigger className="h-11 rounded-md border-border">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
                   <SelectItem value="todo" className="rounded-md">
                     <div className="flex items-center gap-2">
-                      <Circle size={12} className="text-[#0891B2]" />
+                      <Circle size={12} className="text-primary" />
                       To Do
                     </div>
                   </SelectItem>
                   <SelectItem value="in-progress" className="rounded-md">
                     <div className="flex items-center gap-2">
-                      <Timer size={12} className="text-[#D97706]" />
+                      <Timer size={12} className="text-warning" />
                       In Progress
                     </div>
                   </SelectItem>
                   <SelectItem value="review" className="rounded-md">
                     <div className="flex items-center gap-2">
-                      <AlertCircle size={12} className="text-purple-500" />
+                      <AlertCircle size={12} className="text-primary" />
                       Review
                     </div>
                   </SelectItem>
                   <SelectItem value="done" className="rounded-md">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 size={12} className="text-emerald-500" />
+                      <CheckCircle2 size={12} className="text-success" />
                       Done
                     </div>
                   </SelectItem>
@@ -781,7 +781,7 @@ const TaskDialog = ({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Priority</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
               <Select
                 value={formData.priority}
                 onValueChange={(val) =>
@@ -791,21 +791,21 @@ const TaskDialog = ({
                   })
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+                <SelectTrigger className="h-11 rounded-md border-border">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
                   <SelectItem value="low" className="rounded-md">
-                    <span className="text-[#475569]">Low</span>
+                    <span className="text-muted-foreground">Low</span>
                   </SelectItem>
                   <SelectItem value="medium" className="rounded-md">
-                    <span className="text-[#0891B2]">Medium</span>
+                    <span className="text-primary">Medium</span>
                   </SelectItem>
                   <SelectItem value="high" className="rounded-md">
-                    <span className="text-orange-600">High</span>
+                    <span className="text-warning">High</span>
                   </SelectItem>
                   <SelectItem value="urgent" className="rounded-md">
-                    <span className="text-red-600">Urgent</span>
+                    <span className="text-destructive">Urgent</span>
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -816,7 +816,7 @@ const TaskDialog = ({
           <div className={cn("grid gap-4", canAssign && "grid-cols-2")}>
             {canAssign && (
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-[#475569]">Assignee</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Assignee</Label>
                 <Select
                   value={formData.assigneeId || "__unassigned__"}
                   onValueChange={(value) => {
@@ -828,7 +828,7 @@ const TaskDialog = ({
                     });
                   }}
                 >
-                  <SelectTrigger className="h-11 rounded-md border-[rgba(15,23,42,0.06)]">
+                  <SelectTrigger className="h-11 rounded-md border-border">
                     <SelectValue placeholder="Select an assignee" />
                   </SelectTrigger>
                   <SelectContent className="rounded-md">
@@ -844,22 +844,22 @@ const TaskDialog = ({
             )}
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-[#475569]">Due Date</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
               <Input
                 type="date"
                 value={formData.dueDate}
                 onChange={(e) =>
                   setFormData({ ...formData, dueDate: e.target.value })
                 }
-                className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+                className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
 
           {/* Tags */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-[#475569]">
-              Tags <span className="text-xs text-[#475569]">(comma separated)</span>
+            <Label className="text-sm font-medium text-muted-foreground">
+              Tags <span className="text-xs text-muted-foreground">(comma separated)</span>
             </Label>
             <Input
               value={formData.tags}
@@ -867,7 +867,7 @@ const TaskDialog = ({
                 setFormData({ ...formData, tags: e.target.value })
               }
               placeholder="design, frontend, urgent..."
-              className="h-11 rounded-md border-[rgba(15,23,42,0.06)] focus:border-[#22D3EE] focus:ring-2 focus:ring-[#22D3EE]/20"
+              className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
 
@@ -884,7 +884,7 @@ const TaskDialog = ({
             <Button
               type="submit"
               disabled={isLoading || !formData.title.trim()}
-              className="bg-[#0891B2] hover:bg-[#0891B2]/90 text-white rounded-md "
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md "
             >
               {isLoading ? (
                 <Loader2 size={16} className="animate-spin mr-2" />
@@ -1268,7 +1268,7 @@ const KanbanPage: React.FC = () => {
   // Loading State
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC]">
+      <div className="min-h-full">
         <main
           className={cn(
             "flex-1 transition-all duration-300 flex items-center justify-center"
@@ -1279,10 +1279,10 @@ const KanbanPage: React.FC = () => {
             animate={{ opacity: 1, scale: 1 }}
             className="text-center"
           >
-            <div className="w-16 h-16 rounded-md bg-[#0891B2]/10 flex items-center justify-center mx-auto mb-4">
-              <Loader2 className="w-8 h-8 text-[#0891B2] animate-spin" />
+            <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mx-auto mb-4">
+              <Loader2 className="w-8 h-8 text-primary animate-spin" />
             </div>
-            <p className="text-[#94A3B8] font-medium">Loading Task Pipeline...</p>
+            <p className="text-muted-foreground font-medium">Loading Task Pipeline...</p>
           </motion.div>
         </main>
       </div>
@@ -1290,7 +1290,7 @@ const KanbanPage: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
+    <div className="flex min-h-full flex-col">
 
       <main
         className={cn(
@@ -1300,7 +1300,7 @@ const KanbanPage: React.FC = () => {
         {/* ============================================ */}
         {/* HEADER */}
         {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]/50">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
           <div className="crm-toolbar-row px-6">
             {/* Left Section - Search */}
             <div className="crm-toolbar-actions gap-4">
@@ -1325,9 +1325,9 @@ const KanbanPage: React.FC = () => {
                 </Button>
               ) : (
                 <Select value={filterPriority} onValueChange={setFilterPriority}>
-                  <SelectTrigger className="w-40 h-11 rounded-xl border-[rgba(15,23,42,0.08)] bg-white text-[#0F172A] shadow-sm">
+                  <SelectTrigger className="w-40 h-11 rounded-xl border-border bg-card text-foreground shadow-sm">
                     <div className="flex items-center gap-2">
-                      <Filter size={14} className="text-[#475569]" />
+                      <Filter size={14} className="text-muted-foreground" />
                       <SelectValue placeholder="All Priorities" />
                     </div>
                   </SelectTrigger>
@@ -1368,19 +1368,19 @@ const KanbanPage: React.FC = () => {
               </motion.button>}
 
               <NotificationBell
-                buttonClassName="border-0 bg-white/5 p-2.5 text-[#475569] hover:bg-slate-200"
+                buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
                 iconSize={18}
               />
 
               {/* User Avatar */}
-              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-[rgba(15,23,42,0.06)]">
+              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-border">
                 <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-[#0F172A]">
+                  <p className="text-sm font-semibold text-foreground">
                     {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
                   </p>
-                  <p className="text-xs text-[#475569]">Administrator</p>
+                  <p className="text-xs text-muted-foreground">Administrator</p>
                 </div>
-                <div className="h-11 w-11 rounded-md bg-[#0891B2] flex items-center justify-center text-[#0F172A] font-bold card-shadow">
+                <div className="h-11 w-11 rounded-md bg-primary flex items-center justify-center text-foreground font-bold shadow-card">
                   {user
                     ? (user.firstName[0] + user.lastName[0]).toUpperCase()
                     : "GU"}
@@ -1393,12 +1393,12 @@ const KanbanPage: React.FC = () => {
         {/* ============================================ */}
         {/* MAIN CONTENT */}
         {/* ============================================ */}
-        <div className="flex-1 p-4 md:p-6 space-y-4 md:space-y-6">
+        <div className="page-shell flex-1">
           {/* Page Header */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-md border border-[#E2E8F0] bg-[#F1F5F9] p-6"
+            className="rounded-md border border-border bg-subtle p-6"
           >
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -1408,17 +1408,17 @@ const KanbanPage: React.FC = () => {
                   transition={{ delay: 0.2 }}
                   className="flex items-center gap-2 mb-3"
                 >
-                  <Sparkles size={20} className="text-[#D97706]" />
-                  <span className="text-[#D97706] text-sm font-medium">
+                  <Sparkles size={20} className="text-warning" />
+                  <span className="text-warning text-sm font-medium">
                     Task Management
                   </span>
                 </motion.div>
-                <h1 className="text-3xl lg:text-4xl font-bold text-[#0F172A] mb-2">
-                  Task <span className="text-[#0891B2]">Pipeline</span>
+                <h1 className="crm-toolbar-title">
+                  Task <span className="text-primary">Pipeline</span>
                 </h1>
-                <p className="text-[#475569] text-lg max-w-xl">
+                <p className="text-muted-foreground text-lg max-w-xl">
                   Organize follow-ups and team work by status. You have{" "}
-                  <span className="text-[#0891B2] font-semibold">
+                  <span className="text-primary font-semibold">
                     {totalTasks} {totalTasks === 1 ? "task" : "tasks"}
                   </span>{" "}
                   across all columns.
@@ -1433,13 +1433,13 @@ const KanbanPage: React.FC = () => {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.3 }}
-                    className="bg-white/10 backdrop-blur-sm border border-[rgba(15,23,42,0.06)] rounded-md p-4 min-w-[120px]"
+                    className="bg-white/10 backdrop-blur-sm border border-border rounded-md p-4 min-w-[120px]"
                   >
                     <div className="flex items-center gap-2 mb-2">
-                      <col.icon size={14} className="text-[#0891B2]" />
-                      <span className="text-xs text-[#475569]">{col.title}</span>
+                      <col.icon size={14} className="text-primary" />
+                      <span className="text-xs text-muted-foreground">{col.title}</span>
                     </div>
-                    <span className="text-xl sm:text-2xl font-bold text-[#0F172A]">
+                    <span className="text-xl sm:text-2xl font-bold text-foreground">
                       {col.tasks.length}
                     </span>
                   </motion.div>
@@ -1502,22 +1502,22 @@ const KanbanPage: React.FC = () => {
 
       </main>
 
-      <footer className="shrink-0 border-t border-[rgba(15,23,42,0.06)] bg-white px-6 py-4">
-        <div className="flex flex-col items-center justify-between gap-4 text-sm text-[#475569] sm:flex-row">
+      <footer className="shrink-0 border-t border-border bg-card px-6 py-4">
+        <div className="flex flex-col items-center justify-between gap-4 text-sm text-muted-foreground sm:flex-row">
           <div className="flex flex-wrap items-center justify-center gap-2 text-center sm:justify-start sm:text-left">
             <span>© {new Date().getFullYear()}</span>
-            <span className="font-semibold text-[#0F172A]">Yoursoft</span>
-            <span className="font-semibold text-[#0891B2]">Digital</span>
+            <span className="font-semibold text-foreground">Yoursoft</span>
+            <span className="font-semibold text-primary">Digital</span>
             <span>• All rights reserved</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-end">
-            <a href="/privacy-policy" className="transition-colors hover:text-[#0891B2]">
+            <a href="/privacy-policy" className="transition-colors hover:text-primary">
               Privacy
             </a>
-            <a href="/terms-of-service" className="transition-colors hover:text-[#0891B2]">
+            <a href="/terms-of-service" className="transition-colors hover:text-primary">
               Terms
             </a>
-            <a href="/help" className="transition-colors hover:text-[#0891B2]">
+            <a href="/help" className="transition-colors hover:text-primary">
               Support
             </a>
           </div>
@@ -1528,7 +1528,7 @@ const KanbanPage: React.FC = () => {
         <MobileCreateFab
           onClick={() => openAddDialog()}
           ariaLabel="Add Task"
-          className="bg-[#0891B2] shadow-[0_16px_36px_rgba(8,145,178,0.35)] hover:bg-[#0E7490]"
+          className="bg-primary shadow-[0_16px_36px_hsl(var(--primary) / 0.35)] hover:bg-brand-active"
         >
           <Plus size={22} />
         </MobileCreateFab>
@@ -1557,7 +1557,7 @@ const KanbanPage: React.FC = () => {
             <DrawerDescription>Show only tasks for a selected priority.</DrawerDescription>
           </DrawerHeader>
           <div className="space-y-4 px-4 pb-4">
-            <Label className="text-xs font-medium text-[#475569]">Priority</Label>
+            <Label className="text-xs font-medium text-muted-foreground">Priority</Label>
             <Select value={filterPriority} onValueChange={setFilterPriority}>
               <SelectTrigger className="rounded-md">
                 <SelectValue placeholder="All Priorities" />
@@ -1571,11 +1571,11 @@ const KanbanPage: React.FC = () => {
               </SelectContent>
             </Select>
           </div>
-          <DrawerFooter className="border-t bg-white">
+          <DrawerFooter className="border-t bg-card">
             <Button variant="outline" className="rounded-md" onClick={() => setFilterPriority("all")}>
               Clear Filter
             </Button>
-            <Button className="rounded-md bg-[#0891B2] hover:bg-[#0E7490]" onClick={() => setFiltersOpen(false)}>
+            <Button className="rounded-md bg-primary hover:bg-brand-active" onClick={() => setFiltersOpen(false)}>
               Apply Filter
             </Button>
           </DrawerFooter>
@@ -1591,11 +1591,11 @@ const KanbanPage: React.FC = () => {
           background: transparent;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(23, 195, 178, 0.3);
+          background: hsl(var(--primary) / 0.3);
           border-radius: 10px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(23, 195, 178, 0.5);
+          background: hsl(var(--primary) / 0.5);
         }
       `}</style>
     </div>

@@ -147,13 +147,13 @@ type LeadFormLead = React.ComponentProps<typeof LeadFormDialog>["lead"];
 // ============================================
 
 const pipelineStageConfig: Omit<PipelineStage, "leads">[] = [
-  { id: "new", name: "New Leads", color: "#3B82F6", bgColor: "#EFF6FF", icon: Sparkles },
-  { id: "contacted", name: "Contacted", color: "#8B5CF6", bgColor: "#F5F3FF", icon: Mail },
-  { id: "qualified", name: "Qualified", color: "#F59E0B", bgColor: "#FFFBEB", icon: Target },
-  { id: "proposal", name: "Proposal Sent", color: "#6637F4", bgColor: "#F0EEFF", icon: Clock },
-  { id: "negotiation", name: "Negotiation", color: "#EC4899", bgColor: "#FDF2F8", icon: TrendingUp },
-  { id: "won", name: "Won", color: "#10B981", bgColor: "#ECFDF5", icon: CheckCircle2 },
-  { id: "lost", name: "Lost", color: "#EF4444", bgColor: "#FEF2F2", icon: XCircle },
+  { id: "new", name: "New Leads", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: Sparkles },
+  { id: "contacted", name: "Contacted", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: Mail },
+  { id: "qualified", name: "Qualified", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Target },
+  { id: "proposal", name: "Proposal Sent", color: "hsl(var(--primary))", bgColor: "#F0EEFF", icon: Clock },
+  { id: "negotiation", name: "Negotiation", color: "#EC4899", bgColor: "hsl(var(--primary) / 0.1)", icon: TrendingUp },
+  { id: "won", name: "Won", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
+  { id: "lost", name: "Lost", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: XCircle },
 ];
 
 const statusToStageId: Record<string, string> = {
@@ -306,10 +306,10 @@ const formatCurrency = (amount: number, currency: string = "CAD"): string =>
 
 const getTemperatureInfo = (temp: string) => {
   switch (temp) {
-    case "hot": return { icon: Flame, color: "#EF4444", bg: "#FEF2F2", label: "Hot" };
-    case "warm": return { icon: ThermometerSun, color: "#F59E0B", bg: "#FFFBEB", label: "Warm" };
-    case "cold": return { icon: Snowflake, color: "#3B82F6", bg: "#EFF6FF", label: "Cold" };
-    default: return { icon: Target, color: "#64748B", bg: "#F1F5F9", label: "Unknown" };
+    case "hot": return { icon: Flame, color: "hsl(var(--destructive))", bg: "hsl(var(--destructive) / 0.1)", label: "Hot" };
+    case "warm": return { icon: ThermometerSun, color: "hsl(var(--warning))", bg: "hsl(var(--warning) / 0.1)", label: "Warm" };
+    case "cold": return { icon: Snowflake, color: "hsl(var(--info))", bg: "hsl(var(--info) / 0.1)", label: "Cold" };
+    default: return { icon: Target, color: "hsl(var(--muted-foreground))", bg: "hsl(var(--sunken))", label: "Unknown" };
   }
 };
 
@@ -317,11 +317,11 @@ const getInitials = (firstName: string, lastName: string): string =>
   `${(firstName || "?")[0]}${(lastName || "?")[0]} `.toUpperCase();
 
 const getScoreColor = (score: number | null): string => {
-  if (score == null) return "#64748B";
-  if (score >= 80) return "#10B981";
-  if (score >= 60) return "#F59E0B";
-  if (score >= 40) return "#F97316";
-  return "#EF4444";
+  if (score == null) return "hsl(var(--muted-foreground))";
+  if (score >= 80) return "hsl(var(--success))";
+  if (score >= 60) return "hsl(var(--warning))";
+  if (score >= 40) return "hsl(var(--warning))";
+  return "hsl(var(--destructive))";
 };
 
 const formatDate = (dateStr: string) => {
@@ -350,7 +350,7 @@ const getRequestedAssigneeId = (
 };
 
 const pickTagColor = (tagName: string): string => {
-  const palette = ["#14B8A6", "#6637F4", "#F59E0B", "#EF4444", "#0EA5E9", "#8B5CF6"];
+  const palette = ["hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--warning))", "hsl(var(--destructive))", "hsl(var(--info))", "hsl(var(--primary))"];
   const hash = [...tagName].reduce((total, char) => total + char.charCodeAt(0), 0);
   return palette[hash % palette.length];
 };
@@ -404,7 +404,7 @@ const PipelineLeadCard = ({
       onDragStart={enableNativeDrag ? handleDragStart : undefined}
       onDragEnd={enableNativeDrag ? handleDragEnd : undefined}
       className={cn(
-        "bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4 hover:shadow-lg hover:border-slate-300 transition-all group",
+        "bg-card rounded-card border border-border p-4 hover:shadow-lg hover:border-border transition-all group",
         enableNativeDrag ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
       )}
       onClick={onOpenRecord}
@@ -412,17 +412,17 @@ const PipelineLeadCard = ({
       {/* Header */}
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
-          <Avatar className="h-10 w-10 border-2 border-white shadow">
+          <Avatar className="h-10 w-10 border-2 border-card shadow">
             <AvatarImage src={lead.avatar} />
-            <AvatarFallback className="bg-[#F1F5F9]/70 text-[#0F172A] font-medium text-sm">
+            <AvatarFallback className="bg-subtle/70 text-foreground font-medium text-sm">
               {getInitials(lead.firstName, lead.lastName)}
             </AvatarFallback>
           </Avatar>
           <div>
-            <h4 className="font-semibold text-[#0F172A] text-sm group-hover:text-[#6637F4] transition-colors">
+            <h4 className="font-semibold text-foreground text-sm group-hover:text-primary transition-colors">
               {lead.firstName} {lead.lastName}
             </h4>
-            <p className="text-xs text-[#94A3B8]">{lead.company}</p>
+            <p className="text-xs text-muted-foreground">{lead.company}</p>
           </div>
         </div>
 
@@ -447,7 +447,7 @@ const PipelineLeadCard = ({
                 {canEdit ? <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(); }} className="rounded-md text-sm">
                   <Pencil size={14} className="mr-2" /> Edit
                 </DropdownMenuItem> : null}
-                {canDelete ? <><DropdownMenuSeparator /><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDelete(); }} className="rounded-md text-sm text-red-600">
+                {canDelete ? <><DropdownMenuSeparator /><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDelete(); }} className="rounded-md text-sm text-destructive">
                   <Trash2 size={14} className="mr-2" /> Delete
                 </DropdownMenuItem></> : null}
               </DropdownMenuContent>
@@ -458,7 +458,7 @@ const PipelineLeadCard = ({
 
       {/* Value */}
       <div className="mb-3">
-        <span className="text-lg font-bold text-[#0F172A]">
+        <span className="text-lg font-bold text-foreground">
           {formatCurrency(lead.value, lead.currency)}
         </span>
       </div>
@@ -466,12 +466,12 @@ const PipelineLeadCard = ({
       {/* Score Bar */}
       <div className="mb-3">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-xs text-[#475569]">Score</span>
+          <span className="text-xs text-muted-foreground">Score</span>
           <span className="text-xs font-semibold" style={{ color: getScoreColor(lead.scorePercent) }}>
             {formatLeadScore(lead.score, lead.scoreScale)}
           </span>
         </div>
-        {lead.scorePercent !== null && <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+        {lead.scorePercent !== null && <div className="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
           <div
             className="h-full rounded-full transition-all"
             style={{ width: `${lead.scorePercent}%`, backgroundColor: getScoreColor(lead.scorePercent) }}
@@ -481,11 +481,11 @@ const PipelineLeadCard = ({
 
       {/* Meta */}
       <div className="flex items-center justify-between text-xs">
-        <div className="flex items-center gap-1 text-[#475569]">
+        <div className="flex items-center gap-1 text-muted-foreground">
           <User size={12} />
           <span className="truncate max-w-[100px]">{lead.assignedTo}</span>
         </div>
-        <div className="flex items-center gap-1 text-[#475569]">
+        <div className="flex items-center gap-1 text-muted-foreground">
           <Clock size={12} />
           <span>{lead.daysInStage}d</span>
         </div>
@@ -559,8 +559,8 @@ const PipelineColumn = ({
               <StageIcon size={16} style={{ color: stage.color }} />
             </div>
             <div>
-              <h3 className="font-semibold text-[#0F172A] text-sm">{stage.name}</h3>
-              <p className="text-xs text-[#94A3B8]">{stage.leads.length} leads</p>
+              <h3 className="font-semibold text-foreground text-sm">{stage.name}</h3>
+              <p className="text-xs text-muted-foreground">{stage.leads.length} leads</p>
             </div>
           </div>
           <span className="px-2 py-1 rounded-md text-xs font-bold" style={{ backgroundColor: `${stage.color} 20`, color: stage.color }}>
@@ -568,12 +568,12 @@ const PipelineColumn = ({
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-[#0F172A]">{formatCurrency(totalValue)}</span>
+          <span className="text-sm font-semibold text-foreground">{formatCurrency(totalValue)}</span>
           {canCreate ? (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button size="icon" variant="ghost" className="h-7 w-7 rounded-md hover:bg-white/50" onClick={() => onAddLead(stage.id)}>
+                  <Button size="icon" variant="ghost" className="h-7 w-7 rounded-md hover:bg-card/50" onClick={() => onAddLead(stage.id)}>
                     <Plus size={14} style={{ color: stage.color }} />
                   </Button>
                 </TooltipTrigger>
@@ -589,8 +589,8 @@ const PipelineColumn = ({
         className={cn(
           "min-h-[500px] max-h-[calc(100vh-350px)] overflow-y-auto p-3 space-y-3 rounded-b-xl border border-t-0 transition-all duration-200",
           isDragOver
-            ? "bg-blue-50/80 border-blue-300 ring-2 ring-blue-200 ring-inset"
-            : "bg-[#F7F7FB]/50"
+            ? "bg-info/80 border-info ring-2 ring-info ring-inset"
+            : "bg-background/50"
         )}
         style={{ borderColor: isDragOver ? undefined : `${stage.color} 20` }}
         onDragOver={enableNativeDrag ? handleDragOver : undefined}
@@ -598,7 +598,7 @@ const PipelineColumn = ({
         onDrop={enableNativeDrag ? handleDrop : undefined}
       >
         {isDragOver && (
-          <div className="flex items-center justify-center py-3 px-4 bg-blue-100/60 rounded-md border-2 border-dashed border-blue-300 text-[#6637F4] text-sm font-medium">
+          <div className="flex items-center justify-center py-3 px-4 bg-info/60 rounded-md border-2 border-dashed border-info text-primary text-sm font-medium">
             Drop here to move to {stage.name}
           </div>
         )}
@@ -626,7 +626,7 @@ const PipelineColumn = ({
             <div className="w-12 h-12 rounded-full flex items-center justify-center mb-3" style={{ backgroundColor: `${stage.color} 10` }}>
               <StageIcon size={20} style={{ color: stage.color }} />
             </div>
-            <p className="text-sm text-[#94A3B8] mb-2">No leads in this stage</p>
+            <p className="text-sm text-muted-foreground mb-2">No leads in this stage</p>
             {canCreate ? (
               <Button size="sm" variant="outline" className="rounded-md text-xs" onClick={() => onAddLead(stage.id)}>
                 <Plus size={12} className="mr-1" />
@@ -666,12 +666,12 @@ const LeadDetailPanel = ({
       animate={{ x: 0 }}
       exit={{ x: "100%" }}
       transition={{ type: "spring", damping: 25, stiffness: 300 }}
-      className="fixed top-0 right-0 h-full w-full sm:w-[420px] glass-2xl border-l border-[rgba(15,23,42,0.06)] z-50 flex flex-col"
+      className="fixed top-0 right-0 h-full w-full sm:w-[420px] glass-2xl border-l border-border z-50 flex flex-col"
     >
       {/* Header */}
-      <div className="p-6 border-b border-[rgba(15,23,42,0.06)]" style={{ background: `linear - gradient(135deg, ${stageColor}10, transparent)` }}>
+      <div className="p-6 border-b border-border" style={{ background: `linear - gradient(135deg, ${stageColor}10, transparent)` }}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-[#0F172A]">Lead Details</h2>
+          <h2 className="text-lg font-bold text-foreground">Lead Details</h2>
           <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onClose}>
             <X size={18} />
           </Button>
@@ -680,13 +680,13 @@ const LeadDetailPanel = ({
         <div className="flex items-center gap-4">
           <Avatar className="h-16 w-16 border-2 shadow-md" style={{ borderColor: stageColor }}>
             <AvatarImage src={lead.avatar} />
-            <AvatarFallback className="bg-[#F1F5F9]/70 text-[#0F172A] font-bold text-xl">
+            <AvatarFallback className="bg-subtle/70 text-foreground font-bold text-xl">
               {getInitials(lead.firstName, lead.lastName)}
             </AvatarFallback>
           </Avatar>
           <div>
-            <h3 className="text-xl font-bold text-[#0F172A]">{lead.firstName} {lead.lastName}</h3>
-            <p className="text-sm text-[#94A3B8]">{lead.jobTitle}</p>
+            <h3 className="text-xl font-bold text-foreground">{lead.firstName} {lead.lastName}</h3>
+            <p className="text-sm text-muted-foreground">{lead.jobTitle}</p>
             <div className="flex items-center gap-2 mt-1">
               <Badge variant="outline" className="text-xs capitalize px-2 py-0.5 rounded-full" style={{ borderColor: stageColor, color: stageColor }}>
                 {lead.status}
@@ -703,17 +703,17 @@ const LeadDetailPanel = ({
       <div className="flex-1 overflow-y-auto p-6 space-y-6">
         {/* Value & Score */}
         <div className="grid grid-cols-2 gap-4">
-          <div className="r from-green-50 to-emerald-50 rounded-md p-4 border border-green-100">
+          <div className="r from-success to-success rounded-md p-4 border border-success">
             <div className="flex items-center gap-2 mb-1">
-              <DollarSign size={14} className="text-green-600" />
-              <span className="text-xs text-green-600 font-medium">Deal Value</span>
+              <DollarSign size={14} className="text-success" />
+              <span className="text-xs text-success font-medium">Deal Value</span>
             </div>
-            <p className="text-xl font-bold text-green-700">{formatCurrency(lead.value, lead.currency)}</p>
+            <p className="text-xl font-bold text-success">{formatCurrency(lead.value, lead.currency)}</p>
           </div>
-          <div className="r from-blue-50 to-indigo-50 rounded-md p-4 border border-blue-100">
+          <div className="r from-info to-primary rounded-md p-4 border border-info">
             <div className="flex items-center gap-2 mb-1">
-              <Target size={14} className="text-[#6637F4]" />
-              <span className="text-xs text-[#6637F4] font-medium">Lead Score</span>
+              <Target size={14} className="text-primary" />
+              <span className="text-xs text-primary font-medium">Lead Score</span>
             </div>
             <p className="text-xl font-bold" style={{ color: getScoreColor(lead.scorePercent) }}>{formatLeadScore(lead.score, lead.scoreScale)}</p>
           </div>
@@ -721,41 +721,41 @@ const LeadDetailPanel = ({
 
         {/* Contact Info */}
         <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Contact Information</h4>
+          <h4 className="text-sm font-semibold text-foreground mb-3">Contact Information</h4>
           <div className="space-y-3">
             {lead.email && (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <Mail size={16} className="text-[#475569] flex-shrink-0" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <Mail size={16} className="text-muted-foreground flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-[#475569]">Email</p>
-                  <a href={`mailto:${lead.email} `} className="text-sm text-[#6637F4] hover:underline">{lead.email}</a>
+                  <p className="text-xs text-muted-foreground">Email</p>
+                  <a href={`mailto:${lead.email} `} className="text-sm text-primary hover:underline">{lead.email}</a>
                 </div>
               </div>
             )}
             {lead.phone && (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <Phone size={16} className="text-[#475569] flex-shrink-0" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <Phone size={16} className="text-muted-foreground flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-[#475569]">Phone</p>
-                  <a href={`tel:${lead.phone} `} className="text-sm text-[#0F172A]">{lead.phone}</a>
+                  <p className="text-xs text-muted-foreground">Phone</p>
+                  <a href={`tel:${lead.phone} `} className="text-sm text-foreground">{lead.phone}</a>
                 </div>
               </div>
             )}
             {lead.company && (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <Building2 size={16} className="text-[#475569] flex-shrink-0" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <Building2 size={16} className="text-muted-foreground flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-[#475569]">Company</p>
-                  <p className="text-sm text-[#0F172A]">{lead.company}</p>
+                  <p className="text-xs text-muted-foreground">Company</p>
+                  <p className="text-sm text-foreground">{lead.company}</p>
                 </div>
               </div>
             )}
             {lead.jobTitle && (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <Briefcase size={16} className="text-[#475569] flex-shrink-0" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <Briefcase size={16} className="text-muted-foreground flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-[#475569]">Job Title</p>
-                  <p className="text-sm text-[#0F172A]">{lead.jobTitle}</p>
+                  <p className="text-xs text-muted-foreground">Job Title</p>
+                  <p className="text-sm text-foreground">{lead.jobTitle}</p>
                 </div>
               </div>
             )}
@@ -764,36 +764,36 @@ const LeadDetailPanel = ({
 
         {/* Additional Details */}
         <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-[#0F172A] mb-3">Details</h4>
+          <h4 className="text-sm font-semibold text-foreground mb-3">Details</h4>
           <div className="space-y-3">
             {lead.source && (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-                <Globe size={16} className="text-[#475569] flex-shrink-0" />
+              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+                <Globe size={16} className="text-muted-foreground flex-shrink-0" />
                 <div>
-                  <p className="text-xs text-[#475569]">Lead Source</p>
-                  <p className="text-sm text-[#0F172A] capitalize">{lead.source}</p>
+                  <p className="text-xs text-muted-foreground">Lead Source</p>
+                  <p className="text-sm text-foreground capitalize">{lead.source}</p>
                 </div>
               </div>
             )}
-            <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-              <User size={16} className="text-[#475569] flex-shrink-0" />
+            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+              <User size={16} className="text-muted-foreground flex-shrink-0" />
               <div>
-                <p className="text-xs text-[#475569]">Assigned To</p>
-                <p className="text-sm text-[#0F172A]">{lead.assignedTo}</p>
+                <p className="text-xs text-muted-foreground">Assigned To</p>
+                <p className="text-sm text-foreground">{lead.assignedTo}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-              <Calendar size={16} className="text-[#475569] flex-shrink-0" />
+            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+              <Calendar size={16} className="text-muted-foreground flex-shrink-0" />
               <div>
-                <p className="text-xs text-[#475569]">Created</p>
-                <p className="text-sm text-[#0F172A]">{formatDate(lead.createdAt)}</p>
+                <p className="text-xs text-muted-foreground">Created</p>
+                <p className="text-sm text-foreground">{formatDate(lead.createdAt)}</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 p-3 bg-[#F7F7FB] rounded-md">
-              <Clock size={16} className="text-[#475569] flex-shrink-0" />
+            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
+              <Clock size={16} className="text-muted-foreground flex-shrink-0" />
               <div>
-                <p className="text-xs text-[#475569]">Days in Stage</p>
-                <p className="text-sm text-[#0F172A]">{lead.daysInStage} days</p>
+                <p className="text-xs text-muted-foreground">Days in Stage</p>
+                <p className="text-sm text-foreground">{lead.daysInStage} days</p>
               </div>
             </div>
           </div>
@@ -801,8 +801,8 @@ const LeadDetailPanel = ({
       </div>
 
       {/* Footer Actions */}
-      <div className="p-4 border-t border-[rgba(15,23,42,0.06)] flex gap-3">
-        <Button className="flex-1 bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md gap-2" onClick={onEmail}>
+      <div className="p-4 border-t border-border flex gap-3">
+        <Button className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2" onClick={onEmail}>
           <Mail size={16} /> Send Email
         </Button>
         <Button variant="outline" className="flex-1 rounded-md gap-2" onClick={onCall}>
@@ -986,8 +986,8 @@ const Pipeline = () => {
 
   // Find the stage color for the selected lead
   const selectedLeadStageColor = selectedLead
-    ? pipeline.find((s) => s.leads.some((l) => l.id === selectedLead.id))?.color || "#6637F4"
-    : "#6637F4";
+    ? pipeline.find((s) => s.leads.some((l) => l.id === selectedLead.id))?.color || "hsl(var(--primary))"
+    : "hsl(var(--primary))";
 
   const leadDetailNavigationState = useMemo(
     () => ({
@@ -1565,18 +1565,18 @@ const Pipeline = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7FB] overflow-x-hidden">
+    <div className="min-h-full overflow-x-hidden">
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
+        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
                 <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-[#6637F4]">Dashboard</Link>
+                  <Link to="/dashboard" className="hover:text-primary">Dashboard</Link>
                   <ChevronRight size={14} />
-                  <Link to="/leads" className="hover:text-[#6637F4]">Leads</Link>
+                  <Link to="/leads" className="hover:text-primary">Leads</Link>
                   <ChevronRight size={14} />
                   <span className="crm-toolbar-breadcrumb-current">Pipeline</span>
                 </div>
@@ -1589,18 +1589,18 @@ const Pipeline = () => {
               <div className="crm-toolbar-actions">
                 <div className={cn("hidden md:flex items-center gap-4 mr-4", isMobile && "hidden")}>
                   <div className="text-center">
-                    <p className="text-xs text-[#94A3B8]">Total Leads</p>
-                    <p className="text-lg font-bold text-[#0F172A]">{totalLeads}</p>
+                    <p className="text-xs text-muted-foreground">Total Leads</p>
+                    <p className="text-lg font-bold text-foreground">{totalLeads}</p>
                   </div>
-                  <div className="w-px h-8 bg-slate-200" />
+                  <div className="w-px h-8 bg-border" />
                   <div className="text-center">
-                    <p className="text-xs text-[#94A3B8]">Pipeline Value</p>
-                    <p className="text-lg font-bold text-[#6637F4]">{formatCurrency(totalValue)}</p>
+                    <p className="text-xs text-muted-foreground">Pipeline Value</p>
+                    <p className="text-lg font-bold text-primary">{formatCurrency(totalValue)}</p>
                   </div>
-                  <div className="w-px h-8 bg-slate-200" />
+                  <div className="w-px h-8 bg-border" />
                   <div className="text-center">
-                    <p className="text-xs text-[#94A3B8]">Won</p>
-                    <p className="text-lg font-bold text-green-500">{formatCurrency(wonValue)}</p>
+                    <p className="text-xs text-muted-foreground">Won</p>
+                    <p className="text-lg font-bold text-success">{formatCurrency(wonValue)}</p>
                   </div>
                 </div>
 
@@ -1618,7 +1618,7 @@ const Pipeline = () => {
                   <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2" onClick={() => setFiltersOpen(true)}>
                     <Filter size={16} />
                     {activeFilterCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#6637F4]/10 text-[#6637F4] text-xs font-semibold">
+                      <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
                         {activeFilterCount}
                       </span>
                     )}
@@ -1630,7 +1630,7 @@ const Pipeline = () => {
                         <Filter size={16} />
                         Filter
                         {activeFilterCount > 0 && (
-                          <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-[#6637F4]/10 text-[#6637F4] text-xs font-semibold">
+                          <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
                             {activeFilterCount}
                           </span>
                         )}
@@ -1638,12 +1638,12 @@ const Pipeline = () => {
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-72 rounded-md p-4 space-y-4">
                       <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-[#0F172A]">Filter Pipeline</h3>
-                        <p className="text-xs text-[#64748B]">Narrow the board by temperature or source.</p>
+                        <h3 className="text-sm font-semibold text-foreground">Filter Pipeline</h3>
+                        <p className="text-xs text-muted-foreground">Narrow the board by temperature or source.</p>
                       </div>
 
                       <div className="space-y-2">
-                        <Label className="text-xs font-medium text-[#475569]">Temperature</Label>
+                        <Label className="text-xs font-medium text-muted-foreground">Temperature</Label>
                         <Select value={filterTemperature} onValueChange={setFilterTemperature}>
                           <SelectTrigger className="rounded-md">
                             <SelectValue placeholder="All temperatures" />
@@ -1658,7 +1658,7 @@ const Pipeline = () => {
                       </div>
 
                       <div className="space-y-2">
-                        <Label className="text-xs font-medium text-[#475569]">Lead Source</Label>
+                        <Label className="text-xs font-medium text-muted-foreground">Lead Source</Label>
                         <Select value={filterSource} onValueChange={setFilterSource}>
                           <SelectTrigger className="rounded-md">
                             <SelectValue placeholder="All sources" />
@@ -1690,7 +1690,7 @@ const Pipeline = () => {
                 )}
 
                 <Button
-                  className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-md gap-2"
+                  className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2"
                   onClick={() => openAddLeadDialog(null)}
                   size={isMobile ? "icon" : "default"}
                   disabled={!canCreateLeads}
@@ -1704,21 +1704,21 @@ const Pipeline = () => {
         </header>
 
         {/* Pipeline Board */}
-        <div className="p-4 sm:p-6 lg:p-8">
+        <div className="page-shell">
           {/* Pipeline Flow Indicator */}
           <div className={cn("mb-6 flex items-center justify-center", isMobile && "justify-start overflow-x-auto")}>
-            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-md border border-[rgba(15,23,42,0.06)] shadow-sm">
+            <div className="flex items-center gap-2 px-4 py-2 bg-card rounded-card border border-border shadow-sm">
               {displayedPipeline.map((stage, index) => (
                 <React.Fragment key={stage.id}>
                   <div className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: stage.color }} />
-                    <span className="text-xs font-medium text-[#475569]">{stage.name}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{stage.name}</span>
                     <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${stage.color}20`, color: stage.color }}>
                       {stage.leads.length}
                     </span>
                   </div>
                   {index < pipeline.length - 1 && (
-                    <ArrowRight size={14} className="text-[#475569] mx-1" />
+                    <ArrowRight size={14} className="text-muted-foreground mx-1" />
                   )}
                 </React.Fragment>
               ))}
@@ -1727,7 +1727,7 @@ const Pipeline = () => {
 
           {/* Pipeline Columns */}
           {loadError && !loading ? (
-            <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <div role="alert" className="rounded-md border border-destructive bg-destructive p-4 text-sm text-destructive">
               Pipeline data could not be loaded.
               <Button size="sm" variant="outline" className="ml-3" onClick={() => void loadPipeline()}>Retry</Button>
             </div>
@@ -1758,9 +1758,9 @@ const Pipeline = () => {
           )}
 
           {!hasDisplayedLeads && !loading && !loadError && (
-            <div className="mt-4 rounded-xl border border-dashed border-[#D8D5F8] bg-white p-6 text-center">
-              <p className="text-sm font-medium text-[#0F172A]">No leads match your current search or filters.</p>
-              <p className="mt-1 text-xs text-[#64748B]">Try clearing the filters or searching with a different name, company, phone, or email.</p>
+            <div className="mt-4 rounded-xl border border-dashed border-primary/20 bg-card p-6 text-center">
+              <p className="text-sm font-medium text-foreground">No leads match your current search or filters.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Try clearing the filters or searching with a different name, company, phone, or email.</p>
             </div>
           )}
         </div>
@@ -1770,7 +1770,7 @@ const Pipeline = () => {
         <MobileCreateFab
           onClick={() => openAddLeadDialog(null)}
           ariaLabel="Add Lead"
-          className="bg-[#6637F4] shadow-[0_16px_36px_rgba(102,55,244,0.35)] hover:bg-[#6637F4]/90"
+          className="bg-primary shadow-pop hover:bg-brand-active"
           disabled={!canCreateLeads}
         >
           <Plus size={22} />
@@ -1786,7 +1786,7 @@ const Pipeline = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
+              className="fixed inset-0 bg-foreground/20 backdrop-blur-sm z-40"
               onClick={() => setSelectedLead(null)}
             />
             <LeadDetailPanel
@@ -1823,7 +1823,7 @@ const Pipeline = () => {
           </DrawerHeader>
           <div className="space-y-4 px-4 pb-4">
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Temperature</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Temperature</Label>
               <Select value={filterTemperature} onValueChange={setFilterTemperature}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All temperatures" />
@@ -1837,7 +1837,7 @@ const Pipeline = () => {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label className="text-xs font-medium text-[#475569]">Lead Source</Label>
+              <Label className="text-xs font-medium text-muted-foreground">Lead Source</Label>
               <Select value={filterSource} onValueChange={setFilterSource}>
                 <SelectTrigger className="rounded-md">
                   <SelectValue placeholder="All sources" />
@@ -1853,7 +1853,7 @@ const Pipeline = () => {
               </Select>
             </div>
           </div>
-          <DrawerFooter className="border-t bg-white">
+          <DrawerFooter className="border-t bg-card">
             <Button
               variant="outline"
               className="rounded-md"
@@ -1864,7 +1864,7 @@ const Pipeline = () => {
             >
               Clear Filters
             </Button>
-            <Button className="rounded-md bg-[#6637F4] hover:bg-[#6637F4]/90" onClick={() => setFiltersOpen(false)}>
+            <Button className="rounded-md bg-primary hover:bg-brand-active" onClick={() => setFiltersOpen(false)}>
               Apply Filters
             </Button>
           </DrawerFooter>
@@ -1876,7 +1876,7 @@ const Pipeline = () => {
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-lg">
-              <ArrowRightLeft className="h-5 w-5 text-[#6637F4]" />
+              <ArrowRightLeft className="h-5 w-5 text-primary" />
               Convert Lead to Deal
             </DialogTitle>
             <DialogDescription>
@@ -1889,60 +1889,60 @@ const Pipeline = () => {
           <div className="space-y-6 py-2">
             {/* Client Type */}
             <div className="space-y-3">
-              <Label className="text-sm font-semibold text-[#0F172A]">Client Type</Label>
+              <Label className="text-sm font-semibold text-foreground">Client Type</Label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setConvertClientType("INDIVIDUAL")}
                   className={`p-4 rounded-lg border-2 text-center transition-all ${convertClientType === "INDIVIDUAL"
-                    ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300"
+                    ? "border-primary bg-primary/5 shadow-sm"
+                    : "border-border hover:border-border"
                     }`}
                 >
-                  <User size={24} className={`mx-auto mb-2 ${convertClientType === "INDIVIDUAL" ? "text-[#6637F4]" : "text-gray-400"}`} />
-                  <p className={`text-sm font-medium ${convertClientType === "INDIVIDUAL" ? "text-[#6637F4]" : "text-gray-600"}`}>Individual</p>
-                  <p className="text-xs text-gray-400 mt-1">Person / Freelancer</p>
+                  <User size={24} className={`mx-auto mb-2 ${convertClientType === "INDIVIDUAL" ? "text-primary" : "text-muted-foreground"}`} />
+                  <p className={`text-sm font-medium ${convertClientType === "INDIVIDUAL" ? "text-primary" : "text-body-text"}`}>Individual</p>
+                  <p className="text-xs text-muted-foreground mt-1">Person / Freelancer</p>
                 </button>
                 <button
                   type="button"
                   onClick={() => setConvertClientType("COMPANY")}
                   className={`p-4 rounded-lg border-2 text-center transition-all ${convertClientType === "COMPANY"
-                    ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300"
+                    ? "border-primary bg-primary/5 shadow-sm"
+                    : "border-border hover:border-border"
                     }`}
                 >
-                  <Building2 size={24} className={`mx-auto mb-2 ${convertClientType === "COMPANY" ? "text-[#6637F4]" : "text-gray-400"}`} />
-                  <p className={`text-sm font-medium ${convertClientType === "COMPANY" ? "text-[#6637F4]" : "text-gray-600"}`}>Company</p>
-                  <p className="text-xs text-gray-400 mt-1">Business / Organization</p>
+                  <Building2 size={24} className={`mx-auto mb-2 ${convertClientType === "COMPANY" ? "text-primary" : "text-muted-foreground"}`} />
+                  <p className={`text-sm font-medium ${convertClientType === "COMPANY" ? "text-primary" : "text-body-text"}`}>Company</p>
+                  <p className="text-xs text-muted-foreground mt-1">Business / Organization</p>
                 </button>
               </div>
             </div>
 
             {/* Preview */}
-            <div className="p-4 rounded-lg border bg-gray-50/50 space-y-2">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">What will be created</p>
+            <div className="p-4 rounded-lg border bg-subtle/50 space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">What will be created</p>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   <span>Create or link a <strong>{convertClientType === "COMPANY" ? "Company" : "Individual"}</strong> account</span>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   <span>Create or link contact: <strong>{convertingLead?.lead.firstName} {convertingLead?.lead.lastName}</strong></span>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   <span>Sales deal linked to this lead</span>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                   <span>Lead marked as <strong>Won</strong></span>
                 </div>
               </div>
             </div>
 
             {convertError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{convertError}</div>
+              <div className="p-3 rounded-lg bg-destructive border border-destructive text-sm text-destructive">{convertError}</div>
             )}
           </div>
 
@@ -1951,7 +1951,7 @@ const Pipeline = () => {
             <Button
               onClick={handleConvertConfirm}
               disabled={convertLoading}
-              className="bg-green-600 hover:bg-green-700 text-white gap-2"
+              className="bg-success hover:bg-success text-success-foreground gap-2"
             >
               {convertLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
               {convertLoading ? "Converting..." : "Convert to Deal"}
@@ -1963,14 +1963,14 @@ const Pipeline = () => {
       {/* Schedule Meeting Dialog (Qualified Prompt) */}
       <Dialog open={meetingDialogOpen} onOpenChange={(open) => { if (!open) handleMeetingCancel(); }}>
         <DialogContent className="sm:max-w-[520px] rounded-xl p-0 overflow-hidden">
-          <div className="bg-gradient-to-r from-[#6637F4] to-[#06B6D4] p-6 text-white">
+          <div className="bg-gradient-to-r from-primary to-info p-6 text-primary-foreground">
             <DialogHeader>
-              <DialogTitle className="text-xl font-bold text-white flex items-center gap-2">
+              <DialogTitle className="text-xl font-bold text-primary-foreground flex items-center gap-2">
                 <CalendarDays size={22} />
                 Schedule Meeting
               </DialogTitle>
               <DialogDescription className="text-white/80 mt-1">
-                <span className="font-semibold text-white">{qualifyingLead?.lead.firstName} {qualifyingLead?.lead.lastName}</span> has been qualified!
+                <span className="font-semibold text-primary-foreground">{qualifyingLead?.lead.firstName} {qualifyingLead?.lead.lastName}</span> has been qualified!
                 Schedule a meeting to move forward.
               </DialogDescription>
             </DialogHeader>
@@ -1979,26 +1979,26 @@ const Pipeline = () => {
           <form onSubmit={handleMeetingSchedule} className="p-6 space-y-5">
             {/* Meeting Type */}
             <div>
-              <Label className="text-sm font-semibold text-[#0F172A] mb-3 block">Meeting Type</Label>
+              <Label className="text-sm font-semibold text-foreground mb-3 block">Meeting Type</Label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => setMeetingType("online")}
                   className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === "online"
-                    ? "border-[#6637F4] bg-[#6637F4]/5 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                    ? "border-primary bg-primary/5 shadow-sm"
+                    : "border-border hover:border-border hover:bg-subtle"
                     }`}
                 >
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "online" ? "bg-[#6637F4]/10" : "bg-gray-100"
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "online" ? "bg-primary/10" : "bg-sunken"
                     }`}>
-                    <Video size={24} className={meetingType === "online" ? "text-[#6637F4]" : "text-gray-400"} />
+                    <Video size={24} className={meetingType === "online" ? "text-primary" : "text-muted-foreground"} />
                   </div>
-                  <span className={`font-semibold text-sm ${meetingType === "online" ? "text-[#6637F4]" : "text-gray-600"
+                  <span className={`font-semibold text-sm ${meetingType === "online" ? "text-primary" : "text-body-text"
                     }`}>Online Meeting</span>
-                  <span className="text-xs text-gray-400">Video call / Google Meet</span>
+                  <span className="text-xs text-muted-foreground">Video call / Google Meet</span>
                   {meetingType === "online" && (
                     <div className="absolute top-2 right-2">
-                      <CheckCircle2 size={16} className="text-[#6637F4]" />
+                      <CheckCircle2 size={16} className="text-primary" />
                     </div>
                   )}
                 </button>
@@ -2007,20 +2007,20 @@ const Pipeline = () => {
                   type="button"
                   onClick={() => setMeetingType("offline")}
                   className={`relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 ${meetingType === "offline"
-                    ? "border-[#F59E0B] bg-[#F59E0B]/5 shadow-sm"
-                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+                    ? "border-warning bg-warning/5 shadow-sm"
+                    : "border-border hover:border-border hover:bg-subtle"
                     }`}
                 >
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "offline" ? "bg-[#F59E0B]/10" : "bg-gray-100"
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "offline" ? "bg-warning/10" : "bg-sunken"
                     }`}>
-                    <MapPin size={24} className={meetingType === "offline" ? "text-[#F59E0B]" : "text-gray-400"} />
+                    <MapPin size={24} className={meetingType === "offline" ? "text-warning" : "text-muted-foreground"} />
                   </div>
-                  <span className={`font-semibold text-sm ${meetingType === "offline" ? "text-[#F59E0B]" : "text-gray-600"
+                  <span className={`font-semibold text-sm ${meetingType === "offline" ? "text-warning" : "text-body-text"
                     }`}>Offline Meeting</span>
-                  <span className="text-xs text-gray-400">In-person / On-site</span>
+                  <span className="text-xs text-muted-foreground">In-person / On-site</span>
                   {meetingType === "offline" && (
                     <div className="absolute top-2 right-2">
-                      <CheckCircle2 size={16} className="text-[#F59E0B]" />
+                      <CheckCircle2 size={16} className="text-warning" />
                     </div>
                   )}
                 </button>
@@ -2029,7 +2029,7 @@ const Pipeline = () => {
 
             {/* Meeting Title */}
             <div>
-              <Label htmlFor="pipeMeetingTitle" className="text-sm font-medium text-[#475569]">Meeting Title</Label>
+              <Label htmlFor="pipeMeetingTitle" className="text-sm font-medium text-muted-foreground">Meeting Title</Label>
               <Input
                 id="pipeMeetingTitle"
                 value={meetingTitle}
@@ -2042,16 +2042,16 @@ const Pipeline = () => {
             {/* Date & Time */}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <Label htmlFor="pipeMeetingDate" className="text-sm font-medium text-[#475569]">Date</Label>
+                <Label htmlFor="pipeMeetingDate" className="text-sm font-medium text-muted-foreground">Date</Label>
                 <Input id="pipeMeetingDate" type="date" value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} className="mt-1.5 rounded-lg" required />
               </div>
               <div>
-                <Label htmlFor="pipeMeetingTime" className="text-sm font-medium text-[#475569]">Time</Label>
+                <Label htmlFor="pipeMeetingTime" className="text-sm font-medium text-muted-foreground">Time</Label>
                 <Input id="pipeMeetingTime" type="time" value={meetingTime} onChange={(e) => setMeetingTime(e.target.value)} className="mt-1.5 rounded-lg" required />
               </div>
               <div>
-                <Label htmlFor="pipeMeetingDuration" className="text-sm font-medium text-[#475569]">Duration</Label>
-                <select value={meetingDuration} onChange={(e) => setMeetingDuration(e.target.value)} className="mt-1.5 w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white">
+                <Label htmlFor="pipeMeetingDuration" className="text-sm font-medium text-muted-foreground">Duration</Label>
+                <select value={meetingDuration} onChange={(e) => setMeetingDuration(e.target.value)} className="mt-1.5 w-full h-10 rounded-lg border border-border px-3 text-sm bg-card">
                   <option value="15">15 min</option>
                   <option value="30">30 min</option>
                   <option value="45">45 min</option>
@@ -2065,17 +2065,17 @@ const Pipeline = () => {
             {/* Conditional fields */}
             {meetingType === "online" ? (
               <div>
-                <Label htmlFor="pipeMeetingLink" className="text-sm font-medium text-[#475569]">Meeting Link</Label>
+                <Label htmlFor="pipeMeetingLink" className="text-sm font-medium text-muted-foreground">Meeting Link</Label>
                 <div className="relative mt-1.5">
-                  <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6637F4]" />
+                  <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary" />
                   <Input id="pipeMeetingLink" value={meetingLink} onChange={(e) => setMeetingLink(e.target.value)} placeholder="https://meet.google.com/... (auto if empty)" className="pl-9 rounded-lg" />
                 </div>
               </div>
             ) : (
               <div>
-                <Label htmlFor="pipeMeetingLoc" className="text-sm font-medium text-[#475569]">Location</Label>
+                <Label htmlFor="pipeMeetingLoc" className="text-sm font-medium text-muted-foreground">Location</Label>
                 <div className="relative mt-1.5" ref={locAutocompleteRef}>
-                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#F59E0B] z-10" />
+                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning z-10" />
                   <Input
                     id="pipeMeetingLoc"
                     value={meetingLocation}
@@ -2086,15 +2086,15 @@ const Pipeline = () => {
                     required
                   />
                   {showLocSuggestions && locSuggestions.length > 0 && (
-                    <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                    <div className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-y-auto">
                       {locSuggestions.map((s, i) => (
                         <button
                           key={s.placeId || i}
                           type="button"
-                          className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#f0fdfa] transition-colors flex items-center gap-2 border-b last:border-b-0 border-gray-100"
+                          className="w-full text-left px-3 py-2.5 text-sm hover:bg-success/10 transition-colors flex items-center gap-2 border-b last:border-b-0 border-sunken"
                           onClick={() => selectLocSuggestion(s.description)}
                         >
-                          <MapPin size={14} className="text-[#F59E0B] flex-shrink-0" />
+                          <MapPin size={14} className="text-warning flex-shrink-0" />
                           <span className="truncate">{s.description}</span>
                         </button>
                       ))}
@@ -2106,18 +2106,18 @@ const Pipeline = () => {
 
             {/* Notes */}
             <div>
-              <Label htmlFor="pipeMeetingNotes" className="text-sm font-medium text-[#475569]">Notes (optional)</Label>
+              <Label htmlFor="pipeMeetingNotes" className="text-sm font-medium text-muted-foreground">Notes (optional)</Label>
               <Textarea id="pipeMeetingNotes" value={meetingNotes} onChange={(e) => setMeetingNotes(e.target.value)} placeholder="Agenda, topics..." rows={2} className="mt-1.5 rounded-lg resize-none" />
             </div>
 
             <DialogFooter className="gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={handleMeetingSkip} className="text-gray-500 hover:text-gray-700">
+              <Button type="button" variant="ghost" onClick={handleMeetingSkip} className="text-muted-foreground hover:text-body-text">
                 Skip for now
               </Button>
               <Button
                 type="submit"
                 disabled={meetingSubmitting}
-                className={`rounded-lg gap-2 text-white ${meetingType === "online" ? "bg-[#6637F4] hover:bg-[#6637F4]/90" : "bg-[#F59E0B] hover:bg-[#F59E0B]/90"
+                className={`rounded-lg gap-2 text-warning-foreground ${meetingType === "online" ? "bg-primary hover:bg-brand-active" : "bg-warning hover:bg-warning/90"
                   }`}
               >
                 {meetingSubmitting ? <RefreshCw size={16} className="animate-spin" /> : meetingType === "online" ? <Video size={16} /> : <MapPin size={16} />}
@@ -2134,15 +2134,15 @@ const Pipeline = () => {
           height: 8px;
         }
         .custom-scrollbar::-webkit-scrollbar-track {
-          background: #f1f5f9;
+          background: hsl(var(--sunken));
           border-radius: 10px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: #cbd5e1;
+          background: hsl(var(--border));
           border-radius: 10px;
         }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: #94a3b8;
+          background: hsl(var(--muted-foreground));
         }
       `}</style>
     </div>

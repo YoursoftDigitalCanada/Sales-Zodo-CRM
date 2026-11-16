@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { PublicV2Shell } from "@/components/public-v2/PublicV2Shell";
 import { BrandLogo } from "@/components/public-v2/BrandLogo";
 import { login, setAuthSession } from "@/features/auth";
+import { getAuthLocation } from "@/features/auth/lib/auth-location";
 import {
   APP_FEATURE_IDS,
   getFeatureAccessFromTenant,
@@ -45,6 +46,7 @@ export default function LoginPage() {
       const response = await login({
         email: email.trim().toLowerCase(),
         password,
+        location: await getAuthLocation(),
       });
 
       const data = response?.data as Record<string, any> | undefined;
@@ -160,6 +162,9 @@ export default function LoginPage() {
                   </>
                 )}
               </Button>
+              <p className="text-xs text-muted-foreground">
+                Your workspace owner can review sign-in and sign-out times. Your browser may ask to share device location for these records; you can decline and still sign in.
+              </p>
             </div>
           </Card>
 

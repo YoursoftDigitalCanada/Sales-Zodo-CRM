@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { authService } from './auth.service';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { getRequestIp } from '../../common/utils/request-ip';
+import { authLocationSchema } from './auth-location';
 import {
   LoginInput,
   RegisterInput,
@@ -21,6 +22,7 @@ export class AuthController {
       const metadata = {
         userAgent: req.headers['user-agent'],
         ipAddress: getRequestIp(req),
+        location: input.location,
       };
 
       const result = await authService.login(input, metadata);
@@ -115,7 +117,7 @@ export class AuthController {
     try {
       const { refreshToken } = req.body;
 
-      await authService.logout(refreshToken, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req) });
+      await authService.logout(refreshToken, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req), location: req.body.location });
 
       sendNoContent(res);
     } catch (error) {
@@ -130,7 +132,7 @@ export class AuthController {
     try {
       const userId = req.user!.userId;
 
-      await authService.logoutAll(userId, req.user!.tenantId, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req) });
+      await authService.logoutAll(userId, req.user!.tenantId, { userAgent: req.headers['user-agent'], ipAddress: getRequestIp(req), location: authLocationSchema.optional().parse(req.body?.location) });
 
       sendNoContent(res);
     } catch (error) {

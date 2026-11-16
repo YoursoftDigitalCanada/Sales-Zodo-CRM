@@ -4,6 +4,9 @@ import { sendCreated, sendNoContent, sendSuccess } from '../../common/utils/resp
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { auditService } from '../audit/audit.service';
 import { usersService } from './users.service';
+import { prisma } from '../../config/database';
+import { ForbiddenError } from '../../common/errors/HttpErrors';
+import { ErrorCodes } from '../../common/errors/errorCodes';
 
 export class UsersController {
   private getActor(req: Request) {
@@ -52,6 +55,31 @@ export class UsersController {
     try {
       const user = await usersService.getById(req.params.id, req.context.tenantId);
       sendSuccess(res, user);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getSessionHistory(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const role = req.employee?.role;
+      if (!role?.isSystemRole || !['Owner', 'Admin'].includes(role.name)) {
+        throw new ForbiddenError('Only workspace owners and admins can view session history', ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+      }
+      await usersService.getById(req.params.id, req.context.tenantId);
+      const page = Math.max(1, Math.min(10000, Number(req.query.page) || 1));
+      const limit = 25;
+      const where = {
+        tenantId: req.context.tenantId,
+        userId: req.params.id,
+        module: 'auth',
+        action: { in: [AuditAction.LOGIN, AuditAction.LOGOUT] },
+      };
+      const [events, total] = await Promise.all([
+        prisma.auditLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit, select: { id: true, action: true, description: true, entityId: true, createdAt: true, ipAddress: true, userAgent: true, newValues: true } }),
+        prisma.auditLog.count({ where }),
+      ]);
+      sendSuccess(res, events, undefined, 200, { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page * limit < total, hasPrevPage: page > 1 });
     } catch (error) {
       next(error);
     }

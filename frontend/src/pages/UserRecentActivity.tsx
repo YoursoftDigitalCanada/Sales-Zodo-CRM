@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, LogIn, LogOut, RefreshCw, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAuditLogs, type AuditLogItem } from "@/features/settings/services/settings-service";
+import { UserSessionHistory } from "./UserSessionHistory";
 
 type ActivityState =
   | { status: "loading"; logs: AuditLogItem[] }
   | { status: "ready"; logs: AuditLogItem[] }
   | { status: "error"; logs: AuditLogItem[] };
 
-export function UserRecentActivity({ userId, formatTime }: { userId: string; formatTime: (value: string) => string }) {
+export function UserRecentActivity({ userId, formatTime, canViewSessionHistory = false }: { userId: string; formatTime: (value: string) => string; canViewSessionHistory?: boolean }) {
   const [state, setState] = useState<ActivityState>({ status: "loading", logs: [] });
   const [retryCount, setRetryCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -49,6 +50,7 @@ export function UserRecentActivity({ userId, formatTime }: { userId: string; for
   };
 
   return <div className="space-y-4">
+    {canViewSessionHistory && <UserSessionHistory userId={userId} />}
     <h3 className="font-semibold text-foreground">Recent Activity</h3>
     {state.status === "loading" && <p className="py-8 text-center text-muted-foreground">Loading activity...</p>}
     {state.status === "error" && <div className="py-6 text-center text-sm text-muted-foreground">

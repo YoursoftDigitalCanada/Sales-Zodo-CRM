@@ -38,6 +38,7 @@ router.post(
   usersController.invite.bind(usersController),
 );
 router.get('/:id', requirePermission(PERMISSIONS.USERS_VIEW), validate(userIdSchema), usersController.getById.bind(usersController));
+router.get('/:id/session-history', requirePermission(PERMISSIONS.USERS_VIEW), validate(userIdSchema), usersController.getSessionHistory.bind(usersController));
 router.put('/:id', requirePermission(PERMISSIONS.USERS_UPDATE), validate(userIdSchema), validate(updateUserSchema), usersController.update.bind(usersController));
 router.put(
   '/:id/role',

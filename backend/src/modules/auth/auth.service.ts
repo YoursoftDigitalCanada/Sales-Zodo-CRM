@@ -44,6 +44,7 @@ import { signupOtpService } from './signup-otp.service';
 import { authManager } from './auth.manager';
 import { tenantMailerService } from '../../common/services/tenant-mailer.service';
 import { auditService } from '../audit/audit.service';
+import { AuthLocation, authLocationAuditValues } from './auth-location';
 
 export class AuthService {
   async sendSignupOtp(input: SignupOtpSendInput): Promise<{
@@ -76,7 +77,7 @@ export class AuthService {
    */
   async login(
     input: LoginInput,
-    metadata: { userAgent?: string; ipAddress?: string }
+    metadata: { userAgent?: string; ipAddress?: string; location?: AuthLocation }
   ): Promise<AuthResponse> {
     const user = await authRepository.findUserByEmail(input.email.toLowerCase());
 
@@ -169,6 +170,7 @@ export class AuthService {
       tenantId: employee.tenantId,
       ipAddress: metadata.ipAddress,
       userAgent: metadata.userAgent,
+      newValues: authLocationAuditValues(metadata.location),
     });
 
     return this.buildAuthResponse({
@@ -545,7 +547,7 @@ export class AuthService {
   /**
    * Logout user by revoking refresh token
    */
-  async logout(refreshToken: string, metadata: { userAgent?: string; ipAddress?: string } = {}): Promise<void> {
+  async logout(refreshToken: string, metadata: { userAgent?: string; ipAddress?: string; location?: AuthLocation } = {}): Promise<void> {
     const storedToken = await authRepository.findRefreshToken(refreshToken);
 
     if (storedToken && !storedToken.revokedAt) {
@@ -557,10 +559,13 @@ export class AuthService {
           action: AuditAction.LOGOUT,
           module: 'auth',
           description: 'Signed out',
+          entityType: 'Session',
+          entityId: storedToken.id,
           userId: storedToken.userId,
           tenantId: decoded.tenantId,
           ipAddress: metadata.ipAddress,
           userAgent: metadata.userAgent,
+          newValues: authLocationAuditValues(metadata.location),
         });
       }
       logger.info('User logged out', { userId: storedToken.userId });
@@ -570,7 +575,7 @@ export class AuthService {
   /**
    * Logout from all devices
    */
-  async logoutAll(userId: string, tenantId: string, metadata: { userAgent?: string; ipAddress?: string } = {}): Promise<void> {
+  async logoutAll(userId: string, tenantId: string, metadata: { userAgent?: string; ipAddress?: string; location?: AuthLocation } = {}): Promise<void> {
     await authRepository.revokeAllUserRefreshTokens(userId);
     await auditService.log({
       action: AuditAction.LOGOUT,
@@ -580,6 +585,7 @@ export class AuthService {
       tenantId,
       ipAddress: metadata.ipAddress,
       userAgent: metadata.userAgent,
+      newValues: authLocationAuditValues(metadata.location),
     });
     logger.info('User logged out from all devices', { userId });
   }

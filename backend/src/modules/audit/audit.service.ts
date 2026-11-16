@@ -305,6 +305,9 @@ export class AuditService {
    * Convert to response DTO
    */
   private toResponseDto(log: any): AuditLogResponseDto {
+    const newValues = log.module === 'auth' && log.newValues && typeof log.newValues === 'object'
+      ? Object.fromEntries(Object.entries(log.newValues).filter(([key]) => key !== 'location'))
+      : log.newValues;
     return {
       id: log.id,
       action: log.action,
@@ -313,7 +316,7 @@ export class AuditService {
       entityType: log.entityType || undefined,
       entityId: log.entityId || undefined,
       oldValues: log.oldValues || undefined,
-      newValues: log.newValues || undefined,
+      newValues: newValues || undefined,
       ipAddress: log.ipAddress || undefined,
       userAgent: log.userAgent || undefined,
       requestMethod: log.requestMethod || undefined,

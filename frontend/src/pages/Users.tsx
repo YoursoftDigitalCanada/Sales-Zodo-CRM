@@ -142,6 +142,7 @@ import {
   type AuditLogItem,
 } from "@/features/settings/services/settings-service";
 import { UserRecentActivity } from "./UserRecentActivity";
+import { getStoredEmployee, getStoredEmployeeRoleName } from "@/features/auth/lib/auth-storage";
 import {
   createRole as createRoleApi,
   deleteRole as deleteRoleApi,
@@ -1393,6 +1394,7 @@ const UserProfileDialog = ({
   metrics,
   role,
   canViewAudit,
+  canViewSessionHistory,
   onEdit,
   onManagePermissions,
   onChangeRole,
@@ -1406,6 +1408,7 @@ const UserProfileDialog = ({
   metrics: UserMetrics;
   role: ApiRole | null;
   canViewAudit: boolean;
+  canViewSessionHistory: boolean;
   onEdit: () => void;
   onManagePermissions: () => void;
   onChangeRole: () => void;
@@ -1576,7 +1579,7 @@ const UserProfileDialog = ({
             </TabsContent>
 
             {canViewAudit && <TabsContent value="activity" className="space-y-4">
-              <UserRecentActivity key={user.id} userId={user.id} formatTime={getRelativeTime} />
+              <UserRecentActivity key={user.id} userId={user.id} formatTime={getRelativeTime} canViewSessionHistory={canViewSessionHistory} />
             </TabsContent>}
 
             <TabsContent value="permissions" className="space-y-4">
@@ -3391,6 +3394,7 @@ export default function UsersPage() {
         metrics={viewingUser ? userMetricsById.get(viewingUser.id) || { loginCount: 0, tasksCompleted: 0, projectsCount: 0 } : { loginCount: 0, tasksCompleted: 0, projectsCount: 0 }}
         role={viewingUserRole}
         canViewAudit={canViewAudit}
+        canViewSessionHistory={["Owner", "Admin"].includes(getStoredEmployeeRoleName(getStoredEmployee()))}
         canEdit={canUpdateUsers}
         canManagePermissions={canUpdateRoles}
         canChangeRole={canChangeUserRole}

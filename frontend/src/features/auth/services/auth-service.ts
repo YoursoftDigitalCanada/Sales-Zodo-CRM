@@ -1,10 +1,12 @@
 import api from "@/lib/axios";
 import { AUTH_STORAGE_KEYS, clearAuthSession } from "@/features/auth/lib/auth-storage";
 import type { ApiResponse, AnyRecord } from "@/types/api";
+import { getAuthLocation, type AuthLocation } from "@/features/auth/lib/auth-location";
 
 export interface LoginPayload {
   email: string;
   password: string;
+  location?: AuthLocation;
 }
 
 export interface RegisterPayload {
@@ -84,7 +86,7 @@ export async function logoutCurrentSession(): Promise<void> {
   const refreshToken = localStorage.getItem(AUTH_STORAGE_KEYS.refreshToken);
   try {
     if (refreshToken) {
-      await api.post("/auth/logout", { refreshToken });
+      await api.post("/auth/logout", { refreshToken, location: await getAuthLocation() });
     }
   } finally {
     clearAuthSession();

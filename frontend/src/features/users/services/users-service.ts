@@ -36,6 +36,22 @@ export interface WorkspaceUserEntity {
     updatedAt: string;
 }
 
+export interface UserSessionEvent {
+    id: string;
+    action: "LOGIN" | "LOGOUT";
+    description: string;
+    entityId: string | null;
+    createdAt: string;
+    ipAddress: string | null;
+    userAgent: string | null;
+    newValues: { location?: { latitude: number; longitude: number; accuracyMeters: number; source: string; capturedAt: string } } | null;
+}
+
+export async function getUserSessionHistory(userId: string, page = 1): Promise<UserSessionEvent[]> {
+    const response = await api.get(`/users/${userId}/session-history`, { params: { page } });
+    return extractApiArray<UserSessionEvent>(response.data);
+}
+
 export interface InviteWorkspaceUserResponse {
     user: WorkspaceUserEntity;
     temporaryPassword?: string;

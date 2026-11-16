@@ -162,9 +162,6 @@ export default function LoginPage() {
                   </>
                 )}
               </Button>
-              <p className="text-xs text-muted-foreground">
-                Your workspace owner can review sign-in and sign-out times. Your browser may ask to share device location for these records; you can decline and still sign in.
-              </p>
             </div>
           </Card>
 

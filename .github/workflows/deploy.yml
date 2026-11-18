@@ -67,7 +67,7 @@ jobs:
           npm run prisma:generate
           npm run prisma:migrate:prod
           npm run prisma:verify-schema
-          NODE_OPTIONS=--experimental-vm-modules npm test -- --runInBand
+          NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=4096' npm test -- --runInBand
           npm run build
       - name: Validate Sales CRM frontend
         working-directory: frontend

@@ -34,6 +34,10 @@ jest.mock('../../src/modules/copilot/copilot-action-parser.service', () => ({
   copilotActionParserService: { parse: jest.fn() },
 }));
 
+jest.mock('../../src/modules/leads/leads.service', () => ({ leadsService: { update: jest.fn() } }));
+jest.mock('../../src/modules/clients/clients.service', () => ({ clientsService: { update: jest.fn() } }));
+jest.mock('../../src/modules/contacts/contacts.service', () => ({ contactsService: { update: jest.fn() } }));
+
 jest.mock('../../src/common/utils/logger', () => ({
   logger: { warn: jest.fn(), info: jest.fn() },
 }));
@@ -47,6 +51,7 @@ import { CopilotAccess } from '../../src/modules/copilot/copilot-permission.guar
 import { contextResolverService } from '../../src/modules/copilot/context-resolver.service';
 import { copilotCRMActionService } from '../../src/modules/copilot/copilot-crm-action.service';
 import { PERMISSIONS } from '../../src/common/constants/permissions';
+import { leadsService } from '../../src/modules/leads/leads.service';
 
 const db = prisma as jest.Mocked<typeof prisma>;
 const buildContext = tenantAIContextService.buildContext as jest.Mock;
@@ -54,18 +59,24 @@ const getPipelineHealth = analyticsRepository.getPipelineHealth as jest.Mock;
 const getState = copilotSessionService.getState as jest.Mock;
 const setState = copilotSessionService.setState as jest.Mock;
 const parseAction = copilotActionParserService.parse as jest.Mock;
+const updateLead = leadsService.update as jest.Mock;
 
 function access(
   permissions: string[],
   enabledModules = ['ai-assistant', 'leads', 'clients', 'projects', 'finance'],
   contextTenantId = 'tenant-a',
   loadedTenantId = 'tenant-a',
+  fullAccess = true,
 ) {
   return new CopilotAccess({
     context: { tenantId: contextTenantId },
     tenant: { id: loadedTenantId, settings: { enabledModules } },
     permissions,
     employee: { role: { name: 'Sales', isSystemRole: false } },
+    dataAccess: {
+      hasFullAccess: fullAccess, canAccessAllLeads: false,
+      allowedClientIds: [], allowedProjectIds: [], employeeId: 'employee-1', roleName: 'Sales',
+    },
   } as any);
 }
 
@@ -86,6 +97,47 @@ describe('copilot authorization', () => {
     expect(() => access([PERMISSIONS.SALES_ASSISTANT_VIEW], ['leads'])).toThrow('AI assistant module');
     expect(() => access([PERMISSIONS.SALES_ASSISTANT_VIEW], ['ai-assistant'], 'tenant-a', 'tenant-b'))
       .toThrow('Tenant module context');
+  });
+
+  it('does not expose tenant-wide metrics or finance documents to a restricted employee', async () => {
+    const scope = access([
+      PERMISSIONS.SALES_ASSISTANT_VIEW, PERMISSIONS.LEADS_VIEW,
+      PERMISSIONS.INVOICES_VIEW, PERMISSIONS.PAYMENTS_VIEW,
+    ], undefined, 'tenant-a', 'tenant-a', false);
+
+    expect(scope.can('invoices')).toBe(false);
+    expect(scope.canBuildAggregate()).toBe(false);
+    const result = await contextResolverService.resolve('tenant-a', 'leads', undefined, 'Show leads', scope);
+    expect(result.metricLines).toEqual([]);
+    expect(getPipelineHealth).not.toHaveBeenCalled();
+    expect(buildContext).not.toHaveBeenCalled();
+  });
+
+  it('limits inferred lead search to records assigned to the employee', async () => {
+    const scope = access([PERMISSIONS.SALES_ASSISTANT_VIEW, PERMISSIONS.LEADS_VIEW], undefined, 'tenant-a', 'tenant-a', false);
+    await contextResolverService.resolve('tenant-a', undefined, undefined, 'Tell me about lead Jane', scope);
+
+    expect(db.lead.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { AND: [expect.objectContaining({ tenantId: 'tenant-a' }), { assignedToId: 'employee-1' }] },
+    }));
+  });
+
+  it('rechecks record assignment before confirming a saved update', async () => {
+    getState.mockResolvedValue({ pendingAction: {
+      kind: 'crm_update', entityType: 'lead', entityId: 'lead-1', displayName: 'Jane',
+      field: 'phone', oldValue: '111', newValue: '222',
+    } });
+    (db.lead.findFirst as jest.Mock).mockResolvedValue(null);
+    const scope = access([
+      PERMISSIONS.SALES_ASSISTANT_VIEW, PERMISSIONS.LEADS_VIEW, PERMISSIONS.LEADS_UPDATE,
+    ], undefined, 'tenant-a', 'tenant-a', false);
+
+    const result = await copilotCRMActionService.tryHandle('tenant-a', 'employee-1', 'yes', scope);
+    expect(result?.answer).toContain('no longer available');
+    expect(db.lead.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { AND: [{ id: 'lead-1', tenantId: 'tenant-a' }, { assignedToId: 'employee-1' }] },
+    }));
+    expect(db.lead.update).not.toHaveBeenCalled();
   });
 
   it('does not read or aggregate an inferred invoice when context.module is omitted', async () => {
@@ -212,18 +264,17 @@ describe('copilot authorization', () => {
   it('uses a tenant-qualified write after re-authorizing an existing lead', async () => {
     getState.mockResolvedValue({ pendingAction: {
       kind: 'crm_update', entityType: 'lead', entityId: 'lead-1', displayName: 'Jane',
-      field: 'phone', oldValue: '111', newValue: '222',
+      field: 'phone', oldValue: '6045550100', newValue: '6045550101',
     } });
-    (db.lead.findFirst as jest.Mock).mockResolvedValue({ id: 'lead-1', firstName: 'Jane', lastName: 'Doe', phone: '111' });
-    (db.lead.update as jest.Mock).mockResolvedValue({ id: 'lead-1', firstName: 'Jane', lastName: 'Doe', phone: '222' });
+    (db.lead.findFirst as jest.Mock)
+      .mockResolvedValueOnce({ id: 'lead-1', firstName: 'Jane', lastName: 'Doe', phone: '6045550100' })
+      .mockResolvedValueOnce({ id: 'lead-1', firstName: 'Jane', lastName: 'Doe', phone: '6045550101' });
     const scope = access([PERMISSIONS.SALES_ASSISTANT_VIEW, PERMISSIONS.LEADS_VIEW, PERMISSIONS.LEADS_UPDATE]);
 
     const result = await copilotCRMActionService.tryHandle('tenant-a', 'employee-1', 'yes', scope);
 
     expect(result?.answer).toContain('Updated');
-    expect(db.lead.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id_tenantId: { id: 'lead-1', tenantId: 'tenant-a' } },
-      data: { phone: '222' },
-    }));
+    expect(updateLead).toHaveBeenCalledWith('lead-1', 'tenant-a', { phone: '6045550101' }, 'employee-1');
+    expect(db.lead.update).not.toHaveBeenCalled();
   });
 });

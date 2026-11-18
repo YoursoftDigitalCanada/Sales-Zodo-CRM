@@ -11,6 +11,7 @@
 
 import { Router } from 'express';
 import { loadEmployee } from '../../common/middleware/auth.middleware';
+import { loadDataAccess } from '../../common/middleware/data-access.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { copilotController } from './copilot.controller';
@@ -19,6 +20,7 @@ const router = Router();
 
 // ── Load employee for permission checks ─────────────────────────────────
 router.use(loadEmployee);
+router.use(loadDataAccess);
 
 // ── Main copilot endpoint ───────────────────────────────────────────────
 router.post('/ask',

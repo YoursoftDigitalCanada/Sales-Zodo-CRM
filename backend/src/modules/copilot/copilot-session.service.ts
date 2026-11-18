@@ -145,6 +145,35 @@ class CopilotSessionService {
         await this.setState(tenantId, employeeId, {});
     }
 
+    async consumePendingAction(
+        tenantId: string,
+        employeeId: string,
+        kind: string,
+        nonce: string,
+    ): Promise<Record<string, unknown> | null> {
+        const key = this.buildStateKey(tenantId, employeeId);
+        const redis = getRedisClient();
+        if (redis) {
+            const script = `
+                local saved = redis.call('GET', KEYS[1])
+                if not saved then return nil end
+                local state = cjson.decode(saved)
+                local action = state.pendingAction
+                if not action or action.kind ~= ARGV[1] or action.nonce ~= ARGV[2] then return nil end
+                redis.call('DEL', KEYS[1])
+                return cjson.encode(action)
+            `;
+            const consumed = await redis.eval(script, 1, key, kind, nonce) as string | null;
+            return consumed ? JSON.parse(consumed) as Record<string, unknown> : null;
+        }
+
+        const state = this.memoryStateStore.get(key);
+        const action = state?.pendingAction;
+        if (!action || action.kind !== kind || action.nonce !== nonce) return null;
+        this.memoryStateStore.delete(key);
+        return action;
+    }
+
     // ── Redis Implementation ────────────────────────────────────────────
 
     private async getFromRedis(redis: any, key: string): Promise<CopilotSessionMessage[]> {

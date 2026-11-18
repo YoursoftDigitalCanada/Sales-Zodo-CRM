@@ -4,20 +4,25 @@ import { ErrorCodes } from '../../common/errors/errorCodes';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { ROUTE_MODULE_MAP } from '../../common/constants/modules.guard';
 import { hasPermissionWithAliases } from '../../common/constants/permission-aliases';
+import {
+    DataAccessContext, buildClientAccessWhere, buildContactAccessWhere,
+    buildLeadAccessWhere, buildProjectAccessWhere,
+} from '../../common/access/data-access';
+import { Prisma } from '@prisma/client';
 
 export type CopilotResource =
     | 'leads' | 'clients' | 'contacts' | 'projects' | 'tasks'
     | 'invoices' | 'quotes' | 'payments' | 'expenses' | 'bookings'
     | 'analytics';
 
-type CopilotAction = 'view' | 'update';
+type CopilotAction = 'view' | 'create' | 'update';
 
 const RESOURCE_PERMISSIONS: Record<CopilotResource, Partial<Record<CopilotAction, string>>> = {
-    leads: { view: PERMISSIONS.LEADS_VIEW, update: PERMISSIONS.LEADS_UPDATE },
-    clients: { view: PERMISSIONS.CLIENTS_VIEW, update: PERMISSIONS.CLIENTS_UPDATE },
-    contacts: { view: PERMISSIONS.CONTACTS_VIEW, update: PERMISSIONS.CONTACTS_UPDATE },
+    leads: { view: PERMISSIONS.LEADS_VIEW, create: PERMISSIONS.LEADS_CREATE, update: PERMISSIONS.LEADS_UPDATE },
+    clients: { view: PERMISSIONS.CLIENTS_VIEW, create: PERMISSIONS.CLIENTS_CREATE, update: PERMISSIONS.CLIENTS_UPDATE },
+    contacts: { view: PERMISSIONS.CONTACTS_VIEW, create: PERMISSIONS.CONTACTS_CREATE, update: PERMISSIONS.CONTACTS_UPDATE },
     projects: { view: PERMISSIONS.PROJECTS_VIEW },
-    tasks: { view: PERMISSIONS.TASKS_VIEW },
+    tasks: { view: PERMISSIONS.TASKS_VIEW, create: PERMISSIONS.TASKS_CREATE },
     invoices: { view: PERMISSIONS.INVOICES_VIEW },
     quotes: { view: PERMISSIONS.QUOTES_VIEW },
     payments: { view: PERMISSIONS.PAYMENTS_VIEW },
@@ -50,6 +55,7 @@ export class CopilotAccess {
     private readonly permissions: string[];
     private readonly enabledModules: Set<string>;
     private readonly systemAdmin: boolean;
+    readonly dataAccess: DataAccessContext;
 
     constructor(req: Request) {
         const tenantId = req.context?.tenantId;
@@ -61,6 +67,10 @@ export class CopilotAccess {
         }
 
         this.tenantId = tenantId;
+        if (!req.dataAccess) {
+            throw new ForbiddenError('Record access context is unavailable.', ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+        }
+        this.dataAccess = req.dataAccess;
         this.permissions = req.permissions || [];
         this.enabledModules = new Set(enabled);
         const role = req.employee?.role;
@@ -79,6 +89,8 @@ export class CopilotAccess {
     }
 
     can(resource: CopilotResource, action: CopilotAction = 'view'): boolean {
+        // Finance documents have no shared record-level visibility policy yet.
+        if (!this.dataAccess.hasFullAccess && ['invoices', 'quotes', 'payments', 'expenses'].includes(resource)) return false;
         const permission = RESOURCE_PERMISSIONS[resource]?.[action];
         return Boolean(permission && this.hasGrant(permission)
             && RESOURCE_MODULES[resource]?.some((module) => this.enabledModules.has(module)));
@@ -135,8 +147,13 @@ export class CopilotAccess {
     }
 
     canBuildAggregate(): boolean {
-        return AGGREGATE_RESOURCES.every((resource) => this.can(resource));
+        return this.dataAccess.hasFullAccess && AGGREGATE_RESOURCES.every((resource) => this.can(resource));
     }
+
+    leadWhere(): Prisma.LeadWhereInput { return buildLeadAccessWhere(this.dataAccess); }
+    clientWhere(): Prisma.ClientWhereInput { return buildClientAccessWhere(this.dataAccess); }
+    contactWhere(): Prisma.ContactWhereInput { return buildContactAccessWhere(this.dataAccess); }
+    projectWhere(): Prisma.ProjectWhereInput { return buildProjectAccessWhere(this.dataAccess); }
 }
 
 export const copilotPermissionGuard = {

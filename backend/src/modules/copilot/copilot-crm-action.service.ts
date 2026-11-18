@@ -11,6 +11,14 @@ import {
 import { copilotSessionService } from './copilot-session.service';
 import { CopilotAccess, CopilotResource } from './copilot-permission.guard';
 import { ForbiddenError } from '../../common/errors/HttpErrors';
+import { mergeWhereWithAccess } from '../../common/access/data-access';
+import { authorizeCopilotAction } from './copilot-action-registry';
+import { UpdateLeadSchema } from '@contracts/lead';
+import { leadsService } from '../leads/leads.service';
+import { clientsService } from '../clients/clients.service';
+import { contactsService } from '../contacts/contacts.service';
+import { updateClientSchema } from '../clients/clients.validators';
+import { updateContactSchema } from '../contacts/contacts.validators';
 
 type CRMRecordType = 'lead' | 'client' | 'contact';
 
@@ -137,7 +145,7 @@ class CopilotCRMActionService {
                 await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
                 return { answer: 'That record is no longer available. Please search again.', suggestedActions: [], suggestedFollowUps: [] };
             }
-            const updated = await this.executeUpdate(tenantId, pending, access);
+            const updated = await this.executeUpdate(tenantId, employeeId, pending, access);
             await this.patchSessionState(tenantId, employeeId, { pendingAction: null, lastCandidates: null });
 
             return {
@@ -396,32 +404,23 @@ class CopilotCRMActionService {
         };
     }
 
-    private async executeUpdate(tenantId: string, pending: PendingCRMUpdate, access: CopilotAccess): Promise<CRMRecordMatch> {
-        access.require(this.resourceFor(pending.entityType), 'update');
-        if (pending.entityType === 'lead') {
-            const updated = await prisma.lead.update({
-                where: { id_tenantId: { id: pending.entityId, tenantId } },
-                data: this.buildLeadUpdate(pending.field, pending.newValue),
-            });
-
-            return this.mapLead(updated);
-        }
-
-        if (pending.entityType === 'client') {
-            const updated = await prisma.client.update({
-                where: { id_tenantId: { id: pending.entityId, tenantId } },
-                data: this.buildClientUpdate(pending.field, pending.newValue),
-            });
-
-            return this.mapClient(updated);
-        }
-
-        const updated = await prisma.contact.update({
-            where: { id_tenantId: { id: pending.entityId, tenantId } },
-            data: this.buildContactUpdate(pending.field, pending.newValue),
+    private async executeUpdate(tenantId: string, employeeId: string, pending: PendingCRMUpdate, access: CopilotAccess): Promise<CRMRecordMatch> {
+        authorizeCopilotAction(access, `${pending.entityType}.update`, {
+            id: pending.entityId, field: pending.field, value: pending.newValue,
         });
-
-        return this.mapContact(updated);
+        if (pending.entityType === 'lead') {
+            const data = UpdateLeadSchema.parse(this.buildLeadUpdate(pending.field, pending.newValue));
+            await leadsService.update(pending.entityId, tenantId, data, employeeId);
+        } else if (pending.entityType === 'client') {
+            const data = updateClientSchema.shape.body.parse(this.buildClientUpdate(pending.field, pending.newValue));
+            await clientsService.update(pending.entityId, tenantId, data);
+        } else {
+            const data = updateContactSchema.shape.body.parse(this.buildContactUpdate(pending.field, pending.newValue));
+            await contactsService.update(pending.entityId, tenantId, data, access.dataAccess);
+        }
+        const updated = await this.getRecordById(tenantId, pending.entityType, pending.entityId, access);
+        if (!updated) throw new Error('Updated record is no longer available.');
+        return updated;
     }
 
     private buildLeadUpdate(field: CopilotCRMUpdateField, value: string): Prisma.LeadUpdateInput {
@@ -527,18 +526,18 @@ class CopilotCRMActionService {
         access.require(this.resourceFor(entityType), 'view');
         if (entityType === 'lead') {
             const row = await prisma.lead.findFirst({
-                where: { id, tenantId },
+                where: mergeWhereWithAccess({ id, tenantId }, access.leadWhere()),
             });
             return row ? this.mapLead(row) : null;
         }
 
         if (entityType === 'client') {
-            const row = await prisma.client.findFirst({ where: { id, tenantId } });
+            const row = await prisma.client.findFirst({ where: mergeWhereWithAccess({ id, tenantId }, access.clientWhere()) });
             return row ? this.mapClient(row) : null;
         }
 
         const row = await prisma.contact.findFirst({
-            where: { id, tenantId },
+            where: mergeWhereWithAccess({ id, tenantId }, access.contactWhere()),
         });
         return row ? this.mapContact(row) : null;
     }
@@ -550,17 +549,18 @@ class CopilotCRMActionService {
         access: CopilotAccess,
     ): Promise<CRMRecordMatch[]> {
         access.require(this.resourceFor(entityType), 'view');
+        authorizeCopilotAction(access, `${entityType}.search`, filters);
         if (entityType === 'lead') {
             let rows = await prisma.lead.findMany({
-                where: {
+                where: mergeWhereWithAccess({
                     tenantId,
                     ...this.buildLeadWhere(filters),
-                },
+                }, access.leadWhere()),
                 take: 6,
             });
             if (rows.length === 0 && filters.name) {
                 rows = await prisma.lead.findMany({
-                    where: { tenantId },
+                    where: mergeWhereWithAccess({ tenantId }, access.leadWhere()),
                     orderBy: { updatedAt: 'desc' },
                     take: 100,
                 });
@@ -570,15 +570,15 @@ class CopilotCRMActionService {
 
         if (entityType === 'client') {
             let rows = await prisma.client.findMany({
-                where: {
+                where: mergeWhereWithAccess({
                     tenantId,
                     ...this.buildClientWhere(filters),
-                },
+                }, access.clientWhere()),
                 take: 6,
             });
             if (rows.length === 0 && filters.name) {
                 rows = await prisma.client.findMany({
-                    where: { tenantId },
+                    where: mergeWhereWithAccess({ tenantId }, access.clientWhere()),
                     orderBy: { updatedAt: 'desc' },
                     take: 100,
                 });
@@ -587,15 +587,15 @@ class CopilotCRMActionService {
         }
 
         let rows = await prisma.contact.findMany({
-            where: {
+            where: mergeWhereWithAccess({
                 tenantId,
                 ...this.buildContactWhere(filters),
-            },
+            }, access.contactWhere()),
             take: 6,
         });
         if (rows.length === 0 && filters.name) {
             rows = await prisma.contact.findMany({
-                where: { tenantId },
+                where: mergeWhereWithAccess({ tenantId }, access.contactWhere()),
                 orderBy: { updatedAt: 'desc' },
                 take: 100,
             });

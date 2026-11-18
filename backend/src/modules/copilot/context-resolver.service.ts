@@ -15,6 +15,7 @@ import { logger } from '../../common/utils/logger';
 import { prisma } from '../../config/database';
 import { CopilotAccess, CopilotResource } from './copilot-permission.guard';
 import { BadRequestError, ForbiddenError } from '../../common/errors/HttpErrors';
+import { mergeWhereWithAccess } from '../../common/access/data-access';
 
 // ── Resolved Context DTO ────────────────────────────────────────────────
 
@@ -38,6 +39,7 @@ export interface ResolvedCopilotContext {
 
 class ContextResolverService {
     private async authorizedMetricLines(tenantId: string, module: string, access: CopilotAccess): Promise<string[]> {
+        if (!access.dataAccess.hasFullAccess) return [];
         const broad = ['general', 'dashboard', 'analytics'].includes(module);
         const lines: string[] = [];
 
@@ -223,7 +225,7 @@ class ContextResolverService {
 
         if (module === 'leads') {
             const rows = await prisma.lead.findMany({
-                where: {
+                where: mergeWhereWithAccess({
                     tenantId,
                     OR: searchVariants.flatMap((term) => ([
                         { firstName: { contains: term, mode: 'insensitive' as const } },
@@ -231,7 +233,7 @@ class ContextResolverService {
                         { companyName: { contains: term, mode: 'insensitive' as const } },
                         { email: { contains: term, mode: 'insensitive' as const } },
                     ])),
-                },
+                }, access.leadWhere()),
                 select: { id: true, firstName: true, lastName: true, companyName: true, email: true },
                 take: 8,
             });
@@ -252,7 +254,7 @@ class ContextResolverService {
 
         if (module === 'clients') {
             const rows = await prisma.client.findMany({
-                where: {
+                where: mergeWhereWithAccess({
                     tenantId,
                     OR: searchVariants.flatMap((term) => ([
                         { clientName: { contains: term, mode: 'insensitive' as const } },
@@ -260,7 +262,7 @@ class ContextResolverService {
                         { primaryEmail: { contains: term, mode: 'insensitive' as const } },
                         { contactName: { contains: term, mode: 'insensitive' as const } },
                     ])),
-                },
+                }, access.clientWhere()),
                 select: { id: true, clientName: true, companyName: true, primaryEmail: true, contactName: true },
                 take: 8,
             });
@@ -277,13 +279,14 @@ class ContextResolverService {
 
         if (module === 'projects') {
             const rows = await prisma.project.findMany({
-                where: {
+                where: mergeWhereWithAccess({
                     tenantId,
+                    deletedAt: null,
                     OR: searchVariants.flatMap((term) => ([
                         { name: { contains: term, mode: 'insensitive' as const } },
                         { projectNumber: { contains: term, mode: 'insensitive' as const } },
                     ])),
-                },
+                }, access.projectWhere()),
                 select: {
                     id: true,
                     name: true,
@@ -444,7 +447,7 @@ class ContextResolverService {
         switch (module) {
             case 'leads':
                 access.require('leads');
-                return this.hydrateLead(entityId, tenantId);
+                return this.hydrateLead(entityId, tenantId, access);
 
             case 'clients':
                 access.require('clients');
@@ -467,9 +470,9 @@ class ContextResolverService {
 
     // ── Entity Hydrators ────────────────────────────────────────────────
 
-    private async hydrateLead(id: string, tenantId: string): Promise<Record<string, any>> {
+    private async hydrateLead(id: string, tenantId: string, access: CopilotAccess): Promise<Record<string, any>> {
         const lead = await prisma.lead.findFirst({
-            where: { id, tenantId },
+            where: mergeWhereWithAccess({ id, tenantId }, access.leadWhere()),
             select: {
                 id: true, firstName: true, lastName: true, email: true,
                 companyName: true, status: true, temperature: true,
@@ -495,7 +498,7 @@ class ContextResolverService {
 
     private async hydrateClient(id: string, tenantId: string, access: CopilotAccess): Promise<Record<string, any>> {
         const client = await prisma.client.findFirst({
-            where: { id, tenantId },
+            where: mergeWhereWithAccess({ id, tenantId }, access.clientWhere()),
             select: {
                 id: true, clientName: true, primaryEmail: true, primaryPhone: true,
                 companyName: true, status: true, createdAt: true,
@@ -503,10 +506,10 @@ class ContextResolverService {
         });
         if (!client) throw new BadRequestError('Client not found.');
         const contactsCount = access.can('contacts')
-            ? await prisma.contact.count({ where: { tenantId, companyId: id } })
+            ? await prisma.contact.count({ where: mergeWhereWithAccess({ tenantId, companyId: id }, access.contactWhere()) })
             : undefined;
         const projectsCount = access.can('projects')
-            ? await prisma.project.count({ where: { tenantId, clientId: id } })
+            ? await prisma.project.count({ where: mergeWhereWithAccess({ tenantId, clientId: id, deletedAt: null }, access.projectWhere()) })
             : undefined;
         return {
             type: 'client',
@@ -524,7 +527,7 @@ class ContextResolverService {
 
     private async hydrateProject(id: string, tenantId: string, access: CopilotAccess): Promise<Record<string, any>> {
         const project = await prisma.project.findFirst({
-            where: { id, tenantId },
+            where: mergeWhereWithAccess({ id, tenantId, deletedAt: null }, access.projectWhere()),
             select: {
                 id: true, name: true, status: true, startDate: true,
                 endDate: true, budget: true, progress: true, clientId: true,
@@ -532,9 +535,9 @@ class ContextResolverService {
         });
         if (!project) throw new BadRequestError('Project not found.');
         const client = project.clientId && access.can('clients')
-            ? await prisma.client.findFirst({ where: { id: project.clientId, tenantId }, select: { clientName: true } })
+            ? await prisma.client.findFirst({ where: mergeWhereWithAccess({ id: project.clientId, tenantId }, access.clientWhere()), select: { clientName: true } })
             : null;
-        const tasksCount = access.can('tasks')
+        const tasksCount = access.dataAccess.hasFullAccess && access.can('tasks')
             ? await prisma.projectTask.count({ where: { projectId: id, tenantId } })
             : undefined;
         return {

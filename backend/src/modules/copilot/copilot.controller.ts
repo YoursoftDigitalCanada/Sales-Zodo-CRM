@@ -24,6 +24,7 @@ import { copilotPermissionGuard } from './copilot-permission.guard';
 import { copilotSessionService } from './copilot-session.service';
 import { logger } from '../../common/utils/logger';
 import { copilotCRMActionService } from './copilot-crm-action.service';
+import { copilotLeadCreateService } from './copilot-lead-create.service';
 
 // ── Request validation schema ───────────────────────────────────────────
 
@@ -66,28 +67,20 @@ class CopilotController {
             const employeeId = req.employee!.id;
 
             const access = copilotPermissionGuard.forRequest(req);
-            access.requireContext(context?.module, context?.page);
+            // Creation needs its own grant, not a read grant for the current page.
+            const leadActionResponse = await copilotLeadCreateService.tryHandle(req, message, access);
+            if (!leadActionResponse) access.requireContext(context?.module, context?.page);
 
-            // 2. Resolve entity context (hydrate lightweight context → full data)
-            const resolvedContext = await contextResolverService.resolve(
-                tenantId,
-                context?.module,
-                context?.entityId,
-                message,
-                access,
-                context?.page,
+            // Do not hydrate unrelated CRM context while a form workflow is active.
+            const resolvedContext = leadActionResponse ? undefined : await contextResolverService.resolve(
+                tenantId, context?.module, context?.entityId, message, access, context?.page,
             );
 
             // Do not replay stored answers after their underlying data grants may have changed.
-
-            // 3. Conversational CRM actions (read/update) take priority when they match
-            const actionResponse = await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
+            const actionResponse = leadActionResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
 
             // 3.5 Otherwise route to intelligence strategy + generate response
-            const response = actionResponse || await copilotIntelligenceService.generateResponse(
-                message,
-                resolvedContext,
-            );
+            const response = actionResponse || await copilotIntelligenceService.generateResponse(message, resolvedContext!);
 
             // 4. Persist messages to session (user message + assistant response)
             const now = Date.now();
@@ -114,9 +107,9 @@ class CopilotController {
             sendSuccess(res, {
                 answer: response.answer,
                 context: {
-                    module: resolvedContext.module,
-                    entityId: resolvedContext.entityId || null,
-                    businessType: resolvedContext.aiContext?.businessType || 'general',
+                    module: resolvedContext?.module || 'leads',
+                    entityId: resolvedContext?.entityId || null,
+                    businessType: resolvedContext?.aiContext?.businessType || 'general',
                 },
                 suggestedActions: response.suggestedActions,
                 suggestedFollowUps: response.suggestedFollowUps,

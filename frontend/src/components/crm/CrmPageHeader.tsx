@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ChevronRight } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useInRouterContext, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { resolveCrmPage, type CrmPageMeta } from "@/config/crm-pages";
 import { cn } from "@/lib/utils";
@@ -23,9 +23,9 @@ type CrmPageHeaderProps = CrmPageHeaderMetaProps & {
   children?: ReactNode;
 };
 
-function useHeaderMeta(page?: string): CrmPageMeta | undefined {
+function RoutedCrmPageHeaderMeta(props: CrmPageHeaderMetaProps) {
   const { pathname } = useLocation();
-  return resolveCrmPage(page ?? pathname);
+  return <CrmPageHeaderMetaContent {...props} pathname={pathname} inRouter />;
 }
 
 /**
@@ -34,14 +34,27 @@ function useHeaderMeta(page?: string): CrmPageMeta | undefined {
  * header row but should still look identical to every other module.
  */
 export function CrmPageHeaderMeta({
+  ...props
+}: CrmPageHeaderMetaProps) {
+  const inRouter = useInRouterContext();
+  return inRouter ? (
+    <RoutedCrmPageHeaderMeta {...props} />
+  ) : (
+    <CrmPageHeaderMetaContent {...props} pathname={window.location.pathname} inRouter={false} />
+  );
+}
+
+function CrmPageHeaderMetaContent({
   page,
   title,
   description,
   icon,
   className,
   hideBreadcrumb = false,
-}: CrmPageHeaderMetaProps) {
-  const meta = useHeaderMeta(page);
+  pathname,
+  inRouter,
+}: CrmPageHeaderMetaProps & { pathname: string; inRouter: boolean }) {
+  const meta: CrmPageMeta | undefined = resolveCrmPage(page ?? pathname);
   const Icon = icon ?? meta?.icon;
   const fullTitle = title ?? meta?.title ?? "Workspace";
   const space = fullTitle.indexOf(" ");
@@ -59,7 +72,7 @@ export function CrmPageHeaderMeta({
       <div className="crm-page-header-copy">
         {!hideBreadcrumb ? (
           <nav className="crm-page-header-crumbs" aria-label="Breadcrumb">
-            <Link to="/dashboard">Dashboard</Link>
+            {inRouter ? <Link to="/dashboard">Dashboard</Link> : <span>Dashboard</span>}
             <ChevronRight size={12} className="shrink-0 opacity-70" />
             <span>{meta?.section ?? "Workspace"}</span>
             <ChevronRight size={12} className="shrink-0 opacity-70" />

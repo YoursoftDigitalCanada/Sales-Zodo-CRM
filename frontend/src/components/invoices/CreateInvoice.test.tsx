@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   getServices: vi.fn(),
 }));
 
-vi.mock("react-router-dom", () => ({
+vi.mock("react-router-dom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-router-dom")>()),
   useNavigate: () => mocks.navigate,
   useParams: () => ({ id: mocks.route.invoiceId }),
   useSearchParams: () => [new URLSearchParams(mocks.route.search)],

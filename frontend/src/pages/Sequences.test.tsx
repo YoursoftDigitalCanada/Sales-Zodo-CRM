@@ -9,7 +9,10 @@ const { getSequences } = vi.hoisted(() => ({ getSequences: vi.fn() }));
 vi.mock("@/features/engagement/services/engagement-service", () => ({ getSequences }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/hooks/usePermissionAccess", () => ({ useCanPerformAction: () => true }));
-vi.mock("react-router-dom", () => ({ useSearchParams: () => [new URLSearchParams(), vi.fn()] }));
+vi.mock("react-router-dom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-router-dom")>()),
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
 vi.mock("@/components/crm/WorkspaceUi", () => ({
   WorkspaceHero: ({ title, accent }: { title: string; accent: string }) => <h1>{title} {accent}</h1>,
   WorkspaceMetric: () => null,
@@ -24,7 +27,7 @@ describe("Sequences page", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     try {
       await act(async () => root.render(<QueryClientProvider client={client}><SequencesPage /></QueryClientProvider>));
-      expect(container.textContent).toContain("Follow-up Sequences");
+      expect(container.textContent).toContain("Sales Sequences");
       expect(container.textContent).toContain("Create a sequence to automate your sales follow-up.");
     } finally {
       await act(async () => root.unmount());

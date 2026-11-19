@@ -9,7 +9,8 @@ const { getQuotes, navigate, toast } = vi.hoisted(() => ({
 }));
 const searchParams = new URLSearchParams("quoteId=quote-1");
 
-vi.mock("react-router-dom", () => ({
+vi.mock("react-router-dom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-router-dom")>()),
   useNavigate: () => navigate,
   useSearchParams: () => [searchParams, vi.fn()],
 }));

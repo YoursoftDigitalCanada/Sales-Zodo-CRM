@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { formatUserDateTime } from "@/features/users/lib/format-user-date";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -250,11 +251,6 @@ function getRelativeTime(dateString?: string | null): string {
   return date.toLocaleDateString();
 }
 
-function formatDateTime(dateString?: string | null): string {
-  if (!dateString) return "Never";
-  const date = new Date(dateString);
-  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
 
 function getStatusColor(status: UserStatus) {
   switch (status) {
@@ -429,6 +425,15 @@ function resolveAuditActorName(log: AuditLogItem, user?: UserRecord): string {
   }
 
   return "System";
+}
+
+function getAuditLocation(log: AuditLogItem): string | null {
+  const location = log.newValues?.location;
+  if (!location || typeof location !== "object") return null;
+  const values = location as Record<string, unknown>;
+  const city = typeof values.city === "string" ? values.city.trim() : "";
+  const country = typeof values.country === "string" ? values.country.trim() : "";
+  return [city, country].filter(Boolean).join(", ") || null;
 }
 
 function mapEmployeeForDepartmentDialog(employee: ApiEmployee): DepartmentDialogEmployee {
@@ -1569,11 +1574,11 @@ const UserProfileDialog = ({
                   </div>
                   <div className="rounded-md bg-background p-4">
                     <p className="mb-1 text-xs text-muted-foreground">{user.isOnline ? "Online Since" : "Last Seen"}</p>
-                    <p className="text-sm font-medium text-foreground">{formatDateTime(user.isOnline ? user.onlineSince : user.lastSeenAt)}</p>
+                    <p className="text-sm font-medium text-foreground">{formatUserDateTime(user.isOnline ? user.onlineSince : user.lastSeenAt)}</p>
                   </div>
                   {!user.isOnline && user.lastLogoutAt && <div className="rounded-md bg-background p-4">
                     <p className="mb-1 text-xs text-muted-foreground">Last Logout</p>
-                    <p className="text-sm font-medium text-foreground">{formatDateTime(user.lastLogoutAt)}</p>
+                    <p className="text-sm font-medium text-foreground">{formatUserDateTime(user.lastLogoutAt)}</p>
                   </div>}
                 </div>
               </div>
@@ -2183,6 +2188,7 @@ const ActivityLogSection = ({
                         {device}
                       </span>
                       <span className="rounded-full bg-background px-2.5 py-1 font-mono">{log.ipAddress || "-"}</span>
+                      {getAuditLocation(log) && <span className="rounded-full bg-background px-2.5 py-1">{getAuditLocation(log)} (device-reported)</span>}
                     </div>
                   </div>
                 </div>
@@ -2206,6 +2212,7 @@ const ActivityLogSection = ({
                 <TableHead>Description</TableHead>
                 <TableHead>Device</TableHead>
                 <TableHead>IP Address</TableHead>
+                <TableHead>Location</TableHead>
                 <TableHead>Time</TableHead>
               </TableRow>
             </TableHeader>
@@ -2257,6 +2264,7 @@ const ActivityLogSection = ({
                     <TableCell>
                       <span className="font-mono text-sm text-muted-foreground">{log.ipAddress || "-"}</span>
                     </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{getAuditLocation(log) || "-"}</TableCell>
                     <TableCell>
                       <span className="text-sm text-muted-foreground">{getRelativeTime(log.createdAt)}</span>
                     </TableCell>
@@ -2265,7 +2273,7 @@ const ActivityLogSection = ({
               })}
               {filteredLogs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
                     No activity found for the selected filter.
                   </TableCell>
                 </TableRow>

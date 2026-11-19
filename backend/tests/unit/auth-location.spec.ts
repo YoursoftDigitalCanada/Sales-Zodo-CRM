@@ -20,4 +20,10 @@ describe('auth event location', () => {
     expect(authLocationAuditValues(location)).toEqual({ location: expect.objectContaining({ ...location, source: 'device' }) });
     expect(authLocationAuditValues()).toBeUndefined();
   });
+
+  it('accepts city and country without changing the required coordinate validation', () => {
+    const namedLocation = { ...location, city: 'Surrey', country: 'Canada' };
+    expect(authLocationSchema.parse(namedLocation)).toEqual(namedLocation);
+    expect(authLocationAuditValues(namedLocation)).toEqual({ location: expect.objectContaining(namedLocation) });
+  });
 });

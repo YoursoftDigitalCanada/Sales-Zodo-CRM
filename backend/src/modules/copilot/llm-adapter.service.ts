@@ -19,10 +19,12 @@
 
 import { config } from '../../config';
 import { logger } from '../../common/utils/logger';
+import { getRedisClient } from '../../config/redis';
 
 // ── Types ───────────────────────────────────────────────────────────────
 
 export interface LLMGenerateOptions {
+    tenantId?: string;
     /** System prompt that constrains the LLM's behavior */
     systemPrompt: string;
     /** The user's actual message */
@@ -113,6 +115,27 @@ class LLMAdapterService {
         if (!this.apiKey) {
             logger.debug('[LLM] No API key configured, skipping LLM generation');
             return null;
+        }
+
+        if (options.tenantId) {
+            const redis = getRedisClient();
+            if (!redis) return null;
+            const day = new Date().toISOString().slice(0, 10);
+            const key = `copilot:llm-budget:${options.tenantId}:${day}`;
+            const reservation = Math.min(2000, Math.max(1, options.maxTokens ?? 800) + 1200);
+            try {
+                const permitted = await redis.eval(`
+                    local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+                    if used + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return 0 end
+                    redis.call('INCRBY', KEYS[1], ARGV[1])
+                    redis.call('EXPIRE', KEYS[1], 172800)
+                    return 1
+                `, 1, key, reservation, 40000);
+                if (Number(permitted) !== 1) return null;
+            } catch (error) {
+                logger.warn('[LLM] Budget store unavailable; using deterministic response');
+                return null;
+            }
         }
 
         const controller = new AbortController();

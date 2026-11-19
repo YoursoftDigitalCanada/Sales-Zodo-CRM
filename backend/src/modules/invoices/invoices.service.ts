@@ -787,9 +787,9 @@ export class InvoicesService {
         return { html, text };
     }
 
-    async create(tenantId: string, data: CreateInvoiceDto, options?: { automationKey?: string }) {
+    async create(tenantId: string, data: CreateInvoiceDto, options?: { automationKey?: string; actorEmployeeId?: string }) {
         const normalizedData = await this.normalizeAndValidateInvoiceLinks(tenantId, data as any);
-        const invoice = await invoicesRepository.create(tenantId, normalizedData as any, async (tx, created) => {
+        const invoice = await invoicesRepository.create(tenantId, { ...normalizedData, createdById: options?.actorEmployeeId } as any, async (tx, created) => {
             await domainEventOutbox.enqueue(tx, 'invoice.created', {
                 tenantId,
                 invoiceId: created.id,
@@ -1521,12 +1521,12 @@ export class InvoicesService {
         return invoice;
     }
 
-    async exportCsv(tenantId: string, query: InvoiceQueryDto) {
+    async exportCsv(tenantId: string, query: InvoiceQueryDto, accessWhere?: Record<string, unknown>) {
         const { data } = await invoicesRepository.findMany(tenantId, {
             ...query,
             page: 1,
             limit: 5000,
-        } as InvoiceQueryDto);
+        } as InvoiceQueryDto, accessWhere);
         const headers = [
             'invoiceNumber',
             'status',
@@ -2544,8 +2544,8 @@ export class InvoicesService {
         };
     }
 
-    async getMany(tenantId: string, query: InvoiceQueryDto) {
-        const { data, total } = await invoicesRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: InvoiceQueryDto, accessWhere?: Record<string, unknown>) {
+        const { data, total } = await invoicesRepository.findMany(tenantId, query, accessWhere);
         const page = query.page || 1, limit = query.limit || 20;
         return {
             data: data.map(toInvoiceResponseDto),

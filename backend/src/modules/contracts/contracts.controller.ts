@@ -1,10 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import { contractsService } from './contracts.service';
+import { documentAccessWhere } from '../../common/access/document-access';
 import { contractTemplatesService } from './contract-templates.service';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { sendableContractDesignSchema, uploadedContractPdfSchema } from './contract-design.schema';
 import { BadRequestError } from '../../common/errors/HttpErrors';
 import { contractImportService } from './contract-import.service';
+import { prisma } from '../../config/database';
+import { assertDocumentAccess } from '../../common/access/document-access';
+import { buildClientAccessWhere, buildProjectAccessWhere, mergeWhereWithAccess } from '../../common/access/data-access';
+import { NotFoundError } from '../../common/errors/HttpErrors';
 
 export class ContractsController {
     private async assertSendableDesign(id: string, tenantId: string) {
@@ -86,7 +91,8 @@ export class ContractsController {
     async getMany(req: Request, res: Response, next: NextFunction) {
         try {
             const tenantId = req.context.tenantId;
-            const result = await contractsService.getMany(tenantId, req.query as any);
+            const accessWhere = await documentAccessWhere(tenantId, 'contract', 'view', req.dataAccess!);
+            const result = await contractsService.getMany(tenantId, req.query as any, accessWhere);
             res.json(result);
         } catch (err) { next(err); }
     }
@@ -174,7 +180,23 @@ export class ContractsController {
     async createInvoice(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const tenantId = req.context.tenantId;
-            const invoice = await contractsService.createInvoiceFromContract(req.params.id, tenantId);
+            const access = req.dataAccess;
+            if (!access) throw new NotFoundError('Contract not found');
+            if (!access.hasFullAccess) {
+                const contract = await prisma.contract.findFirst({ where: { id: req.params.id, tenantId }, select: { clientId: true, quoteId: true, projectId: true } });
+                if (!contract?.clientId) throw new NotFoundError('Contract account not found');
+                const client = await prisma.client.findFirst({ where: mergeWhereWithAccess({ id: contract.clientId, tenantId }, buildClientAccessWhere(access)), select: { id: true } });
+                if (!client) throw new NotFoundError('Contract account not found');
+                if (contract.projectId) {
+                    const deal = await prisma.project.findFirst({ where: mergeWhereWithAccess({ id: contract.projectId, tenantId, deletedAt: null }, buildProjectAccessWhere(access)), select: { id: true } });
+                    if (!deal) throw new NotFoundError('Contract deal not found');
+                }
+                if (contract.quoteId) await assertDocumentAccess(tenantId, 'proposal', contract.quoteId, 'view', access);
+                const existing = await prisma.invoice.findMany({ where: { tenantId, contractId: req.params.id }, select: { id: true } });
+                for (const invoice of existing) await assertDocumentAccess(tenantId, 'invoice', invoice.id, 'view', access);
+            }
+            const invoice = await contractsService.createInvoiceFromContract(req.params.id, tenantId, { actorEmployeeId: req.user?.employeeId });
+            if (!access.hasFullAccess) await assertDocumentAccess(tenantId, 'invoice', invoice.id, 'view', access);
             res.status(201).json(invoice);
         } catch (e) { next(e); }
     }

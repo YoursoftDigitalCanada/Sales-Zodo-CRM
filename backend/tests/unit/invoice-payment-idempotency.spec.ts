@@ -51,7 +51,7 @@ describe('invoice payment idempotency contract', () => {
     const key = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
     const body = { invoiceId: 'invoice-1', amount: 10, paymentMethod: 'CASH' };
     const req = {
-      context: { tenantId: 'tenant-1' }, user: { userId: 'actor-1' }, body,
+      context: { tenantId: 'tenant-1' }, user: { userId: 'actor-1' }, dataAccess: { hasFullAccess: true }, body,
       get: jest.fn().mockReturnValue(key),
     } as any;
     const res = {} as any;
@@ -66,7 +66,7 @@ describe('invoice payment idempotency contract', () => {
   });
 
   it('rejects an invalid key before calling either payment service', async () => {
-    const req = { params: { id: 'invoice-1' }, context: { tenantId: 'tenant-1' }, body: {}, get: () => 'retry-me' } as any;
+    const req = { params: { id: 'invoice-1' }, context: { tenantId: 'tenant-1' }, dataAccess: { hasFullAccess: true }, body: {}, get: () => 'retry-me' } as any;
     const next = jest.fn();
 
     await invoicesController.recordPayment(req, {} as any, next);

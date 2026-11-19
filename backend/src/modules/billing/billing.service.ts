@@ -15,6 +15,10 @@ const SUBSCRIPTION_INCLUDE = {
   client: { select: { id: true, clientName: true, primaryEmail: true, primaryPhone: true, status: true, totalRevenue: true, assignedOwnerId: true } },
   project: { select: { id: true, name: true, organizationName: true, dealStatus: true, dealValue: true, quoteId: true, contactId: true } },
 } as const;
+const SUBSCRIPTION_INCLUDE_RESTRICTED = {
+  client: { select: { id: true, clientName: true } },
+  project: { select: { id: true, name: true } },
+} as const;
 
 const INVOICE_INCLUDE = {
   client: { select: { id: true, clientName: true, primaryEmail: true, primaryPhone: true } },
@@ -356,7 +360,7 @@ export class BillingService {
     return { clientId, projectId, contactId, quoteId, ownerId, pricingPlanId, plan };
   }
 
-  async listSubscriptions(tenantId: string, query: Record<string, any> = {}) {
+  async listSubscriptions(tenantId: string, query: Record<string, any> = {}, accessWhere?: Record<string, unknown>, restricted = false) {
     await this.markPastDueSubscriptions(tenantId);
     const page = Number(query.page ?? 1);
     const limit = Number(query.limit ?? 50);
@@ -388,14 +392,15 @@ export class BillingService {
         },
       } : {}),
     };
-    const activeWhere = { ...where, AND: [{ status: { notIn: ['CANCELLED', 'EXPIRED'] } }] };
+    if (accessWhere) where.AND = [accessWhere];
+    const activeWhere = { ...where, AND: [...(where.AND || []), { status: { notIn: ['CANCELLED', 'EXPIRED'] } }] };
     const now = new Date();
     const nextMonth = addDays(now, 30);
     const renewalWhere = { ...activeWhere, AND: [...activeWhere.AND, { renewalDate: { gte: now, lte: nextMonth } }] };
     const [data, count, sums, renewals] = await Promise.all([
       prisma.customerSubscription.findMany({
         where,
-        include: SUBSCRIPTION_INCLUDE,
+        include: restricted ? SUBSCRIPTION_INCLUDE_RESTRICTED : SUBSCRIPTION_INCLUDE,
         orderBy: [{ renewalDate: 'asc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
         take: limit,
@@ -411,16 +416,16 @@ export class BillingService {
     };
   }
 
-  async getSubscription(id: string, tenantId: string) {
+  async getSubscription(id: string, tenantId: string, invoiceAccess?: Record<string, unknown>, paymentAccess?: Record<string, unknown>, includeRenewalTasks = true) {
     const subscription = await prisma.customerSubscription.findFirst({
       where: { id, tenantId },
-      include: SUBSCRIPTION_INCLUDE,
+      include: includeRenewalTasks ? SUBSCRIPTION_INCLUDE : SUBSCRIPTION_INCLUDE_RESTRICTED,
     });
     if (!subscription) throw new NotFoundError('Subscription not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const [invoice, payments, renewalTasks] = await Promise.all([
-      (subscription as any).invoiceId ? prisma.invoice.findFirst({ where: { id: (subscription as any).invoiceId, tenantId }, include: INVOICE_INCLUDE }) : null,
-      prisma.invoicePayment.findMany({ where: { tenantId, clientId: subscription.clientId }, orderBy: { paymentDate: 'desc' }, take: 50 }),
-      prisma.task.findMany({ where: { tenantId, referenceDoctype: 'SubscriptionAutomation', referenceDocname: { contains: subscription.id } }, orderBy: { dueDate: 'asc' }, take: 20 }),
+      (subscription as any).invoiceId ? prisma.invoice.findFirst({ where: { AND: [{ id: (subscription as any).invoiceId, tenantId }, invoiceAccess || { tenantId }] }, include: INVOICE_INCLUDE }) : null,
+      prisma.invoicePayment.findMany({ where: { AND: [{ tenantId, clientId: subscription.clientId }, paymentAccess || { tenantId }] }, orderBy: { paymentDate: 'desc' }, take: 50 }),
+      includeRenewalTasks ? prisma.task.findMany({ where: { tenantId, referenceDoctype: 'SubscriptionAutomation', referenceDocname: { contains: subscription.id } }, orderBy: { dueDate: 'asc' }, take: 20 }) : [],
     ]);
     return { ...subscription, invoice, payments, renewalTasks };
   }
@@ -467,6 +472,7 @@ export class BillingService {
           taxRate: calc.taxRate,
           paymentTerms: data.paymentTerms || 'Due on receipt',
           ownerId: links.ownerId || null,
+          createdById: data.createdById || null,
           startDate,
           renewalDate,
           notes: data.notes || null,
@@ -561,12 +567,13 @@ export class BillingService {
     return updated;
   }
 
-  async listInvoices(tenantId: string, query: Record<string, any> = {}) {
+  async listInvoices(tenantId: string, query: Record<string, any> = {}, accessWhere?: Record<string, unknown>) {
     return prisma.invoice.findMany({
       where: {
         tenantId,
         ...(query.status && query.status !== 'all' ? { status: normalizeInvoiceStatus(query.status) } : {}),
         ...(query.clientId ? { clientId: query.clientId } : {}),
+        ...(accessWhere ? { AND: [accessWhere] } : {}),
       } as any,
       include: INVOICE_INCLUDE,
       orderBy: { issueDate: 'desc' },
@@ -637,13 +644,14 @@ export class BillingService {
     return this.recordPayment(tenantId, { ...data, invoiceId: id, clientId: invoice.clientId, amount, paymentDate: data.paymentDate || new Date() }, actorUserId);
   }
 
-  async listPayments(tenantId: string, query: Record<string, any> = {}) {
+  async listPayments(tenantId: string, query: Record<string, any> = {}, accessWhere?: Record<string, unknown>) {
     return prisma.invoicePayment.findMany({
       where: {
         tenantId,
         ...(query.clientId ? { clientId: query.clientId } : {}),
         ...(query.invoiceId ? { invoiceId: query.invoiceId } : {}),
         ...(query.status ? { status: String(query.status).toUpperCase() } : {}),
+        ...(accessWhere ? { AND: [accessWhere] } : {}),
       },
       include: {
         invoice: { select: { id: true, invoiceNumber: true, total: true, amountDue: true, status: true, projectId: true, quoteId: true } },

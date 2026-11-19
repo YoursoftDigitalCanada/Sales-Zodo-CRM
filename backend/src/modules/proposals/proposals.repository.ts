@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { CreateProposalDto, UpdateProposalDto, ProposalQueryDto } from './proposals.dto';
+import { mergeDocumentWhere } from '../../common/access/document-access';
 
 const prisma = new PrismaClient();
 
@@ -39,7 +40,7 @@ class ProposalsRepository {
         });
     }
 
-    async findMany(tenantId: string, query: ProposalQueryDto) {
+    async findMany(tenantId: string, query: ProposalQueryDto, accessWhere?: Record<string, unknown>) {
         const page = query.page || 1;
         const limit = query.limit || 20;
         const skip = (page - 1) * limit;
@@ -61,15 +62,16 @@ class ProposalsRepository {
             [query.sortBy || 'createdAt']: query.sortOrder || 'desc',
         };
 
+        const scopedWhere = accessWhere ? mergeDocumentWhere(where, accessWhere) : where;
         const [data, total] = await Promise.all([
             prisma.proposal.findMany({
-                where,
+                where: scopedWhere,
                 include: PROPOSAL_INCLUDE,
                 orderBy,
                 skip,
                 take: limit,
             }),
-            prisma.proposal.count({ where }),
+            prisma.proposal.count({ where: scopedWhere }),
         ]);
 
         return { data, total };

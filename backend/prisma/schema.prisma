@@ -734,6 +734,7 @@ model Tenant {
   chatRooms                         ChatRoom[]
   notifications                     Notification[]
   auditLogs                         AuditLog[]
+  copilotKnowledgeSources           CopilotKnowledgeSource[]
   leadSources                       LeadSource[]
   tenantSettings                    TenantSettings?
   tags                              Tag[]
@@ -3784,6 +3785,23 @@ model InvoicePayment {
   @@index([paymentDate])
 }
 
+model DocumentAccessGrant {
+  id         String   @id @default(uuid())
+  tenantId   String
+  employeeId String
+  kind       String
+  documentId String
+  canView    Boolean  @default(true)
+  canEdit    Boolean  @default(false)
+  canDelete  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, employeeId, kind, documentId])
+  @@index([tenantId, kind, documentId])
+  @@index([tenantId, employeeId, kind])
+}
+
 // ============================================================================
 // CUSTOMER SUBSCRIPTIONS MODULE
 // ============================================================================
@@ -3815,6 +3833,7 @@ model CustomerSubscription {
   taxRate        Decimal   @default(0) @db.Decimal(5, 2)
   paymentTerms   String?
   ownerId        String?
+  createdById    String?
   startDate      DateTime  @default(now())
   renewalDate    DateTime
   activatedAt    DateTime?
@@ -3835,6 +3854,7 @@ model CustomerSubscription {
   @@index([invoiceId])
   @@index([status])
   @@index([renewalDate])
+  @@index([tenantId, createdById])
 }
 
 model PricingPlan {
@@ -7301,4 +7321,24 @@ model DomainEventOutbox {
   @@index([tenantId, entityType, entityId])
   @@index([status, nextAttemptAt])
   @@index([status, processingStartedAt])
+}
+
+model CopilotKnowledgeSource {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  tenant             Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title              String
+  sourceType         String
+  content            String    @db.Text
+  audienceAll        Boolean   @default(false)
+  allowedEmployeeIds String[]  @default([])
+  approvedAt         DateTime?
+  approvedById       String?
+  createdById        String
+  revokedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([tenantId, approvedAt, revokedAt])
+  @@index([tenantId, createdAt])
 }

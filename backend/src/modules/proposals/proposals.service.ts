@@ -321,8 +321,8 @@ export class ProposalsService {
 
     // ── Get many ────────────────────────────────────────────────────────
 
-    async getMany(tenantId: string, query: ProposalQueryDto) {
-        const { data, total } = await proposalsRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: ProposalQueryDto, accessWhere?: Record<string, unknown>) {
+        const { data, total } = await proposalsRepository.findMany(tenantId, query, accessWhere);
         const page = query.page || 1;
         const limit = query.limit || 20;
         return {

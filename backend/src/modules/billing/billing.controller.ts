@@ -1,20 +1,27 @@
 import { Request, Response, NextFunction } from 'express';
 import { billingService } from './billing.service';
+import { documentAccessWhere, assertDocumentAccess } from '../../common/access/document-access';
+import { BadRequestError, ForbiddenError } from '../../common/errors/HttpErrors';
 import { sendCreated, sendSuccess } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { parsePaymentIdempotencyKey } from '../invoices/payment-idempotency';
 
 export class BillingController {
   async listSubscriptions(req: Request, res: Response, next: NextFunction) {
-    try { sendSuccess(res, await billingService.listSubscriptions(req.context.tenantId, req.query as any)); } catch (error) { next(error); }
+    try { const where = await documentAccessWhere(req.context.tenantId, 'subscription', 'view', req.dataAccess!); sendSuccess(res, await billingService.listSubscriptions(req.context.tenantId, req.query as any, where, !req.dataAccess?.hasFullAccess)); } catch (error) { next(error); }
   }
 
   async getSubscription(req: Request, res: Response, next: NextFunction) {
-    try { sendSuccess(res, await billingService.getSubscription(req.params.id, req.context.tenantId)); } catch (error) { next(error); }
+    try {
+      const tenantId = req.context.tenantId;
+      const invoiceWhere = await documentAccessWhere(tenantId, 'invoice', 'view', req.dataAccess!);
+      const paymentWhere = await documentAccessWhere(tenantId, 'payment', 'view', req.dataAccess!);
+      sendSuccess(res, await billingService.getSubscription(req.params.id, tenantId, invoiceWhere, paymentWhere, req.dataAccess?.hasFullAccess === true));
+    } catch (error) { next(error); }
   }
 
   async createSubscription(req: Request, res: Response, next: NextFunction) {
-    try { sendCreated(res, await billingService.createSubscription(req.context.tenantId, sanitizeBody(req.body), req.user?.userId), 'Subscription created'); } catch (error) { next(error); }
+    try { sendCreated(res, await billingService.createSubscription(req.context.tenantId, { ...sanitizeBody(req.body), createdById: req.user?.employeeId }, req.user?.userId), 'Subscription created'); } catch (error) { next(error); }
   }
 
   async updateSubscription(req: Request, res: Response, next: NextFunction) {
@@ -46,11 +53,11 @@ export class BillingController {
   }
 
   async listInvoices(req: Request, res: Response, next: NextFunction) {
-    try { sendSuccess(res, await billingService.listInvoices(req.context.tenantId, req.query as any)); } catch (error) { next(error); }
+    try { const where = await documentAccessWhere(req.context.tenantId, 'invoice', 'view', req.dataAccess!); sendSuccess(res, await billingService.listInvoices(req.context.tenantId, req.query as any, where)); } catch (error) { next(error); }
   }
 
   async createInvoice(req: Request, res: Response, next: NextFunction) {
-    try { sendCreated(res, await billingService.createInvoice(req.context.tenantId, sanitizeBody(req.body), req.user?.userId), 'Invoice created'); } catch (error) { next(error); }
+    try { sendCreated(res, await billingService.createInvoice(req.context.tenantId, { ...sanitizeBody(req.body), createdById: req.user?.employeeId }, req.user?.userId), 'Invoice created'); } catch (error) { next(error); }
   }
 
   async markInvoiceSent(req: Request, res: Response, next: NextFunction) {
@@ -62,7 +69,7 @@ export class BillingController {
   }
 
   async listPayments(req: Request, res: Response, next: NextFunction) {
-    try { sendSuccess(res, await billingService.listPayments(req.context.tenantId, req.query as any)); } catch (error) { next(error); }
+    try { const where = await documentAccessWhere(req.context.tenantId, 'payment', 'view', req.dataAccess!); sendSuccess(res, await billingService.listPayments(req.context.tenantId, req.query as any, where)); } catch (error) { next(error); }
   }
 
   async getPayment(req: Request, res: Response, next: NextFunction) {
@@ -71,6 +78,12 @@ export class BillingController {
 
   async recordPayment(req: Request, res: Response, next: NextFunction) {
     try {
+      const access = req.dataAccess;
+      if (!access) throw new ForbiddenError('Document access context is unavailable');
+      if (!access.hasFullAccess) {
+        if (!req.body?.invoiceId) throw new BadRequestError('Payment creation requires an accessible invoice');
+        await assertDocumentAccess(req.context.tenantId, 'invoice', req.body.invoiceId, 'edit', access);
+      }
       const idempotencyKey = parsePaymentIdempotencyKey(req.get('Idempotency-Key'));
       sendCreated(res, await billingService.recordPayment(req.context.tenantId, sanitizeBody(req.body), req.user?.userId, idempotencyKey), 'Payment recorded');
     } catch (error) { next(error); }

@@ -508,8 +508,8 @@ export class ContractsService {
         return toContractResponseDto(contract);
     }
 
-    async getMany(tenantId: string, query: ContractQueryDto) {
-        const { data, total } = await contractsRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: ContractQueryDto, accessWhere?: Record<string, unknown>) {
+        const { data, total } = await contractsRepository.findMany(tenantId, query, accessWhere);
         const page = query.page || 1;
         const limit = query.limit || 20;
         return {
@@ -1767,7 +1767,7 @@ export class ContractsService {
         return document;
     }
 
-    async createInvoiceFromContract(contractId: string, tenantId: string, options?: { dueInDays?: number }) {
+    async createInvoiceFromContract(contractId: string, tenantId: string, options?: { dueInDays?: number; actorEmployeeId?: string }) {
         const contract = await contractsRepository.findById(contractId, tenantId);
         if (!contract) throw new NotFoundError('Contract not found', ErrorCodes.RESOURCE_NOT_FOUND);
         if (contract.kind === 'CONTRACTOR' || !contract.clientId) {
@@ -1879,7 +1879,7 @@ export class ContractsService {
                     notes: `Contract: ${contract.contractNumber}`,
                     terms: (contract as any).terms || undefined,
                     items,
-                } as any, { automationKey });
+                } as any, { automationKey, actorEmployeeId: options?.actorEmployeeId });
             } catch (error) {
                 if ((error as { code?: string })?.code !== 'P2002') throw error;
                 const winner = await db.invoice.findFirst({ where: { tenantId, automationKey }, include });

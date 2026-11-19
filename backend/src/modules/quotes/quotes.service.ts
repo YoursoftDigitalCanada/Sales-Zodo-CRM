@@ -608,8 +608,8 @@ export class QuotesService {
         return toQuoteResponseDto(quote);
     }
 
-    async getMany(tenantId: string, query: QuoteQueryDto) {
-        const { data, total } = await quotesRepository.findMany(tenantId, query);
+    async getMany(tenantId: string, query: QuoteQueryDto, accessWhere?: Record<string, unknown>) {
+        const { data, total } = await quotesRepository.findMany(tenantId, query, accessWhere);
         const page = query.page || 1, limit = query.limit || 20;
         return {
             data: data.map(toQuoteResponseDto),

@@ -42,6 +42,7 @@ import pipelineRoutes from '../modules/pipeline/pipeline.routes';
 // Finance modules
 import invoicesRoutes from '../modules/invoices/invoices.routes';
 import billingRoutes from '../modules/billing/billing.routes';
+import documentAccessRoutes from '../modules/document-access/document-access.routes';
 import quotesRoutes from '../modules/quotes/quotes.routes';
 import quotesPublicRoutes from '../modules/quotes/quotes.public-routes';
 import bookkeepingRoutes from '../modules/accounting-engine/api/bookkeeping.routes';
@@ -195,6 +196,7 @@ export function registerRoutes(app: Application): void {
   // Finance
   protectedRouter.use('/invoices', invoicesRoutes);
   protectedRouter.use('/billing', billingRoutes);
+  protectedRouter.use('/document-access', documentAccessRoutes);
   protectedRouter.use('/quotes', quotesRoutes);
   protectedRouter.use('/bookkeeping', bookkeepingRoutes);
   protectedRouter.use('/v1/bookkeeping', bookkeepingRoutes);

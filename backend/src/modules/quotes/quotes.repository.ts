@@ -2,6 +2,7 @@ import { Prisma, QuoteStatus } from '@prisma/client';
 import { CreateQuoteDto, UpdateQuoteDto, QuoteQueryDto } from './quotes.dto';
 import { buildQuoteSelect, stripUnsupportedQuoteSignatureFields } from './quote-schema-compat';
 import { prisma } from '../../config/database';
+import { mergeDocumentWhere } from '../../common/access/document-access';
 const quoteRelations = {
     client: { select: { id: true, clientName: true } },
     lead: { select: { id: true, firstName: true, lastName: true, companyName: true } },
@@ -80,7 +81,7 @@ export class QuotesRepository {
         return prisma.quote.findFirst({ where: { id, tenantId }, select: select as any });
     }
 
-    async findMany(tenantId: string, query: QuoteQueryDto): Promise<{ data: any[]; total: number }> {
+    async findMany(tenantId: string, query: QuoteQueryDto, accessWhere?: Record<string, unknown>): Promise<{ data: any[]; total: number }> {
         const { page = 1, limit = 20, search, status, clientId, leadId, dealId, sortBy = 'issueDate', sortOrder = 'desc' } = query;
         const select = await buildQuoteSelect(quoteRelations);
         const where: Prisma.QuoteWhereInput = {
@@ -99,9 +100,10 @@ export class QuotesRepository {
                 ] }],
             }),
         };
+        const scopedWhere = accessWhere ? mergeDocumentWhere(where, accessWhere) : where;
         const [data, total] = await Promise.all([
-            prisma.quote.findMany({ where, select: select as any, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
-            prisma.quote.count({ where }),
+            prisma.quote.findMany({ where: scopedWhere, select: select as any, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
+            prisma.quote.count({ where: scopedWhere }),
         ]);
         return { data, total };
     }

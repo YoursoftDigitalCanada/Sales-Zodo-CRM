@@ -1,6 +1,7 @@
 import { Prisma, ContractStatus } from '@prisma/client';
 import { CreateContractDto, UpdateContractDto, ContractQueryDto } from './contracts.dto';
 import { prisma } from '../../config/database';
+import { mergeDocumentWhere } from '../../common/access/document-access';
 import { ConflictError } from '../../common/errors/HttpErrors';
 import { ContractDesign } from './contract-design.schema';
 type ContractDb = Pick<Prisma.TransactionClient, 'contract'>;
@@ -56,7 +57,7 @@ export class ContractsRepository {
         return client.contract.findFirst({ where: { id, tenantId }, include: contractInclude });
     }
 
-    async findMany(tenantId: string, query: ContractQueryDto) {
+    async findMany(tenantId: string, query: ContractQueryDto, accessWhere?: Record<string, unknown>) {
         const { page = 1, limit = 20, search, status, kind, clientId, sortBy = 'createdAt', sortOrder = 'desc' } = query;
         const where: Prisma.ContractWhereInput = {
             tenantId,
@@ -71,15 +72,16 @@ export class ContractsRepository {
                 ],
             }),
         };
+        const scopedWhere = accessWhere ? mergeDocumentWhere(where, accessWhere) : where;
         const [data, total] = await Promise.all([
             prisma.contract.findMany({
-                where,
+                where: scopedWhere,
                 include: contractInclude,
                 orderBy: { [sortBy]: sortOrder },
                 skip: (page - 1) * limit,
                 take: limit,
             }),
-            prisma.contract.count({ where }),
+            prisma.contract.count({ where: scopedWhere }),
         ]);
         return { data, total };
     }

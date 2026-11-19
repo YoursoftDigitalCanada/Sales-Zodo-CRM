@@ -34,6 +34,7 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { downloadFile } from "@/features/files/services/files-service";
 import {
     Search,
@@ -679,16 +680,10 @@ const InspectionList = () => {
     return (
         <div className="min-h-full">
             {/* Header */}
-            <header className="crm-module-header bg-card border-b border-sunken sticky top-0 z-10">
-                <div className="px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+            <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+                <div>
                     <div className="crm-toolbar-row">
-                        <div className="crm-toolbar-meta">
-                            <h1 className="crm-toolbar-title flex items-center gap-2 text-foreground">
-                                <ClipboardList size={24} className="text-info" />
-                                Inspections
-                            </h1>
-                            <p className="crm-toolbar-copy">Manage roof inspections and damage assessments</p>
-                        </div>
+                        <CrmPageHeaderMeta page="/inspections" />
                         <div className="crm-toolbar-actions gap-2">
                             <TooltipProvider>
                                 <Tooltip>

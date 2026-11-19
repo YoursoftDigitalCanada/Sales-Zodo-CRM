@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceHero, WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { deleteCall, getCalls, logCall, updateCall } from "@/features/engagement/services/engagement-service";
 import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { getDealById, getDeals } from "@/features/projects/services/projects-service";
@@ -241,9 +242,9 @@ export default function CallsPage() {
 
   return (
     <div className="min-h-full">
-      <main className="page-shell max-w-[1400px]">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Sales" accent="Calls" description="Log outcomes, capture notes, and keep every callback connected to the next action." icon={Phone} actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Log Call</Button> : undefined} />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <main className="page-shell">
+        <CrmPageHeader page="/calls" actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Log Call</Button> : undefined} />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Calls" value={calls.length} icon={Phone} />
           <WorkspaceMetric title="Outbound" value={calls.filter((call) => call.direction === "Outbound").length} icon={PhoneOutgoing} tone="blue" delay={0.04} />
           <WorkspaceMetric title="Inbound" value={calls.filter((call) => call.direction === "Inbound").length} icon={PhoneIncoming} tone="green" delay={0.08} />

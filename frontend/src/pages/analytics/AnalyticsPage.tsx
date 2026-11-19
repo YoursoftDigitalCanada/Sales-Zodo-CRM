@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  BarChart3,
   CalendarClock,
   DollarSign,
   Filter,
@@ -25,6 +24,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -191,23 +191,19 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
 
   return (
     <div className="min-h-full">
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <div className="w-full">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><BarChart3 size={20} /></div>
-              <div>
-                <h1 className="crm-toolbar-title">{forecastOnly ? "Sales Forecast" : "Analytics & Forecast"}</h1>
-                <p className="text-sm text-muted-foreground">
-                  {forecastOnly
-                    ? "Weighted pipeline, expected revenue, and deals approaching their close date."
-                    : "Lead volume, pipeline health, revenue, subscriptions, rep performance, and forecast."}
-                </p>
-              </div>
-            </div>
+            <CrmPageHeaderMeta
+              page="/forecast"
+              title={forecastOnly ? "Sales Forecast" : "Analytics & Forecast"}
+              description={forecastOnly
+                ? "Weighted pipeline, expected revenue, and deals approaching their close date."
+                : "Lead volume, pipeline health, revenue, subscriptions, rep performance, and forecast."}
+            />
             <Button onClick={() => analytics.refetch()} variant="outline" className="gap-2"><RefreshCw size={16} />Refresh</Button>
           </div>
-          <div className={`mt-5 grid gap-3 ${forecastOnly ? "md:grid-cols-2" : "md:grid-cols-3 xl:grid-cols-6"}`}>
+          <div className={`mt-5 grid grid-cols-2 gap-3 ${forecastOnly ? "md:grid-cols-2" : "md:grid-cols-3 xl:grid-cols-6"}`}>
             <Select value={range} onValueChange={setRange}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="7d">Last 7 days</SelectItem><SelectItem value="30d">Last 30 days</SelectItem><SelectItem value="90d">Last 90 days</SelectItem><SelectItem value="12m">Last 12 months</SelectItem><SelectItem value="ytd">Year to date</SelectItem></SelectContent></Select>
             {!forecastOnly && <Select value={rep} onValueChange={setRep}><SelectTrigger><SelectValue placeholder="Rep" /></SelectTrigger><SelectContent><SelectItem value="all">All reps</SelectItem>{reps.map((item: any) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select>}
             {!forecastOnly && <Select value={source} onValueChange={setSource}><SelectTrigger><SelectValue placeholder="Source" /></SelectTrigger><SelectContent><SelectItem value="all">All sources</SelectItem>{sources.filter((item: any) => item.sourceId).map((item: any) => <SelectItem key={item.sourceId} value={item.sourceId}>{item.sourceName}</SelectItem>)}</SelectContent></Select>}
@@ -218,7 +214,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
         </div>
       </header>
 
-      <main className="page-shell max-w-[1400px]">
+      <main className="page-shell">
         {analytics.isLoading ? <EmptyState label="Loading sales analytics..." /> : analytics.isError ? <EmptyState label="Unable to load analytics. Please refresh or check API access." /> : (
           <Tabs defaultValue={initialTab} className="space-y-6">
             <TabsList className="flex h-auto flex-wrap justify-start gap-1 bg-card p-1">
@@ -228,7 +224,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <KpiCard label="Total Leads" value={String(summary.totalLeads || 0)} />
                 <KpiCard label="Total Deals" value={String(summary.totalDeals || 0)} tone="hsl(var(--primary))" />
                 <KpiCard label="Closed Won Revenue" value={money(summary.closedWonRevenue)} tone="hsl(var(--success))" />
@@ -249,7 +245,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsContent>
 
             <TabsContent value="leads" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
                 <KpiCard label="New Leads" value={String(leads.newVsQualified?.new || 0)} />
                 <KpiCard label="Qualified Leads" value={String(leads.newVsQualified?.qualified || 0)} tone="hsl(var(--success))" />
                 <KpiCard label="Lead to Qualified" value={pct(leads.leadToQualifiedConversionRate)} tone="hsl(var(--primary))" />
@@ -265,7 +261,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsContent>
 
             <TabsContent value="pipeline" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <KpiCard label="Average Probability" value={pct(deals.averageProbability)} />
                 <KpiCard label="Closing This Week" value={String(deals.closingThisWeek?.length || 0)} tone="hsl(var(--warning))" />
                 <KpiCard label="Won Deals" value={String(deals.wonCount || 0)} tone="hsl(var(--success))" />
@@ -285,7 +281,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsContent>
 
             <TabsContent value="revenue" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <KpiCard label="Closed Won" value={money(revenue.closedWonRevenue)} />
                 <KpiCard label="Invoiced" value={money(revenue.invoicedRevenue)} tone="hsl(var(--primary))" />
                 <KpiCard label="Paid" value={money(revenue.paidRevenue)} tone="hsl(var(--success))" />
@@ -298,7 +294,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsContent>
 
             <TabsContent value="subscriptions" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <KpiCard label="Active Subscriptions" value={String(subscriptions.activeSubscriptions || 0)} />
                 <KpiCard label="MRR" value={money(subscriptions.mrr)} tone="hsl(var(--brand-active))" />
                 <KpiCard label="ARR" value={money(subscriptions.arr)} tone="hsl(var(--info))" />
@@ -326,7 +322,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             </TabsContent>
 
             <TabsContent value="forecast" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
                 <KpiCard label="Weighted Forecast" value={money(forecast.weightedForecast)} />
                 <KpiCard label="Closing Next 7 Days" value={String(forecast.dealsClosingNext7Days?.length || 0)} tone="hsl(var(--warning))" />
                 <KpiCard label="Renewal Risk" value={money(summary.renewalRevenueAtRisk)} tone="hsl(var(--destructive))" />

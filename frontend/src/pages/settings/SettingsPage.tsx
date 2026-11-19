@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
@@ -1020,44 +1021,22 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-full">
-      <header className="crm-module-header sticky top-0 z-20">
-        <div className="mx-auto max-w-[1500px] px-4 sm:px-6">
+      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <div className="w-full">
           <div className="crm-toolbar-row">
-            <div className="crm-toolbar-meta">
-              <div className="crm-toolbar-breadcrumb">
-                <span>Settings</span>
-                {activeTabItem ? (
-                  <>
-                    <ChevronRight size={14} />
-                    <span className="crm-toolbar-breadcrumb-current">{activeTabItem.label}</span>
-                  </>
-                ) : null}
-              </div>
-              <h1 className="crm-toolbar-title">Workspace Settings</h1>
-              <p className="crm-toolbar-copy">
-                {activeTabItem?.description || "Manage workspace preferences, billing, email, security, and team operations."}
-              </p>
-            </div>
+            <CrmPageHeaderMeta
+              page="/settings"
+              title="Workspace Settings"
+              description={activeTabItem?.description || "Manage workspace preferences, billing, email, security, and team operations."}
+            />
             {activeTabItem ? <span className="crm-toolbar-status-chip hidden sm:inline-flex">{activeTabItem.label}</span> : null}
           </div>
         </div>
       </header>
-      <div className="page-shell max-w-[1500px] xl:flex-row">
+      <div className="page-shell xl:flex-row">
         {isMobile ? (
           showMobileSettingsIndex ? (
             <div className="space-y-5">
-              <div className="rounded-md bg-[linear-gradient(135deg,hsl(var(--primary))_0%,hsl(var(--brand-active))_55%,#0F172A_100%)] p-5 text-white shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-md bg-white/15 p-3">
-                    <Settings size={22} />
-                  </div>
-                  <div>
-                    <h1 className="crm-toolbar-title">Settings</h1>
-                    <p className="mt-1 text-sm text-white/75">Manage workspace preferences, billing, email, security, and connected tools.</p>
-                  </div>
-                </div>
-              </div>
-
               {mobileSettingsGroups.map((group) => (
                 <div key={group.label} className="rounded-card border border-border bg-card p-4 shadow-sm">
                   <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">{group.label}</h2>
@@ -1386,7 +1365,7 @@ export default function SettingsPage() {
                       </div>
                     </div>
 
-                    <div className="mt-5 grid gap-4 xl:grid-cols-3">
+                    <div className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-3">
                       {billing.availablePlans.map((plan: BillingPlanOption) => {
                         const selected = billingDraft?.planType === plan.key;
                         const isCurrentPlan = billing.key === plan.key && billing.billingCycle === billingDraft?.billingCycle;
@@ -1527,7 +1506,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="mt-6 grid gap-4 lg:grid-cols-4">
+                  <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
                     <div className="rounded-md bg-foreground p-5 text-background">
                       <p className="text-xs uppercase tracking-[0.18em] text-white/65">Current rate</p>
                       <p className="mt-3 text-3xl font-semibold">{formatMoney(billing.currentRate)}</p>
@@ -2123,7 +2102,7 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 {canInviteUsers ? <div className={cardClass}>
                   <SectionHeader title="Invite Team Members" description="Invite new members to this workspace and assign their role immediately." />
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-5">
+                  <div className="mt-6 grid grid-cols-2 gap-5 lg:grid-cols-2 xl:grid-cols-5">
                     <Field label="Email">
                       <input className={fieldClass} type="email" value={inviteForm.email} onChange={(event) => setInviteForm({ ...inviteForm, email: event.target.value })} />
                     </Field>

@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/use-toast";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { cn } from "@/lib/utils";
 import type { FolderResponse } from "@/features/files/services/files-service";
@@ -413,20 +414,16 @@ export default function DocumentsPage() {
 
   return (
     <div className="page-shell">
-      <div className="mx-auto max-w-[1500px] space-y-6">
-        <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-primary"><FileText size={22} /></div>
-            <div>
-              <h1 className="crm-toolbar-title">Documents</h1>
-              <p className="text-sm text-muted-foreground">Business document center powered by Files and Folders.</p>
-              {linkedFilterLabel ? (
-                <div className="mt-2 inline-flex items-center gap-2 rounded-md border border-info bg-info px-2.5 py-1 text-xs font-medium text-info">
-                  Filtered to {linkedFilterLabel}
-                  <button className="text-info underline-offset-2 hover:underline" onClick={() => setSearchParams({})}>Clear</button>
-                </div>
-              ) : null}
-            </div>
+      <div className="space-y-6">
+        <header className="crm-page-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <CrmPageHeaderMeta page="/documents" />
+            {linkedFilterLabel ? (
+              <div className="mt-2 inline-flex items-center gap-2 rounded-md border border-info bg-info px-2.5 py-1 text-xs font-medium text-info">
+                Filtered to {linkedFilterLabel}
+                <button className="text-info underline-offset-2 hover:underline" onClick={() => setSearchParams({})}>Clear</button>
+              </div>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => invalidate()}><RefreshCw size={16} className="mr-2" />Refresh</Button>
@@ -449,7 +446,7 @@ export default function DocumentsPage() {
           </section>
         ) : null}
 
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[
             { label: "Documents", value: documentsQuery.isError ? "-" : stats.count, Icon: FileText, color: "bg-primary/10 text-primary" },
             { label: "Storage", value: documentsQuery.isError ? "-" : formatFileSize(stats.size), Icon: FolderOpen, color: "bg-primary text-primary" },
@@ -466,18 +463,19 @@ export default function DocumentsPage() {
         </section>
 
         <section className="rounded-card border border-border bg-card p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[240px] flex-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative w-full sm:min-w-[240px] sm:flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search documents..." className="pl-10" />
               {search ? <button className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" onClick={() => setSearch("")}><X size={14} /></button> : null}
             </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
             <Select value={categoryId} onValueChange={setCategoryId}>
-              <SelectTrigger className="w-[170px]"><SelectValue placeholder="Category" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[170px]"><SelectValue placeholder="Category" /></SelectTrigger>
               <SelectContent><SelectItem value="all">All Categories</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={documentType} onValueChange={setDocumentType}>
-              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Type" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder="Type" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Types</SelectItem>
                 {documentTypeOptions.map((option) => (
@@ -486,16 +484,17 @@ export default function DocumentsPage() {
               </SelectContent>
             </Select>
             <Select value={folderId} onValueChange={setFolderId}>
-              <SelectTrigger className="w-[170px]"><SelectValue placeholder="Folder" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[170px]"><SelectValue placeholder="Folder" /></SelectTrigger>
               <SelectContent><SelectItem value="all">All Folders</SelectItem><SelectItem value="root">Root</SelectItem>{folders.map((folder: FolderResponse) => <SelectItem key={folder.id} value={folder.id}>{folder.name}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent><SelectItem value="all">All</SelectItem><SelectItem value="starred">Starred</SelectItem><SelectItem value="shared">Shared</SelectItem></SelectContent>
             </Select>
-            <div className="ml-auto flex overflow-hidden rounded-md border">
+            <div className="col-span-2 ml-auto flex justify-end overflow-hidden rounded-md border sm:col-span-1">
               <button className={cn("p-2", viewMode === "list" ? "bg-primary text-primary-foreground" : "text-muted-foreground")} onClick={() => setViewMode("list")}><List size={16} /></button>
               <button className={cn("p-2", viewMode === "grid" ? "bg-primary text-primary-foreground" : "text-muted-foreground")} onClick={() => setViewMode("grid")}><Grid2X2 size={16} /></button>
+            </div>
             </div>
           </div>
           {canDelete && selected.size ? (
@@ -533,7 +532,7 @@ export default function DocumentsPage() {
             <FolderOpen size={42} className="mx-auto text-muted-foreground" />
             <h2 className="mt-4 text-lg font-semibold text-foreground">{currentFolder ? "This folder is empty" : "No documents found"}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{currentFolder ? "Upload a document here or create a subfolder." : "Upload a contract, proposal, invoice, report, or client file."}</p>
-            {canCreate && <div className="mt-4 flex justify-center gap-2">
+            {canCreate && <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />Create Folder</Button>
               <Button className="bg-primary text-primary-foreground hover:bg-brand-active" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>
             </div>}
@@ -605,7 +604,7 @@ export default function DocumentsPage() {
             </table>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visibleFolders.map((folder) => (
               <button key={`folder-${folder.id}`} className="rounded-card border border-border bg-card p-4 text-left transition hover:border-primary/40 hover:shadow-md" onClick={() => setFolderId(folder.id)}>
                 <div className="flex h-12 w-12 items-center justify-center rounded-md bg-brand-hover text-primary"><FolderOpen size={22} /></div>

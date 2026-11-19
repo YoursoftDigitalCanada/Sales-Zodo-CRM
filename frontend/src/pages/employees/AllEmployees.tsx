@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { CrmPageHeaderMeta } from '@/components/crm/CrmPageHeader';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import {
@@ -705,14 +706,9 @@ const AllEmployeesPage: React.FC = () => {
   return (
     <div className="page-shell" {...pullHandlers}>
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
-      <div className="crm-module-header sticky top-0 z-20 -mx-4 rounded-xl px-4 py-4 sm:-mx-6 sm:px-6">
+      <div className="crm-page-header sticky top-0 z-20">
         <div className="crm-toolbar-row">
-        <div className="crm-toolbar-meta">
-          <h1 className="crm-toolbar-title">All Employees</h1>
-          <p className="crm-toolbar-copy">
-            Manage your team members and their information
-          </p>
-        </div>
+        <CrmPageHeaderMeta page="/employees" />
         <div className="crm-toolbar-actions hidden sm:flex">
           {canInviteEmployees ? (
             <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2">
@@ -804,7 +800,7 @@ const AllEmployeesPage: React.FC = () => {
 
       {!isLoading && filteredEmployees.length > 0 ? (
         effectiveViewMode === 'grid' ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-6">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-6">
             {filteredEmployees.map((employee, index) => (
               isMobile && canDeleteEmployees ? (
                 <SwipeActionCard

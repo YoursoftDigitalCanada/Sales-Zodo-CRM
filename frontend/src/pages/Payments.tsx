@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
   Calendar,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   CreditCard,
   DollarSign,
@@ -83,6 +81,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { cn } from "@/lib/utils";
 import { buildMonthlyTrend } from "./payments-data";
 
@@ -583,19 +582,10 @@ export default function PaymentsPage() {
     <div className="min-h-full">
       <main className="flex-1 pb-24 md:pb-0">
         {/* ── Header ── */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-brand-active">
-                    Dashboard
-                  </Link>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current" style={{ color: "hsl(var(--brand-active))" }}>Payments</span>
-                </div>
-                <h1 className="crm-toolbar-title text-lg sm:text-[clamp(1.35rem,1.12rem+0.48vw,1.75rem)]">Payments</h1>
-              </div>
+              <CrmPageHeaderMeta page="/payments" />
 
               <div className="crm-toolbar-actions gap-2 sm:gap-3">
                 {canCreate ? (

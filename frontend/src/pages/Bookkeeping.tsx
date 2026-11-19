@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDownUp, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FilterX, Landmark, MoreHorizontal, Plus, RefreshCw, Search, Upload, WalletCards } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FilterX, MoreHorizontal, Plus, RefreshCw, Search, Upload, WalletCards } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { AiAccountantChat } from "@/components/bookkeeping/AiAccountantChat";
 import { DecisionTimelineDialog } from "@/components/bookkeeping/DecisionTimelineDialog";
 import { StatementImportPanel } from "@/components/bookkeeping/StatementImportPanel";
@@ -744,13 +745,9 @@ export default function BookkeepingPage() {
 
   return (
     <main className="page-shell">
-      <div className="mx-auto max-w-7xl space-y-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-card p-6 rounded-2xl border border-border shadow-sm">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-primary mb-1"><Landmark className="h-4 w-4" /> Finance</div>
-            <h1 className="crm-toolbar-title">Bookkeeping</h1>
-            <p className="text-sm text-muted-foreground mt-1">Tenant-safe ledger, accounts, reports, reconciliation, and finance sync.</p>
-          </div>
+      <div className="space-y-6">
+        <div className="crm-page-header flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <CrmPageHeaderMeta page="/bookkeeping" />
           <div className="flex flex-wrap gap-3">
             {canCreate && <Button variant="outline" onClick={setup} className="rounded-xl"><WalletCards className="mr-2 h-4 w-4" />Setup</Button>}
             {canCreate && <Button variant="outline" onClick={sync} className="rounded-xl"><RefreshCw className="mr-2 h-4 w-4" />Sync Finance</Button>}
@@ -770,7 +767,7 @@ export default function BookkeepingPage() {
           </div>
         )}
 
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {kpiCards.map(([label, value, tone]) => (
             <Panel key={String(label)}>
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -813,7 +810,7 @@ export default function BookkeepingPage() {
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 ["Unpaid invoices", dashboard.totals?.unpaidInvoices || 0, "text-warning"],
                 ["Overdue invoices", dashboard.totals?.overdueInvoices || 0, "text-destructive"],
@@ -844,7 +841,7 @@ export default function BookkeepingPage() {
           </TabsContent>
 
           <TabsContent value="transactions" className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <div className="border-b-2 border-primary bg-card px-4 py-3">
                 <p className="text-xs font-semibold uppercase text-muted-foreground">Matching entries</p>
                 <p className="mt-1 text-2xl font-bold text-foreground">{ledgerRows.length}</p>
@@ -884,7 +881,7 @@ export default function BookkeepingPage() {
                 </div>
               </div>
 
-              <div className="mb-5 grid gap-3 border-y border-border py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              <div className="mb-5 grid grid-cols-2 gap-3 border-y border-border py-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 <Select value={ledgerStatus} onValueChange={setLedgerStatus}><SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger><SelectContent><SelectItem value="ALL">All statuses</SelectItem>{["POSTED", "PENDING", "RECONCILED", "VOID", "NEEDS_REVIEW"].map((value) => <SelectItem key={value} value={value}>{value.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
                 <Select value={ledgerAccountId} onValueChange={setLedgerAccountId}><SelectTrigger><SelectValue placeholder="All accounts" /></SelectTrigger><SelectContent><SelectItem value="ALL">All accounts</SelectItem>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}</SelectContent></Select>
                 <Select value={ledgerCategoryId} onValueChange={setLedgerCategoryId}><SelectTrigger><SelectValue placeholder="All categories" /></SelectTrigger><SelectContent><SelectItem value="ALL">All categories</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select>
@@ -1319,7 +1316,7 @@ function ReconciliationPanel({ accounts, transactions, reconciliations, onSaved,
     }
   };
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-2 gap-6 lg:grid-cols-3">
       {canReconcile && <Panel>
         <h2 className="mb-4 text-lg font-semibold text-foreground">New Reconciliation</h2>
         <div className="space-y-4">

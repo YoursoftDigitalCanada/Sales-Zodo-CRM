@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, Bell, CheckCircle2, Play, RefreshCw, RotateCcw, Settings2, ToggleLeft, ToggleRight, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Bell, CheckCircle2, Play, RefreshCw, RotateCcw, Settings2, ToggleLeft, ToggleRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import {
   AutomationRecord,
   AutomationReviewKey,
@@ -166,22 +167,20 @@ export default function AutomationPage() {
 
   return (
     <main className="page-shell">
-      <div className="mx-auto max-w-7xl space-y-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-medium text-info"><Zap className="h-4 w-4" /> Settings</div>
-            <h1 className="crm-toolbar-title">Sales Automation</h1>
-            <p className="text-sm text-muted-foreground">Tenant-safe rules, reminder schedules, and automation run logs for sales operations.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
-            {canRun && <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>}
-          </div>
-        </div>
+      <div className="space-y-5">
+        <CrmPageHeader
+          page="/automation"
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={load} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
+              {canRun && <Button onClick={seedDefaults}><Play className="mr-2 h-4 w-4" />Seed Defaults</Button>}
+            </div>
+          }
+        />
 
         {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
         {loading && <p role="status" className="text-sm text-muted-foreground">Loading automation...</p>}
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Active Rules" value={loading ? "..." : stats.activeRules} icon={Settings2} />
           <Stat label="Scheduled Reminders" value={loading ? "..." : stats.scheduled} icon={Bell} />
           <Stat label="Failed Runs" value={loading ? "..." : stats.failedRuns} icon={Activity} />

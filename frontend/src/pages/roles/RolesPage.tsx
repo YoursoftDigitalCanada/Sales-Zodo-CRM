@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import {
     AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
     AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -754,17 +755,9 @@ export default function RolesPage() {
         <div className="flex min-h-full">
             <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-module-header bg-card border-b border-border px-6 py-4 flex-shrink-0">
+                <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4 flex-shrink-0">
                     <div className="crm-toolbar-row">
-                        <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                                <Shield size={20} className="text-primary" />
-                            </div>
-                            <div className="crm-toolbar-meta">
-                                <h1 className="crm-toolbar-title">Roles & Permissions</h1>
-                                <p className="crm-toolbar-copy">Manage access control and team permissions</p>
-                            </div>
-                        </div>
+                        <CrmPageHeaderMeta page="/roles" />
                         <div className="crm-toolbar-actions">
                             <button onClick={handleExportRoles} className="crm-toolbar-button crm-toolbar-button-secondary" title="Download the current roles and permission catalog as CSV">
                                 <Download size={14} /> Export
@@ -781,7 +774,7 @@ export default function RolesPage() {
                     </div>
 
                     {/* Tabs */}
-                    <div className="mt-4 flex items-center gap-1 overflow-x-auto border-b border-border -mb-4 -mx-6 px-6">
+                    <div className="mt-4 flex items-center gap-1 overflow-x-auto border-b border-border -mb-4 -mx-4 px-4 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
                         {rolesTabs.map((tab) => (
                             <button
                                 key={tab.id}
@@ -802,7 +795,7 @@ export default function RolesPage() {
 
                 {/* Content */}
                 <main className="min-w-0 flex-1 overflow-auto p-4 sm:p-6">
-                    <div className="max-w-7xl mx-auto space-y-6 page-enter">
+                    <div className="space-y-6 page-enter">
 
                         {/* ====================== ROLES ====================== */}
                         {activeTab === "roles" && (
@@ -839,7 +832,7 @@ export default function RolesPage() {
                                 )}
 
                                 {/* Role Cards */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                     {roles.map((role) => {
                                         const permCount = (role.permissions || []).filter((permission) => catalogPermissionIds.has(permission.id)).length;
                                         const outsideCatalogCount = (role.permissions || []).length - permCount;

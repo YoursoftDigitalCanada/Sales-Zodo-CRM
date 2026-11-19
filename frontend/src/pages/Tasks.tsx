@@ -8,6 +8,7 @@ import { getUsers } from "@/features/users";
 import { useNavigate, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getTaskInsights } from "@/components/ai/AiInsightBadge";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2945,13 +2946,10 @@ const TasksPage = () => {
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <h1 className="crm-toolbar-title">Tasks</h1>
-                <p className="crm-toolbar-copy">Manage and track your tasks</p>
-              </div>
+              <CrmPageHeaderMeta page="/tasks" />
 
               <div className="crm-toolbar-actions gap-2 sm:gap-3">
                 {/* Mobile sidebar toggle */}
@@ -3066,7 +3064,7 @@ const TasksPage = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 lg:gap-8">
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-8">
             {/* Sidebar — hidden on mobile unless toggled */}
             <div className={cn(
               "lg:col-span-1",
@@ -3254,7 +3252,7 @@ const TasksPage = () => {
                           <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                           {filteredTasks.map((task, index) => (
                             <TaskCard
                               key={task.id}

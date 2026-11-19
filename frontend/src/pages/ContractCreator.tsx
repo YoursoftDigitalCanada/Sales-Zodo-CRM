@@ -770,7 +770,7 @@ export default function ContractCreator() {
         <div className="flex items-center gap-2"><span className="hidden text-xs text-muted-foreground sm:inline">{record?.contractNumber || "Unsaved draft"}</span><Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)}><Save className="mr-2 h-4 w-4" />Save draft</Button></div>
       </div>
     </header>
-    <div className="mx-auto max-w-[1480px] px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-5 sm:px-6 lg:px-8">
       {lookupError && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{lookupError}</span>{prefillBlocked && <Button type="button" variant="outline" size="sm" onClick={() => { setPrefillBlocked(false); setLookupError(null); setDraft(emptyDraft()); setSelectedCompany(null); setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); activeDealIdRef.current = null; activeProposalIdRef.current = null; navigate("/contracts/new", { replace: true }); }}>Start without links</Button>}</div>}
       <nav aria-label="Contract creation" className="mb-6 flex max-w-2xl border-b border-border">
         {(["details", "agreement", "document", "review"] as Step[]).map((item, index) => <button key={item} type="button" onClick={() => setStep(item)}

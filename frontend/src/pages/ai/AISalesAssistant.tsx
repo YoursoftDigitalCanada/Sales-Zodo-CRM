@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Bot, ExternalLink, Send, Sparkles } from "lucide-react";
+import { Bot, ExternalLink, Send } from "lucide-react";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -75,9 +76,9 @@ export default function AISalesAssistantPage() {
 
   return (
     <div className="min-h-full">
-      <header className="border-b border-border bg-card px-6 py-5">
+      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
         <div className="mx-auto max-w-5xl">
-          <div className="flex items-center gap-3"><div className="rounded-lg bg-primary/10 p-2 text-primary"><Sparkles size={22} /></div><div><h1 className="crm-toolbar-title">AI Sales Assistant</h1><p className="text-sm text-muted-foreground">Natural-language CRM search and sales guidance for your pipeline.</p></div></div>
+          <CrmPageHeaderMeta page="/ai/sales-assistant" />
         </div>
       </header>
       <main className="page-shell max-w-[1100px]">

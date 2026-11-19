@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { Button } from "@/components/ui/button";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1301,10 +1302,10 @@ const KanbanPage: React.FC = () => {
         {/* HEADER */}
         {/* ============================================ */}
         <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
-          <div className="crm-toolbar-row px-6">
+          <div className="crm-toolbar-row flex-wrap gap-3 px-4 py-3 sm:px-6">
             {/* Left Section - Search */}
             <div className="crm-toolbar-actions gap-4">
-              <div className="crm-toolbar-search">
+              <div className="crm-toolbar-search w-full sm:w-auto">
                 <Search className="crm-toolbar-search-icon" />
                 <input
                   type="text"
@@ -1313,7 +1314,7 @@ const KanbanPage: React.FC = () => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={cn(
                     "crm-toolbar-search-input pr-4",
-                    isMobile ? "w-[180px]" : "w-64"
+                    isMobile ? "w-full" : "w-64"
                   )}
                 />
               </div>
@@ -1398,32 +1399,13 @@ const KanbanPage: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-md border border-border bg-subtle p-6"
+            className="crm-page-header"
           >
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="flex items-center gap-2 mb-3"
-                >
-                  <Sparkles size={20} className="text-warning" />
-                  <span className="text-warning text-sm font-medium">
-                    Task Management
-                  </span>
-                </motion.div>
-                <h1 className="crm-toolbar-title">
-                  Task <span className="text-primary">Pipeline</span>
-                </h1>
-                <p className="text-muted-foreground text-lg max-w-xl">
-                  Organize follow-ups and team work by status. You have{" "}
-                  <span className="text-primary font-semibold">
-                    {totalTasks} {totalTasks === 1 ? "task" : "tasks"}
-                  </span>{" "}
-                  across all columns.
-                </p>
-              </div>
+              <CrmPageHeaderMeta
+                page="/pipeline"
+                description={`Organize follow-ups and team work by status. You have ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} across all columns.`}
+              />
 
               {/* Stats */}
               <div className={cn("flex gap-4", isMobile && "overflow-x-auto pb-2")}>
@@ -1474,7 +1456,7 @@ const KanbanPage: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" style={{ height: 'calc(100vh - 320px)', minHeight: '400px' }}>
+            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-6" style={{ height: 'calc(100vh - 320px)', minHeight: '400px' }}>
               {getFilteredColumns().map((column, index) => (
                 <motion.div
                   key={column.id}

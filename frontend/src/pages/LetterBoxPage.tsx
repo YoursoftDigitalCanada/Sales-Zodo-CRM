@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -3296,18 +3297,10 @@ const LetterBoxPage = () => {
         )}
       >
         {/* Header */}
-        <header className={cn("crm-module-header sticky top-0 z-30 bg-card backdrop-blur-md border-b border-border", !isMobile && canViewEmails && "hidden")}>
-          <div className={cn(isMobile ? "px-3 py-3" : "px-6 py-4")}>
+        <header className={cn("crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4", !isMobile && canViewEmails && "hidden")}>
+          <div>
             <div className="crm-toolbar-row gap-3">
-              {/* Title & Breadcrumb */}
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <span>Dashboard</span>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current">Zodo Mail</span>
-                </div>
-                <h1 className="crm-toolbar-title">Zodo Mail</h1>
-              </div>
+              <CrmPageHeaderMeta page="/mail" />
 
               {/* Header Actions */}
               <div className={cn("crm-toolbar-actions", isMobile && "gap-2")}>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import api from "@/lib/axios";
 import { Button } from "@/components/ui/button";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
@@ -50,13 +51,15 @@ export default function DataImportPage() {
   };
 
   return <main className="page-shell">
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-      <div className="flex items-center gap-3"><FileSpreadsheet className="h-6 w-6" /><h1 className="crm-toolbar-title">Data Import</h1></div>
-      <div className="flex items-center gap-2">
-        <Button variant="outline" onClick={downloadTemplate}><Download className="h-4 w-4 mr-2" />Download template</Button>
-        <Button onClick={() => setOpen(true)}><Upload className="h-4 w-4 mr-2" />Import leads</Button>
-      </div>
-    </header>
+    <CrmPageHeader
+      page="/data-import"
+      actions={
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={downloadTemplate}><Download className="h-4 w-4 mr-2" />Download template</Button>
+          <Button onClick={() => setOpen(true)}><Upload className="h-4 w-4 mr-2" />Import leads</Button>
+        </div>
+      }
+    />
     <LeadImportDialog open={open} onOpenChange={setOpen} employees={employees} leadSources={leadSources} canAssignLeads={canAssignLeads} onImported={async () => undefined} resolveTagIdsByNames={resolveTagIdsByNames} />
   </main>;
 }

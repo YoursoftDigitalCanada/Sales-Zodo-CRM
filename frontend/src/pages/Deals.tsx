@@ -26,7 +26,8 @@ import {
   X,
 } from "lucide-react";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
-import { WorkspaceHero, WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -649,7 +650,7 @@ export function DealDetailDialog({
           <DialogDescription>{current.nextStep || "No next action yet"}</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Deal Value</p><p className="font-semibold text-foreground">{money(dealValue(current), String(current.currency || "CAD"))}</p></div>
           <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Probability</p><p className="font-semibold text-foreground">{toNumber(current.probability ?? stage.probability)}%</p></div>
           <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Expected Close</p><p className="font-semibold text-foreground">{dateLabel(current.expectedClosureDate || current.estimatedEndDate)}</p></div>
@@ -1124,20 +1125,16 @@ export default function DealsPage() {
 
   return (
     <div className="min-h-full">
-      <main className="page-shell max-w-[1500px]">
-        <WorkspaceHero
-          eyebrow="Sales Pipeline"
-          title="Deals"
-          accent="Pipeline"
-          description="Manage opportunities from qualification to revenue with linked account, contact, proposal, and billing context."
-          icon={Target}
+      <main className="page-shell">
+        <CrmPageHeader
+          page="/deals"
           actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Create Deal</Button> : undefined}
         />
         {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">You do not have permission to create deals.</div> : null}
         {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}
         {dealsQuery.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>Deals could not be loaded. Pipeline totals and records are unavailable.</span><Button variant="outline" size="sm" onClick={() => void dealsQuery.refetch()}>Retry</Button></div> : null}
         {dealsQuery.isLoading ? <div className="rounded-card border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Loading deals...</div> : null}
-        <div className="mb-5 grid gap-3 md:grid-cols-4">
+        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             { label: "Total Deals", value: totals.total, icon: Target, tone: "cyan" as const },
             { label: "Open Deals", value: totals.open, icon: Clock, tone: "blue" as const },
@@ -1163,7 +1160,7 @@ export default function DealsPage() {
             </Tabs>
           </div>
 
-          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-9">
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-2 xl:grid-cols-9">
             <Select value={filters.owner} onValueChange={(value) => setFilters((current) => ({ ...current, owner: value }))}>
               <SelectTrigger><SelectValue placeholder="Owner" /></SelectTrigger>
               <SelectContent><SelectItem value="all">All owners</SelectItem>{(ownersQuery.data || []).map((owner) => <SelectItem key={owner.id} value={String(owner.id)}>{owner.name}</SelectItem>)}</SelectContent>
@@ -1189,7 +1186,7 @@ export default function DealsPage() {
         </div>
 
         {!dealsQuery.isError && !dealsQuery.isLoading && view === "pipeline" && (
-          <div className="grid gap-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-6">
             {DEAL_STATUSES.map((status) => {
               const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
               return (

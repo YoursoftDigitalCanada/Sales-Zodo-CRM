@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -78,19 +79,19 @@ export default function PricingPlansPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:px-8">
-          <div><h1 className="text-2xl font-semibold text-foreground">Pricing Plans</h1><p className="text-sm text-muted-foreground">Manage Sales CRM subscription packages and setup fees.</p></div>
+      <div className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <CrmPageHeaderMeta page="/pricing-plans" />
           {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Plan</Button> : null}
         </div>
       </div>
-      <main className="mx-auto grid max-w-7xl gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
+      <main className="grid grid-cols-2 gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
         {plansQuery.isLoading ? (
-          <div className="rounded-lg border border-border bg-card p-12 text-center text-sm text-muted-foreground md:col-span-3"><Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading pricing plans...</div>
+          <div className="col-span-full rounded-lg border border-border bg-card p-12 text-center text-sm text-muted-foreground md:col-span-3"><Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading pricing plans...</div>
         ) : plansQuery.isError ? (
-          <div className="rounded-lg border border-red-200 bg-card p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-foreground">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-muted-foreground">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
+          <div className="col-span-full rounded-lg border border-red-200 bg-card p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-foreground">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-muted-foreground">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
         ) : (plansQuery.data || []).length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
+          <div className="col-span-full rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
         ) : (plansQuery.data || []).map((plan) => (
           <div key={plan.id} className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-start justify-between"><div><h2 className="text-lg font-semibold text-foreground">{plan.planName}</h2><Badge variant="outline" className={plan.isActive ? "mt-2 border-emerald-200 bg-emerald-50 text-emerald-700" : "mt-2"}>{plan.isActive ? "Active" : "Inactive"}</Badge></div>{canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}><Pencil size={16} /></Button> : null}</div>

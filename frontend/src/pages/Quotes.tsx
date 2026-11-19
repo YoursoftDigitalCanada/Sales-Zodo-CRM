@@ -32,7 +32,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceHero } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
@@ -998,7 +998,7 @@ const QuoteDetailDialog = ({
             </div>
           )}
           {/* Dates */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
             <div className="p-3 bg-background rounded-md"><p className="text-xs text-muted-foreground">Created</p><p className="text-sm font-medium text-foreground">{formatDate(quote.createdAt)}</p></div>
             <div className="p-3 bg-background rounded-md"><p className="text-xs text-muted-foreground">Valid Until</p>
               <p className={cn("text-sm font-medium", expired ? "text-warning" : "text-foreground")}>{formatDate(quote.validUntil)}</p>
@@ -1653,7 +1653,7 @@ const QuotesPage = () => {
         onTouchMove={isMobile ? handlers.onTouchMove : undefined}
         onTouchEnd={isMobile ? handlers.onTouchEnd : undefined}
       >
-        <div className={cn("mx-auto w-full max-w-[1600px] min-w-0 overflow-x-hidden p-6", isMobile && "px-4 pb-24 pt-4")}>
+        <div className={cn("w-full min-w-0 overflow-x-hidden p-6", isMobile && "px-4 pb-24 pt-4")}>
           <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
 
           {isOffline && (
@@ -1667,7 +1667,7 @@ const QuotesPage = () => {
             </motion.div>
           )}
           <div className="mb-6">
-            <WorkspaceHero eyebrow="Sales Documents" title="Customer" accent="Proposals" description={failedInitialLoad ? "Proposal data is unavailable." : `${stats.totalCount} proposals connected to your sales pipeline with ${formatCurrency(stats.totalValue)} in active value.`} icon={FileStack} actions={
+            <CrmPageHeader page="/proposals" description={failedInitialLoad ? "Proposal data is unavailable." : `${stats.totalCount} proposals connected to your sales pipeline with ${formatCurrency(stats.totalValue)} in active value.`} actions={
             <>
               <Button variant="outline" size="sm" className="rounded-md border-border" onClick={() => fetchQuotes()} disabled={loading}>
                 <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />Refresh
@@ -1710,7 +1710,7 @@ const QuotesPage = () => {
                     <span className="text-xs font-semibold text-primary">AI Insights</span>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3">
                   {aiInsights.map(insight => (
                     <motion.div key={insight.id} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.9 }}
@@ -2045,7 +2045,7 @@ const QuotesPage = () => {
               )}
             </motion.div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               <AnimatePresence>
                 {paginatedQuotes.map(q => (
                   <QuoteCard key={q.id} quote={q}

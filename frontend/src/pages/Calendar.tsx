@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -2485,18 +2486,19 @@ const CalendarPage = () => {
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="flex items-center gap-6 flex-wrap">
+              <CrmPageHeaderMeta
+                page={isMeetingsPage ? "/meetings" : "/calendar"}
+                description={`${getPeriodTitle()} · ${isMeetingsPage ? "Plan, run, and review customer meetings with full activity context." : "Schedule meetings, calls, and follow-ups across your team in one calendar."}`}
+              />
+              <div className="crm-toolbar-actions">
                 <div className="crm-toolbar-actions gap-2">
                   <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button" onClick={navigatePrevious}><ChevronLeft size={18} /></Button>
                   <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button" onClick={navigateNext}><ChevronRight size={18} /></Button>
                   <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary" onClick={goToToday}>Today</Button>
                 </div>
-                <h1 className="crm-toolbar-title">{getPeriodTitle()}</h1>
-              </div>
-              <div className="crm-toolbar-actions">
                 <div className="crm-toolbar-segment">
                   {(["month", "week", "day", "agenda"] as const).map((mode) => {
                     const icons = { month: LayoutGrid, week: Columns, day: CalendarIcon, agenda: List };

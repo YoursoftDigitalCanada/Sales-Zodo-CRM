@@ -757,7 +757,7 @@ function SidebarContent({
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
   const storedTenantName = getStoredTenant()?.name?.trim();
   const brandName = branding?.companyName?.trim() || storedTenantName || "Sales CRM";
-  const brandLogoUrl = branding?.logoUrl || null;
+  const brandLogoUrl = branding?.logoUrl || "/landing/zodofavicon512by512.svg";
   const brandInitials = getBrandInitials(brandName);
 
   useEffect(() => {
@@ -1062,7 +1062,7 @@ function SidebarContent({
                       <img
                         src={brandLogoUrl}
                         alt={brandName}
-                        className="h-full w-full object-contain p-1.5"
+                        className="h-full w-full object-contain p-1"
                       />
                     ) : (
                       <span className="text-sm font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>
@@ -1089,7 +1089,7 @@ function SidebarContent({
                     <img
                       src={brandLogoUrl}
                       alt={brandName}
-                      className="h-full w-full object-contain p-1.5"
+                      className="h-full w-full object-contain p-1"
                     />
                   ) : (
                     <span className="text-xs font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>

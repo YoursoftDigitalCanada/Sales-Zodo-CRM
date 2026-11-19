@@ -17,6 +17,7 @@ import {
   type SalesSummary, type SalesRepPerformance, type RevenueDataPoint, type SalesRep,
 } from "@/features/reports/services/reports-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 
 // ─── Date preset helpers ────────────────────────────────────────────────────────
 
@@ -174,20 +175,14 @@ export default function ReportsPage() {
 
   return (
     <div className="min-h-full">
-      <div className="page-shell max-w-[1500px]">
+      <div className="page-shell">
         {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10">
-              <BarChart3 size={22} className="text-primary" />
-            </div>
-            <div>
-              <h1 className="crm-toolbar-title">{isRevenueReport ? "Revenue Report" : isCustomReport ? "Custom Sales Report" : "Sales Performance"}</h1>
-              <p className="text-sm text-muted-foreground">
-                {isRevenueReport ? "Revenue trends across won deals and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
-              </p>
-            </div>
-          </div>
+        <div className="crm-page-header flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <CrmPageHeaderMeta
+            page="/reports"
+            title={isRevenueReport ? "Revenue Report" : isCustomReport ? "Custom Sales Report" : "Sales Performance"}
+            description={isRevenueReport ? "Revenue trends across won deals and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
+          />
           <div className="flex items-center gap-2">
             <button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition hover:shadow-md disabled:opacity-50">
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
@@ -260,7 +255,7 @@ export default function ReportsPage() {
         {!loading && summary && (
           <>
             {/* Stat Cards */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {statCards.map((card, idx) => (
                 <motion.div
                   key={card.label}

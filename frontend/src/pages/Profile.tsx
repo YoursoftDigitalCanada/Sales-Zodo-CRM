@@ -461,7 +461,7 @@ const ProfilePage: React.FC = () => {
 
   return (
     <div className="page-shell">
-      <div className="mx-auto max-w-7xl space-y-6">
+      <div className="space-y-6">
         <Card className="overflow-hidden rounded-md border border-border shadow-sm">
           <div className="h-40 bg-[linear-gradient(135deg,hsl(var(--primary))_0%,#0F172A_100%)]" />
           <CardContent className="relative -mt-16 px-6 pb-6 pt-0">

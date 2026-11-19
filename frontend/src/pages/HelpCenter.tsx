@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { createTicket } from "@/services/supportTicketsService";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 
 // ============================================
 // TYPES
@@ -240,17 +241,9 @@ export default function HelpCenterPage() {
 
             <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-module-header bg-card border-b border-border px-6 py-4 flex-shrink-0">
+                <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 flex-shrink-0 md:mx-4">
                     <div className="crm-toolbar-row">
-                        <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                                <HelpCircle size={20} className="text-primary" />
-                            </div>
-                            <div className="crm-toolbar-meta">
-                                <h1 className="crm-toolbar-title">Help Center</h1>
-                                <p className="crm-toolbar-copy">Everything you need to master ZODO CRM</p>
-                            </div>
-                        </div>
+                        <CrmPageHeaderMeta page="/help" />
                         <div className="crm-toolbar-actions">
                             <button
                                 onClick={() => scrollToSection(contactRef)}
@@ -265,7 +258,7 @@ export default function HelpCenterPage() {
 
                 {/* Main Content */}
                 <main className="flex-1 p-6 overflow-auto">
-                    <div className="max-w-6xl mx-auto space-y-8 page-enter">
+                    <div className="space-y-8 page-enter">
                         {/* ============================================ */}
                         {/* HERO SEARCH */}
                         {/* ============================================ */}
@@ -394,7 +387,7 @@ export default function HelpCenterPage() {
                                 <h3 className="text-lg font-semibold text-foreground">Browse by Category</h3>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {quickStartCards.map((card, index) => (
                                     <motion.button
                                         key={card.id}
@@ -550,7 +543,7 @@ export default function HelpCenterPage() {
                                 <h3 className="text-lg font-semibold text-foreground">Contact Support</h3>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                 {/* CRM Chat */}
                                 <motion.div
                                     whileHover={{ y: -2 }}

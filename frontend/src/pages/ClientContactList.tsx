@@ -30,6 +30,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import {
   Drawer,
   DrawerContent,
@@ -93,7 +94,6 @@ import {
   Download,
   RefreshCw,
   X,
-  Sparkles,
   ArrowUpDown,
   Copy,
   ExternalLink,
@@ -2224,7 +2224,7 @@ const ClientContactListPage = () => {
         <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
         {/* Header */}
         <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
-          <div className="flex h-20 items-center justify-between px-6">
+          <div className="flex min-h-[64px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
             <div className="flex items-center gap-2 text-sm">
               <button
                 onClick={() => navigate("/dashboard")}
@@ -2275,45 +2275,23 @@ const ClientContactListPage = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className={cn("page-header", isMobile ? "p-4" : "p-8")}
+            className="crm-page-header"
           >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-warning/10 rounded-full blur-3xl" />
-
             <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-              <div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="flex items-center gap-2 mb-3"
-                >
-                  <Sparkles size={20} className="text-warning" />
-                  <span className="text-warning text-sm font-medium">
-                    Contact Management
-                  </span>
-                </motion.div>
-                <div className="flex items-center justify-between gap-3">
-                  <h1 className="crm-toolbar-title">
-                    Client <span className="text-primary">Contacts</span>
-                  </h1>
-                  {isMobile ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsHeroCollapsed((value) => !value)}
-                      className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-foreground"
-                    >
-                      {isHeroCollapsed ? "Expand" : "Collapse"}
-                    </button>
-                  ) : null}
-                </div>
-                <p className={cn("max-w-xl text-muted-foreground", isMobile ? "text-sm" : "text-lg", isHeroCollapsed && isMobile && "hidden")}>
-                  Manage your business contacts. You have{" "}
-                  <span className="text-primary font-semibold">
-                    {stats.total} contacts
-                  </span>{" "}
-                  in your directory.
-                </p>
+              <div className="flex items-start justify-between gap-3">
+                <CrmPageHeaderMeta
+                  page="/contacts"
+                  description={isHeroCollapsed && isMobile ? "" : undefined}
+                />
+                {isMobile ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsHeroCollapsed((value) => !value)}
+                    className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-foreground"
+                  >
+                    {isHeroCollapsed ? "Expand" : "Collapse"}
+                  </button>
+                ) : null}
               </div>
 
               {/* Quick Actions */}
@@ -2342,7 +2320,7 @@ const ClientContactListPage = () => {
           </motion.div>
 
           {/* Stats */}
-          <div className={cn("gap-4", isMobile ? "flex overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]" : "grid grid-cols-2 md:grid-cols-4")}>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
             <StatCard
               title="Total Contacts"
               value={stats.total}
@@ -2715,7 +2693,7 @@ const ClientContactListPage = () => {
             ) : (
               /* Grid View */
               <div className="p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   <AnimatePresence mode="popLayout">
                     {paginatedContacts.map((contact) => (
                       <ContactCard

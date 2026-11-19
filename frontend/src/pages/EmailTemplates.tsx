@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceHero, WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { createEmailTemplate, getEmailTemplates, updateEmailTemplate } from "@/features/engagement/services/engagement-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { AlertCircle, CheckCircle2, Copy, LayoutTemplate, Loader2, Mail, Pencil, Plus, Tags } from "lucide-react";
@@ -66,11 +67,11 @@ export default function EmailTemplatesPage() {
 
   return (
     <div className="min-h-full">
-      <main className="page-shell max-w-[1400px]">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Email" accent="Templates" description="Manage reusable message drafts for sales outreach and follow-up." icon={Mail} actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Template</Button> : undefined} />
+      <main className="page-shell">
+        <CrmPageHeader page="/email-templates" actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Template</Button> : undefined} />
         {templatesQuery.isError && <div role="alert" className="rounded-md border border-destructive bg-card p-4 text-sm text-destructive"><AlertCircle className="mr-2 inline" size={16} />Templates could not be loaded. <Button variant="link" onClick={() => templatesQuery.refetch()}>Try again</Button></div>}
         {templatesQuery.isLoading && <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" size={22} />Loading templates...</div>}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Templates" value={templates.length} icon={LayoutTemplate} />
           <WorkspaceMetric title="Active" value={templates.filter((item) => item.isActive).length} icon={CheckCircle2} tone="green" delay={0.04} />
           <WorkspaceMetric title="Categories" value={new Set(templates.map((item) => item.category)).size} icon={Tags} tone="blue" delay={0.08} />

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Mail, Wand2 } from "lucide-react";
+import { Wand2 } from "lucide-react";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,7 +95,7 @@ export default function AIEmailGeneratorPage() {
 
   return (
     <div className="min-h-full">
-      <header className="border-b border-border bg-card px-6 py-5"><div className="mx-auto flex max-w-5xl items-center gap-3"><div className="rounded-lg bg-primary/10 p-2 text-primary"><Mail size={22} /></div><div><h1 className="crm-toolbar-title">AI Email Generator</h1><p className="text-sm text-muted-foreground">Generate editable sales emails for outreach, demos, proposals, renewals, and re-engagement.</p></div></div></header>
+      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4"><div className="mx-auto max-w-5xl"><CrmPageHeaderMeta page="/ai/email-generator" /></div></header>
       <main className="mx-auto grid w-full max-w-[1100px] gap-5 p-[18px] sm:px-5 lg:grid-cols-2">
         <section className="space-y-4 rounded-card border border-border bg-card p-5">
           <div className="grid gap-4 sm:grid-cols-2">

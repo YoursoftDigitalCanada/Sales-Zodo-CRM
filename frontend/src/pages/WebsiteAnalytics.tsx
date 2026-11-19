@@ -5,6 +5,7 @@ import rrwebPlayer from "rrweb-player";
 import "rrweb-player/dist/style.css";
 import { Activity, AlertTriangle, Bot, ChevronDown, Clock, Copy, Eye, Globe2, MessageSquare, MousePointerClick, Plus, RefreshCw, Search, Share2, SlidersHorizontal, Sparkles, Star, Tags, Wifi, X, LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -1122,19 +1123,16 @@ export default function WebsiteAnalyticsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card px-4 py-5 sm:px-6 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Website Analytics</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Traffic, behavior, and tracking health for your websites.</p>
-          </div>
+      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <CrmPageHeaderMeta page="/website-analytics" />
           <Button variant="outline" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["website-analytics"] }); }} className="h-9 gap-2 border-border text-foreground">
             <RefreshCw size={16} /> Refresh
           </Button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+      <main className="space-y-5 px-4 py-5 sm:px-6 lg:px-8">
         {sitesQuery.isError ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">
             <span>Websites could not be loaded. Check your connection or access and try again.</span>
@@ -1222,7 +1220,7 @@ export default function WebsiteAnalyticsPage() {
                 <Button disabled={!segmentName.trim() || segmentMutation.isPending} onClick={() => segmentMutation.mutate()} className="h-9 bg-primary text-white hover:bg-brand-active">Save segment</Button>
               </div>
             ) : null}
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-muted-foreground">Segment</Label>
               <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.segmentId} onChange={(event) => setFilters((current) => ({ ...current, segmentId: event.target.value }))}>
@@ -1515,7 +1513,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="live" className="mt-0 space-y-6">
             <QueryState label="live overview" query={liveOverviewQuery} />
-            {!liveOverviewQuery.isPending && !liveOverviewQuery.isError ? <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            {!liveOverviewQuery.isPending && !liveOverviewQuery.isError ? <section className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <StatCard title="Active Sessions" subtitle="Now on site" value={formatNumber(liveOverview?.activeSessionCount)} icon={Wifi} color="teal" delay={0.1} />
               <StatCard title="Active Visitors" subtitle="Live distinct users" value={formatNumber(liveOverview?.activeVisitors)} icon={Globe2} color="blue" delay={0.2} />
               <StatCard title="Live Errors" subtitle="Recent JS errors" value={formatNumber(liveOverview?.liveErrorsCount)} icon={AlertTriangle} color="red" delay={0.3} />
@@ -1531,7 +1529,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
                 <Button variant="outline" onClick={() => { void liveOverviewQuery.refetch(); void liveSessionsQuery.refetch(); }} className="gap-2 rounded-xl h-10 px-4 border-border"><RefreshCw size={16} />Refresh</Button>
               </div>
-              <div className="grid gap-4 md:grid-cols-5">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
                 <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Page / Path</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.path} onChange={(event) => setLiveFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" /></div>
                 <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Country</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.country} onChange={(event) => setLiveFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
                 <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Device</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.device} onChange={(event) => setLiveFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
@@ -1712,7 +1710,7 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="behavior" className="mt-0 space-y-6">
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+            <section className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-6">
               {behaviorSummary.map((item) => (
                 <div key={item.type} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{formatBehaviorType(item.type)}</p>
@@ -1906,7 +1904,7 @@ export default function WebsiteAnalyticsPage() {
                     <Button disabled={!canUpdateWebsiteAnalytics || !selectedFunnel?.id || runFunnelMutation.isPending} onClick={() => selectedFunnel?.id && runFunnelMutation.mutate(selectedFunnel.id)} className="h-10 px-6 rounded-xl bg-primary hover:bg-brand-active text-white w-full lg:w-auto">Run Funnel</Button>
                   </div>
                   {selectedRun ? (
-                    <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                    <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
                       <StatCard title="Entrants" subtitle="Users who entered" value={formatNumber(selectedRun.totalEntrants)} icon={Activity} color="teal" delay={0.1} />
                       <StatCard title="Conversions" subtitle="Completed funnel" value={formatNumber(selectedRun.totalConversions)} icon={MousePointerClick} color="blue" delay={0.2} />
                       <StatCard title="Conversion Rate" subtitle="% of entrants" value={`${selectedRun.conversionRate || 0}%`} icon={Search} color="purple" delay={0.3} />
@@ -1915,7 +1913,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
 
                 {selectedRun?.results?.steps ? (
-                  <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
                     {selectedRun.results.steps.map((step) => (
                       <div key={step.index} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
                         <p className="text-sm font-semibold text-foreground">{step.name}</p>
@@ -2011,7 +2009,7 @@ export default function WebsiteAnalyticsPage() {
                       <Button disabled={!canUpdateWebsiteAnalytics || !activeSiteId || generateAiInsightMutation.isPending} onClick={() => generateAiInsightMutation.mutate("BEHAVIOR_INSIGHT")} className="rounded-xl bg-primary hover:bg-brand-active text-white">Generate Insight</Button>
                     </div>
                   </div>
-                  <div className="mt-6 grid gap-4 md:grid-cols-3">
+                  <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
                     <div className="space-y-1.5">
                       <Label className="text-xs font-medium text-muted-foreground">Type</Label>
                       <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.type} onChange={(event) => setAiFilters((current) => ({ ...current, type: event.target.value }))}>
@@ -2153,7 +2151,7 @@ export default function WebsiteAnalyticsPage() {
               </div>
               <div className="divide-y divide-border flex-1 overflow-y-auto">
                 {integrationDeliveries.map((delivery: WebsiteAnalyticsWebhookDelivery) => (
-                  <div key={delivery.id} className="grid gap-4 p-5 text-sm md:grid-cols-5 hover:bg-background transition-colors text-muted-foreground">
+                  <div key={delivery.id} className="grid grid-cols-2 gap-4 p-5 text-sm md:grid-cols-5 hover:bg-background transition-colors text-muted-foreground">
                     <span className="font-medium text-foreground">{delivery.eventType}</span>
                     <span className="flex items-center gap-2">
                       <div className={`w-2 h-2 rounded-full ${delivery.status === "SUCCESS" ? "bg-emerald-500" : delivery.status === "FAILED" ? "bg-red-500" : "bg-amber-500"}`} />
@@ -2171,7 +2169,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="reports" className="mt-0 space-y-6">
             <QueryState label="report overview" query={reportOverviewQuery} />
-            {!reportOverviewQuery.isPending && !reportOverviewQuery.isError ? <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+            {!reportOverviewQuery.isPending && !reportOverviewQuery.isError ? <section className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-6">
               <StatCard title="Sessions" subtitle="Total tracked" value={formatNumber(reportOverview.sessions)} icon={Activity} color="teal" delay={0.1} />
               <StatCard title="Visitors" subtitle="Unique users" value={formatNumber(reportOverview.uniqueVisitors)} icon={Globe2} color="blue" delay={0.15} />
               <StatCard title="Page Views" subtitle="Total viewed" value={formatNumber(reportOverview.pageViews)} icon={Search} color="purple" delay={0.2} />
@@ -2204,7 +2202,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="admin" className="mt-0 space-y-6">
             <QueryState label="storage usage" query={storageUsageQuery} />
-            {!storageUsageQuery.isPending && !storageUsageQuery.isError ? <section className="grid gap-4 md:grid-cols-3">
+            {!storageUsageQuery.isPending && !storageUsageQuery.isError ? <section className="grid grid-cols-2 gap-4 md:grid-cols-3">
               <StatCard title="Recording Storage" subtitle="Used space" value={`${Math.round((storageUsageQuery.data?.recordingBytes || 0) / 1024)} KB`} icon={Eye} color="teal" delay={0.1} />
               <StatCard title="Events Stored" subtitle="Total events" value={formatNumber(storageUsageQuery.data?.eventCount)} icon={Activity} color="blue" delay={0.2} />
               <StatCard title="Sessions Stored" subtitle="Total sessions" value={formatNumber(storageUsageQuery.data?.sessionCount)} icon={Globe2} color="purple" delay={0.3} />

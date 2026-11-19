@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Target } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { AiRecordPicker, type AiRecordOption } from "@/features/sales-ai/components/AiRecordPicker";
 import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
@@ -57,11 +58,12 @@ export default function AILeadScoringPage() {
   return (
     <div className="page-shell">
       <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="shrink-0" title={backLabel}><Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} aria-label={backLabel}><ArrowLeft className="h-5 w-5" /></Link></Button>
-          <Target className="h-6 w-6 shrink-0 text-primary" />
-          <h1 className="crm-toolbar-title">Lead Scoring</h1>
-        </div>
+        <header className="crm-page-header">
+          <div className="flex items-center gap-3">
+            <Button asChild variant="ghost" size="icon" className="shrink-0" title={backLabel}><Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} aria-label={backLabel}><ArrowLeft className="h-5 w-5" /></Link></Button>
+            <CrmPageHeaderMeta page="/ai/lead-scoring" />
+          </div>
+        </header>
         <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
           setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });
         }} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading && !selectedLeadQuery.data} />

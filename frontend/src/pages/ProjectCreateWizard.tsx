@@ -7,7 +7,7 @@ const ProjectCreateWizardPage = () => {
 
   return (
     <div className="min-h-full">
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-5 md:px-6 md:py-6">
+      <div className="space-y-6 px-4 py-5 md:px-6 md:py-6">
         <div className="rounded-md border border-border bg-gradient-to-r from-primary/15 via-card to-primary/15 px-4 py-4">
           <h1 className="crm-toolbar-title">
             {isEditMode ? "Edit Roofing Project" : "New Roofing Project"}

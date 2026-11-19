@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1041,14 +1042,11 @@ export default function ServicesPage() {
   return (
     <div className="min-h-screen bg-background">
       <main className="flex-1">
-        <div className="max-w-[1600px] mx-auto p-6 lg:p-8 space-y-6">
+        <div className="page-shell">
 
           {/* ── HEADER ── */}
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-foreground">Services</h1>
-              <p className="text-sm text-muted-foreground mt-1">Manage your service catalog and offerings</p>
-            </div>
+          <div className="crm-page-header flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <CrmPageHeaderMeta page="/services" />
             <div className="flex items-center gap-3">
               <Button variant="outline" className="rounded-md border-border text-muted-foreground" onClick={() => { void fetchServices(); void fetchSummary(); }}>
                 <RefreshCw size={16} className="mr-2" /> Refresh
@@ -1065,7 +1063,7 @@ export default function ServicesPage() {
           </div>
 
           {/* ── STATS ── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard title="Total Services" value={stats?.total ?? "—"} icon={Package} color="teal" delay={0} subtitle="All services" />
             <StatCard title="Active" value={stats?.active ?? "—"} icon={CheckCircle2} color="green" delay={0.05} subtitle="Currently available" />
             <StatCard title="Inactive" value={stats?.inactive ?? "—"} icon={PowerOff} color="navy" delay={0.1} subtitle="Deactivated" />
@@ -1189,8 +1187,8 @@ export default function ServicesPage() {
             </motion.div>
           ) : viewMode === "list" ? (
             /* LIST VIEW */
-            <div className="bg-card rounded-card border border-border overflow-hidden">
-              <Table>
+            <div className="bg-card rounded-card border border-border overflow-x-auto">
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow className="bg-background">
                     <TableHead className="w-12">
@@ -1232,7 +1230,7 @@ export default function ServicesPage() {
             </div>
           ) : (
             /* GRID VIEW */
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               <AnimatePresence mode="popLayout">
                 {paginatedServices.map((service, i) => (
                   <ServiceCard

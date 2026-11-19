@@ -68,10 +68,8 @@ import {
     AlertTriangle,
     CheckCircle2,
     XCircle,
-    Sparkles,
     BarChart3,
     ArrowUpRight,
-    ChevronRight,
     Bell,
     Zap,
     Activity,
@@ -83,6 +81,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { ListCardSkeleton, MobileCreateFab, SwipeActionCard } from "@/features/clients/components/responsive-helpers";
 import AddSourceDialog from "./AddSourceDialog";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 
 // ── TYPES ──────────────────────────────────────────────────────────
 interface LeadSourceItem {
@@ -610,75 +609,40 @@ const LeadSourcesPage = () => {
         <div className="min-h-full">
             <main className="flex-1 transition-all duration-300">
                 {/* Header */}
-                <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-                    <div className="crm-toolbar-row px-6">
-                        <div className="crm-toolbar-breadcrumb">
-                            <button onClick={() => navigate("/dashboard")} className="text-muted-foreground hover:text-primary transition-colors">
-                                Dashboard
-                            </button>
-                            <ChevronRight size={14} className="text-muted-foreground" />
-                            <span className="crm-toolbar-breadcrumb-current">Lead Sources</span>
-                        </div>
-                        <div className="crm-toolbar-actions">
-                            <motion.button
-                                whileHover={{ scale: 1.02 }}
-                                whileTap={{ scale: 0.98 }}
-                                onClick={() => navigate("/leads/sources/forms")}
-                                className="crm-toolbar-button"
-                            >
-                                <FileText size={16} />
-                                Forms
-                            </motion.button>
-                            {canCreateSource && (
+                <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+                    <div>
+                        <div className="crm-toolbar-row">
+                            <CrmPageHeaderMeta page="/leads/sources" />
+                            <div className="crm-toolbar-actions">
                                 <motion.button
                                     whileHover={{ scale: 1.02 }}
                                     whileTap={{ scale: 0.98 }}
-                                    onClick={openCreateDialog}
-                                    className={cn(
-                                        "crm-toolbar-button crm-toolbar-button-primary",
-                                        isMobile && "hidden"
-                                    )}
+                                    onClick={() => navigate("/leads/sources/forms")}
+                                    className="crm-toolbar-button"
                                 >
-                                    <Plus size={16} />
-                                    Add Source
+                                    <FileText size={16} />
+                                    Forms
                                 </motion.button>
-                            )}
+                                {canCreateSource && (
+                                    <motion.button
+                                        whileHover={{ scale: 1.02 }}
+                                        whileTap={{ scale: 0.98 }}
+                                        onClick={openCreateDialog}
+                                        className={cn(
+                                            "crm-toolbar-button crm-toolbar-button-primary",
+                                            isMobile && "hidden"
+                                        )}
+                                    >
+                                        <Plus size={16} />
+                                        Add Source
+                                    </motion.button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 </header>
 
                 <div className="page-shell">
-                    {/* Page Hero */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="page-header p-8"
-                    >
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-                        <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-warning/10 rounded-full blur-3xl" />
-
-                        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                            <div>
-                                <motion.div
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: 0.2 }}
-                                    className="flex items-center gap-2 mb-3"
-                                >
-                                    <Sparkles size={20} className="text-warning" />
-                                    <span className="text-warning text-sm font-medium">Lead Source Management</span>
-                                </motion.div>
-                                <h1 className="crm-toolbar-title">
-                                    Lead <span className="text-primary">Sources</span>
-                                </h1>
-                                <p className="text-muted-foreground text-lg max-w-xl">
-                                    Connect and manage your lead channels. Track performance across{" "}
-                                    <span className="text-primary font-semibold">{stats?.totalSources || 0} sources</span>.
-                                </p>
-                            </div>
-                        </div>
-                    </motion.div>
-
                     {/* Stats Cards */}
                     {stats && (
                         <div className={cn(
@@ -795,7 +759,7 @@ const LeadSourcesPage = () => {
                                 ))}
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                                 <AnimatePresence>
                                     {filteredSources.map((source) => (
                                         <SourceCard

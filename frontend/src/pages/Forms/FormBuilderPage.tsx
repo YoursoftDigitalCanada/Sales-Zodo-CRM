@@ -27,6 +27,7 @@ import {
   updateForm,
 } from "@/features/forms/services/forms-service";
 import { getLeadSources, LeadSourceEntity } from "@/features/leads/services/lead-sources-service";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -340,20 +341,17 @@ export default function FormBuilderPage() {
   if (!id && !isNew) {
     return (
       <main className="space-y-6 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-primary">Leads / Sources / Forms</p>
-            <h1 className="crm-toolbar-title">Form Builder</h1>
-            <p className="text-sm text-muted-foreground">Create hosted and embedded lead capture forms without code.</p>
-          </div>
-          {canCreate && (
+        <CrmPageHeader
+          page="/leads/sources/forms"
+          title="Form Builder"
+          actions={canCreate && (
             <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
               <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
             </Button>
           )}
-        </div>
+        />
 
-        <div className={`grid gap-3 ${canViewAnalytics ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
+        <div className={`grid grid-cols-2 gap-3 ${canViewAnalytics ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
           <Metric label="Forms" value={summary?.forms || forms.length} icon={FileText} />
           {canViewAnalytics && <Metric label="Submissions" value={summary?.submissions || 0} icon={Users} />}
           {canViewAnalytics && <Metric label="Top Form" value={summary?.topForms?.[0]?.name || "None yet"} icon={BarChart3} />}
@@ -431,14 +429,14 @@ export default function FormBuilderPage() {
     return (
       <main className="space-y-5 p-4 sm:p-6">
         <Header title={`${form.name} Analytics`} back={`/leads/sources/forms/${form.id}/edit`} />
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Metric label="Views" value={form.viewCount} icon={Eye} />
           <Metric label="Submissions" value={form.submissionCount} icon={Send} />
           <Metric label="Conversion" value={`${Number(form.conversionRate || 0).toFixed(1)}%`} icon={BarChart3} />
         </div>
         <div className="rounded-2xl border bg-card p-5">
           <h2 className="font-semibold">Status breakdown</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(analytics?.byStatus || []).map((item: any) => <Metric key={item.status} label={item.status} value={item.count} icon={FileText} />)}
           </div>
         </div>

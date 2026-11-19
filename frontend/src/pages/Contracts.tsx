@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  AlertCircle, Building2, CalendarClock, CheckCircle2, Download, Eye, FileSignature, FileText, Loader2, Mail, Plus, RefreshCw, Save, Search, Send, UserRound, XCircle, ChevronRight, ChevronDown, ChevronUp, Filter, Check, User, X, MoreHorizontal, Trash2
+  AlertCircle, Building2, CalendarClock, CheckCircle2, Download, Eye, FileSignature, FileText, Loader2, Mail, Plus, RefreshCw, Save, Search, Send, UserRound, XCircle, ChevronDown, ChevronUp, Filter, Check, User, X, MoreHorizontal, Trash2
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import {
   ContractEntity,
   ContractContactEntity,
@@ -567,7 +568,7 @@ function ContractDetailDialog({
         </DialogHeader>
 
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain bg-background px-4 py-4 sm:space-y-5 sm:px-6 sm:py-5">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {contract.kind === "CONTRACTOR" ? <DetailRow label="Contractor" value={contactName(contract.contact)} /> : <><DetailRow label="Company" value={contract.client?.clientName} /><DetailRow label="Contact" value={contactName(contract.contact)} /></>}
             {contract.showValue !== false && <DetailRow label="Value" value={money(contract.value, contract.currency)} />}
             <DetailRow label="Fully signed at" value={contract.signedAt ? new Date(contract.signedAt).toLocaleDateString() : awaitingCompany(contract) ? contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending" : "Pending signatures"} />
@@ -580,7 +581,7 @@ function ContractDetailDialog({
 
           {(["SENT", "ACTIVE", "COMPLETED"].includes(contract.status) || (contract.status === "CANCELLED" && Boolean(contract.customerSignedAt))) && <section aria-label="Signing progress" className="border-b border-border pb-4">
             <h3 className="mb-3 text-sm font-semibold text-foreground">Signing progress</h3>
-            <ol className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <ol className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               {([
                 ["Sent", contract.signingEmailSentAt, true],
                 ["Customer opened", contract.customerOpenedAt, Boolean(contract.customerOpenedAt || contract.customerViewedAt || awaitingCompany(contract) || contract.signedAt || ["OPENED", "VIEWED", "PROCESSING"].includes(contract.signingStatus || ""))],
@@ -1101,19 +1102,10 @@ export default function ContractsPage() {
     <div className="min-h-full">
       <main className="flex-1 pb-24 md:pb-0">
         {/* ── Header ── */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-brand-active">
-                    Dashboard
-                  </Link>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current" style={{ color: "hsl(var(--brand-active))" }}>Contracts</span>
-                </div>
-                <h1 className="crm-toolbar-title text-lg sm:text-[clamp(1.35rem,1.12rem+0.48vw,1.75rem)]">Contracts</h1>
-              </div>
+              <CrmPageHeaderMeta page="/contracts" />
 
               <div className="crm-toolbar-actions gap-2 sm:gap-3">
                 <Button variant="outline" onClick={load} disabled={loading} className="crm-toolbar-button gap-2 bg-card h-9">

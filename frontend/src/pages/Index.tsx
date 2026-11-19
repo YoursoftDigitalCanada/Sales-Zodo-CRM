@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { StatCard } from "@/components/dashboard/StatCard";
 import {
   fetchDashboardData,
@@ -827,7 +828,7 @@ const Index = () => {
   const { branding } = useWorkspaceBranding();
   const { resolvedTheme, setTheme } = useTheme();
   const companyName = branding?.companyName?.trim() || "ZODO CRM";
-  const companyLogoUrl = branding?.logoUrl || null;
+  const companyLogoUrl = branding?.logoUrl || "/landing/zodofavicon512by512.svg";
   const isDarkMode = resolvedTheme === "dark";
   const [accessRevision, setAccessRevision] = useState(0);
   const [accessReady, setAccessReady] = useState(false);
@@ -1534,16 +1535,16 @@ const Index = () => {
 
     return (
       <div className={cn("page-enter text-foreground", isMobile ? "space-y-4 p-3" : "min-h-[calc(100vh-48px)] space-y-4 overflow-visible p-4 pb-16 md:p-6")}>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="crm-toolbar-title">{getGreeting()}, {user ? user.firstName : "there"}</h1>
-            <p className="mt-1 text-[13px] text-muted-foreground">Here's what's happening with {companyName} today.</p>
-          </div>
-          <div className="hidden items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground shadow-soft lg:flex">
-            <Calendar size={14} />
-            {dateRange}
-          </div>
-        </div>
+        <CrmPageHeader
+          page="/dashboard"
+          description={`${getGreeting()}, ${user ? user.firstName : "there"} — here's what's happening with ${companyName} today.`}
+          actions={
+            <div className="hidden items-center gap-2 rounded-[10px] border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground shadow-soft lg:flex">
+              <Calendar size={14} />
+              {dateRange}
+            </div>
+          }
+        />
 
       {!hasAnyDashboardModuleAccess ? (
         <div className={`${compactCard} px-5 py-4`}>
@@ -1552,7 +1553,7 @@ const Index = () => {
         </div>
       ) : null}
 
-        <section className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <section className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {[
           { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-brand-active", bg: "bg-brand-surface", trend: kpiTrends.newLeads, path: "/leads", visible: dashboardAccess.canViewLeads },
           { label: "Open Deals", value: openDeals.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-primary", bg: "bg-brand-surface", path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
@@ -1597,9 +1598,9 @@ const Index = () => {
               </div>
               <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:border-primary/30 hover:text-primary">Open Pipeline</button>
             </div>
-            <div className="grid min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
-              {pipelineColumns.map((stage) => (
-                <div key={stage.id} className="bg-card p-2.5">
+            <div className="grid grid-cols-2 min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
+              {pipelineColumns.map((stage, stageIndex) => (
+                <div key={stage.id} className={cn("bg-card p-2.5", stageIndex === pipelineColumns.length - 1 && "max-md:col-span-2")}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -2755,7 +2756,7 @@ const Index = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
+                <div className="grid grid-cols-2 items-stretch gap-3 sm:grid-cols-2 md:gap-4 xl:grid-cols-4">
                   <StatCard
                     title="Total Potential Revenue"
                     value={formatMoney(totalPotentialRevenue)}
@@ -3101,7 +3102,7 @@ const Index = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.35 }}
-                  className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-3"
+                  className="grid grid-cols-2 gap-4 md:gap-6 xl:grid-cols-3"
                 >
                   {dashboardAccess.canViewQuotes ? (
                     isLoading ? (

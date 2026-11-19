@@ -22,6 +22,7 @@ import {
   type WeeklyData,
 } from "@/components/time-tracking";
 import { formatDuration, localDateKey } from "@/components/time-tracking/utils";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import {
   clockIn,
   clockOut,
@@ -365,9 +366,9 @@ export default function TimeTrackingPage() {
 
   return (
     <div className="min-h-full">
-      <header className="crm-module-header border-b border-border bg-card px-4 py-4 sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div><h1 className="crm-toolbar-title">Time Tracking</h1><p className="mt-1 text-sm text-muted-foreground">Record billable and internal work against live CRM deals.</p></div>
+      <header className="crm-page-header mx-3 mt-3 md:mx-4">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <CrmPageHeaderMeta page="/time-tracking" />
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}><TabsList className="bg-background"><TabsTrigger value="list" aria-label="List view"><List size={16} /><span className="hidden sm:inline">List</span></TabsTrigger><TabsTrigger value="weekly" aria-label="Weekly view"><BarChart3 size={16} /><span className="hidden sm:inline">Weekly</span></TabsTrigger><TabsTrigger value="calendar" aria-label="Calendar view"><CalendarIcon size={16} /><span className="hidden sm:inline">Calendar</span></TabsTrigger></TabsList></Tabs>
             <Button variant="outline" size="icon" onClick={() => void loadData()} aria-label="Refresh time entries"><RefreshCw size={16} /></Button>
@@ -377,13 +378,13 @@ export default function TimeTrackingPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+      <main className="space-y-6 p-4 sm:p-6">
         {loadError && <div className="flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive p-4 text-sm text-destructive"><span className="flex items-center gap-2"><AlertCircle size={18} />{loadError}</span><Button variant="outline" size="sm" onClick={() => void loadData()}>Retry</Button></div>}
         {lookupWarning && <div className="rounded-md border border-warning bg-warning p-4 text-sm text-warning">{lookupWarning}</div>}
         {isLoading ? <div className="flex min-h-[360px] items-center justify-center text-muted-foreground"><Loader2 className="mr-2 animate-spin" size={20} />Loading time entries...</div> : loadError ? null : <>
           <StatsCards todaySeconds={todaySeconds} weekSeconds={weekSeconds} monthSeconds={monthSeconds} billableSeconds={billableSeconds} earnings={earnings} />
           {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <div className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={projects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></div> : <div className="rounded-card border border-border bg-card p-4 text-sm text-muted-foreground">You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
-          {viewMode === "weekly" ? <div className="grid gap-6 lg:grid-cols-2"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="grid grid-cols-1 gap-6 lg:grid-cols-3"><div className="space-y-6 lg:col-span-1"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div><div className="lg:col-span-2">{table}</div></div>}
+          {viewMode === "weekly" ? <div className="grid gap-6 lg:grid-cols-2"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="grid grid-cols-2 gap-6 lg:grid-cols-3"><div className="space-y-6 lg:col-span-1"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div><div className="lg:col-span-2">{table}</div></div>}
         </>}
       </main>
 

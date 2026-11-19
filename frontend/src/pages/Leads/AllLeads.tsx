@@ -93,6 +93,7 @@ import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import {
   getCanadianPhoneError,
@@ -120,7 +121,6 @@ import {
   MoreHorizontal,
   LayoutGrid,
   List,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   Eye,
@@ -181,7 +181,7 @@ import {
   FileX2,
   type LucideIcon,
 } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 // ============================================
 // TYPES
@@ -1996,7 +1996,7 @@ export const LeadFormDialog = ({
 
             {/* ── TAB: Basic Info (existing) ─────────────────────────────── */}
             <TabsContent value="basic" className="space-y-4 mt-0">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Salutation</Label>
                   <Input
@@ -5199,19 +5199,10 @@ const AllLeads = () => {
 
       <main className="flex-1 pb-24 md:pb-0">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-primary">
-                    Dashboard
-                  </Link>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current">Leads</span>
-                </div>
-                <h1 className="crm-toolbar-title text-lg sm:text-[clamp(1.35rem,1.12rem+0.48vw,1.75rem)]">All Leads</h1>
-              </div>
+              <CrmPageHeaderMeta page="/leads" title="All Leads" />
 
               <div className="crm-toolbar-actions gap-2 sm:gap-3">
                 <TooltipProvider>
@@ -5864,9 +5855,9 @@ const AllLeads = () => {
                   </Table>
                 </div>
                 ) : (
-                  <div className="p-3 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
+                  <div className="p-3 sm:p-6 grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-6">
                     {filteredLeads.length === 0 ? (
-                      <div className="col-span-3 text-center py-12">
+                      <div className="col-span-full text-center py-12">
                         <Target size={48} className="text-muted-foreground mx-auto mb-3" />
                         <p className="text-muted-foreground font-medium">No leads found</p>
                         <p className="text-muted-foreground text-sm">Try adjusting your filters</p>

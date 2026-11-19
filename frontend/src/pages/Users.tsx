@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -1508,7 +1509,7 @@ const UserProfileDialog = ({
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-md bg-background p-4 text-center">
                   <p className="text-2xl font-bold text-foreground">{metrics.tasksCompleted}</p>
                   <p className="text-sm text-muted-foreground">Task Logs</p>
@@ -1993,7 +1994,7 @@ const DepartmentsSection = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {departments.map((department, index) => (
           <motion.div
             key={department.id}
@@ -2935,17 +2936,10 @@ export default function UsersPage() {
   return (
     <div className="min-h-full">
       <main className="flex-1 transition-all duration-300">
-        <header className="crm-module-header sticky top-0 z-30 border-b border-border bg-card backdrop-blur-md">
-          <div className="px-6 py-4">
+        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+          <div>
             <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb mb-1 hidden sm:flex">
-                  <span>Dashboard</span>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current">Users</span>
-                </div>
-                <h1 className="crm-toolbar-title">User Management</h1>
-              </div>
+              <CrmPageHeaderMeta page="/users" />
 
               <div className="crm-toolbar-actions hidden sm:flex">
                 {canInviteUsers && (
@@ -3014,7 +3008,7 @@ export default function UsersPage() {
         <div className="p-6">
           {activeTab === "users" && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <StatCard title="Total Users" value={stats.totalUsers} icon={Users} color="teal" delay={0} />
                 <StatCard title="Active Users" value={stats.activeUsers} icon={UserCheck} color="green" delay={0.08} />
                 <StatCard title="Online Now" value={stats.onlineUsers} icon={Activity} color="blue" delay={0.16} />
@@ -3166,7 +3160,7 @@ export default function UsersPage() {
                   <RefreshCw size={32} className="animate-spin text-primary" />
                 </div>
               ) : isMobile || viewMode === "grid" ? (
-                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   <AnimatePresence>
                     {filteredUsers.map((user, index) => (
                       <UserCard

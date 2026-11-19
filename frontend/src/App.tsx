@@ -385,7 +385,7 @@ const AppRoutes = () => {
   const companyName = showPersistentSidebar
     ? branding?.companyName?.trim() || storedTenantName || "Sales CRM"
     : "Zodo";
-  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || null : null;
+  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || "/landing/zodofavicon512by512.svg" : null;
 
   useEffect(() => {
     // React links leaving the CRM must load the isolated public document, not the old marketing component.

@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceHero, WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { createSequence, getSequences, startSequence, updateSequence } from "@/features/engagement/services/engagement-service";
 import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { getProjectById, getProjects } from "@/features/projects/services/projects-service";
@@ -149,10 +150,10 @@ export default function SequencesPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <WorkspaceHero eyebrow="Sales Engagement" title="Follow-up" accent="Sequences" description="Schedule repeatable task and call follow-ups for CRM records." icon={GitBranch} actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Sequence</Button> : undefined} />
+      <main className="space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+        <CrmPageHeader page="/sequences" actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Sequence</Button> : undefined} />
         {targetContext ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-brand-hover px-4 py-3 text-sm text-[#155E75]"><span>Starting a sequence for <strong>{targetContext.label}</strong> ({targetContext.type}).</span><Button variant="outline" size="sm" onClick={() => { setTargetContext(null); const next = new URLSearchParams(searchParams); ["targetType", "targetId", "contactId"].forEach((key) => next.delete(key)); setSearchParams(next, { replace: true }); }}>Clear context</Button></div> : null}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Sequences" value={sequences.length} icon={GitBranch} />
           <WorkspaceMetric title="Active" value={sequences.filter((item) => item.status === "ACTIVE").length} icon={CheckCircle2} tone="green" delay={0.04} />
           <WorkspaceMetric title="Paused" value={sequences.filter((item) => item.status === "PAUSED").length} icon={Pause} tone="amber" delay={0.08} />
@@ -188,7 +189,7 @@ export default function SequencesPage() {
             <div className="md:col-span-2 space-y-3">
               <div className="flex items-center justify-between"><Label>Steps</Label><Button type="button" variant="outline" size="sm" onClick={() => setForm((c: any) => ({ ...c, steps: [...(c.steps || []), { type: "task", title: "Follow up", delayDays: 1 }] }))}>Add Step</Button></div>
               {(form.steps || []).map((step: any, index: number) => (
-                <div key={index} className="grid gap-2 rounded-lg border border-border p-3 md:grid-cols-4">
+                <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-border p-3 md:grid-cols-4">
                   <Select value={step.type} onValueChange={(value) => setStep(index, "type", value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["task", "call"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
                   <Input className="md:col-span-2" value={step.title || ""} onChange={(e) => setStep(index, "title", e.target.value)} placeholder="Step title" />
                   <div className="flex gap-1"><Input type="number" min={0} max={365} value={step.delayDays ?? 0} onChange={(e) => setStep(index, "delayDays", Number(e.target.value))} aria-label={`Delay days for step ${index + 1}`} /><Button type="button" variant="ghost" size="sm" disabled={form.steps.length === 1} onClick={() => setForm((current: any) => ({ ...current, steps: current.steps.filter((_: any, i: number) => i !== index) }))} aria-label={`Remove step ${index + 1}`}>Remove</Button></div>

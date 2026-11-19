@@ -554,7 +554,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="min-h-full pb-28 md:pb-10">
-      <div className="mx-auto max-w-[1400px] px-4 py-5 md:px-6 md:py-6">
+      <div className="px-4 py-5 md:px-6 md:py-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="outline" className="rounded-md" onClick={() => navigate("/projects")}>
             <ArrowLeft className="mr-2 h-4 w-4" />

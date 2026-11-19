@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
+import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -348,18 +349,10 @@ const NotificationsPage = () => {
   return (
     <div className="flex min-h-full">
       <div className="flex-1 overflow-auto">
-        <div className={cn("max-w-[1200px] mx-auto", isMobile ? "p-3" : "p-6")}>
+        <div className={cn("w-full", isMobile ? "p-3" : "p-6")}>
           {/* Header */}
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className={cn("mb-6 flex", isMobile ? "flex-col gap-4" : "items-center justify-between")}>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
-                <Bell size={20} className="text-primary" />
-              </div>
-              <div>
-                <h1 className="crm-toolbar-title">Notifications</h1>
-                <p className="text-sm text-muted-foreground">{stats ? `${stats.unread} unread · ${stats.total} total` : "Counts unavailable"}</p>
-              </div>
-            </div>
+          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className={cn("crm-page-header mb-6 flex flex-col gap-4", !isMobile && "sm:flex-row sm:items-center sm:justify-between")}>
+            <CrmPageHeaderMeta page="/notifications" description={stats ? `${stats.unread} unread · ${stats.total} total` : "Counts unavailable"} />
             <div className={cn("flex items-center gap-3", isMobile && "w-full flex-wrap")}>
               <Button variant="outline" size="sm" className="rounded-md border-border"
                 onClick={refreshNotifications} disabled={listQuery.isFetching || countsQuery.isFetching}>
@@ -373,8 +366,8 @@ const NotificationsPage = () => {
           </motion.div>
 
           {/* Stats Cards */}
-          <div className={cn("mb-6", isMobile ? "-mx-1 overflow-x-auto pb-1" : "")}>
-            <div className={cn("grid gap-3 sm:gap-4", isMobile ? "grid-flow-col auto-cols-[180px] px-1" : "grid-cols-1 sm:grid-cols-2")}>
+          <div className="mb-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {[
               { label: "Unread", value: stats?.unread ?? "-", icon: BellRing, color: "text-primary", bg: "bg-primary/10", onClick: () => { setSelectedIds(new Set()); setStatusFilter("unread"); } },
               { label: "Total", value: stats?.total ?? "-", icon: Bell, color: "text-muted-foreground", bg: "bg-subtle", onClick: () => { setSelectedIds(new Set()); setStatusFilter("all"); } },

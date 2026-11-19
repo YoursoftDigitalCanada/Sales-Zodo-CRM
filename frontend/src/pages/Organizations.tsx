@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { Building2, ExternalLink, Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, Users, X, RefreshCw } from "lucide-react";
-import { WorkspaceHero } from "@/components/crm/WorkspaceUi";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -438,10 +438,10 @@ export default function OrganizationsPage() {
 
   return (
     <main className="page-shell">
-      <div className="mx-auto max-w-7xl space-y-5">
-        <WorkspaceHero eyebrow="Customer Accounts" title="Sales" accent="Organizations" description="Company accounts connected to contacts, deals, documents, invoices, and customer lifecycle automation." icon={Building2} actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
+      <div className="space-y-5">
+        <CrmPageHeader page="/organizations" actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
 
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             ["Organizations", stats.total, Building2, "hsl(var(--primary))"],
             ["Active", stats.active, Users, "hsl(var(--success))"],

@@ -40,6 +40,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { NotificationBell } from "@/components/NotificationBell";
+import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -2474,77 +2475,66 @@ const InvoicePage = () => {
             </motion.div>
           )}
           {/* Page Title */}
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={cn("flex items-center justify-between", isMobile && "items-start gap-3")}
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
-                <Receipt size={24} className="text-foreground" />
-              </div>
-              <div>
-                <h1 className="crm-toolbar-title">Invoices</h1>
-                <p className="text-muted-foreground">Manage billing and payments</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={loadInvoices}
-                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-              >
-                <RefreshCw size={18} />
-              </motion.button>
-
-              {isMobile ? (
+          <CrmPageHeader
+            page="/invoice"
+            actions={
+              <div className="flex items-center gap-3">
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  onClick={() => setIsFilterDrawerOpen(true)}
+                  onClick={loadInvoices}
                   className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                 >
-                  <Filter size={18} />
+                  <RefreshCw size={18} />
                 </motion.button>
-              ) : (
-                <>
-                  {canCreateInvoices ? (
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => setImportDialogOpen(true)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-                    >
-                      <Upload size={18} />
-                      <span className="font-medium">Import</span>
-                    </motion.button>
-                  ) : null}
 
+                {isMobile ? (
                   <motion.button
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
-                    onClick={handleExport}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
+                    onClick={() => setIsFilterDrawerOpen(true)}
+                    className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                   >
-                    <Download size={18} />
-                    <span className="font-medium">Export</span>
+                    <Filter size={18} />
                   </motion.button>
+                ) : (
+                  <>
+                    {canCreateInvoices ? (
+                      <motion.button
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => setImportDialogOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
+                      >
+                        <Upload size={18} />
+                        <span className="font-medium">Import</span>
+                      </motion.button>
+                    ) : null}
 
-                  {canCreateInvoices ? (
-                    <Button
-                      onClick={() => navigate("/invoice/create")}
-                      className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
+                    <motion.button
+                      whileHover={{ scale: 1.05 }}
+                      whileTap={{ scale: 0.95 }}
+                      onClick={handleExport}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
                     >
-                      <Plus size={18} className="mr-2" />
-                      New Invoice
-                    </Button>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </motion.div>
+                      <Download size={18} />
+                      <span className="font-medium">Export</span>
+                    </motion.button>
+
+                    {canCreateInvoices ? (
+                      <Button
+                        onClick={() => navigate("/invoice/create")}
+                        className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
+                      >
+                        <Plus size={18} className="mr-2" />
+                        New Invoice
+                      </Button>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            }
+          />
 
           {/* Stats Cards */}
           <div
@@ -2762,7 +2752,7 @@ const InvoicePage = () => {
               ) : null}
             </div>
           ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6">
             {/* Main Content - 3 columns */}
             <div className="col-span-full lg:col-span-3 space-y-4">
               {/* Filters & Actions Bar */}
@@ -3125,7 +3115,7 @@ const InvoicePage = () => {
                 ) : (
                   /* Grid View */
                   <div className="p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       <AnimatePresence>
                         {paginatedInvoices.map((invoice, index) => (
                           <motion.div

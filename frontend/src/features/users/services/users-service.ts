@@ -44,7 +44,7 @@ export interface UserSessionEvent {
     createdAt: string;
     ipAddress: string | null;
     userAgent: string | null;
-    newValues: { location?: { latitude: number; longitude: number; accuracyMeters: number; source: string; capturedAt: string } } | null;
+    newValues: { location?: { latitude: number; longitude: number; accuracyMeters: number; city?: string; country?: string; source: string; capturedAt: string } } | null;
 }
 
 export async function getUserSessionHistory(userId: string, page = 1): Promise<UserSessionEvent[]> {

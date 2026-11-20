@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { getUserSessionHistory, type UserSessionEvent } from "@/features/users/services/users-service";
 
 function formatTimestamp(value: string) {
-  return new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium", timeZoneName: "short" });
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown time" : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 }
 
 export function UserSessionHistory({ userId }: { userId: string }) {
@@ -55,7 +56,7 @@ export function UserSessionHistory({ userId }: { userId: string }) {
         <div className="min-w-0 space-y-1 text-sm">
           <p className="font-medium text-foreground">{event.description}</p>
           <p className="text-muted-foreground">{formatTimestamp(event.createdAt)}</p>
-          <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={13} />{validLocation ? <a href={`https://www.google.com/maps?q=${location.latitude},${location.longitude}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Device location: {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} (+/- {Math.round(location.accuracyMeters)} m)</a> : "Location unavailable"}</p>
+          <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={13} />{validLocation ? <a href={`https://www.google.com/maps?q=${location.latitude},${location.longitude}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{[location.city, location.country].filter(Boolean).join(", ") || "Device location"} ({location.latitude.toFixed(5)}, {location.longitude.toFixed(5)})</a> : "Location unavailable"}</p>
           {event.ipAddress && <p className="text-xs text-muted-foreground">IP: {event.ipAddress}</p>}
         </div>
       </div>;

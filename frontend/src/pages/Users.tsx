@@ -1624,11 +1624,11 @@ const UserProfileDialog = ({
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {role?.permissions.length ? (
                     role.permissions.map((permission) => (
-                      <div key={permission.id} className="flex items-center gap-3 rounded-md bg-success p-3">
-                        <CheckCircle2 size={16} className="text-success" />
+                      <div key={permission.id} className="flex items-center gap-3 rounded-md border border-border bg-background p-3">
+                        <CheckCircle2 size={16} className="shrink-0 text-success" />
                         <div>
-                          <p className="text-sm text-success">{permission.name}</p>
-                          <p className="text-xs text-success">{permission.code}</p>
+                          <p className="text-sm text-foreground">{permission.name}</p>
+                          <p className="text-xs text-muted-foreground">{permission.code}</p>
                         </div>
                       </div>
                     ))

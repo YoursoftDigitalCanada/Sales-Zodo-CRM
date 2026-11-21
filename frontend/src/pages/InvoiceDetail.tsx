@@ -465,9 +465,9 @@ const InvoiceDetailPage = () => {
         >
           {[
             { label: "Total Amount", value: formatCurrency(invoice.total, invoice.currency), icon: DollarSign, color: "bg-primary/10 text-primary" },
-            { label: "Amount Paid", value: formatCurrency(invoice.amountPaid, invoice.currency), icon: CheckCircle2, color: "bg-success text-success" },
-            { label: "Amount Due", value: formatCurrency(invoice.amountDue, invoice.currency), icon: overdue ? AlertTriangle : Clock3, color: overdue ? "bg-destructive text-destructive" : "bg-warning text-warning" },
-            { label: "Due Date", value: formatDate(invoice.dueDate), icon: CalendarDays, color: overdue ? "bg-destructive text-destructive" : "bg-sunken text-body-text" },
+            { label: "Amount Paid", value: formatCurrency(invoice.amountPaid, invoice.currency), icon: CheckCircle2, color: "bg-success/10 text-success" },
+            { label: "Amount Due", value: formatCurrency(invoice.amountDue, invoice.currency), icon: overdue ? AlertTriangle : Clock3, color: overdue ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning" },
+            { label: "Due Date", value: formatDate(invoice.dueDate), icon: CalendarDays, color: overdue ? "bg-destructive/10 text-destructive" : "bg-sunken text-body-text" },
           ].map((card, i) => (
             <motion.div
               key={card.label}

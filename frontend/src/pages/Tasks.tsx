@@ -480,10 +480,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
-      <div
-        className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
-        style={{ backgroundColor: color }}
-      />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -2946,7 +2942,7 @@ const TasksPage = () => {
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
           <div>
             <div className="crm-toolbar-row">
               <CrmPageHeaderMeta page="/tasks" />

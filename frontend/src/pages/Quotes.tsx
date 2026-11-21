@@ -111,7 +111,6 @@ const StatCard = ({ title, value, subtitle, icon: Icon, color, trend, delay = 0 
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }}
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group">
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
       <div className="relative flex items-start justify-between">
         <div>
           <p className="text-sm text-muted-foreground mb-1">{title}</p>
@@ -1969,7 +1968,7 @@ const QuotesPage = () => {
           ) : failedInitialLoad ? null : filteredQuotes.length === 0 ? (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
               className="bg-card rounded-card border border-border p-16 text-center">
-              <div className="w-16 h-16 rounded-full bg-subtle flex items-center justify-center mx-auto mb-4">
+              <div className="w-16 h-16 rounded-md bg-subtle flex items-center justify-center mx-auto mb-4">
                 <FileStack size={32} className="text-muted-foreground" />
               </div>
               <h3 className="text-lg font-semibold text-foreground mb-2">No proposals found</h3>

@@ -214,7 +214,7 @@ export default function PublicContractSign() {
               <div className={view.signedAt ? "text-success" : "text-muted-foreground"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
             </div>
             {view.declinedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive text-destructive"><X className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-destructive/10 text-destructive"><X className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract declined</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
               {view.declineReason && <p className="mt-3 break-words text-sm text-muted-foreground">Reason: {view.declineReason}</p>}

@@ -755,7 +755,7 @@ export default function RolesPage() {
         <div className="flex min-h-full">
             <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4 flex-shrink-0">
+                <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5 flex-shrink-0">
                     <div className="crm-toolbar-row">
                         <CrmPageHeaderMeta page="/roles" />
                         <div className="crm-toolbar-actions">

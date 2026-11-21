@@ -767,7 +767,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -2316,10 +2315,10 @@ const EcommercePage = () => {
               <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                 {[
                   { label: "All Orders", count: orderList.length, color: "bg-subtle text-muted-foreground" },
-                  { label: "Pending", count: orderList.filter((o) => o.status === "pending").length, color: "bg-warning text-warning" },
-                  { label: "Processing", count: orderList.filter((o) => o.status === "processing").length, color: "bg-info text-primary" },
-                  { label: "Shipped", count: orderList.filter((o) => o.status === "shipped").length, color: "bg-primary text-primary" },
-                  { label: "Delivered", count: orderList.filter((o) => o.status === "delivered").length, color: "bg-success text-success" },
+                  { label: "Pending", count: orderList.filter((o) => o.status === "pending").length, color: "bg-warning/10 text-warning" },
+                  { label: "Processing", count: orderList.filter((o) => o.status === "processing").length, color: "bg-info/10 text-info" },
+                  { label: "Shipped", count: orderList.filter((o) => o.status === "shipped").length, color: "bg-primary/10 text-primary" },
+                  { label: "Delivered", count: orderList.filter((o) => o.status === "delivered").length, color: "bg-success/10 text-success" },
                 ].map((stat) => (
                   <motion.div
                     key={stat.label}

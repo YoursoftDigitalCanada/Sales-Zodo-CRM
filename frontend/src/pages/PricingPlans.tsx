@@ -79,7 +79,7 @@ export default function PricingPlansPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+      <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <CrmPageHeaderMeta page="/pricing-plans" />
           {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Plan</Button> : null}

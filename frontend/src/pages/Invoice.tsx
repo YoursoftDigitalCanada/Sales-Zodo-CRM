@@ -634,7 +634,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -3416,8 +3415,8 @@ const InvoicePage = () => {
                 <div className="space-y-4">
                   {recentInvoiceActivities.map((activity, index) => {
                     const typeIcons: Record<string, { icon: LucideIcon; color: string }> = {
-                      payment: { icon: CheckCircle2, color: "text-success bg-success" },
-                      sent: { icon: Send, color: "text-info bg-info" },
+                      payment: { icon: CheckCircle2, color: "text-success bg-success/10" },
+                      sent: { icon: Send, color: "text-info bg-info/10" },
                       created: { icon: FilePlus, color: "text-primary bg-primary/10" },
                     };
                     const { icon: Icon, color } = typeIcons[activity.type];

@@ -532,7 +532,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative overflow-hidden rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
     >
-      <div className={cn("absolute -right-4 -top-4 h-20 w-20 rounded-full opacity-10", colors.bg)} />
       <div className="relative flex items-start justify-between">
         <div>
           <p className="mb-1 text-sm text-muted-foreground">{title}</p>
@@ -2944,7 +2943,7 @@ export default function UsersPage() {
   return (
     <div className="min-h-full">
       <main className="flex-1 transition-all duration-300">
-        <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
           <div>
             <div className="crm-toolbar-row">
               <CrmPageHeaderMeta page="/users" />

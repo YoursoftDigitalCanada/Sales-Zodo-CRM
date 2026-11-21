@@ -220,7 +220,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -1167,7 +1166,7 @@ export default function ServicesPage() {
               animate={{ opacity: 1 }}
               className="flex flex-col items-center justify-center py-20 bg-card rounded-card border border-border"
             >
-              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+              <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mb-4">
                 <Package size={32} className="text-primary" />
               </div>
               <h3 className="text-lg font-semibold text-foreground">No services found</h3>

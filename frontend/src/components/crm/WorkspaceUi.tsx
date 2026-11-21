@@ -46,9 +46,9 @@ type WorkspaceMetricProps = {
 
 const toneStyles = {
   cyan: "bg-primary/10 text-primary",
-  green: "bg-success text-success",
-  amber: "bg-warning text-warning",
-  blue: "bg-info text-info",
+  green: "bg-success/10 text-success",
+  amber: "bg-warning/10 text-warning",
+  blue: "bg-info/10 text-info",
 };
 
 export function WorkspaceMetric({ title, value, subtitle, icon: Icon, tone = "cyan", delay = 0 }: WorkspaceMetricProps) {

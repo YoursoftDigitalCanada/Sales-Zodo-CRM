@@ -437,7 +437,7 @@ const ProfilePage: React.FC = () => {
       <div className="page-shell">
         <Card className="mx-auto max-w-3xl rounded-md border border-border shadow-sm">
           <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive text-destructive">
+            <div className="flex h-16 w-16 items-center justify-center rounded-md bg-destructive/10 text-destructive">
               <AlertTriangle className="h-8 w-8" />
             </div>
             <div className="space-y-2">
@@ -583,7 +583,7 @@ const ProfilePage: React.FC = () => {
                   <p className="text-sm text-muted-foreground">Approved Leave Requests</p>
                   <p className="mt-2 text-3xl font-bold text-foreground">{approvedLeaveRequests.length}</p>
                 </div>
-                <div className="rounded-full bg-warning p-3 text-warning">
+                <div className="rounded-md bg-warning/10 p-3 text-warning">
                   <CalendarDays className="h-5 w-5" />
                 </div>
               </div>
@@ -600,7 +600,7 @@ const ProfilePage: React.FC = () => {
                   <p className="text-sm text-muted-foreground">Leave Days Taken</p>
                   <p className="mt-2 text-3xl font-bold text-foreground">{leaveDaysTaken}</p>
                 </div>
-                <div className="rounded-full bg-destructive p-3 text-destructive">
+                <div className="rounded-md bg-destructive/10 p-3 text-destructive">
                   <HeartHandshake className="h-5 w-5" />
                 </div>
               </div>
@@ -617,7 +617,7 @@ const ProfilePage: React.FC = () => {
                   <p className="text-sm text-muted-foreground">Attendance Rate</p>
                   <p className="mt-2 text-3xl font-bold text-foreground">{attendanceRate}%</p>
                 </div>
-                <div className="rounded-full bg-success p-3 text-success">
+                <div className="rounded-md bg-success/10 p-3 text-success">
                   <Clock3 className="h-5 w-5" />
                 </div>
               </div>

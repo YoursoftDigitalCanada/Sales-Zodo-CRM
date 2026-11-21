@@ -795,7 +795,7 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <header className="crm-page-header mx-3 mt-3 md:mx-4 shrink-0">
+      <header className="crm-page-header mx-4 mt-4 md:mx-5 shrink-0">
         <CrmPageHeaderMeta page="/chats" />
       </header>
       <div className="flex flex-1 overflow-hidden">

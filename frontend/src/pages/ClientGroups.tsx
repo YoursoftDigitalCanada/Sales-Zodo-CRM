@@ -623,10 +623,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
-      <div
-        className="absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all"
-        style={{ backgroundColor: color }}
-      />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -2354,7 +2350,7 @@ const ClientGroupsPage = () => {
             <ListCardSkeleton rows={isMobile ? 4 : 6} />
           ) : loadError ? (
             <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-card px-6 py-16 text-center">
-              <div className="mb-4 rounded-full bg-destructive p-4 text-destructive">
+              <div className="mb-4 rounded-md bg-destructive/10 p-4 text-destructive">
                 <AlertCircle size={28} />
               </div>
               <h3 className="text-lg font-semibold text-foreground">Couldn&apos;t load client groups</h3>

@@ -191,7 +191,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
 
   return (
     <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="w-full">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <CrmPageHeaderMeta

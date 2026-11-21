@@ -366,7 +366,7 @@ export default function TimeTrackingPage() {
 
   return (
     <div className="min-h-full">
-      <header className="crm-page-header mx-3 mt-3 md:mx-4">
+      <header className="crm-page-header mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <CrmPageHeaderMeta page="/time-tracking" />
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">

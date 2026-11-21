@@ -366,7 +366,6 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative min-w-[220px] flex-1 bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
     >
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>

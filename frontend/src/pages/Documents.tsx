@@ -449,9 +449,9 @@ export default function DocumentsPage() {
         <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[
             { label: "Documents", value: documentsQuery.isError ? "-" : stats.count, Icon: FileText, color: "bg-primary/10 text-primary" },
-            { label: "Storage", value: documentsQuery.isError ? "-" : formatFileSize(stats.size), Icon: FolderOpen, color: "bg-primary text-primary" },
-            { label: "Shared", value: documentsQuery.isError ? "-" : stats.shared, Icon: Share2, color: "bg-success text-success" },
-            { label: "Starred", value: documentsQuery.isError ? "-" : stats.starred, Icon: Star, color: "bg-warning text-warning" },
+            { label: "Storage", value: documentsQuery.isError ? "-" : formatFileSize(stats.size), Icon: FolderOpen, color: "bg-info/10 text-info" },
+            { label: "Shared", value: documentsQuery.isError ? "-" : stats.shared, Icon: Share2, color: "bg-success/10 text-success" },
+            { label: "Starred", value: documentsQuery.isError ? "-" : stats.starred, Icon: Star, color: "bg-warning/10 text-warning" },
           ].map(({ label, value, Icon, color }) => (
             <div key={label} className="rounded-card border border-border bg-card p-4">
               <div className="flex items-center justify-between">

@@ -241,7 +241,7 @@ export default function HelpCenterPage() {
 
             <div className="flex-1 flex flex-col min-h-full overflow-hidden">
                 {/* Header */}
-                <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 flex-shrink-0 md:mx-4">
+                <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 flex-shrink-0 md:mx-5">
                     <div className="crm-toolbar-row">
                         <CrmPageHeaderMeta page="/help" />
                         <div className="crm-toolbar-actions">
@@ -637,7 +637,7 @@ export default function HelpCenterPage() {
                         >
                             {feedbackSubmitted ? (
                                 <div className="text-center py-4">
-                                    <div className="w-14 h-14 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-3">
+                                    <div className="w-14 h-14 rounded-md bg-success/10 flex items-center justify-center mx-auto mb-3">
                                         <CheckCircle2 size={28} className="text-success" />
                                     </div>
                                     <h4 className="font-semibold text-foreground mb-1">Thank you for your feedback!</h4>

@@ -445,7 +445,7 @@ const NotificationsPage = () => {
               </div>
             ) : filtered.length === 0 ? (
               <div className="p-16 text-center">
-                <div className="w-16 h-16 rounded-full bg-subtle flex items-center justify-center mx-auto mb-4">
+                <div className="w-16 h-16 rounded-md bg-subtle flex items-center justify-center mx-auto mb-4">
                   <BellOff size={32} className="text-muted-foreground" />
                 </div>
                 <h3 className="text-lg font-semibold text-foreground mb-2">No matching notifications</h3>

@@ -180,7 +180,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md ${
-              isCheckedIn ? 'bg-success text-success' : 'bg-info/10 text-primary'
+              isCheckedIn ? 'bg-success/10 text-success' : 'bg-info/10 text-primary'
             }`}>
               {isCheckedIn ? <Clock className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
             </div>

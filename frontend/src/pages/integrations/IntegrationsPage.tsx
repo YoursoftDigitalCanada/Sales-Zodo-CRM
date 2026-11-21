@@ -162,7 +162,7 @@ export default function IntegrationsPage() {
   const configuredCount = items.filter((item) => item.status === "configured").length;
 
   return <div className="min-h-full">
-    <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+    <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <CrmPageHeaderMeta page="/integrations" />
         <Button variant="outline" className="gap-2 self-start" onClick={() => void loadStatuses()} disabled={isLoading || !canLoadAnyStatus}><RefreshCw className={isLoading ? "animate-spin" : ""} size={16} />Refresh status</Button>

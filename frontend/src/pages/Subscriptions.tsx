@@ -123,7 +123,7 @@ export default function SubscriptionsPage() {
 
   return (
     <div className="min-h-full">
-      <div className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+      <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <CrmPageHeaderMeta page="/subscriptions" />
           <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (

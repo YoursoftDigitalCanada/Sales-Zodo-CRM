@@ -1123,7 +1123,7 @@ export default function WebsiteAnalyticsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <CrmPageHeaderMeta page="/website-analytics" />
           <Button variant="outline" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["website-analytics"] }); }} className="h-9 gap-2 border-border text-foreground">

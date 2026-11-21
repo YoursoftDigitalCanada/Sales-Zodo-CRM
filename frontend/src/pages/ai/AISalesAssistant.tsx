@@ -76,7 +76,7 @@ export default function AISalesAssistantPage() {
 
   return (
     <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4">
+      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="mx-auto max-w-5xl">
           <CrmPageHeaderMeta page="/ai/sales-assistant" />
         </div>

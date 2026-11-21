@@ -168,7 +168,7 @@ export default function NotesPage() {
   };
 
   return <div className="min-h-full">
-    <header className="crm-page-header mx-3 mt-3 md:mx-4">
+    <header className="crm-page-header mx-4 mt-4 md:mx-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <CrmPageHeaderMeta page="/notes" />
         <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-primary hover:bg-brand-active" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Plus size={16} />New Note</Button>}</div>

@@ -95,7 +95,7 @@ export default function AIEmailGeneratorPage() {
 
   return (
     <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4"><div className="mx-auto max-w-5xl"><CrmPageHeaderMeta page="/ai/email-generator" /></div></header>
+      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5"><div className="mx-auto max-w-5xl"><CrmPageHeaderMeta page="/ai/email-generator" /></div></header>
       <main className="mx-auto grid w-full max-w-[1100px] gap-5 p-[18px] sm:px-5 lg:grid-cols-2">
         <section className="space-y-4 rounded-card border border-border bg-card p-5">
           <div className="grid gap-4 sm:grid-cols-2">

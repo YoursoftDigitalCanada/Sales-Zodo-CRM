@@ -194,7 +194,7 @@ function EmptyState({ icon, title, subtitle, cta, onCta }: {
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
-      <div className="w-12 h-12 rounded-full bg-subtle flex items-center justify-center mb-3">{icon}</div>
+      <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center mb-3">{icon}</div>
       <h4 className="text-sm font-semibold text-foreground mb-1">{title}</h4>
       <p className="text-xs text-muted-foreground mb-3 max-w-[220px]">{subtitle}</p>
       {cta && onCta && (

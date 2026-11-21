@@ -1172,10 +1172,6 @@ const StatCard = ({
           : "border-border hover:border-primary/30 hover:shadow-lg "
       )}
     >
-      <div
-        className="absolute -right-4 -top-4 w-24 h-24 rounded-full opacity-10 group-hover:opacity-20 transition-all"
-        style={{ backgroundColor: color }}
-      />
       <div className="relative flex items-start justify-between">
         <div>
           <p className="text-sm text-muted-foreground mb-1">{title}</p>

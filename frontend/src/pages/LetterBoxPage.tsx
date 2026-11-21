@@ -3297,7 +3297,7 @@ const LetterBoxPage = () => {
         )}
       >
         {/* Header */}
-        <header className={cn("crm-page-header sticky top-0 z-30 mx-3 mt-3 md:mx-4", !isMobile && canViewEmails && "hidden")}>
+        <header className={cn("crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5", !isMobile && canViewEmails && "hidden")}>
           <div>
             <div className="crm-toolbar-row gap-3">
               <CrmPageHeaderMeta page="/mail" />

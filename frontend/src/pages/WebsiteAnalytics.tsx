@@ -103,7 +103,7 @@ import {
 import { prepareReplayEvents } from "@/features/website-analytics/utils/replay-events";
 import { getReplayUnavailableState } from "@/features/website-analytics/utils/replay-availability";
 import { getWebsiteTrackingState } from "@/features/website-analytics/utils/tracking-status";
-import { getWebsiteAnalyticsActionDateRange } from "@/features/website-analytics/utils/action-date-range";
+import { getWebsiteAnalyticsActionDateRange, localDate, localDateDaysBefore, localDayStartIso, localDayEndIso } from "@/features/website-analytics/utils/action-date-range";
 import { toast } from "@/hooks/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
@@ -256,13 +256,6 @@ const QueryState = ({
   return null;
 };
 
-function localDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
-}
-
 export default function WebsiteAnalyticsPage() {
   const queryClient = useQueryClient();
   const canCreateWebsiteAnalytics = useCanPerformAction("website_analytics", "create");
@@ -281,7 +274,7 @@ export default function WebsiteAnalyticsPage() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [heatmapForm, setHeatmapForm] = useState({
     path: "/",
-    dateFrom: localDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
+    dateFrom: localDateDaysBefore(new Date(), 7),
     dateTo: localDate(new Date()),
     deviceType: "all",
     type: "click",
@@ -290,7 +283,7 @@ export default function WebsiteAnalyticsPage() {
   const [compareHeatmapId, setCompareHeatmapId] = useState<string>("");
   const [filters, setFilters] = useState({
     segmentId: "",
-    dateFrom: localDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
+    dateFrom: localDateDaysBefore(new Date(), 7),
     dateTo: localDate(new Date()),
     country: "",
     browser: "",
@@ -349,8 +342,8 @@ export default function WebsiteAnalyticsPage() {
     siteId: activeSiteId,
     limit: 100,
     ...(filters.segmentId ? { segmentId: filters.segmentId } : {}),
-    ...(filters.dateFrom ? { dateFrom: `${filters.dateFrom}T00:00:00` } : {}),
-    ...(filters.dateTo ? { dateTo: `${filters.dateTo}T23:59:59` } : {}),
+    ...(filters.dateFrom ? { dateFrom: localDayStartIso(filters.dateFrom) } : {}),
+    ...(filters.dateTo ? { dateTo: localDayEndIso(filters.dateTo) } : {}),
     ...(filters.country ? { country: filters.country } : {}),
     ...(filters.browser ? { browser: filters.browser } : {}),
     ...(filters.os ? { os: filters.os } : {}),
@@ -472,8 +465,8 @@ export default function WebsiteAnalyticsPage() {
   });
   const aiInsightParams = {
     siteId: activeSiteId,
-    ...(filters.dateFrom ? { dateFrom: `${filters.dateFrom}T00:00:00` } : {}),
-    ...(filters.dateTo ? { dateTo: `${filters.dateTo}T23:59:59` } : {}),
+    ...(filters.dateFrom ? { dateFrom: localDayStartIso(filters.dateFrom) } : {}),
+    ...(filters.dateTo ? { dateTo: localDayEndIso(filters.dateTo) } : {}),
     ...(aiFilters.type !== "all" ? { type: aiFilters.type } : {}),
     ...(aiFilters.severity !== "all" ? { severity: aiFilters.severity } : {}),
     ...(aiFilters.status !== "all" ? { status: aiFilters.status } : {}),
@@ -760,8 +753,8 @@ export default function WebsiteAnalyticsPage() {
         type,
         siteId: activeSiteId,
         filters: analyticsFilters,
-        dateFrom: filters.dateFrom ? `${filters.dateFrom}T00:00:00` : undefined,
-        dateTo: filters.dateTo ? `${filters.dateTo}T23:59:59` : undefined,
+        dateFrom: filters.dateFrom ? localDayStartIso(filters.dateFrom) : undefined,
+        dateTo: filters.dateTo ? localDayEndIso(filters.dateTo) : undefined,
       })),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
@@ -894,7 +887,7 @@ export default function WebsiteAnalyticsPage() {
     const today = new Date();
     setFilters((current) => ({
       ...current,
-      dateFrom: days === null ? "" : localDate(new Date(today.getTime() - days * 86_400_000)),
+      dateFrom: days === null ? "" : localDateDaysBefore(today, days),
       dateTo: days === null ? "" : localDate(today),
     }));
   };
@@ -1087,8 +1080,8 @@ export default function WebsiteAnalyticsPage() {
       siteId: activeSiteId,
       path: heatmapForm.path || "/",
       deviceType: heatmapForm.deviceType,
-      dateFrom: new Date(`${heatmapForm.dateFrom}T00:00:00`).toISOString(),
-      dateTo: new Date(`${heatmapForm.dateTo}T23:59:59`).toISOString(),
+      dateFrom: localDayStartIso(heatmapForm.dateFrom),
+      dateTo: localDayEndIso(heatmapForm.dateTo),
     });
   };
 

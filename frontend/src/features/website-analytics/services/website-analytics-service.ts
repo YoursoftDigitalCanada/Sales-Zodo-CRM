@@ -390,6 +390,10 @@ export async function updateWebsiteAnalyticsSite(id: string, payload: Partial<{ 
   return data(await api.put(`/website-analytics/sites/${id}`, payload));
 }
 
+export async function permanentlyDeleteWebsiteAnalyticsSite(id: string): Promise<void> {
+  await api.delete(`/website-analytics/sites/${id}/permanent`);
+}
+
 export async function deleteWebsiteAnalyticsSite(id: string): Promise<void> {
   await api.delete(`/website-analytics/sites/${id}`);
 }

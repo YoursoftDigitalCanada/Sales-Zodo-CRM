@@ -26,6 +26,7 @@ import {
   createWebsiteAnalyticsSite,
   createWebsiteAnalyticsIntegration,
   deleteWebsiteAnalyticsSite,
+  permanentlyDeleteWebsiteAnalyticsSite,
   deleteWebsiteAnalyticsSegment,
   deleteWebsiteAnalyticsIntegration,
   deleteWebsiteSessionTag,
@@ -588,6 +589,18 @@ export default function WebsiteAnalyticsPage() {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
       toast({ title: "Website disabled", description: "Public tracking calls for this site will now be rejected." });
     },
+  });
+  const permanentlyDeleteSiteMutation = useMutation({
+    mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", permanentlyDeleteWebsiteAnalyticsSite),
+    onSuccess: async (_result, siteId) => {
+      if (selectedSiteId === siteId) {
+        setSelectedSiteId("");
+        setSnippet("");
+      }
+      await queryClient.invalidateQueries({ queryKey: ["website-analytics", "sites"] });
+      toast({ title: "Website deleted" });
+    },
+    onError: (error: Error) => toast({ title: "Could not delete website", description: error.message, variant: "destructive" }),
   });
   const favoriteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(
@@ -1343,6 +1356,11 @@ export default function WebsiteAnalyticsPage() {
                           <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => disableSiteMutation.mutate(site.id)}>Disable</Button>
                         ) : !site.isActive && canUpdateWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-green-600 hover:text-green-700 hover:bg-green-50" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
+                        ) : null}
+                        {!site.isActive && canDeleteWebsiteAnalytics ? (
+                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-red-600 hover:text-red-700 hover:bg-red-50" disabled={permanentlyDeleteSiteMutation.isPending} onClick={() => {
+                            if (window.confirm(`Permanently delete ${site.name} (${site.domain})? This cannot be undone.`)) permanentlyDeleteSiteMutation.mutate(site.id);
+                          }}>Delete</Button>
                         ) : null}
                       </div>
                     </div>

@@ -10,6 +10,7 @@ export {
   createWebsiteLiveEventSource,
   deleteWebsiteAnalyticsSegment,
   deleteWebsiteAnalyticsSite,
+  permanentlyDeleteWebsiteAnalyticsSite,
   deleteWebsiteAnalyticsIntegration,
   deleteWebsiteFunnel,
   deleteWebsiteHeatmapSnapshot,

@@ -382,6 +382,16 @@ export class WebsiteAnalyticsService {
     return db.websiteAnalyticsSite.update({ where: { id }, data: { isActive: false } });
   }
 
+  async permanentlyDeleteSite(id: string, tenantId: string) {
+    const site = await db.websiteAnalyticsSite.findFirst({ where: { id, tenantId } });
+    if (!site) throw new NotFoundError('Website analytics site not found', ErrorCodes.RESOURCE_NOT_FOUND);
+    if (site.isActive) throw new BadRequestError('Disable the website before deleting it', ErrorCodes.VALIDATION_FAILED);
+    const result = await db.websiteAnalyticsSite.deleteMany({
+      where: { id, tenantId, isActive: false, visitors: { none: {} }, sessions: { none: {} }, events: { none: {} }, recordings: { none: {} }, heatmapSnapshots: { none: {} }, heatmapPoints: { none: {} }, behaviorSignals: { none: {} }, issueGroups: { none: {} }, segments: { none: {} }, sessionTags: { none: {} }, visitorIdentities: { none: {} }, funnels: { none: {} }, funnelRuns: { none: {} }, journeyPaths: { none: {} }, pathAggregates: { none: {} }, aiInsights: { none: {} }, aiConversations: { none: {} }, liveSessionStates: { none: {} }, integrations: { none: {} } },
+    });
+    if (!result.count) throw new BadRequestError('This website has analytics data or settings and cannot be deleted', ErrorCodes.VALIDATION_FAILED);
+  }
+
   async getSnippet(id: string, tenantId: string, apiHost?: string) {
     const site = await this.getSite(id, tenantId);
     const host = cleanString(apiHost, 300) || '';

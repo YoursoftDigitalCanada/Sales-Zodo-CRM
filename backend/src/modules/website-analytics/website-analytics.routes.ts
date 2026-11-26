@@ -37,6 +37,7 @@ router.post('/sites', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_CREATE), v
 router.get('/sites/:id', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_VIEW), validate(idSchema), websiteAnalyticsController.getSite.bind(websiteAnalyticsController));
 router.put('/sites/:id', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_UPDATE), validate(idSchema), validate(bodySchema), websiteAnalyticsController.updateSite.bind(websiteAnalyticsController));
 router.delete('/sites/:id', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_DELETE), validate(idSchema), websiteAnalyticsController.deactivateSite.bind(websiteAnalyticsController));
+router.delete('/sites/:id/permanent', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_DELETE), validate(idSchema), websiteAnalyticsController.permanentlyDeleteSite.bind(websiteAnalyticsController));
 router.get('/sites/:id/snippet', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_VIEW), validate(idSchema), websiteAnalyticsController.getSnippet.bind(websiteAnalyticsController));
 router.get('/segments', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_VIEW), websiteAnalyticsController.listSegments.bind(websiteAnalyticsController));
 router.post('/segments', requirePermission(PERMISSIONS.WEBSITE_ANALYTICS_CREATE), validate(bodySchema), websiteAnalyticsController.createSegment.bind(websiteAnalyticsController));

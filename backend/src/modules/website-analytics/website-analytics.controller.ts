@@ -25,6 +25,10 @@ export class WebsiteAnalyticsController {
     websiteAnalyticsService.deactivateSite(req.params.id, req.context.tenantId).then(() => sendNoContent(res)).catch(next);
   }
 
+  permanentlyDeleteSite(req: Request, res: Response, next: NextFunction) {
+    websiteAnalyticsService.permanentlyDeleteSite(req.params.id, req.context.tenantId).then(() => sendNoContent(res)).catch(next);
+  }
+
   getSnippet(req: Request, res: Response, next: NextFunction) {
     const apiHost = `${req.protocol}://${req.get('host')}/api/v1`;
     websiteAnalyticsService.getSnippet(req.params.id, req.context.tenantId, apiHost).then((data) => sendSuccess(res, data)).catch(next);

@@ -127,6 +127,36 @@ describe('conversational lead creation', () => {
     }), 'employee-a');
   });
 
+  it('accepts several lead fields in one message and asks only for missing fields', async () => {
+    const scope = access();
+    await copilotLeadCreateService.tryHandle(req, 'Create a lead', scope);
+    const next = await copilotLeadCreateService.tryHandle(req, 'Jane, Doe, +1 604 555 0101', scope);
+    expect(next?.answer).toContain('work email');
+    expect(state.pendingAction.values).toMatchObject({ firstName: 'Jane', lastName: 'Doe', phone: '+1 604 555 0101' });
+    const preview = await copilotLeadCreateService.tryHandle(req, 'email: jane@example.ca, company: Acme Roofing', scope);
+    expect(preview?.answer).toContain('Please review');
+    expect(preview?.answer).toContain('Acme Roofing');
+  });
+
+  it('accepts a complete lead after the create command without saving before yes', async () => {
+    const scope = access();
+    const preview = await copilotLeadCreateService.tryHandle(req,
+      'Create a lead: Jane Doe, jane@example.ca, +1 604 555 0101, Acme Roofing', scope);
+    expect(preview?.answer).toContain('Please review');
+    expect(createLead).not.toHaveBeenCalled();
+    await copilotLeadCreateService.tryHandle(req, 'yes', scope);
+    expect(createLead).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not save partial fields when a multi-field message is invalid', async () => {
+    const scope = access();
+    await copilotLeadCreateService.tryHandle(req, 'Create a lead', scope);
+    const answer = await copilotLeadCreateService.tryHandle(req, 'Jane Doe, bad-email, 6045550101, Acme Roofing', scope);
+    expect(answer?.answer).toContain('email');
+    expect(state.pendingAction.values).toEqual({});
+    expect(state.pendingAction.nextField).toBe('fullName');
+  });
+
   it('expires an old draft before saving', async () => {
     await completeDraft();
     state.pendingAction.createdAt = Date.now() - 16 * 60 * 1000;

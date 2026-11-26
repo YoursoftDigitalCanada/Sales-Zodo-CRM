@@ -65,49 +65,84 @@ class CopilotLeadCreateService {
             return this.collect(tenantId, employeeId, pending, message);
         }
 
-        if (!/\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i.test(message)) return null;
+        const intent = /\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i.exec(message);
+        if (!intent) return null;
         access.require('leads', 'create');
         const draft: PendingLeadCreate = {
             kind: 'lead_create', nonce: randomUUID(), createdAt: Date.now(),
             nextField: 'fullName', values: {},
         };
         await copilotSessionService.setState(tenantId, employeeId, { pendingAction: draft as unknown as Record<string, unknown> });
+        const details = message.slice(intent.index + intent[0].length).replace(/^\s*[:,-]\s*/, '').trim().replace(/^for[[:space:]]+/i, "");
+        if (details && !/^(?:for me|for us|please|now)[.!]?$/i.test(details)) {
+            return this.collect(tenantId, employeeId, draft, details);
+        }
         return response(QUESTIONS.fullName);
     }
 
     private async collect(tenantId: string, employeeId: string, draft: PendingLeadCreate, answer: string): Promise<CopilotResponse> {
-        const value = answer.trim();
-        const field = draft.nextField as LeadField;
-        if (field === 'fullName') {
-            const parts = value.split(/\s+/).filter(Boolean);
-            if (parts.length < 2) return response('Please provide both first and last name.');
-            const firstName = CreateLeadSchema.shape.firstName.safeParse(parts[0]);
-            const lastName = CreateLeadSchema.shape.lastName.safeParse(parts.slice(1).join(' '));
-            if (!firstName.success || !lastName.success) return response('Please provide a valid first and last name.');
-            draft.values.firstName = firstName.data;
-            draft.values.lastName = lastName.data;
+        const input = answer.trim();
+        const current = draft.nextField as LeadField;
+        const parts = input.split(/[,;\n]/).map(part => part.trim()).filter(Boolean);
+        const labelled = parts.length > 0 && parts.every(part => CORRECTION.test(part));
+        let entries: Array<[LeadField, string]>;
+        if (labelled) {
+            entries = parts.map(part => {
+                const match = CORRECTION.exec(part)!;
+                const label = match[1].toLowerCase();
+                return [label.includes('company') ? 'companyName' : label.includes('name') ? 'fullName' : label as LeadField, match[2]];
+            });
+        } else if (current === 'fullName' && parts.length >= 3 && parts.length <= 5) {
+            // Positional shorthand: full name, email, phone, company. A split first/last name is also accepted.
+            if (parts.length === 3 && !parts[1].includes("@") && /^\+?[\d\s().-]+$/.test(parts[2])) {
+                entries = [['fullName', parts[0] + ' ' + parts[1]], ['phone', parts[2]]];
+            } else {
+                const offset = parts.length === 5 ? 1 : 0;
+                entries = [
+                    ['fullName', offset ? parts[0] + ' ' + parts[1] : parts[0]],
+                    ['email', parts[1 + offset]],
+                    ['phone', parts[2 + offset]],
+                    ...(parts[3 + offset] ? [['companyName', parts[3 + offset]] as [LeadField, string]] : []),
+                ];
+            }
         } else {
-            const parsed = CreateLeadSchema.shape[field].safeParse(value);
-            if (!parsed.success) return response(parsed.error.issues[0]?.message || `Please provide a valid ${field}.`);
-            draft.values[field] = parsed.data;
+            entries = [[current, input]];
         }
 
-        const nextIndex = FIELD_ORDER.indexOf(field) + 1;
-        if (nextIndex < FIELD_ORDER.length) {
-            draft.nextField = FIELD_ORDER[nextIndex];
+        const values: LeadValues = { ...draft.values };
+        for (const [field, raw] of entries) {
+            const value = raw.trim();
+            if (field === 'fullName') {
+                const names = value.split(/\s+/).filter(Boolean);
+                if (names.length < 2) return response('Please provide both first and last name.');
+                const first = CreateLeadSchema.shape.firstName.safeParse(names[0]);
+                const last = CreateLeadSchema.shape.lastName.safeParse(names.slice(1).join(' '));
+                if (!first.success || !last.success) return response('Please provide a valid first and last name.');
+                values.firstName = first.data;
+                values.lastName = last.data;
+            } else {
+                const parsed = CreateLeadSchema.shape[field].safeParse(value);
+                if (!parsed.success) return response(parsed.error.issues[0]?.message || `Please provide a valid ${field}.`);
+                values[field] = parsed.data;
+            }
+        }
+        draft.values = values;
+        const next = FIELD_ORDER.find(field => field === 'fullName'
+            ? !values.firstName || !values.lastName : !values[field]);
+        if (next) {
+            draft.nextField = next;
             await copilotSessionService.setState(tenantId, employeeId, { pendingAction: draft as unknown as Record<string, unknown> });
-            return response(QUESTIONS[draft.nextField]);
+            return response(QUESTIONS[next]);
         }
 
-        const checked = await duplicateDetectionService.findDuplicates(tenantId, draft.values);
+        const checked = await duplicateDetectionService.findDuplicates(tenantId, values);
         if (checked.hasDuplicates) {
             await copilotSessionService.clearState(tenantId, employeeId);
             return response('A possible duplicate already exists. Review leads or ask your manager before creating another record. Nothing was saved.');
         }
-
         draft.nextField = 'confirm';
         await copilotSessionService.setState(tenantId, employeeId, { pendingAction: draft as unknown as Record<string, unknown> });
-        return response(`${this.preview(draft.values)}\n\nReply **yes** to create or **cancel** to stop.`);
+        return response(`${this.preview(values)}\n\nReply **yes** to create or **cancel** to stop.`);
     }
 
     private async correct(tenantId: string, employeeId: string, draft: PendingLeadCreate, label: string, value: string): Promise<CopilotResponse> {

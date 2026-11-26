@@ -453,6 +453,9 @@ export class LeadsService {
   ): Promise<void> {
     const fullName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ').trim();
     const organizationName = (lead.companyName || lead.organization || fullName || 'New Lead').trim();
+    const auditUserId = createdById
+      ? (await prisma.employee.findFirst({ where: { id: createdById, tenantId }, select: { userId: true } }))?.userId
+      : undefined;
       await this.logActivity(tenantId, lead.id, 'CREATED', result.contact ? 'Account, contact and follow-up task prepared' : 'Account and follow-up task prepared', {
         clientId: result.client.id,
         contactId: result.contact?.id,
@@ -466,7 +469,7 @@ export class LeadsService {
         action: 'CREATE',
         module: 'leads',
         description: result.contact ? 'Prepared account, contact and follow-up task for new lead' : 'Prepared account and follow-up task for company lead',
-        userId: createdById,
+        userId: auditUserId,
         metadata: {
           clientId: result.client.id,
           contactId: result.contact?.id,
@@ -481,7 +484,7 @@ export class LeadsService {
         action: result.clientWasCreated ? 'CREATE' : 'UPDATE',
         module: 'lead-automation',
         description: `Organization prepared from lead: ${organizationName}`,
-        userId: createdById,
+        userId: auditUserId,
         metadata: {
           leadId: lead.id,
           contactId: result.contact?.id,
@@ -497,7 +500,7 @@ export class LeadsService {
         action: result.contactWasCreated ? 'CREATE' : 'UPDATE',
         module: 'lead-automation',
         description: `Primary contact prepared from lead: ${fullName || lead.email || organizationName}`,
-        userId: createdById,
+        userId: auditUserId,
         metadata: {
           leadId: lead.id,
           clientId: result.client.id,
@@ -513,7 +516,7 @@ export class LeadsService {
         action: result.taskWasCreated ? 'CREATE' : 'UPDATE',
         module: 'lead-automation',
         description: `First follow-up task prepared for lead: ${fullName || organizationName}`,
-        userId: createdById,
+        userId: auditUserId,
         metadata: {
           leadId: lead.id,
           clientId: result.client.id,

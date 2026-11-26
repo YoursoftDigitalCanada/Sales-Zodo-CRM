@@ -28,6 +28,11 @@ router.post('/ask',
     copilotController.ask.bind(copilotController),
 );
 
+router.get('/state',
+    requirePermission(PERMISSIONS.SALES_ASSISTANT_VIEW),
+    copilotController.getState.bind(copilotController),
+);
+
 // ── Clear session history ───────────────────────────────────────────────
 router.delete('/history',
     requirePermission(PERMISSIONS.SALES_ASSISTANT_VIEW),

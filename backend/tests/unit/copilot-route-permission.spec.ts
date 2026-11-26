@@ -3,7 +3,7 @@ jest.mock('../../src/common/middleware/auth.middleware', () => ({
 }));
 
 jest.mock('../../src/modules/copilot/copilot.controller', () => ({
-  copilotController: { ask: jest.fn(), clearHistory: jest.fn() },
+  copilotController: { ask: jest.fn(), getState: jest.fn(), clearHistory: jest.fn() },
 }));
 
 jest.mock('../../src/common/utils/logger', () => ({
@@ -24,6 +24,7 @@ function permissionHandler(path: string, method: string) {
 describe('copilot route permissions', () => {
   it.each([
     ['/ask', 'post'],
+    ['/state', 'get'],
     ['/history', 'delete'],
   ])('requires sales_assistant.view for %s', async (path, method) => {
     const next = jest.fn();

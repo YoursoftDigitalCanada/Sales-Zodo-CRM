@@ -104,8 +104,17 @@ class CopilotController {
             });
 
             // 5. Return structured response
+            const pendingLead = leadActionResponse
+                ? (await copilotSessionService.getState(tenantId, employeeId)).pendingAction
+                : undefined;
+            const workflow = leadActionResponse ? {
+                kind: 'lead_create',
+                status: pendingLead?.kind === 'lead_create' ? 'pending' : 'finished',
+                nextField: pendingLead?.kind === 'lead_create' ? pendingLead.nextField : null,
+            } : null;
             sendSuccess(res, {
                 answer: response.answer,
+                workflow,
                 context: {
                     module: resolvedContext?.module || 'leads',
                     entityId: resolvedContext?.entityId || null,
@@ -114,6 +123,24 @@ class CopilotController {
                 suggestedActions: response.suggestedActions,
                 suggestedFollowUps: response.suggestedFollowUps,
                 generatedAt: new Date().toISOString(),
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async getState(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const access = copilotPermissionGuard.forRequest(req);
+            access.require('leads', 'create');
+            const state = await copilotSessionService.getState(access.tenantId, req.employee!.id);
+            const pending = state.pendingAction;
+            sendSuccess(res, {
+                workflow: pending?.kind === 'lead_create' ? {
+                    kind: 'lead_create',
+                    status: 'pending',
+                    nextField: pending.nextField,
+                } : null,
             });
         } catch (error) {
             next(error);

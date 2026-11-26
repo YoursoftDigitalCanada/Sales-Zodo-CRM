@@ -30,6 +30,7 @@ const QUESTIONS: Record<LeadField, string> = {
 };
 const CONFIRM = /^(yes|confirm|create|create lead)$/i;
 const CANCEL = /^(no|cancel|stop)$/i;
+const CORRECTION = /^(name|full name|email|phone|company|company name)\s*[:=]\s*(.+)$/i;
 const WORKFLOW_TTL_MS = 15 * 60 * 1000;
 
 function response(answer: string): CopilotResponse {
@@ -54,7 +55,11 @@ class CopilotLeadCreateService {
                 return response('Lead creation cancelled. Nothing was saved.');
             }
             if (pending.nextField === 'confirm') {
-                if (!CONFIRM.test(message.trim())) return response(`${this.preview(pending.values)}\n\nReply **yes** to create or **cancel** to stop.`);
+                if (!CONFIRM.test(message.trim())) {
+                    const correction = CORRECTION.exec(message.trim());
+                    if (correction) return this.correct(tenantId, employeeId, pending, correction[1], correction[2]);
+                    return response(`${this.preview(pending.values)}\n\nReply **yes** to create, **cancel** to stop, or correct a field with **email: new@example.com**.`);
+                }
                 return this.confirm(req, access, pending);
             }
             return this.collect(tenantId, employeeId, pending, message);
@@ -103,6 +108,28 @@ class CopilotLeadCreateService {
         draft.nextField = 'confirm';
         await copilotSessionService.setState(tenantId, employeeId, { pendingAction: draft as unknown as Record<string, unknown> });
         return response(`${this.preview(draft.values)}\n\nReply **yes** to create or **cancel** to stop.`);
+    }
+
+    private async correct(tenantId: string, employeeId: string, draft: PendingLeadCreate, label: string, value: string): Promise<CopilotResponse> {
+        const field: LeadField = label.toLowerCase().includes('name') && !label.toLowerCase().includes('company')
+            ? 'fullName' : label.toLowerCase().includes('company') ? 'companyName' : label.toLowerCase() as LeadField;
+        if (field === 'fullName') {
+            const parts = value.trim().split(/\s+/).filter(Boolean);
+            if (parts.length < 2) return response('Please provide both first and last name.');
+            const first = CreateLeadSchema.shape.firstName.safeParse(parts[0]);
+            const last = CreateLeadSchema.shape.lastName.safeParse(parts.slice(1).join(' '));
+            if (!first.success || !last.success) return response('Please provide a valid first and last name.');
+            draft.values.firstName = first.data;
+            draft.values.lastName = last.data;
+        } else {
+            const parsed = CreateLeadSchema.shape[field].safeParse(value.trim());
+            if (!parsed.success) return response(parsed.error.issues[0]?.message || `Please provide a valid ${field}.`);
+            draft.values[field] = parsed.data;
+        }
+        const checked = await duplicateDetectionService.findDuplicates(tenantId, draft.values);
+        if (checked.hasDuplicates) return response('A possible duplicate exists with those details. Please correct the draft or cancel. Nothing was saved.');
+        await copilotSessionService.setState(tenantId, employeeId, { pendingAction: draft as unknown as Record<string, unknown> });
+        return response(`${this.preview(draft.values)}\n\nReply **yes** to create, **cancel** to stop, or correct another field.`);
     }
 
     private async confirm(req: Request, access: CopilotAccess, draft: PendingLeadCreate): Promise<CopilotResponse> {

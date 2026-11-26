@@ -88,3 +88,13 @@ Add, in order: create client, create contact, create task, update lead, create d
 - [ ] All required automated, integration, and browser checks pass.
 - [ ] Production smoke tests and post-release monitoring pass.
 - [ ] No required failure remains unresolved.
+
+## Implementation log — 27 November 2026
+
+- Isolated branch: `codex/sales-ai-agent-m1` at repository baseline `931195e8a6e58dda97657bb70d7f534a851145a5`.
+- Live frontend rollback point: `/var/www/sales-zodo-crm-releases/72b5f7e96dbb-frontend-20261126/frontend/dist`.
+- Live backend is a separate deployment with many differences from repository `main`; use the isolated live-backend candidate and selective integration. Do not replace the entire backend from GitHub.
+- Live backend currently has `/copilot/ask` but does not contain the lead creation and action registry files; repository `main` contains them.
+- Current candidate contract: `POST /api/v1/copilot/ask` returns `answer` plus `workflow: {kind, status, nextField}`; `GET /api/v1/copilot/state` returns the pending lead workflow for the signed-in user and workspace. Both require `sales_assistant.view`; the state read also requires `leads.create`.
+- The existing Sales Assistant UI remains in place. Lead requests use the action-capable copilot endpoint; other CRM questions still use `/api/v1/ai/sales-chat`.
+- Focused tests currently cover permission denial, stepwise collection, validation, duplicate prevention, cancellation, expiry, confirmation once, correction, controller routing, and route permissions. Additional integration and browser acceptance checks remain before deployment.

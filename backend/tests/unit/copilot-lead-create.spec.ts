@@ -113,6 +113,20 @@ describe('conversational lead creation', () => {
     expect(createLead).not.toHaveBeenCalled();
   });
 
+  it('validates a correction before confirmation and saves the corrected value', async () => {
+    const scope = access();
+    await completeDraft(scope);
+    const invalid = await copilotLeadCreateService.tryHandle(req, 'email: invalid', scope);
+    expect(invalid?.answer).toContain('email');
+    expect(state.pendingAction.values.email).toBe('jane@example.ca');
+    const revised = await copilotLeadCreateService.tryHandle(req, 'email: jane.new@example.ca', scope);
+    expect(revised?.answer).toContain('jane.new@example.ca');
+    await copilotLeadCreateService.tryHandle(req, 'yes', scope);
+    expect(createLead).toHaveBeenCalledWith(req, 'tenant-a', expect.objectContaining({
+      email: 'jane.new@example.ca',
+    }), 'employee-a');
+  });
+
   it('expires an old draft before saving', async () => {
     await completeDraft();
     state.pendingAction.createdAt = Date.now() - 16 * 60 * 1000;

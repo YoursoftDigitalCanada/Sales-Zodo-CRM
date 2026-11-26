@@ -424,6 +424,17 @@ export async function getCurrentSessionStatus(): Promise<CurrentSessionStatus> {
   return extractData<CurrentSessionStatus>(response.data);
 }
 
+export async function getAuditLogsPage(params?: Record<string, unknown>): Promise<{
+  items: AuditLogItem[];
+  meta: { page: number; total: number; totalPages: number; hasNextPage: boolean };
+}> {
+  const response = await api.get("/audit-logs", { params });
+  return {
+    items: extractApiArray<AuditLogItem>(response.data),
+    meta: response.data.meta,
+  };
+}
+
 export async function getAuditLogs(params?: Record<string, unknown>): Promise<AuditLogItem[]> {
   const response = await api.get("/audit-logs", { params });
   return extractApiArray<AuditLogItem>(response.data);

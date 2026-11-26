@@ -140,7 +140,7 @@ import {
 } from "@/features/users";
 import {
   exportAuditLogs,
-  getAuditLogs,
+  getAuditLogsPage,
   type AuditLogItem,
 } from "@/features/settings/services/settings-service";
 import { UserRecentActivity } from "./UserRecentActivity";
@@ -2101,6 +2101,9 @@ const ActivityLogSection = ({
   onFilterChange,
   onExport,
   canExport,
+  onLoadMore,
+  hasMore,
+  isLoadingMore,
   isMobile = false,
 }: {
   logs: AuditLogItem[];
@@ -2109,6 +2112,9 @@ const ActivityLogSection = ({
   onFilterChange: (value: string) => void;
   onExport: () => void;
   canExport: boolean;
+  onLoadMore: () => void;
+  hasMore: boolean;
+  isLoadingMore: boolean;
   isMobile?: boolean;
 }) => {
   const filteredLogs = useMemo(() => {
@@ -2281,6 +2287,13 @@ const ActivityLogSection = ({
           </Table>
         </div>
       )}
+      {hasMore && (
+        <div className="flex justify-center">
+          <Button variant="outline" disabled={isLoadingMore} onClick={onLoadMore}>
+            {isLoadingMore ? "Loading..." : "Load older activity"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 };
@@ -2314,6 +2327,9 @@ export default function UsersPage() {
   const [departments, setDepartments] = useState<DepartmentEntity[]>([]);
   const [employees, setEmployees] = useState<ApiEmployee[]>([]);
   const [activityLogs, setActivityLogs] = useState<AuditLogItem[]>([]);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityHasMore, setActivityHasMore] = useState(false);
+  const [activityLoadingMore, setActivityLoadingMore] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("users");
@@ -2353,7 +2369,7 @@ export default function UsersPage() {
       canViewEmployees ? getDepartments() : Promise.resolve([]),
       canViewEmployees ? fetchEmployees() : Promise.resolve([]),
       canViewAudit
-        ? getAuditLogs({ limit: 200, sortBy: "createdAt", sortOrder: "desc" })
+        ? getAuditLogsPage({ limit: 200, page: 1, sortBy: "createdAt", sortOrder: "desc" })
         : Promise.resolve([]),
     ]);
 
@@ -2393,7 +2409,9 @@ export default function UsersPage() {
     }
 
     if (activityLogsResult.status === "fulfilled") {
-      setActivityLogs(activityLogsResult.value);
+      setActivityLogs(activityLogsResult.value.items);
+      setActivityPage(1);
+      setActivityHasMore(activityLogsResult.value.meta.hasNextPage);
     } else {
       setActivityLogs([]);
     }
@@ -2861,6 +2879,22 @@ export default function UsersPage() {
     }
   };
 
+  const handleLoadMoreActivity = async () => {
+    if (activityLoadingMore || !activityHasMore) return;
+    setActivityLoadingMore(true);
+    try {
+      const nextPage = activityPage + 1;
+      const result = await getAuditLogsPage({ limit: 200, page: nextPage, sortBy: "createdAt", sortOrder: "desc" });
+      setActivityLogs((current) => [...current, ...result.items]);
+      setActivityPage(nextPage);
+      setActivityHasMore(result.meta.hasNextPage);
+    } catch {
+      toast({ title: "Could not load older activity", variant: "destructive" });
+    } finally {
+      setActivityLoadingMore(false);
+    }
+  };
+
   const handleExportAuditLogs = async () => {
     if (!canExportAudit) {
       return;
@@ -3312,6 +3346,9 @@ export default function UsersPage() {
               onFilterChange={setActivityFilter}
               onExport={() => void handleExportAuditLogs()}
               canExport={canExportAudit}
+              onLoadMore={() => void handleLoadMoreActivity()}
+              hasMore={activityHasMore}
+              isLoadingMore={activityLoadingMore}
               isMobile={isMobile}
             />
           )}

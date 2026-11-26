@@ -256,6 +256,13 @@ const QueryState = ({
   return null;
 };
 
+function localDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
+
 export default function WebsiteAnalyticsPage() {
   const queryClient = useQueryClient();
   const canCreateWebsiteAnalytics = useCanPerformAction("website_analytics", "create");
@@ -274,8 +281,8 @@ export default function WebsiteAnalyticsPage() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [heatmapForm, setHeatmapForm] = useState({
     path: "/",
-    dateFrom: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    dateTo: new Date().toISOString().slice(0, 10),
+    dateFrom: localDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
+    dateTo: localDate(new Date()),
     deviceType: "all",
     type: "click",
   });
@@ -283,8 +290,8 @@ export default function WebsiteAnalyticsPage() {
   const [compareHeatmapId, setCompareHeatmapId] = useState<string>("");
   const [filters, setFilters] = useState({
     segmentId: "",
-    dateFrom: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    dateTo: new Date().toISOString().slice(0, 10),
+    dateFrom: localDate(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
+    dateTo: localDate(new Date()),
     country: "",
     browser: "",
     os: "",
@@ -887,8 +894,8 @@ export default function WebsiteAnalyticsPage() {
     const today = new Date();
     setFilters((current) => ({
       ...current,
-      dateFrom: days === null ? "" : new Date(today.getTime() - days * 86_400_000).toISOString().slice(0, 10),
-      dateTo: days === null ? "" : today.toISOString().slice(0, 10),
+      dateFrom: days === null ? "" : localDate(new Date(today.getTime() - days * 86_400_000)),
+      dateTo: days === null ? "" : localDate(today),
     }));
   };
   const clearAdvancedFilters = () => setFilters((current) => ({

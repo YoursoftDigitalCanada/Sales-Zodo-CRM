@@ -59,7 +59,7 @@ import { isRoofingProductVariant } from "@/lib/public-product-config";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { syncLegacyThemeStorage } from "@/lib/workspace-theme";
 import type { ProjectEntity } from "@/features/projects/services/projects-service";
-import { loadAllDeals } from "./deal-list";
+import { loadAllDeals, loadAllDashboardLeads } from "./deal-list";
 
 type ThemeColor = "teal" | "gold" | "navy" | "green" | "blue" | "purple";
 type RevenuePipelineStage = "lead" | "contacted" | "estimate-sent" | "negotiation" | "won" | "lost";
@@ -916,7 +916,7 @@ const Index = () => {
     const loadDashboard = async () => {
       setIsLoading(true);
       try {
-        const [data, allDeals] = await Promise.all([
+        const [data, allDeals, allLeads] = await Promise.all([
           fetchDashboardData({
             canViewLeads: dashboardAccess.canViewLeads,
             canViewInvoices: dashboardAccess.canViewInvoices,
@@ -932,11 +932,17 @@ const Index = () => {
                 return null;
               })
             : Promise.resolve(null),
+          !isRoofingProductVariant && dashboardAccess.canViewLeads
+            ? loadAllDashboardLeads().catch((error) => {
+                console.warn("Dashboard: failed to fetch full lead list", error);
+                return null;
+              })
+            : Promise.resolve(null),
         ]);
 
         if (cancelled) return;
 
-        setLeads(data.leads.map(mapLead));
+        setLeads((allLeads ?? data.leads).map(mapLead));
         setInvoices(data.invoices.map(mapInvoice));
         setJobs(data.projects.map(mapProject));
         setDeals((allDeals ?? data.projects).map(mapDeal));

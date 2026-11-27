@@ -460,7 +460,7 @@ const DepartmentsPage: React.FC = () => {
 
       {!isLoading && filteredDepartments.length === 0 && (
         <div className="text-center py-12">
-          <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-16 h-16 bg-subtle rounded-md flex items-center justify-center mx-auto mb-4">
             <Building2 className="w-8 h-8 text-muted-foreground" />
           </div>
           <h3 className="text-lg font-medium text-foreground mb-1">No departments found</h3>

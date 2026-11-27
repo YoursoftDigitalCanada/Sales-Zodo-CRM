@@ -219,12 +219,12 @@ export default function PublicContractSign() {
               <p className="mt-2 text-sm leading-6 text-muted-foreground">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
               {view.declineReason && <p className="mt-3 break-words text-sm text-muted-foreground">Reason: {view.declineReason}</p>}
             </div> : view.signedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract fully signed</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
               <Button variant="outline" className="mt-6 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Download signed PDF</a></Button>
             </div> : view.role === "customer" && view.customerSignedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">You have signed</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Your signature was recorded on {new Date(view.customerSignedAt).toLocaleString("en-CA")}. Waiting for {view.company.name} to sign. The final PDF will be available after both parties sign.</p>
             </div> : view.canSign ? <>

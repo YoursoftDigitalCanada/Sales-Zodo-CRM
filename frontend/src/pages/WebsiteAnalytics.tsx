@@ -329,7 +329,7 @@ export default function WebsiteAnalyticsPage() {
   const playerRef = useRef<HTMLDivElement | null>(null);
 
   const sitesQuery = useQuery({ queryKey: ["website-analytics", "sites"], queryFn: getWebsiteAnalyticsSites });
-  const sites = sitesQuery.data || [];
+  const sites = Array.isArray(sitesQuery.data) ? sitesQuery.data : [];
   const selectedSite = sites.find((site) => site.id === selectedSiteId) || sites[0];
   const activeSiteId = selectedSite?.id;
   const latestSessionQuery = useQuery({
@@ -2308,7 +2308,7 @@ export default function WebsiteAnalyticsPage() {
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="space-y-6">
                   <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-                    {replayEvents.length >= 2 ? <div ref={playerRef} className="min-h-[600px]" /> : <div className="p-12 flex flex-col items-center justify-center min-h-[600px] text-center"><div className="w-12 h-12 rounded-full bg-background flex items-center justify-center mb-4"><Eye size={20} className="text-muted-foreground" /></div><p className="text-sm font-medium text-foreground">{replayUnavailableState.title}</p><p className="text-sm text-muted-foreground mt-2 max-w-sm">{replayUnavailableState.message}</p>{(recordingChunksQuery.isError || replayUnavailableState.title.startsWith("Waiting")) ? <Button variant="outline" className="mt-4" onClick={() => recordingChunksQuery.refetch()}>Retry loading</Button> : null}</div>}
+                    {replayEvents.length >= 2 ? <div ref={playerRef} className="min-h-[600px]" /> : <div className="p-12 flex flex-col items-center justify-center min-h-[600px] text-center"><div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center mb-4"><Eye size={20} className="text-muted-foreground" /></div><p className="text-sm font-medium text-foreground">{replayUnavailableState.title}</p><p className="text-sm text-muted-foreground mt-2 max-w-sm">{replayUnavailableState.message}</p>{(recordingChunksQuery.isError || replayUnavailableState.title.startsWith("Waiting")) ? <Button variant="outline" className="mt-4" onClick={() => recordingChunksQuery.refetch()}>Retry loading</Button> : null}</div>}
                   </div>
                   <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
                     <h3 className="text-base font-semibold text-foreground">Event Markers</h3>

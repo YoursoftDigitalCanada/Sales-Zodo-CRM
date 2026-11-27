@@ -467,7 +467,7 @@ export function ImportTransactionsDialog({
 
         {step === "SUCCESS" && importResult && (
           <div className="flex flex-col items-center justify-center p-6">
-            <div className="h-16 w-16 bg-success rounded-full flex items-center justify-center mb-4">
+            <div className="h-16 w-16 bg-success/10 rounded-md flex items-center justify-center mb-4">
               <CheckCircle className="h-8 w-8 text-success" />
             </div>
             <h3 className="text-xl font-semibold text-foreground mb-4">Import Successful</h3>

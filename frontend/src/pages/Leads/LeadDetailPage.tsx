@@ -899,7 +899,7 @@ const LeadDetailPage = () => {
                         <ArrowLeft size={16} /> Back to {backLabel}
                     </Button>
                     <div className="rounded-card border border-border bg-card px-6 py-12 text-center shadow-sm">
-                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-md bg-destructive/10 text-destructive">
                             <AlertTriangle size={24} aria-hidden="true" />
                         </div>
                         <h1 className="crm-toolbar-title">Lead unavailable</h1>

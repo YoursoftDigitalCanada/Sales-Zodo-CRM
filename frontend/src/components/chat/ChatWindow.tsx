@@ -81,7 +81,7 @@ export function ChatWindow({
     return (
       <div className="flex-1 flex items-center justify-center bg-subtle">
         <div className="text-center">
-          <div className="w-24 h-24 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-6">
+          <div className="w-24 h-24 bg-primary/10 rounded-md flex items-center justify-center mx-auto mb-6">
             <MessageSquare size={40} className="text-primary" />
           </div>
           <h3 className="text-xl font-semibold text-foreground mb-2">Welcome to Messages</h3>

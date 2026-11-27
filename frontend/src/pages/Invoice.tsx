@@ -3626,7 +3626,7 @@ const InvoicePage = () => {
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+              <div className="w-12 h-12 rounded-md bg-destructive/10 flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={24} className="text-destructive" />
               </div>
               <AlertDialogTitle className="text-center text-foreground">

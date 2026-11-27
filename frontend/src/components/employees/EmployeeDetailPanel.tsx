@@ -593,7 +593,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                         : 'border-border hover:border-border hover:bg-subtle'
                         }`}
                     >
-                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'online' ? 'bg-primary/10' : 'bg-sunken'}`}>
+                      <div className={`w-12 h-12 rounded-md flex items-center justify-center ${meetingType === 'online' ? 'bg-primary/10' : 'bg-sunken'}`}>
                         <Video size={24} className={meetingType === 'online' ? 'text-primary' : 'text-muted-foreground'} />
                       </div>
                       <span className={`font-semibold text-sm ${meetingType === 'online' ? 'text-primary' : 'text-body-text'}`}>Online Meeting</span>
@@ -613,7 +613,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                         : 'border-border hover:border-border hover:bg-subtle'
                         }`}
                     >
-                      <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === 'offline' ? 'bg-warning/10' : 'bg-sunken'}`}>
+                      <div className={`w-12 h-12 rounded-md flex items-center justify-center ${meetingType === 'offline' ? 'bg-warning/10' : 'bg-sunken'}`}>
                         <MapPin size={24} className={meetingType === 'offline' ? 'text-warning' : 'text-muted-foreground'} />
                       </div>
                       <span className={`font-semibold text-sm ${meetingType === 'offline' ? 'text-warning' : 'text-body-text'}`}>Offline Meeting</span>

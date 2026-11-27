@@ -140,7 +140,7 @@ export function TimeEntriesTable({
         })}
       </div>
 
-      {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-subtle"><Clock size={24} className="text-muted-foreground" /></div><p className="font-medium text-muted-foreground">No time entries found</p><p className="mt-1 text-sm text-muted-foreground">Try a different date range or search term.</p></div>}
+      {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-md bg-subtle"><Clock size={24} className="text-muted-foreground" /></div><p className="font-medium text-muted-foreground">No time entries found</p><p className="mt-1 text-sm text-muted-foreground">Try a different date range or search term.</p></div>}
     </motion.div>
   );
 }

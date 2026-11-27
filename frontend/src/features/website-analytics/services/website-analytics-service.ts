@@ -379,7 +379,9 @@ export interface WebsiteAnalyticsWebhookDelivery {
 }
 
 export async function getWebsiteAnalyticsSites(): Promise<WebsiteAnalyticsSite[]> {
-  return data(await api.get("/website-analytics/sites")) || [];
+  const payload = data(await api.get("/website-analytics/sites"));
+  if (Array.isArray(payload)) return payload;
+  return Array.isArray(payload?.sites) ? payload.sites : [];
 }
 
 export async function createWebsiteAnalyticsSite(payload: { name: string; domain: string }): Promise<WebsiteAnalyticsSite> {

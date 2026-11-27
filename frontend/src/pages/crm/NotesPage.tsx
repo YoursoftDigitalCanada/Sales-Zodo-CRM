@@ -76,7 +76,17 @@ export default function NotesPage() {
     setIsLoading(true);
     try {
       const records = await getProjectNotes(projectId);
-      if (requestId === notesRequestRef.current) setNotes(records);
+      if (requestId === notesRequestRef.current) {
+        setNotes(records.filter(Boolean).map((record) => {
+          const raw = record as ProjectNoteEntity & { description?: string; event?: string };
+          return {
+            ...record,
+            content: String(raw.content ?? raw.description ?? ""),
+            noteType: String(raw.noteType ?? raw.event ?? "note"),
+            updatedAt: raw.updatedAt ?? raw.createdAt ?? new Date(0).toISOString(),
+          };
+        }));
+      }
     } catch (error) {
       if (requestId === notesRequestRef.current) {
         const status = (error as { response?: { status?: number } })?.response?.status;

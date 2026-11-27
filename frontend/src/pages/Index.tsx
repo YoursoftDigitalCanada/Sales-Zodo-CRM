@@ -828,7 +828,7 @@ const Index = () => {
   const { branding } = useWorkspaceBranding();
   const { resolvedTheme, setTheme } = useTheme();
   const companyName = branding?.companyName?.trim() || "ZODO CRM";
-  const companyLogoUrl = branding?.logoUrl || "/landing/zodofavicon512by512.svg";
+  const companyLogoUrl = branding?.logoUrl || "/favicon.svg";
   const isDarkMode = resolvedTheme === "dark";
   const [accessRevision, setAccessRevision] = useState(0);
   const [accessReady, setAccessReady] = useState(false);

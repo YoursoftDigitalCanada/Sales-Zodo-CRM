@@ -757,7 +757,7 @@ function SidebarContent({
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
   const storedTenantName = getStoredTenant()?.name?.trim();
   const brandName = branding?.companyName?.trim() || storedTenantName || "Sales CRM";
-  const brandLogoUrl = branding?.logoUrl || "/landing/zodofavicon512by512.svg";
+  const brandLogoUrl = branding?.logoUrl || "/favicon.svg";
   const brandInitials = getBrandInitials(brandName);
 
   useEffect(() => {
@@ -1418,7 +1418,7 @@ function SidebarContent({
               animate={{ opacity: 1, y: 0 }}
               className="mx-3 mb-3"
             >
-              <div className="relative overflow-hidden rounded-[14px] border border-primary/15 bg-gradient-to-br from-brand-surface to-primary/10 p-3 dark:from-foreground dark:to-foreground">
+              <div className="relative overflow-hidden rounded-[14px] border border-primary/15 bg-gradient-to-br from-brand-surface to-primary/10 p-3 dark:border-primary/25 dark:from-white/[0.04] dark:to-primary/[0.12]">
                 <button
                   onClick={() => setUpgradeDismissed(true)}
                   aria-label="Dismiss upgrade offer"

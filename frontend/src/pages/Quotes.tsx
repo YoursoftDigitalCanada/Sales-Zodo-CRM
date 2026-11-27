@@ -1827,7 +1827,7 @@ const QuotesPage = () => {
                 <ListCardSkeleton rows={4} />
               ) : failedInitialLoad ? null : filteredQuotes.length === 0 ? (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-2xl border border-border bg-card p-10 text-center shadow-sm">
-                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-subtle">
+                  <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-md bg-subtle">
                     <FileStack size={32} className="text-muted-foreground" />
                   </div>
                   <h3 className="text-lg font-semibold text-foreground">No proposals found</h3>

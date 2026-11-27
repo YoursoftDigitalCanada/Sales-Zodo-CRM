@@ -2447,7 +2447,7 @@ const BookingsPage = () => {
         <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+              <div className="w-12 h-12 rounded-md bg-destructive/10 flex items-center justify-center mx-auto mb-4">
                 <XCircle size={24} className="text-destructive" />
               </div>
               <AlertDialogTitle className="text-center text-foreground">

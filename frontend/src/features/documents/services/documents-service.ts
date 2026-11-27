@@ -136,7 +136,9 @@ export async function unlinkDocument(id: string): Promise<BusinessDocument> {
 
 export async function getDocumentCategories(): Promise<DocumentCategory[]> {
   const res = await api.get("/documents/categories");
-  return extract<DocumentCategory[]>(res);
+  const payload = extract<any>(res);
+  if (Array.isArray(payload)) return payload;
+  return Array.isArray(payload?.data) ? payload.data : [];
 }
 
 export async function createDocumentCategory(data: { name: string; color?: string }): Promise<DocumentCategory> {

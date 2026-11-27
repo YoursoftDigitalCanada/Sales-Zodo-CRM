@@ -16,8 +16,32 @@ const GENERIC_CREW_ROUTE_ROOTS = [
 ] as const;
 
 function ok(res: Response, data: any, msg = 'OK') { res.json({ success: true, data, message: msg }); }
-function empId(req: Request): string { const id = req.employee?.id; if (!id) throw new Error('Employee context not found'); return id; }
-function tid(req: Request): string { return req.context.tenantId; }
+function empId(req: Request): string {
+    const id = req.employee?.id || req.user?.employeeId;
+    if (!id) throw new Error('Employee context not found');
+    return id;
+}
+function tid(req: Request): string {
+    const id = req.context?.tenantId || req.tenant?.id || req.user?.tenantId;
+    if (!id) throw new Error('Tenant context not found');
+    return id;
+}
+
+/**
+ * Personal time tracking is self-service. Every authenticated employee may
+ * manage their own entries; the service scopes every read/write by
+ * employeeId + tenantId. Tenant module access is still enforced by
+ * requireCrewRouteModule below. Permission codes are intentionally not
+ * required here so a stale/misconfigured role grant can never lock an
+ * employee out of their own timesheet.
+ */
+function requirePersonalTimeAccess(req: Request, res: Response, next: NextFunction): void {
+    if (!req.user?.employeeId && !req.employee?.id) {
+        res.status(401).json({ success: false, message: 'Employee context not found', code: 'EMPLOYEE_NOT_FOUND' });
+        return;
+    }
+    next();
+}
 
 router.use(loadEmployee);
 
@@ -60,31 +84,31 @@ router.post('/jobs/:id/notes', requirePermission(PERMISSIONS.TASKS_UPDATE), asyn
 });
 
 // ── Time Tracking ─────────────────────────────────────────────────
-router.post('/time/clock-in', requirePermission(PERMISSIONS.TIME_TRACKING_CREATE), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/clock-in', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.clockIn(empId(req), tid(req), req.body), 'Clocked in'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.post('/time/clock-out', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/clock-out', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.clockOut(empId(req), tid(req), req.body), 'Clocked out'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.get('/time/entries', requirePermission(PERMISSIONS.TIME_TRACKING_VIEW), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/time/entries', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { const d = await crewService.getMyTimeEntries(empId(req), tid(req), (req.query.range as any) || 'week'); ok(res, d, `${d.length} entries`); } catch (e) { next(e); }
 });
 
-router.post('/time/entries', requirePermission(PERMISSIONS.TIME_TRACKING_CREATE), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/entries', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.createManualTimeEntry(empId(req), tid(req), req.body), 'Time entry created'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.put('/time/entries/:id', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
+router.put('/time/entries/:id', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.updateManualTimeEntry(req.params.id, empId(req), tid(req), req.body), 'Time entry updated'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.delete('/time/entries/:id', requirePermission(PERMISSIONS.TIME_TRACKING_DELETE), async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/time/entries/:id', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.deleteManualTimeEntry(req.params.id, empId(req), tid(req)), 'Time entry deleted'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
-router.post('/time/location-ping', requirePermission(PERMISSIONS.TIME_TRACKING_UPDATE), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/time/location-ping', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { ok(res, await crewService.sendLocationPing(empId(req), tid(req), req.body), 'Ping recorded'); } catch (e) { next(e); }
 });
 

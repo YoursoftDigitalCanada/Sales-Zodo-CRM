@@ -761,7 +761,7 @@ const AllEmployeesPage: React.FC = () => {
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/20">
+            <div className="flex items-center justify-center w-10 h-10 rounded-md bg-primary/20">
               <Users className="w-5 h-5 text-primary" />
             </div>
             <div>
@@ -849,7 +849,7 @@ const AllEmployeesPage: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           className="text-center py-16 bg-card rounded-card border border-border"
         >
-          <div className="w-20 h-20 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-20 h-20 bg-subtle rounded-md flex items-center justify-center mx-auto mb-4">
             <Users className="w-10 h-10 text-muted-foreground" />
           </div>
           <h3 className="text-xl font-semibold text-foreground mb-2">

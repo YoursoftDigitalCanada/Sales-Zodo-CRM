@@ -385,7 +385,7 @@ const AppRoutes = () => {
   const companyName = showPersistentSidebar
     ? branding?.companyName?.trim() || storedTenantName || "Sales CRM"
     : "Zodo";
-  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || "/landing/zodofavicon512by512.svg" : null;
+  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || "/favicon.svg" : null;
 
   useEffect(() => {
     // React links leaving the CRM must load the isolated public document, not the old marketing component.
@@ -399,14 +399,8 @@ const AppRoutes = () => {
 
     document.title = `${companyName} | Sales CRM`;
 
-    const faviconHref = companyLogoUrl || "/favicon.svg";
-    const faviconType = faviconHref.toLowerCase().includes(".svg")
-      ? "image/svg+xml"
-      : faviconHref.toLowerCase().includes(".webp")
-        ? "image/webp"
-        : faviconHref.toLowerCase().includes(".jpg") || faviconHref.toLowerCase().includes(".jpeg")
-          ? "image/jpeg"
-          : "image/png";
+    const faviconHref = "/favicon.svg";
+    const faviconType = "image/svg+xml";
 
     const existingIcons = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel~='icon']"));
     const icon = existingIcons[0] || document.createElement("link");
@@ -417,7 +411,7 @@ const AppRoutes = () => {
     if (!existingIcons.length) {
       document.head.appendChild(icon);
     }
-  }, [companyLogoUrl, companyName]);
+  }, [companyName]);
 
   useEffect(() => {
     if (typeof window === "undefined") {

@@ -1674,7 +1674,7 @@ const FilePreviewDialog = ({
       case 'audio':
         return blobUrl ? (
           <div className="flex flex-col items-center justify-center py-12 gap-6">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center shadow-pop">
+            <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-primary to-primary flex items-center justify-center shadow-pop">
               <Activity size={40} className="text-primary-foreground" />
             </div>
             <audio src={blobUrl} controls autoPlay className="w-full max-w-md">

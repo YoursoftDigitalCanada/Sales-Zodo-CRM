@@ -406,7 +406,7 @@ export default function WhatsAppIntegrationPage() {
               </div>
             ) : (
               <div className="rounded-card border border-dashed border-border bg-card px-6 py-10 text-center shadow-card">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-brand-active">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-md bg-success/10 text-brand-active">
                   <MessageSquare />
                 </div>
                 <h3 className="mt-4 text-xl font-semibold text-foreground">

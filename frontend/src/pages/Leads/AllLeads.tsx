@@ -3465,8 +3465,8 @@ const LeadDetailsDialog = ({
               </div>
               {lead.lastContact && (
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-info flex items-center justify-center flex-shrink-0">
-                    <MessageSquare size={14} className="text-primary" />
+                  <div className="w-8 h-8 rounded-md bg-info/10 flex items-center justify-center flex-shrink-0">
+                    <MessageSquare size={14} className="text-info" />
                   </div>
                   <div>
                     <p className="text-sm text-foreground">Last contacted</p>
@@ -3655,7 +3655,7 @@ const ScheduleMeetingDialog = ({
                   : "border-border hover:border-border hover:bg-subtle"
                   }`}
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "online" ? "bg-primary/10" : "bg-sunken"
+                <div className={`w-12 h-12 rounded-md flex items-center justify-center ${meetingType === "online" ? "bg-primary/10" : "bg-sunken"
                   }`}>
                   <Video size={24} className={meetingType === "online" ? "text-primary" : "text-muted-foreground"} />
                 </div>
@@ -3677,7 +3677,7 @@ const ScheduleMeetingDialog = ({
                   : "border-border hover:border-border hover:bg-subtle"
                   }`}
               >
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center ${meetingType === "offline" ? "bg-warning/10" : "bg-sunken"
+                <div className={`w-12 h-12 rounded-md flex items-center justify-center ${meetingType === "offline" ? "bg-warning/10" : "bg-sunken"
                   }`}>
                   <MapPin size={24} className={meetingType === "offline" ? "text-warning" : "text-muted-foreground"} />
                 </div>

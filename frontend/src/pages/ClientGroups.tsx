@@ -2366,7 +2366,7 @@ const ClientGroupsPage = () => {
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-col items-center justify-center py-20"
             >
-              <div className="w-20 h-20 bg-subtle rounded-full flex items-center justify-center mb-4">
+              <div className="w-20 h-20 bg-subtle rounded-md flex items-center justify-center mb-4">
                 <Folder size={32} className="text-muted-foreground" />
               </div>
               <h3 className="text-lg font-semibold text-foreground mb-2">

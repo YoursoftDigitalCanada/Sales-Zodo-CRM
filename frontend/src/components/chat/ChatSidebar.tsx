@@ -187,7 +187,7 @@ export function ChatSidebar({
         <div className="p-2">
           {filteredConversations.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="w-16 h-16 bg-subtle rounded-full flex items-center justify-center mb-4">
+              <div className="w-16 h-16 bg-subtle rounded-md flex items-center justify-center mb-4">
                 <MessageSquare size={24} className="text-muted-foreground" />
               </div>
               <p className="text-muted-foreground font-medium">No conversations found</p>

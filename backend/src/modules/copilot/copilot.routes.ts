@@ -15,12 +15,16 @@ import { loadDataAccess } from '../../common/middleware/data-access.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { copilotController } from './copilot.controller';
+import { businessContextController } from './business-context.controller';
 
 const router = Router();
 
 // ── Load employee for permission checks ─────────────────────────────────
 router.use(loadEmployee);
 router.use(loadDataAccess);
+
+router.get('/business-context', requirePermission(PERMISSIONS.SETTINGS_VIEW), businessContextController.get);
+router.put('/business-context', requirePermission(PERMISSIONS.SETTINGS_UPDATE), businessContextController.update);
 
 // ── Main copilot endpoint ───────────────────────────────────────────────
 router.post('/ask',

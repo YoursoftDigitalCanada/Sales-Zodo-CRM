@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { Router } from 'express';
 import multer from 'multer';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { AuditAction, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
@@ -17,11 +18,15 @@ import { duplicateDetectionService } from '../leads/duplicate-detection.service'
 import { CreateLeadSchema } from '@contracts/lead';
 import { signPreview, verifyPreview, csvUploadLimit, CsvProspect } from './csv-import.service';
 import { csvProspectSource } from './prospect-source';
+import { decryptSecret } from '../../common/utils/secret-crypto';
+import { discoveryQuery, searchApolloPeople, signDiscovery, verifyDiscovery, DiscoveredPerson } from './apollo-source';
 
 const router = Router();
 router.use(loadEmployee, requireTenantModules('automation', 'ai-assistant'));
 const id = z.string().uuid();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: csvUploadLimit, files: 1, fields: 2 } }).single('file');
+const discoveryLimit = rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: req => `${(req as any).context.tenantId}:${(req as any).employee?.id || 'unknown'}` });
 function csvUpload(req: any, res: any, next: any) {
   upload(req, res, error => error ? next(new BadRequestError('Upload one CSV smaller than 256 KB')) : next());
 }
@@ -57,6 +62,75 @@ async function campaignFor(req: any, activeOnly = true) {
   if (!campaign) throw new NotFoundError('Campaign not found');
   return campaign;
 }
+const discoveredSchema = z.array(z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/), firstName: z.string().min(1).max(100), lastName: z.string().min(1).max(100),
+  company: z.string().min(1).max(200), title: z.string().max(150), region: z.string().max(100), industry: z.string().max(150), website: z.string().max(255) }).strict()).max(20);
+function allowedQuery(campaign: { criteria: unknown }, input: unknown) {
+  const query = discoveryQuery(input);
+  const regions = criteriaValue(campaign, 'regions');
+  if (!regions.some(region => region === query.region.toLowerCase())) throw new BadRequestError('Choose an exact campaign region');
+  return query;
+}
+router.post('/campaigns/:id/discovery/preview', requirePermission(PERMISSIONS.AUTOMATION_RUN), requirePermission(PERMISSIONS.LEADS_IMPORT), discoveryLimit, async (req, res, next) => {
+  try {
+    const campaign = await campaignFor(req);
+    const query = allowedQuery(campaign, req.body);
+    const provider = await prisma.prospectingProviderCredential.findUnique({ where: { tenantId: req.context.tenantId } });
+    if (provider?.provider !== 'apollo') throw new BadRequestError('Configure an Apollo People Search key first');
+    const key = decryptSecret(provider.apiKeyEncrypted);
+    if (!key) throw new BadRequestError('Discovery key is unavailable');
+    const results = await searchApolloPeople(key, query);
+    const existing = await prisma.prospectingCandidate.count({ where: { tenantId: req.context.tenantId, campaignId: campaign.id } });
+    sendSuccess(res, { query, results, capacityLeft: Math.max(0, campaign.maxCandidates - existing), costCredits: 0,
+      previewToken: signDiscovery(req.context.tenantId, req.employee!.id, campaign.id, query, results) });
+  } catch (error) { next(error); }
+});
+router.post('/campaigns/:id/discovery/confirm', requirePermission(PERMISSIONS.AUTOMATION_RUN), requirePermission(PERMISSIONS.LEADS_IMPORT), async (req, res, next) => {
+  try {
+    const campaign = await campaignFor(req);
+    const query = allowedQuery(campaign, req.body.query);
+    const people = discoveredSchema.safeParse(req.body.results);
+    const key = id.safeParse(req.body.idempotencyKey);
+    if (!people.success || !key.success || typeof req.body.previewToken !== 'string') throw new BadRequestError('Valid discovery preview and request key required');
+    const results = people.data as DiscoveredPerson[];
+    verifyDiscovery(req.body.previewToken, req.context.tenantId, req.employee!.id, campaign.id, query, results);
+    if (!results.length) throw new BadRequestError('No prospects to import');
+    const tenantId = req.context.tenantId;
+    const hash = createHash('sha256').update(JSON.stringify({ query, results })).digest('hex');
+    const prior = await prisma.prospectingRun.findUnique({ where: { tenantId_idempotencyKey: { tenantId, idempotencyKey: key.data } } });
+    if (prior) {
+      if (prior.campaignId !== campaign.id || prior.fileHash !== hash) throw new ConflictError('Request key already used');
+      sendSuccess(res, prior); return;
+    }
+    const run = await prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "ProspectingCampaign" WHERE id = ${campaign.id} AND "tenantId" = ${tenantId} AND status = 'DRAFT' FOR UPDATE`;
+      if (!locked.length) throw new ConflictError('Campaign is no longer active');
+      const used = await tx.prospectingCandidate.count({ where: { tenantId, campaignId: campaign.id } });
+      if (used + results.length > campaign.maxCandidates) throw new ConflictError('Discovery exceeds campaign candidate limit');
+      const created = await tx.prospectingRun.create({ data: { tenantId, campaignId: campaign.id, actorEmployeeId: req.employee!.id,
+        sourceType: 'APOLLO_PEOPLE', fileHash: hash, idempotencyKey: key.data, acceptedCount: 0 } });
+      const exclusions = criteriaValue(campaign, 'exclusions');
+      const candidates = results.filter(person => !exclusions.some(value => `${person.firstName} ${person.lastName} ${person.company}`.toLowerCase().includes(value))).map(person => ({
+        tenantId, campaignId: campaign.id, runId: created.id, sourceRecordKey: `apollo:${person.id}`, name: `${person.firstName} ${person.lastName}`,
+        company: person.company, reason: `People Search: ${person.title || 'role unspecified'} in ${person.region}. Contact details not supplied.`,
+        status: 'PENDING', proposedFields: { firstName: person.firstName, lastName: person.lastName, companyName: person.company,
+          location: person.region, industry: person.industry || null, jobTitle: person.title || null, website: person.website || null } }));
+      const inserted = await tx.prospectingCandidate.createMany({ data: candidates, skipDuplicates: true });
+      return tx.prospectingRun.update({ where: { id: created.id }, data: { acceptedCount: inserted.count, rejectedCount: results.length - inserted.count } });
+    });
+    await auditService.logWithContext(req, AuditAction.CREATE, 'prospecting', 'Imported discovered people for review', { entityType: 'ProspectingRun', entityId: run.id });
+    sendSuccess(res, run);
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002' && id.safeParse(req.body?.idempotencyKey).success) {
+      const prior = await prisma.prospectingRun.findUnique({ where: { tenantId_idempotencyKey: { tenantId: req.context.tenantId, idempotencyKey: req.body.idempotencyKey } } });
+      const parsed = discoveredSchema.safeParse(req.body?.results);
+      if (prior && parsed.success && prior.campaignId === req.params.id && prior.fileHash === createHash('sha256').update(JSON.stringify({ query: req.body.query, results: parsed.data })).digest('hex')) {
+        sendSuccess(res, prior); return;
+      }
+      return next(new ConflictError('Discovery request was already processed'));
+    }
+    next(error);
+  }
+});
 router.post('/campaigns/:id/imports/preview', requirePermission(PERMISSIONS.AUTOMATION_RUN), requirePermission(PERMISSIONS.LEADS_IMPORT), csvUpload, async (req, res, next) => {
   try {
     const campaign = await campaignFor(req);
@@ -173,6 +247,31 @@ router.post('/campaigns/:id/candidates/:candidateId/reopen', requirePermission(P
     await auditService.logWithContext(req, AuditAction.STATUS_CHANGE, 'prospecting', 'Reopened prospect review',
       { entityType: 'ProspectingCandidate', entityId: candidateId, newValues: { status: 'PENDING', reason: parsed.data.reason } });
     sendSuccess(res, { candidateId, status: 'PENDING' });
+  } catch (error) { next(error); }
+});
+router.patch('/campaigns/:id/candidates/:candidateId/contact-details', requirePermission(PERMISSIONS.LEADS_IMPORT), requirePermission(PERMISSIONS.LEADS_VIEW), async (req, res, next) => {
+  try {
+    const campaign = await campaignFor(req);
+    const candidateId = parseId(req.params.candidateId);
+    const tenantId = req.context.tenantId;
+    const parsed = z.object({ email: z.string().trim().email().max(255), phone: z.string().trim().min(7).max(40) }).strict().safeParse(req.body);
+    if (!parsed.success) throw new BadRequestError('Enter a valid contact email and phone');
+    const candidate = await prisma.prospectingCandidate.findFirst({ where: { id: candidateId, tenantId, campaignId: campaign.id, status: 'APPROVED', createdLeadId: null }, include: { run: true } });
+    if (!candidate || candidate.run?.sourceType !== 'APOLLO_PEOPLE') throw new NotFoundError('Approved discovered person not found');
+    const fields = { ...(candidate.proposedFields as object), email: parsed.data.email, phone: parsed.data.phone };
+    if (!CreateLeadSchema.safeParse({ ...fields, leadType: 'Outbound', leadOwnerType: 'COMPANY', status: 'NEW', temperature: 'COLD' }).success) throw new BadRequestError('Contact details do not meet CRM lead rules');
+    const duplicate = await duplicateDetectionService.findDuplicates(tenantId, parsed.data);
+    if (duplicate.hasDuplicates) throw new ConflictError('A matching CRM lead exists');
+    const [contact, client] = await Promise.all([
+      prisma.contact.findFirst({ where: { tenantId, OR: [{ email: { equals: parsed.data.email, mode: 'insensitive' } }, { officePhone: parsed.data.phone }, { mobilePhone: parsed.data.phone }] }, select: { id: true } }),
+      prisma.client.findFirst({ where: { tenantId, OR: [{ primaryEmail: { equals: parsed.data.email, mode: 'insensitive' } }, { primaryPhone: parsed.data.phone }] }, select: { id: true } }),
+    ]);
+    if (contact || client) throw new ConflictError('A matching CRM contact or client exists');
+    const changed = await prisma.prospectingCandidate.updateMany({ where: { id: candidateId, tenantId, campaignId: campaign.id, status: 'APPROVED', createdLeadId: null },
+      data: { email: parsed.data.email, phone: parsed.data.phone, proposedFields: fields } });
+    if (!changed.count) throw new ConflictError('Candidate changed while saving contact details');
+    await auditService.logWithContext(req, AuditAction.UPDATE, 'prospecting', 'Completed discovered person contact details', { entityType: 'ProspectingCandidate', entityId: candidateId });
+    sendSuccess(res, { candidateId, readyForLead: true });
   } catch (error) { next(error); }
 });
 router.post('/campaigns/:id/candidates/:candidateId/create-lead', requirePermission(PERMISSIONS.LEADS_CREATE), requirePermission(PERMISSIONS.LEADS_IMPORT), async (req, res, next) => {

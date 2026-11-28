@@ -40,7 +40,7 @@ function campaignId(value: string): string {
   if (!parsed.success) throw new BadRequestError('Invalid identifier');
   return parsed.data;
 }
-const providerSchema = z.object({ apiKey: z.string().trim().min(8).max(2000) }).strict();
+const providerSchema = z.object({ provider: z.enum(['apollo', 'bettercontact']).default('bettercontact'), apiKey: z.string().trim().min(8).max(2000) }).strict();
 const reviewSchema = z.object({ status: z.enum(['APPROVED', 'REJECTED', 'DUPLICATE']) }).strict();
 const blocked = (_req: any, res: any) => res.status(403).json({ success: false, message: 'Discovery and sending are disabled in the foundation release' });
 function sameDraft(existing: { name: string; maxCandidates: number; maxPaidLookups: number; maxCredits: unknown; criteria: unknown }, input: z.infer<typeof draftSchema>) {
@@ -69,14 +69,15 @@ router.get('/status', requirePermission(PERMISSIONS.AUTOMATION_VIEW), async (req
   try {
     const [tenant, provider] = await Promise.all([
       prisma.tenant.findUniqueOrThrow({ where: { id: req.context.tenantId }, select: { settings: true } }),
-      prisma.prospectingProviderCredential.findUnique({ where: { tenantId: req.context.tenantId }, select: { verifiedAt: true } }),
+      prisma.prospectingProviderCredential.findUnique({ where: { tenantId: req.context.tenantId }, select: { provider: true, verifiedAt: true } }),
     ]);
     const context = contextFrom(tenant.settings);
     sendSuccess(res, {
       contextReady: Boolean(context.services && context.idealCustomer && context.serviceArea),
       providerConfigured: Boolean(provider),
+      providerType: provider?.provider || null,
       providerVerified: Boolean(provider?.verifiedAt),
-      discoveryEnabled: false,
+      discoveryEnabled: provider?.provider === 'apollo',
       sendingEnabled: false,
     });
   } catch (error) { next(error); }
@@ -89,8 +90,8 @@ router.put('/provider', requirePermission(PERMISSIONS.SETTINGS_UPDATE), async (r
     if (!parsed.success) throw new BadRequestError('Invalid provider key');
     await prisma.prospectingProviderCredential.upsert({
       where: { tenantId: req.context.tenantId },
-      create: { tenantId: req.context.tenantId, provider: 'bettercontact', apiKeyEncrypted: encryptSecret(parsed.data.apiKey) },
-      update: { apiKeyEncrypted: encryptSecret(parsed.data.apiKey), verifiedAt: null },
+      create: { tenantId: req.context.tenantId, provider: parsed.data.provider, apiKeyEncrypted: encryptSecret(parsed.data.apiKey) },
+      update: { provider: parsed.data.provider, apiKeyEncrypted: encryptSecret(parsed.data.apiKey), verifiedAt: null },
     });
     await auditService.logWithContext(req, AuditAction.UPDATE, 'prospecting', 'Updated prospecting provider credential');
     sendSuccess(res, { providerConfigured: true, connectionVerified: false });
@@ -104,6 +105,7 @@ router.post('/provider/test', requirePermission(PERMISSIONS.SETTINGS_UPDATE), as
     const key = decryptSecret(provider?.apiKeyEncrypted);
     if (!key) throw new BadRequestError('Configure a provider key first');
     let account: { creditsLeft: number | null };
+    if (provider?.provider === 'apollo') throw new BadRequestError('Use discovery preview to check Apollo People Search access');
     try { account = await checkBetterContactAccount(key); }
     catch (error) {
       if (error instanceof Error && error.message === 'Provider rejected the API key') throw new BadRequestError(error.message);

@@ -14,6 +14,7 @@ import { getProjects } from "@/features/projects/services/projects-service";
 const LEAD_CREATE_INTENT = /\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i;
 const PROSPECT_INTENT = /\b(?:create|start|set up|plan)\b.*\b(?:prospect(?:ing)?|outreach)\s+campaign\b/i;
 const IMPORT_PROSPECT_INTENT = /\b(?:import|upload)\b.*\b(?:prospects?|csv)\b/i;
+const DISCOVER_PROSPECT_INTENT = /\b(?:find|discover|search)\b.*\b(?:prospects?|leads?|people)\b/i;
 const LEAD_QUESTIONS: Record<"fullName" | "email" | "phone" | "companyName" | "confirm", string> = {
   fullName: "What is the lead's full name?",
   email: "What is their work email?",
@@ -35,6 +36,7 @@ const PROMPTS = [
   "Which subscriptions renew this month?",
   "Create prospecting campaign",
   "Import prospects from CSV",
+  "Find prospects for my campaign",
 ];
 
 interface AssistantRequest {
@@ -103,7 +105,7 @@ export default function AISalesAssistantPage() {
   const send = (message = input, includeDealContext = true) => {
     if (!message.trim()) return;
     setMessages((items) => [...items, { role: "user", text: message }]);
-    askMutation.mutate({ message, deal: includeDealContext ? contextDeal : null, actionWorkflow: leadWorkflowActive || prospectWorkflowActive || LEAD_CREATE_INTENT.test(message) || PROSPECT_INTENT.test(message) || IMPORT_PROSPECT_INTENT.test(message) });
+    askMutation.mutate({ message, deal: includeDealContext ? contextDeal : null, actionWorkflow: leadWorkflowActive || prospectWorkflowActive || LEAD_CREATE_INTENT.test(message) || PROSPECT_INTENT.test(message) || IMPORT_PROSPECT_INTENT.test(message) || DISCOVER_PROSPECT_INTENT.test(message) });
   };
 
   useEffect(() => {

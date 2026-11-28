@@ -6,10 +6,13 @@ This branch adds a zero-credit CSV prospect source to the foundation in PR #6. I
 
 1. Create a campaign with the business context and target region in Prospecting.
 2. Select a UTF-8 CSV with `firstName,lastName,companyName,email,phone,region` headers. `industry,jobTitle,website` are optional.
+   A downloadable template is available on the campaign page.
 3. Preview accepted and rejected rows. The preview token is bound to the tenant, employee, campaign, file hash, and a 10-minute expiry. Preview writes no candidate records.
 4. Confirm import. The server limits files to 256 KB and 200 rows, checks campaign capacity under a campaign row lock, and writes a run and candidates in one transaction. Retrying the same idempotency key returns the same run.
 5. Review candidates individually or in batches of up to 50. The server flags exact lead, contact, and client matches in this tenant. An owner or admin can reopen a rejected/duplicate review with a reason.
 6. Create a CRM lead from an approved candidate after an explicit UI confirmation. The server checks duplicates again and links the candidate to the new lead inside the lead creation transaction. Repeating the action returns the existing lead.
+
+The Zodo AI Agent recognizes an import request, checks its own view grant plus import permissions, and links the user to the CSV preview and confirmation flow. The chat endpoint does not accept file attachments.
 
 ## Access and audit
 

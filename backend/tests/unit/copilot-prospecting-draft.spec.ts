@@ -96,7 +96,15 @@ test('import request guides permitted user to confirmed CSV flow', async () => {
   const allowed = request('tenant-a', [PERMISSIONS.AUTOMATION_RUN, PERMISSIONS.LEADS_IMPORT]);
   const response = await copilotProspectingDraftService.tryHandle(allowed, 'Import prospects from CSV');
   expect(response?.answer).toContain('/ai/prospecting');
-  expect(response?.answer).toContain('confirm');
+  expect(response?.answer.toLowerCase()).toContain('confirm');
   expect(db.prospectingCampaign.upsert).not.toHaveBeenCalled();
   await expect(copilotProspectingDraftService.tryHandle(request('tenant-a', [PERMISSIONS.AUTOMATION_RUN]), 'Import prospects from CSV')).rejects.toMatchObject({ statusCode: 403 });
+});
+test('discovery request guides authorized user to People Search review', async () => {
+  const allowed = request('tenant-a', [PERMISSIONS.AUTOMATION_RUN, PERMISSIONS.LEADS_IMPORT]);
+  const response = await copilotProspectingDraftService.tryHandle(allowed, 'Find prospects for my campaign');
+  expect(response?.answer).toContain('People Search');
+  expect(response?.answer.toLowerCase()).toContain('confirm');
+  expect(db.prospectingCampaign.upsert).not.toHaveBeenCalled();
+  await expect(copilotProspectingDraftService.tryHandle(request('tenant-a', [PERMISSIONS.AUTOMATION_RUN]), 'Find prospects')).rejects.toMatchObject({ statusCode: 403 });
 });

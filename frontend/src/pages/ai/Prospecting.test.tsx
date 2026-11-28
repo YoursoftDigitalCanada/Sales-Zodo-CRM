@@ -24,11 +24,26 @@ describe("Prospecting foundation", () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
   async function render() { await act(async () => root.render(<ProspectingPage />)); }
-  it("shows disabled discovery and no automatic send action", async () => {
+  it("shows that discovery needs a key and never offers automatic send", async () => {
     await render();
-    expect(container.textContent).toContain("Prospect discovery and email sending: Disabled");
-    expect(container.textContent).not.toContain("Start discovery");
+    expect(container.textContent).toContain("People discovery: Configure a People Search key");
     expect(container.textContent).not.toContain("Send outreach");
+  });
+  it("previews discovered people before adding them to the review queue", async () => {
+    const campaign = { id: "3990eab8-3e50-4632-9341-28115e8bf434", name: "Ontario roofing", status: "DRAFT", criteria: { regions: ["Ontario"], jobTitles: ["Owner"], industries: [] }, maxCandidates: 20, maxPaidLookups: 0, maxCredits: 0 };
+    const preview = { query: { region: "Ontario", titles: ["Owner"], industries: [], page: 1 }, results: [{ id: "person123", firstName: "Ada", lastName: "Lovelace", company: "Acme", title: "Owner", region: "Ontario", industry: "", website: "" }], capacityLeft: 20, costCredits: 0, previewToken: "token" };
+    api.get.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/status")
+      ? { contextReady: true, providerConfigured: true, providerType: "apollo", discoveryEnabled: true }
+      : url.endsWith("/candidates") ? { candidates: [], nextCursor: null }
+      : url.endsWith(`/campaigns/${campaign.id}`) ? campaign : [campaign] } }));
+    api.post.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/preview") ? preview : { id: "run-a" } } }));
+    await render();
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent?.includes("Ontario roofing"))!.click());
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Preview people")!.click());
+    expect(api.post).toHaveBeenCalledWith(`/prospecting/campaigns/${campaign.id}/discovery/preview`, preview.query);
+    expect(container.textContent).toContain("Ada Lovelace");
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Confirm to review queue")!.click());
+    expect(api.post).toHaveBeenCalledWith(`/prospecting/campaigns/${campaign.id}/discovery/confirm`, expect.objectContaining({ previewToken: "token", results: preview.results }));
   });
   it("hides provider, draft, and review controls from a viewer", async () => {
     access.canPerformAction.mockImplementation((_module: string, action: string) => action === "view");

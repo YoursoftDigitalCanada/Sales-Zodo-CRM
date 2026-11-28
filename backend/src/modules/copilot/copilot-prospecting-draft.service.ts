@@ -14,6 +14,7 @@ type Step = 'name' | 'region' | 'count' | 'credits' | 'confirm';
 type Draft = { kind: 'prospecting_draft'; nonce: string; createdAt: number; nextField: Step; values: { name?: string; region?: string; count?: number; credits?: number } };
 const intent = /\b(?:create|start|set up|plan)\b.*\b(?:prospect(?:ing)?|outreach)\s+campaign\b/i;
 const importIntent = /\b(?:import|upload)\b.*\b(?:prospects?|csv)\b/i;
+const discoveryIntent = /\b(?:find|discover|search)\b.*\b(?:prospects?|leads?|people)\b/i;
 const yes = /^(yes|confirm|save|save draft)$/i;
 const cancel = /^(no|cancel|stop)$/i;
 const questions: Record<Exclude<Step, 'confirm'>, string> = {
@@ -37,7 +38,7 @@ class CopilotProspectingDraftService {
     const employeeId = req.employee!.id;
     const state = await copilotSessionService.getState(tenantId, employeeId);
     const pending = state.pendingAction as Draft | undefined;
-    if (importIntent.test(message) && pending?.kind !== 'prospecting_draft') {
+    if ((importIntent.test(message) || discoveryIntent.test(message)) && pending?.kind !== 'prospecting_draft') {
       if (state.pendingAction) return answer('Finish or cancel your current draft first.');
       const admin = Boolean(req.employee?.role?.isSystemRole && ['Owner', 'Admin'].includes(req.employee.role.name));
       const modules = (req.tenant?.settings as { enabledModules?: unknown } | undefined)?.enabledModules;
@@ -45,7 +46,9 @@ class CopilotProspectingDraftService {
         (!admin && (!hasPermissionWithAliases(req.permissions || [], PERMISSIONS.AUTOMATION_RUN) || !hasPermissionWithAliases(req.permissions || [], PERMISSIONS.LEADS_IMPORT)))) {
         throw new ForbiddenError('Prospect import requires automation.run and leads.import', ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
       }
-      return answer('Open [Prospecting](/ai/prospecting), choose a campaign, upload a CSV, and preview it. I will not import candidates until you confirm there.');
+      return answer(discoveryIntent.test(message)
+        ? 'Open [Prospecting](/ai/prospecting), choose a campaign, and preview People Search results. Confirm there to add them to the review queue. Search results need verified contact details before they can become CRM leads.'
+        : 'Open [Prospecting](/ai/prospecting), choose a campaign, upload a CSV, and preview it. I will not import candidates until you confirm there.');
     }
     if (pending?.kind !== 'prospecting_draft' && !intent.test(message)) return null;
     requireProspectingAccess(req);

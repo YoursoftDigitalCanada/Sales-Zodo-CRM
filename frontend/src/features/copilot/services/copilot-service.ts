@@ -6,11 +6,17 @@ export interface CopilotContext {
     page?: string;
 }
 
-export interface CopilotWorkflow {
+export interface LeadCopilotWorkflow {
     kind: "lead_create";
     status: "pending" | "finished";
     nextField?: "fullName" | "email" | "phone" | "companyName" | "confirm" | null;
 }
+export interface ProspectingCopilotWorkflow {
+    kind: "prospecting_draft";
+    status: "pending" | "finished";
+    nextField?: "name" | "region" | "count" | "credits" | "confirm" | null;
+}
+export type CopilotWorkflow = LeadCopilotWorkflow | ProspectingCopilotWorkflow;
 
 export interface CopilotResponse {
     answer: string;

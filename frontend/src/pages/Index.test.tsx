@@ -4,15 +4,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Index from "./Index";
 
-const { fetchDashboardData, loadAllDeals, getNotifications, canAccessModule } = vi.hoisted(() => ({
+const { fetchDashboardData, loadAllDeals, loadAllDashboardLeads, getNotifications, canAccessModule } = vi.hoisted(() => ({
   fetchDashboardData: vi.fn(),
   loadAllDeals: vi.fn(),
+  loadAllDashboardLeads: vi.fn(),
   getNotifications: vi.fn(),
   canAccessModule: vi.fn(),
 }));
 
 vi.mock("@/features/dashboard", () => ({ fetchDashboardData }));
-vi.mock("./deal-list", () => ({ loadAllDeals }));
+vi.mock("./deal-list", () => ({ loadAllDeals, loadAllDashboardLeads }));
 vi.mock("@/features/notifications", () => ({ getNotifications, markAllAsRead: vi.fn() }));
 vi.mock("@/features/leads", () => ({ updateLeadStatus: vi.fn() }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -52,6 +53,7 @@ describe("Sales dashboard deal KPIs", () => {
     root = createRoot(container);
     fetchDashboardData.mockReset();
     loadAllDeals.mockReset();
+    loadAllDashboardLeads.mockReset().mockResolvedValue(null);
     getNotifications.mockReset().mockResolvedValue([]);
     canAccessModule.mockReset().mockReturnValue(true);
   });

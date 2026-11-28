@@ -79,6 +79,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'website-analytics': ['analytics'],
     'reports': ['reports'],
     'automation': ['automation'],
+    'prospecting': ['automation'],
 
     // Administration and account security
     'audit-logs': ['team'],

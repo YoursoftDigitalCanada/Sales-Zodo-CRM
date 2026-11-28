@@ -432,6 +432,13 @@ const navigationItems: NavigationItem[] = [
     permissionModule: "settings",
   },
   {
+    title: "Prospecting",
+    icon: Sparkles,
+    path: "/ai/prospecting",
+    featureId: "aiAssistant",
+    permissionModule: "automation",
+  },
+  {
     title: "Email Generator",
     icon: Zap,
     path: "/ai/email-generator",

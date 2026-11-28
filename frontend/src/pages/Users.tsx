@@ -2409,9 +2409,9 @@ export default function UsersPage() {
     }
 
     if (activityLogsResult.status === "fulfilled") {
-      setActivityLogs(activityLogsResult.value.items);
+      setActivityLogs(Array.isArray(activityLogsResult.value) ? activityLogsResult.value : activityLogsResult.value.items);
       setActivityPage(1);
-      setActivityHasMore(activityLogsResult.value.meta.hasNextPage);
+      setActivityHasMore(Array.isArray(activityLogsResult.value) ? false : activityLogsResult.value.meta.hasNextPage);
     } else {
       setActivityLogs([]);
     }

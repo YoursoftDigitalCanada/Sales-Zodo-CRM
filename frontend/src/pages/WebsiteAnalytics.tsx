@@ -590,7 +590,7 @@ export default function WebsiteAnalyticsPage() {
       toast({ title: "Website disabled", description: "Public tracking calls for this site will now be rejected." });
     },
   });
-  const permanentlyDeleteSiteMutation = useMutation({
+  const permanentlyDeleteSiteMutation = useMutation<void, Error, string>({
     mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", permanentlyDeleteWebsiteAnalyticsSite),
     onSuccess: async (_result, siteId) => {
       if (selectedSiteId === siteId) {

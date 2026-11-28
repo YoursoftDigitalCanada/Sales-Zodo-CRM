@@ -39,7 +39,7 @@ export async function getCalendarEvents(
     params?: Record<string, unknown>,
     surface: CalendarApiSurface = "calendar",
 ): Promise<CalendarEventEntity[]> {
-    const query = { limit: 200, ...params };
+    const query: Record<string, unknown> = { limit: 200, ...params };
     const response = await requestWithMeetingsFallback(surface, (path, usedFallback) =>
         api.get(path, {
             params: usedFallback && !query.eventType

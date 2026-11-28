@@ -704,6 +704,9 @@ model Tenant {
   employees                         Employee[]
   roles                             Role[]
   leads                             Lead[]
+  prospectingCampaigns              ProspectingCampaign[]
+  prospectingCandidates             ProspectingCandidate[]
+  prospectingProviderCredential      ProspectingProviderCredential?
   clients                           Client[]
   contacts                          Contact[]
   contactDeals                      ContactDeal[]
@@ -7301,4 +7304,56 @@ model DomainEventOutbox {
   @@index([tenantId, entityType, entityId])
   @@index([status, nextAttemptAt])
   @@index([status, processingStartedAt])
+}
+
+// Prospecting foundation: campaigns and a review queue. No discovery or sending.
+model ProspectingCampaign {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  status          String   @default("DRAFT")
+  ownerEmployeeId String
+  criteria        Json
+  contextSnapshot Json
+  maxCandidates   Int
+  maxPaidLookups  Int
+  maxCredits      Decimal  @db.Decimal(10, 1)
+  idempotencyKey  String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  candidates      ProspectingCandidate[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, createdAt])
+}
+
+model ProspectingCandidate {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  campaignId   String
+  campaign     ProspectingCampaign @relation(fields: [campaignId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  name         String
+  company      String
+  email        String?
+  reason       String
+  sourceUrl    String?
+  status       String   @default("PENDING")
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, campaignId, status])
+}
+
+model ProspectingProviderCredential {
+  tenantId        String   @id
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider        String
+  apiKeyEncrypted String   @db.Text
+  verifiedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }

@@ -25,6 +25,7 @@ import { copilotSessionService } from './copilot-session.service';
 import { logger } from '../../common/utils/logger';
 import { copilotCRMActionService } from './copilot-crm-action.service';
 import { copilotLeadCreateService } from './copilot-lead-create.service';
+import { copilotProspectingDraftService, requireProspectingAccess } from './copilot-prospecting-draft.service';
 
 // ── Request validation schema ───────────────────────────────────────────
 
@@ -68,16 +69,17 @@ class CopilotController {
 
             const access = copilotPermissionGuard.forRequest(req);
             // Creation needs its own grant, not a read grant for the current page.
-            const leadActionResponse = await copilotLeadCreateService.tryHandle(req, message, access);
-            if (!leadActionResponse) access.requireContext(context?.module, context?.page);
+            const prospectingResponse = await copilotProspectingDraftService.tryHandle(req, message);
+            const leadActionResponse = prospectingResponse ? null : await copilotLeadCreateService.tryHandle(req, message, access);
+            if (!leadActionResponse && !prospectingResponse) access.requireContext(context?.module, context?.page);
 
             // Do not hydrate unrelated CRM context while a form workflow is active.
-            const resolvedContext = leadActionResponse ? undefined : await contextResolverService.resolve(
+            const resolvedContext = leadActionResponse || prospectingResponse ? undefined : await contextResolverService.resolve(
                 tenantId, context?.module, context?.entityId, message, access, context?.page,
             );
 
             // Do not replay stored answers after their underlying data grants may have changed.
-            const actionResponse = leadActionResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
+            const actionResponse = prospectingResponse || leadActionResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
 
             // 3.5 Otherwise route to intelligence strategy + generate response
             const response = actionResponse || await copilotIntelligenceService.generateResponse(message, resolvedContext!);
@@ -104,13 +106,13 @@ class CopilotController {
             });
 
             // 5. Return structured response
-            const pendingLead = leadActionResponse
+            const pendingLead = leadActionResponse || prospectingResponse
                 ? (await copilotSessionService.getState(tenantId, employeeId)).pendingAction
                 : undefined;
-            const workflow = leadActionResponse ? {
-                kind: 'lead_create',
-                status: pendingLead?.kind === 'lead_create' ? 'pending' : 'finished',
-                nextField: pendingLead?.kind === 'lead_create' ? pendingLead.nextField : null,
+            const workflow = leadActionResponse || prospectingResponse ? {
+                kind: prospectingResponse ? 'prospecting_draft' : 'lead_create',
+                status: pendingLead?.kind === (prospectingResponse ? 'prospecting_draft' : 'lead_create') ? 'pending' : 'finished',
+                nextField: pendingLead?.nextField || null,
             } : null;
             sendSuccess(res, {
                 answer: response.answer,
@@ -132,12 +134,13 @@ class CopilotController {
     async getState(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const access = copilotPermissionGuard.forRequest(req);
-            access.require('leads', 'create');
             const state = await copilotSessionService.getState(access.tenantId, req.employee!.id);
             const pending = state.pendingAction;
+            if (pending?.kind === 'lead_create') access.require('leads', 'create');
+            if (pending?.kind === 'prospecting_draft') requireProspectingAccess(req);
             sendSuccess(res, {
-                workflow: pending?.kind === 'lead_create' ? {
-                    kind: 'lead_create',
+                workflow: pending?.kind === 'lead_create' || pending?.kind === 'prospecting_draft' ? {
+                    kind: pending.kind,
                     status: 'pending',
                     nextField: pending.nextField,
                 } : null,

@@ -160,7 +160,7 @@ router.post('/campaigns', requirePermission(PERMISSIONS.AUTOMATION_CREATE), asyn
 router.get('/campaigns/:id', requirePermission(PERMISSIONS.AUTOMATION_VIEW), async (req, res, next) => {
   try {
     const id = campaignId(req.params.id);
-    const campaign = await prisma.prospectingCampaign.findFirst({ where: { id, tenantId: req.context.tenantId }, include: { candidates: { orderBy: { createdAt: 'desc' }, take: 100 } } });
+    const campaign = await prisma.prospectingCampaign.findFirst({ where: { id, tenantId: req.context.tenantId } });
     if (!campaign) throw new NotFoundError('Campaign not found');
     sendSuccess(res, publicCampaign(campaign));
   } catch (error) { next(error); }

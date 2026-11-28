@@ -139,6 +139,7 @@ const RoofEstimatorPolygonEditor = lazy(() => import("./pages/RoofEstimatorPolyg
 const ConstructionEstimator = lazy(() => import("./pages/ConstructionEstimator"));
 const AISalesAssistantPage = lazy(() => import("./pages/ai/AISalesAssistant"));
 const BusinessAiContextPage = lazy(() => import("./pages/ai/BusinessAiContext"));
+const ProspectingPage = lazy(() => import("./pages/ai/Prospecting"));
 const AIEmailGeneratorPage = lazy(() => import("./pages/ai/AIEmailGenerator"));
 const AILeadScoringPage = lazy(() => import("./pages/ai/AILeadScoring"));
 const AIDealInsightsPage = lazy(() => import("./pages/ai/AIDealInsights"));
@@ -784,6 +785,7 @@ const AppRoutes = () => {
         <Route path="/mail" element={<AccessGuard featureId="letterbox" anyOf={EMAIL_ROUTE_PERMISSIONS}><LetterBoxPage /></AccessGuard>} />
         <Route path="/letterbox" element={<Navigate to="/mail" replace />} />
         <Route path="/ai/business-context" element={<AccessGuard featureId="aiAssistant" permissionModule="settings" action="view"><BusinessAiContextPage /></AccessGuard>} />
+        <Route path="/ai/prospecting" element={<AccessGuard featureId="aiAssistant" permissionModule="automation" action="view"><ProspectingPage /></AccessGuard>} />
         <Route path="/ai/sales-assistant" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><AISalesAssistantPage /></AccessGuard>} />
         <Route path="/ai/email-generator" element={<AccessGuard featureId="aiAssistant" permissionModule="email_generator" action="view"><AIEmailGeneratorPage /></AccessGuard>} />
         <Route path="/ai/lead-scoring" element={<AccessGuard featureId="aiAssistant" permissionModule="lead_scoring" action="view"><AILeadScoringPage /></AccessGuard>} />

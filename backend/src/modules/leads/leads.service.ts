@@ -19,7 +19,7 @@ import {
   ForbiddenError,
 } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
-import { Prisma, LeadStatus, LeadTemperature, LeadLifecycleStage, ClientType } from '@prisma/client';
+import { Prisma, LeadStatus, LeadTemperature, LeadLifecycleStage, ClientType, TaskStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
 import { prisma } from '../../config/database';
@@ -869,7 +869,7 @@ export class LeadsService {
         : data;
       let updated = await leadsRepository.update(id, tenantId, updateData as any, tx);
       if (previous.assignedToId !== updated.assignedToId) {
-        await this.syncLeadFollowUpTaskAssignee(tx, tenantId, [id], updated.assignedToId);
+        await this.transferLeadTasks(tx, tenantId, [{ leadId: id, previousAssigneeId: previous.assignedToId }], updated.assignedToId, actorEmployeeId);
       }
       if (previous.leadOwnerType !== updated.leadOwnerType ||
           previous.leadOwnerEmployeeId !== updated.leadOwnerEmployeeId) {
@@ -1296,8 +1296,10 @@ export class LeadsService {
     }
 
     const lead = await this.runSerializable(async (tx) => {
+      const previous = await leadsRepository.findById(id, tenantId, tx);
+      if (!previous) throw new NotFoundError('Lead not found', ErrorCodes.RESOURCE_NOT_FOUND);
       const updated = await leadsRepository.assign(id, tenantId, assignedToId, tx);
-      await this.syncLeadFollowUpTaskAssignee(tx, tenantId, [id], assignedToId);
+      await this.transferLeadTasks(tx, tenantId, [{ leadId: id, previousAssigneeId: previous.assignedToId }], assignedToId, actorEmployeeId);
       return updated;
     });
     const dto = toLeadResponseDto(lead);
@@ -1338,6 +1340,7 @@ export class LeadsService {
     tenantId: string,
     assignedToId: string,
     dataAccess?: DataAccessContext,
+    actorEmployeeId?: string,
   ): Promise<number> {
     const employeeExists = await leadsRepository.employeeExists(assignedToId, tenantId);
     if (!employeeExists) {
@@ -1346,8 +1349,12 @@ export class LeadsService {
 
     const accessibleLeadIds = await this.requireAccessibleBulkLeadIds(leadIds, tenantId, dataAccess);
     const result = await this.runSerializable(async (tx) => {
+      const previous = await tx.lead.findMany({
+        where: { tenantId, id: { in: accessibleLeadIds } },
+        select: { id: true, assignedToId: true },
+      });
       const updated = await leadsRepository.bulkAssign(accessibleLeadIds, tenantId, assignedToId, tx);
-      await this.syncLeadFollowUpTaskAssignee(tx, tenantId, accessibleLeadIds, assignedToId);
+      await this.transferLeadTasks(tx, tenantId, previous.map(lead => ({ leadId: lead.id, previousAssigneeId: lead.assignedToId })), assignedToId, actorEmployeeId);
       return updated;
     });
 
@@ -2209,25 +2216,41 @@ export class LeadsService {
     return changed;
   }
 
-  private async syncLeadFollowUpTaskAssignee(
+  private async transferLeadTasks(
     tx: Prisma.TransactionClient,
     tenantId: string,
-    leadIds: string[],
+    leads: Array<{ leadId: string; previousAssigneeId: string | null }>,
     assignedToId: string | null,
+    actorEmployeeId?: string,
   ): Promise<void> {
-    if (leadIds.length === 0) return;
-    await tx.task.updateMany({
-      where: {
+    for (const { leadId, previousAssigneeId } of leads) {
+      // An unowned lead has no former owner's work to transfer. Tasks explicitly
+      // assigned to another teammate remain with that teammate.
+      if (!previousAssigneeId || previousAssigneeId === assignedToId) continue;
+      const where = {
         tenantId,
-        leadId: { in: leadIds },
-        parentTaskId: null,
-        referenceDoctype: 'Lead',
-        referenceDocname: { in: leadIds },
-        title: { startsWith: 'Follow up new lead' },
-        status: { notIn: ['DONE', 'COMPLETED', 'CANCELLED'] },
-      },
-      data: { assignedToId },
-    });
+        leadId,
+        assignedToId: previousAssigneeId,
+        status: { notIn: [TaskStatus.DONE, TaskStatus.COMPLETED, TaskStatus.CANCELLED] },
+      };
+      const tasks = await tx.task.findMany({ where, select: { id: true, status: true } });
+      if (tasks.length === 0) continue;
+      await tx.task.updateMany({
+        where: { ...where, id: { in: tasks.map(task => task.id) } },
+        data: { assignedToId },
+      });
+      await tx.leadActivity.create({ data: {
+        leadId,
+        type: 'TASK_HANDOFF',
+        title: `${tasks.length} open task${tasks.length === 1 ? '' : 's'} transferred`,
+        metadata: {
+          previousAssigneeId,
+          newAssigneeId: assignedToId,
+          actorEmployeeId: actorEmployeeId || null,
+          tasks: tasks.map(task => ({ id: task.id, status: task.status })),
+        },
+      } });
+    }
   }
 
   private async runSerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

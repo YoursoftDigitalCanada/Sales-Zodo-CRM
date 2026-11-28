@@ -12,12 +12,18 @@ import { askCopilot, getCopilotState, type CopilotWorkflow } from "@/features/co
 import { getProjects } from "@/features/projects/services/projects-service";
 
 const LEAD_CREATE_INTENT = /\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i;
-const LEAD_QUESTIONS: Record<NonNullable<CopilotWorkflow["nextField"]>, string> = {
+const PROSPECT_INTENT = /\b(?:create|start|set up|plan)\b.*\b(?:prospect(?:ing)?|outreach)\s+campaign\b/i;
+const LEAD_QUESTIONS: Record<"fullName" | "email" | "phone" | "companyName" | "confirm", string> = {
   fullName: "What is the lead's full name?",
   email: "What is their work email?",
   phone: "What is their phone number?",
   companyName: "What is the company name?",
   confirm: "Review the draft and reply yes to create it, or cancel.",
+};
+const PROSPECT_QUESTIONS: Record<"name" | "region" | "count" | "credits" | "confirm", string> = {
+  name: "What should this prospecting campaign be called?", region: "Which region should we target?",
+  count: "What is the maximum number of candidates?", credits: "What is the maximum provider credit budget?",
+  confirm: "Review the draft and reply yes to save it, or cancel.",
 };
 
 const PROMPTS = [
@@ -26,12 +32,13 @@ const PROMPTS = [
   "Which reps have overdue tasks?",
   "Show high-value deals without next task",
   "Which subscriptions renew this month?",
+  "Create prospecting campaign",
 ];
 
 interface AssistantRequest {
   message: string;
   deal?: { id: string; label: string } | null;
-  leadWorkflow: boolean;
+  actionWorkflow: boolean;
 }
 
 export default function AISalesAssistantPage() {
@@ -40,6 +47,7 @@ export default function AISalesAssistantPage() {
   const [contextDeal, setContextDeal] = useState<{ id: string; label: string } | null>(null);
   const [contextError, setContextError] = useState("");
   const [leadWorkflowActive, setLeadWorkflowActive] = useState(false);
+  const [prospectWorkflowActive, setProspectWorkflowActive] = useState(false);
   const workflowQuery = useQuery({ queryKey: ["ai-sales-assistant", "workflow"], queryFn: getCopilotState, retry: false });
   const handledContextRef = useRef("");
   const targetType = String(searchParams.get("targetType") || "").trim().toLowerCase();
@@ -59,22 +67,29 @@ export default function AISalesAssistantPage() {
   ]);
   useEffect(() => {
     if (!workflowQuery.data?.workflow || workflowQuery.data.workflow.status !== "pending") return;
-    setLeadWorkflowActive(true);
+    setLeadWorkflowActive(workflowQuery.data.workflow.kind === "lead_create");
+    setProspectWorkflowActive(workflowQuery.data.workflow.kind === "prospecting_draft");
     const next = workflowQuery.data.workflow.nextField;
+    const question = workflowQuery.data.workflow.kind === "lead_create"
+      ? next && LEAD_QUESTIONS[next as keyof typeof LEAD_QUESTIONS]
+      : next && PROSPECT_QUESTIONS[next as keyof typeof PROSPECT_QUESTIONS];
     setMessages((items) => [...items, {
       role: "assistant",
-      text: next ? "Your lead draft is still open. " + LEAD_QUESTIONS[next] : "Your lead draft is still open. Continue or say cancel.",
+      text: question ? "Your draft is still open. " + question : "Your draft is still open. Continue or say cancel.",
     }]);
   }, [workflowQuery.data]);
 
   const askMutation = useMutation({
-    mutationFn: ({ message, deal, leadWorkflow }: AssistantRequest) =>
-      leadWorkflow
+    mutationFn: ({ message, deal, actionWorkflow }: AssistantRequest) =>
+      actionWorkflow
         ? askCopilot(message, { module: "general", page: "/ai/sales-assistant" })
         : askSalesAI(message, deal ? { dealId: deal.id } : undefined),
     onSuccess: (data) => {
       if ("workflow" in data && data.workflow?.kind === "lead_create") {
         setLeadWorkflowActive(data.workflow.status === "pending");
+      }
+      if ("workflow" in data && data.workflow?.kind === "prospecting_draft") {
+        setProspectWorkflowActive(data.workflow.status === "pending");
       }
       setMessages((items) => [...items, { role: "assistant", text: data.answer, records: "records" in data ? data.records || [] : [], aiAvailable: "aiAvailable" in data ? data.aiAvailable : undefined }]);
       setInput("");
@@ -86,7 +101,7 @@ export default function AISalesAssistantPage() {
   const send = (message = input, includeDealContext = true) => {
     if (!message.trim()) return;
     setMessages((items) => [...items, { role: "user", text: message }]);
-    askMutation.mutate({ message, deal: includeDealContext ? contextDeal : null, leadWorkflow: leadWorkflowActive || LEAD_CREATE_INTENT.test(message) });
+    askMutation.mutate({ message, deal: includeDealContext ? contextDeal : null, actionWorkflow: leadWorkflowActive || prospectWorkflowActive || LEAD_CREATE_INTENT.test(message) || PROSPECT_INTENT.test(message) });
   };
 
   useEffect(() => {

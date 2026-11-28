@@ -18,6 +18,7 @@ import { TaskStatus } from '@prisma/client';
 import { eventBus } from '../../common/events/event-bus';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { DataAccessContext } from '../../common/access/data-access';
+import { prisma } from '../../config/database';
 
 export class TasksService {
     private normalizeReference(data: CreateTaskDto | UpdateTaskDto): CreateTaskDto | UpdateTaskDto {
@@ -218,6 +219,28 @@ export class TasksService {
                 taskTitle: (task as any)?.title || '',
                 completedByUserId: actorUserId || '',
             });
+            if ((task as any).leadId) {
+                const actor = actorUserId
+                    ? await prisma.user.findUnique({
+                        where: { id: actorUserId },
+                        select: { firstName: true, lastName: true },
+                    })
+                    : null;
+                const actorName = actor
+                    ? `${actor.firstName} ${actor.lastName}`.trim()
+                    : 'Unknown user';
+                await prisma.leadActivity.create({ data: {
+                    leadId: (task as any).leadId,
+                    type: 'TASK_COMPLETED',
+                    title: `Task completed by ${actorName}`,
+                    description: (task as any).title || undefined,
+                    metadata: {
+                        taskId: id,
+                        completedByUserId: actorUserId || null,
+                        completedAt: (task as any).completedAt || new Date(),
+                    },
+                } });
+            }
         }
 
         activityLogger.log({

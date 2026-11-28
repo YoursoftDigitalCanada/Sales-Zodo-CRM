@@ -217,6 +217,7 @@ export class LeadsManager {
       tenantId,
       assignedToId,
       req.dataAccess,
+      assignerEmployeeId,
     );
 
     // Notify assignee

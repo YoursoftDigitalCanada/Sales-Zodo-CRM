@@ -100,7 +100,7 @@ export class LeadsService {
     data: CreateLeadDto,
     createdById?: string,
     requestMetadata?: LeadSourceRequestMetadata,
-    options?: { skipDuplicateCheck?: boolean }
+    options?: { skipDuplicateCheck?: boolean; onCreated?: (tx: Prisma.TransactionClient, lead: any) => Promise<void> }
   ): Promise<LeadResponseDto> {
     data = stripLegacyLeadFields(data);
 
@@ -245,6 +245,7 @@ export class LeadsService {
         leadNumber: created.leadNumber || undefined,
       }, { entityType: 'Lead', entityId: created.id, dedupeKey: `lead.created:${created.id}` });
       preparedRecords = await this.ensureLeadSalesRecords(tenantId, created, createdById, { logPreparation: false, tx });
+      await options?.onCreated?.(tx, created);
     });
     if (preparedRecords) {
       await this.logLeadSalesPreparation(tenantId, lead as any, createdById, preparedRecords);

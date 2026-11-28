@@ -32,7 +32,7 @@ export class LeadsManager {
     tenantId: string,
     data: CreateLeadDto,
     createdById: string,
-    options?: { skipDuplicateCheck?: boolean }
+    options?: { skipDuplicateCheck?: boolean; onCreated?: (tx: import('@prisma/client').Prisma.TransactionClient, lead: any) => Promise<void> }
   ): Promise<LeadResponseDto> {
     const sourceMetadata = this.buildLeadSourceMetadata(req, data);
     const lead = await leadsService.create(tenantId, data, createdById, sourceMetadata, options);

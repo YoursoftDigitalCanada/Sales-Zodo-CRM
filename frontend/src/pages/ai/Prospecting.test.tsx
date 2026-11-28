@@ -46,4 +46,26 @@ describe("Prospecting foundation", () => {
     expect(api.post).toHaveBeenCalledWith("/prospecting/campaigns", expect.objectContaining({ maxCredits: 20, maxPaidLookups: 0 }));
     expect(api.post).toHaveBeenCalledTimes(1);
   });
+  it("previews a CSV before confirmation and sends no provider request", async () => {
+    const campaign = { id: "3990eab8-3e50-4632-9341-28115e8bf434", name: "Ontario roofing", status: "DRAFT", criteria: { regions: ["Ontario"] }, maxCandidates: 20, maxPaidLookups: 0, maxCredits: 0 };
+    api.get.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/status")
+      ? { contextReady: true, providerConfigured: false, providerVerified: false }
+      : url.endsWith("/candidates") ? { candidates: [], nextCursor: null }
+      : url.endsWith(`/campaigns/${campaign.id}`) ? campaign : [campaign] } }));
+    api.post.mockImplementation(async (url: string) => ({ data: { data: url.endsWith("/preview")
+      ? { acceptedCount: 1, rejectedCount: 0, capacityLeft: 20, previewToken: "token", errors: [] }
+      : { id: "run-a", acceptedCount: 1 } } }));
+    await render();
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent?.includes("Ontario roofing"))!.click());
+    const fileInput = container.querySelector("#prospect-csv") as HTMLInputElement;
+    const file = new File(["firstName,lastName,companyName,email,phone,region\nAda,Lovelace,Acme,ada@example.com,4165551212,Ontario"], "prospects.csv", { type: "text/csv" });
+    await act(async () => { Object.defineProperty(fileInput, "files", { value: [file], configurable: true }); fileInput.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Preview CSV")!.click());
+    expect(api.post).toHaveBeenCalledWith(`/prospecting/campaigns/${campaign.id}/imports/preview`, expect.any(FormData));
+    expect(container.textContent).toContain("1 eligible");
+    expect(api.post).toHaveBeenCalledTimes(1);
+    await act(async () => [...container.querySelectorAll("button")].find(button => button.textContent === "Confirm import")!.click());
+    expect(api.post).toHaveBeenCalledWith(`/prospecting/campaigns/${campaign.id}/imports`, expect.any(FormData));
+    expect(api.post).toHaveBeenCalledTimes(2);
+  });
 });

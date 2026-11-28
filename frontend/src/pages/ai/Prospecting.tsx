@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-type Candidate = { id: string; name: string; company: string; reason: string; status: string };
+type Candidate = { id: string; name: string; company: string; email?: string; phone?: string; reason: string; status: string; duplicateLeadId?: string; duplicateEntityType?: string; duplicateEntityId?: string; createdLeadId?: string };
 type Campaign = { id: string; name: string; status: string; criteria?: { regions?: string[]; industries?: string[]; jobTitles?: string[]; exclusions?: string[] }; maxCandidates: number; maxPaidLookups: number; maxCredits: number; candidates?: Candidate[] };
 type Status = { contextReady: boolean; providerConfigured: boolean; providerVerified: boolean; discoveryEnabled: boolean; sendingEnabled: boolean };
 const unwrap = (response: { data: { data?: unknown } }) => response.data?.data ?? response.data;
@@ -27,11 +27,20 @@ export default function ProspectingPage() {
   const [providerKey, setProviderKey] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<{ acceptedCount: number; rejectedCount: number; capacityLeft: number; previewToken: string; errors: { row: number; reason: string }[] } | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [reviewSelection, setReviewSelection] = useState<string[]>([]);
   const pendingCreateKey = useRef<{ signature: string; key: string } | null>(null);
+  const pendingImportKey = useRef<string | null>(null);
   const canCreate = canPerformAction("automation", "create");
   const canUpdate = canPerformAction("automation", "update");
   const canManageProvider = canPerformAction("settings", "update");
   const canReview = canPerformAction("leads", "import");
+  const canSeeCandidates = canPerformAction("leads", "view");
+  const canRun = canPerformAction("automation", "run") && canReview;
+  const canCreateLead = canPerformAction("leads", "create") && canReview;
   const load = async () => {
     try {
       const [state, list] = await Promise.all([api.get("/prospecting/status"), api.get("/prospecting/campaigns")]);
@@ -70,7 +79,7 @@ export default function ProspectingPage() {
     finally { setBusy(false); }
   };
   const open = async (id: string) => {
-    try { const campaign = unwrap(await api.get(`/prospecting/campaigns/${id}`)) as Campaign; setSelected(campaign); setName(campaign.name); setRegions((campaign.criteria?.regions || []).join("\n")); setIndustries((campaign.criteria?.industries || []).join("\n")); setJobTitles((campaign.criteria?.jobTitles || []).join("\n")); setExclusions((campaign.criteria?.exclusions || []).join("\n")); setMaxCandidates(campaign.maxCandidates); setMaxPaidLookups(campaign.maxPaidLookups); setMaxCredits(campaign.maxCredits); setError(""); }
+    try { const campaign = unwrap(await api.get(`/prospecting/campaigns/${id}`)) as Campaign; setSelected(campaign); setName(campaign.name); setRegions((campaign.criteria?.regions || []).join("\n")); setIndustries((campaign.criteria?.industries || []).join("\n")); setJobTitles((campaign.criteria?.jobTitles || []).join("\n")); setExclusions((campaign.criteria?.exclusions || []).join("\n")); setMaxCandidates(campaign.maxCandidates); setMaxPaidLookups(campaign.maxPaidLookups); setMaxCredits(campaign.maxCredits); setPreview(null); setCsvFile(null); setReviewSelection([]); pendingImportKey.current = null; const page = canSeeCandidates ? unwrap(await api.get(`/prospecting/campaigns/${id}/candidates`)) as { candidates: Candidate[]; nextCursor: string | null } : { candidates: [], nextCursor: null }; setCandidates(page.candidates); setNextCursor(page.nextCursor); setError(""); }
     catch { setError("Could not load this campaign."); }
   };
   const saveChanges = async () => {
@@ -85,13 +94,53 @@ export default function ProspectingPage() {
     try { await api.post(`/prospecting/campaigns/${selected.id}/candidates/${candidateId}/review`, { status: reviewStatus }); await open(selected.id); }
     catch { setError("Candidate could not be reviewed. It may have been reviewed already."); }
   };
+  const previewCsv = async () => {
+    if (!selected || !csvFile) return;
+    setBusy(true); setError("");
+    try { const form = new FormData(); form.append("file", csvFile); setPreview(unwrap(await api.post(`/prospecting/campaigns/${selected.id}/imports/preview`, form)) as typeof preview); }
+    catch { setError("CSV preview failed. Use firstName,lastName,companyName,email,phone,region headers and check campaign targeting."); }
+    finally { setBusy(false); }
+  };
+  const importCsv = async () => {
+    if (!selected || !csvFile || !preview) return;
+    setBusy(true); setError("");
+    try { const form = new FormData(); form.append("file", csvFile); form.append("previewToken", preview.previewToken); pendingImportKey.current ||= crypto.randomUUID(); form.append("idempotencyKey", pendingImportKey.current); await api.post(`/prospecting/campaigns/${selected.id}/imports`, form); pendingImportKey.current = null; await open(selected.id); }
+    catch { setError("Import failed. Check campaign capacity, CSV rows, and permissions. Preview the file again before retrying."); }
+    finally { setBusy(false); }
+  };
+  const createLead = async (candidateId: string) => {
+    if (!selected) return;
+    if (!window.confirm("Create a CRM lead from this approved candidate? The CRM will check for duplicates again.")) return;
+    setBusy(true); setError("");
+    try { const result = unwrap(await api.post(`/prospecting/campaigns/${selected.id}/candidates/${candidateId}/create-lead`)) as { leadId: string }; await open(selected.id); window.location.assign(`/leads/${result.leadId}`); }
+    catch { setError("Lead was not created. Check the candidate's details and possible CRM duplicates."); }
+    finally { setBusy(false); }
+  };
+  const moreCandidates = async () => {
+    if (!selected || !nextCursor) return;
+    try { const page = unwrap(await api.get(`/prospecting/campaigns/${selected.id}/candidates?cursor=${nextCursor}`)) as { candidates: Candidate[]; nextCursor: string | null }; setCandidates(current => [...current, ...page.candidates]); setNextCursor(page.nextCursor); }
+    catch { setError("Could not load more candidates."); }
+  };
+  const batchReview = async (reviewStatus: "APPROVED" | "REJECTED" | "DUPLICATE") => {
+    if (!selected || !reviewSelection.length) return;
+    setBusy(true); setError("");
+    try { const response = unwrap(await api.post(`/prospecting/campaigns/${selected.id}/candidates/batch-review`, { candidateIds: reviewSelection, status: reviewStatus })) as { results: { reviewed: boolean }[] }; await open(selected.id); const skipped = response.results.filter(item => !item.reviewed).length; if (skipped) setError(`${skipped} candidates were already reviewed or unavailable.`); }
+    catch { setError("Batch review failed. Reload the campaign and try again."); }
+    finally { setBusy(false); }
+  };
+  const downloadTemplate = () => {
+    const blob = new Blob(["firstName,lastName,companyName,email,phone,region,industry,jobTitle,website\n"], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = "zodo-prospects-template.csv"; link.click();
+    URL.revokeObjectURL(url);
+  };
   const archive = async () => {
     if (!selected) return;
     try { await api.post(`/prospecting/campaigns/${selected.id}/archive`); setSelected(null); await load(); }
     catch { setError("Could not archive this campaign draft."); }
   };
   return <main className="page-shell mx-auto max-w-5xl space-y-6 p-6">
-    <header><h1 className="text-2xl font-semibold">Prospecting</h1><p className="text-muted-foreground">Configure prospect searches and save campaigns for review.</p></header>
+    <header><h1 className="text-2xl font-semibold">Prospecting</h1><p className="text-muted-foreground">Import and review prospects before creating CRM leads.</p></header>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     <section className="rounded-lg border bg-card p-4 space-y-2">
       <h2 className="font-semibold">Foundation status</h2>
@@ -121,8 +170,10 @@ export default function ProspectingPage() {
     <section className="rounded-lg border bg-card p-4 space-y-3"><h2 className="font-semibold">Campaign drafts</h2>
       {campaigns.length === 0 ? <p className="text-muted-foreground">No campaigns yet.</p> : campaigns.map(campaign => <Button key={campaign.id} variant="outline" className="mr-2" onClick={() => open(campaign.id)}>{campaign.name} · {campaign.status}</Button>)}
     </section>
-    {selected && <section className="rounded-lg border bg-card p-4 space-y-3"><h2 className="font-semibold">{selected.name}</h2><p>Budget: up to {selected.maxCandidates} candidates, {selected.maxPaidLookups} email lookups, and {selected.maxCredits} provider credits. Nothing has been spent.</p>{selected.status === "DRAFT" && canUpdate && <Button variant="outline" onClick={archive}>Archive draft</Button>}
-      {selected.candidates?.length ? selected.candidates.map(candidate => <div key={candidate.id} className="border-t py-3"><strong>{candidate.name} · {candidate.company}</strong><p>{candidate.reason}</p><p>Status: {candidate.status}</p>{canReview && candidate.status === "PENDING" && <div className="flex gap-2"><Button variant="outline" onClick={() => review(candidate.id, "APPROVED")}>Approve for future import</Button><Button variant="outline" onClick={() => review(candidate.id, "REJECTED")}>Reject</Button><Button variant="outline" onClick={() => review(candidate.id, "DUPLICATE")}>Mark duplicate</Button></div>}</div>) : <p className="text-muted-foreground">No candidates yet. Discovery is disabled in this release.</p>}
+    {selected && <section className="rounded-lg border bg-card p-4 space-y-3"><h2 className="font-semibold">{selected.name}</h2><p>Budget: up to {selected.maxCandidates} candidates. CSV import costs 0 provider credits; paid lookups and sending are disabled.</p>{selected.status === "DRAFT" && canUpdate && <Button variant="outline" onClick={archive}>Archive draft</Button>}
+      {selected.status === "DRAFT" && canRun && <div className="space-y-2 border-t pt-3"><Label htmlFor="prospect-csv">Import prospects from CSV</Label><p className="text-sm text-muted-foreground">Required headers: firstName,lastName,companyName,email,phone,region. Optional: industry,jobTitle,website.</p><Button variant="outline" onClick={downloadTemplate}>Download CSV template</Button><Input id="prospect-csv" type="file" accept=".csv,text/csv" onChange={event => { setCsvFile(event.target.files?.[0] || null); setPreview(null); pendingImportKey.current = null; }} /><Button variant="outline" disabled={busy || !csvFile} onClick={previewCsv}>Preview CSV</Button>{preview && <div><p>{preview.acceptedCount} eligible, {preview.rejectedCount} skipped. {preview.capacityLeft} campaign places available. Cost: 0 credits.</p>{preview.errors.map(item => <p key={item.row} className="text-sm">Row {item.row}: {item.reason}</p>)}<Button disabled={busy || preview.acceptedCount === 0 || preview.acceptedCount > preview.capacityLeft} onClick={importCsv}>Confirm import</Button></div>}</div>}
+      {reviewSelection.length > 0 && <div className="flex flex-wrap gap-2"><p>{reviewSelection.length} selected (maximum 50)</p><Button variant="outline" disabled={busy} onClick={() => batchReview("APPROVED")}>Approve selected</Button><Button variant="outline" disabled={busy} onClick={() => batchReview("REJECTED")}>Reject selected</Button><Button variant="outline" disabled={busy} onClick={() => batchReview("DUPLICATE")}>Mark selected duplicate</Button></div>}
+      {candidates.length ? candidates.map(candidate => <div key={candidate.id} className="border-t py-3"><strong>{candidate.name} · {candidate.company}</strong><p>{candidate.email} {candidate.phone}</p><p>{candidate.reason}</p><p>Status: {candidate.status}{candidate.duplicateEntityId ? ` · Possible duplicate ${candidate.duplicateEntityType} ${candidate.duplicateEntityId}` : ""}</p>{candidate.createdLeadId && <a className="text-primary underline" href={`/leads/${candidate.createdLeadId}`}>Open CRM lead</a>}{canReview && candidate.status === "PENDING" && <div className="flex gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={reviewSelection.includes(candidate.id)} onChange={event => setReviewSelection(current => event.target.checked ? current.length < 50 ? [...current, candidate.id] : current : current.filter(id => id !== candidate.id))} />Select</label><Button variant="outline" onClick={() => review(candidate.id, "APPROVED")}>Approve candidate</Button><Button variant="outline" onClick={() => review(candidate.id, "REJECTED")}>Reject</Button><Button variant="outline" onClick={() => review(candidate.id, "DUPLICATE")}>Mark duplicate</Button></div>}{canCreateLead && candidate.status === "APPROVED" && !candidate.createdLeadId && <Button disabled={busy} onClick={() => createLead(candidate.id)}>Create CRM lead</Button>}</div>) : <p className="text-muted-foreground">{canSeeCandidates ? "No candidates yet. Import a CSV to start review." : "Lead view permission is required to see candidates."}</p>}{nextCursor && <Button variant="outline" onClick={moreCandidates}>Load more</Button>}
     </section>}
   </main>;
 }

@@ -92,3 +92,11 @@ test('missing business context blocks confirmation', async () => {
   expect((await copilotProspectingDraftService.tryHandle(request(), 'yes'))?.answer).toContain('Complete your business context');
   expect(db.prospectingCampaign.upsert).not.toHaveBeenCalled();
 });
+test('import request guides permitted user to confirmed CSV flow', async () => {
+  const allowed = request('tenant-a', [PERMISSIONS.AUTOMATION_RUN, PERMISSIONS.LEADS_IMPORT]);
+  const response = await copilotProspectingDraftService.tryHandle(allowed, 'Import prospects from CSV');
+  expect(response?.answer).toContain('/ai/prospecting');
+  expect(response?.answer).toContain('confirm');
+  expect(db.prospectingCampaign.upsert).not.toHaveBeenCalled();
+  await expect(copilotProspectingDraftService.tryHandle(request('tenant-a', [PERMISSIONS.AUTOMATION_RUN]), 'Import prospects from CSV')).rejects.toMatchObject({ statusCode: 403 });
+});

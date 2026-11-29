@@ -31,6 +31,12 @@ jobs:
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
           ln -sfn "$APP/backend/.env" "$RELEASE/backend/.env"
+          for file in "$APP/.env" "$APP/backend/.env"; do
+            printf 'ENV_FILE %s: ' "$file"
+            ls -l "$file" | sed -E 's/.* (\/var\/www\/.*)/\1/'
+            sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$file" | grep -E '^(DATABASE_URL|JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|SMTP_)' || true
+          done
+          pm2 jlist | "$NODE" -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="sales-zodo-crm-api");for(const k of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET","SMTP_USER","SMTP_HOST"])console.log(`PM2 ${k}: ${Boolean(p?.pm2_env?.[k])}`)})'
           pm2 jlist | "$NODE" -e '
             let input = "";
             process.stdin.on("data", chunk => input += chunk);

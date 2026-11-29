@@ -60,7 +60,8 @@ class CopilotLeadCreateService {
             return this.collect(tenantId, employeeId, pending, message);
         }
 
-        if (!/\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i.test(message)) return null;
+        if (/\b(?:don't|do not|never|without)\b/i.test(message)
+            || !/\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i.test(message)) return null;
         access.require('leads', 'create');
         const draft: PendingLeadCreate = {
             kind: 'lead_create', nonce: randomUUID(), createdAt: Date.now(),

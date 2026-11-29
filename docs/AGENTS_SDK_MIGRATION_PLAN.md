@@ -53,6 +53,8 @@ The agent may autonomously perform authorized *reads, bounded discovery, summari
 - Port existing lead-create and task workflows as typed SDK tools. Collect missing fields one question at a time; return structured preview; persist approval state; recheck authorization on resume; invoke existing managers.
 - Test cancellation, expiry, double confirmation, duplicate lead, invalid phone/email, changed role, changed record owner, stale state, and partial failure.
 
+The first lead-action slice routes a create intent through the SDK's `begin_lead_create` tool. The tool cannot save a record: the CRM's existing lead dialogue gathers the fields one at a time and owns duplicate review, confirmation, and the final permission-checked write. SDK failure falls back to that same dialogue. Task actions and other CRM writes remain later gates.
+
 ### 3. Remaining CRM parity
 
 - Port account/contact, deal, meeting, proposal, contract, invoice, payment, subscription, and knowledge capabilities gate by gate from `AI_AGENT_MILESTONES.md`.

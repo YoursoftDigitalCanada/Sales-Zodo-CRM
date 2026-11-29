@@ -30,7 +30,7 @@ jobs:
           test -L "$BACKEND" && test -L "$FRONTEND"
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
-          ln -sfn "$APP/.env" "$RELEASE/backend/.env"
+          ln -sfnT "$APP/backend/.env" "$RELEASE/backend/.env"
           for file in "$APP/.env" "$APP/backend/.env" "$RELEASE/backend/.env"; do
             printf 'CONFIG %s -> %s ' "$file" "$(readlink -f "$file")"
             cd "$RELEASE/backend"

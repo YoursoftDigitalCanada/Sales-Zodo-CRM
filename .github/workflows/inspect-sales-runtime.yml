@@ -31,15 +31,20 @@ jobs:
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
           ln -sfnT "$APP/backend/.env" "$RELEASE/backend/.env"
-          for file in "$APP/.env" "$APP/backend/.env" "$RELEASE/backend/.env"; do
-            printf 'CONFIG %s -> %s ' "$file" "$(readlink -f "$file")"
-            cd "$RELEASE/backend"
-            "$NODE" -e 'const d=require("dotenv").parse(require("fs").readFileSync(process.argv[1])); console.log(["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"].map(k=>`${k}:${Boolean(d[k])}`).join(" "))' "$file"
-          done
           cd "$RELEASE/backend"
-          NODE_ENV=production "$NODE" -e "require('./dist/backend/src/config/index.js')"
-          cd "$RELEASE"
-          NODE_ENV=production "$NODE" deploy/verify-system-smtp.cjs
+          "$NODE" -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const vars = require("dotenv").parse(fs.readFileSync(process.argv[1]));
+            const env = { ...process.env, ...vars, NODE_ENV: "production" };
+            for (const [cwd, args] of [
+              [process.argv[2] + "/backend", ["-e", "require(\"./dist/backend/src/config/index.js\")"]],
+              [process.argv[2], ["deploy/verify-system-smtp.cjs"]],
+            ]) {
+              const result = spawnSync(process.execPath, args, { cwd, env, stdio: "inherit" });
+              if (result.status !== 0) process.exit(result.status || 1);
+            }
+          ' "$APP/backend/.env" "$RELEASE"
           cd "$RELEASE/backend"
           echo 'Applying reviewed mail open migration...'
           "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate deploy --schema prisma/schema.prisma
@@ -54,7 +59,7 @@ jobs:
                 env: { ...process.env, ...vars, PRODUCT_VARIANT: "sales-crm" }, stdio: "inherit"
               });
               process.exit(result.status ?? 1);
-            ' "$APP/.env" "$NODE"
+            ' "$APP/backend/.env" "$NODE"
           }
           echo 'Switching API runtime...'
           ln -s "$RELEASE/backend/dist" "$APP/backend/.dist-mail-open-next"

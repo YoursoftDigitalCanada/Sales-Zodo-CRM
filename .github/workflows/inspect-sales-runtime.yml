@@ -49,3 +49,32 @@ jobs:
           cd /tmp/sales-migration-check
           /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node /var/www/sales-zodo-crm/backend/node_modules/prisma/build/index.js migrate status --schema prisma/schema.prisma
           REMOTE
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build release assets
+        run: |
+          set -euo pipefail
+          cd backend
+          npm ci --include=dev
+          npm run prisma:generate
+          npm run build
+          npm prune --omit=dev
+          test -s dist/backend/src/server.js
+          cd ../frontend
+          npm ci
+          VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca npm run build
+          test -s dist/index.html
+          cd ..
+          du -sh backend/node_modules backend/dist frontend/dist
+      - name: Stage release on replacement VPS
+        run: |
+          set -euo pipefail
+          RELEASE_DIR="/var/www/sales-zodo-crm-releases/mail-open-${GITHUB_SHA}"
+          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "mkdir -p '$RELEASE_DIR'"
+          tar -czf - backend/dist backend/node_modules backend/prisma backend/package.json backend/package-lock.json backend/scripts/verify-prisma-schema.js frontend/dist deploy/verify-system-smtp.cjs | ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "tar -xzf - -C '$RELEASE_DIR'"
+          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "test -s '$RELEASE_DIR/backend/dist/backend/src/server.js' && test -s '$RELEASE_DIR/frontend/dist/index.html' && du -sh '$RELEASE_DIR' && df -h '$RELEASE_DIR' | tail -1"

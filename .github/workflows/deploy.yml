@@ -5,11 +5,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      inspect_only:
-        description: 'Inspect target server without deploying'
-        required: false
-        default: false
-        type: boolean
       backup_reference:
         description: 'Verified current Hostinger VPS snapshot reference or completion timestamp'
         required: false
@@ -27,31 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  inspect:
-    if: github.event_name == 'workflow_dispatch' && inputs.inspect_only == true
-    runs-on: ubuntu-latest
-    env:
-      VPS_HOST: 66.209.180.172
-      VPS_USER: ${{ secrets.VPS_USER }}
-      VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Inspect Sales host
-        env:
-          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
-          chmod 600 "$HOME/.ssh/zodo_deploy_key"
-          ssh-keyscan -T 10 -t ed25519 "$VPS_HOST" 2>/dev/null > "$HOME/.ssh/sales-scanned-host"
-          test "$(ssh-keygen -lf "$HOME/.ssh/sales-scanned-host" -E sha256 | awk '{print $2}')" = 'SHA256:oRutH+c2nwfPfq8z2EJMzxaCv1YisCifdP0NNBgFtQ8'
-          sed "s/^[^ ]*/zodo-sales-production/" "$HOME/.ssh/sales-scanned-host" > "$HOME/.ssh/sales-verified-host"
-          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
-          export SSHPASS="$VPS_PASSWORD"
-          sshpass -e ssh -T -o PreferredAuthentications=password -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$HOME/.ssh/sales-verified-host" -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'set -eu; install -d -m 700 "$HOME/.ssh"; printf "%s\n" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPR4sQ4/+cxDOlYoKNyLucG1kn+P/Glrt+lqpV83AH8g zodo-sales-deploy-2026-11" >> "$HOME/.ssh/authorized_keys"; chmod 600 "$HOME/.ssh/authorized_keys"; echo USER; id -un; echo HOST; hostname -I; echo APP; ls -ld /var/www/sales-zodo-crm 2>/dev/null || true'
   validate:
-    if: github.event_name != 'workflow_dispatch' || inputs.inspect_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -108,7 +79,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && inputs.inspect_only != true
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

@@ -31,6 +31,11 @@ jobs:
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
           ln -sfn "$APP/.env" "$RELEASE/backend/.env"
+          for file in "$APP/.env" "$APP/backend/.env" "$RELEASE/backend/.env"; do
+            printf 'CONFIG %s -> %s ' "$file" "$(readlink -f "$file")"
+            cd "$RELEASE/backend"
+            "$NODE" -e 'const d=require("dotenv").parse(require("fs").readFileSync(process.argv[1])); console.log(["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"].map(k=>`${k}:${Boolean(d[k])}`).join(" "))' "$file"
+          done
           cd "$RELEASE/backend"
           NODE_ENV=production "$NODE" -e "require('./dist/backend/src/config/index.js')"
           cd "$RELEASE"

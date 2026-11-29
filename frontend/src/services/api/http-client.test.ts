@@ -22,7 +22,7 @@ describe("API request bodies", () => {
     let contentType: string | undefined;
     apiClient.defaults.adapter = (async (config) => {
       body = config.data;
-      contentType = config.headers.getContentType();
+      contentType = String(config.headers.getContentType() ?? "");
       return { data: { data: { sourceFileName: "agreement.pdf" } }, status: 200, statusText: "OK", headers: {}, config } as AxiosResponse;
     }) satisfies AxiosAdapter;
 
@@ -39,7 +39,7 @@ describe("API request bodies", () => {
     let contentType: string | undefined;
     apiClient.defaults.adapter = (async (config) => {
       body = config.data;
-      contentType = config.headers.getContentType();
+      contentType = String(config.headers.getContentType() ?? "");
       return { data: { data: { id: "contract-1" } }, status: 200, statusText: "OK", headers: {}, config } as AxiosResponse;
     }) satisfies AxiosAdapter;
 

@@ -230,7 +230,7 @@ export default function DocumentsPage() {
   const foldersQuery = useQuery({ queryKey: ["documents", "folders"], queryFn: () => getDocumentFolders({ limit: 100 }) });
 
   const documents = documentsQuery.data?.data || EMPTY_DOCUMENTS;
-  const categories = categoriesQuery.data || [];
+  const categories = Array.isArray(categoriesQuery.data) ? categoriesQuery.data : [];
   const folders = foldersQuery.data || EMPTY_FOLDERS;
 
   useEffect(() => {

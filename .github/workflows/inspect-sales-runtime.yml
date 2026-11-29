@@ -31,10 +31,24 @@ jobs:
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
           ln -sfn "$APP/backend/.env" "$RELEASE/backend/.env"
-          cd "$RELEASE/backend"
-          NODE_ENV=production "$NODE" -e "require('./dist/backend/src/config/index.js')"
-          cd "$RELEASE"
-          NODE_ENV=production "$NODE" deploy/verify-system-smtp.cjs
+          pm2 jlist | "$NODE" -e '
+            let input = "";
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const app = JSON.parse(input).find(item => item.name === "sales-zodo-crm-api");
+              if (!app || app.pm2_env?.status !== "online") process.exit(1);
+              const env = { ...process.env, ...app.pm2_env, NODE_ENV: "production" };
+              const { spawnSync } = require("node:child_process");
+              const release = process.argv[1];
+              for (const [cwd, args] of [
+                [release + "/backend", ["-e", "require(\"./dist/backend/src/config/index.js\")"]],
+                [release, ["deploy/verify-system-smtp.cjs"]],
+              ]) {
+                const result = spawnSync(process.execPath, args, { cwd, env, stdio: "inherit" });
+                if (result.status !== 0) process.exit(result.status || 1);
+              }
+            });
+          ' "$RELEASE"
           cd "$RELEASE/backend"
           echo 'Applying reviewed mail open migration...'
           "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate deploy --schema prisma/schema.prisma

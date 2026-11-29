@@ -1,0 +1,39 @@
+name: Inspect Sales runtime
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure SSH transport
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
+          chmod 600 "$HOME/.ssh/zodo_deploy_key"
+      - name: Inspect process paths and live release
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -T -i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          pm2 jlist | node -e '
+            let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{
+              for(const p of JSON.parse(s)){
+                if(p.name!=="sales-zodo-crm-api")continue;
+                const e=p.pm2_env||{};
+                console.log(JSON.stringify({name:p.name,status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));
+              }
+            });'
+          for path in /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; do
+            printf '%s -> ' "$path"
+            readlink -f "$path"
+          done
+          REMOTE

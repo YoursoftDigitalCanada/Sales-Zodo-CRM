@@ -89,6 +89,7 @@ import copilotRoutes from '../modules/copilot/copilot.routes';
 import salesAIRoutes from '../modules/sales-ai/sales-ai.routes';
 import prospectingRoutes from '../modules/prospecting/prospecting.routes';
 import prospectingRelease2Routes from '../modules/prospecting/prospecting-release2.routes';
+import discoveryPreviewRoutes from '../modules/prospecting/discovery-preview.routes';
 import eagleViewRoutes from '../modules/eagleview/eagleview.routes';
 import { eagleViewWebhookRouter } from '../modules/eagleview/eagleview.routes';
 import constructionEstimatorRoutes from '../modules/construction-estimator/construction-estimator.routes';
@@ -243,6 +244,7 @@ export function registerRoutes(app: Application): void {
   protectedRouter.use('/ai', salesAIRoutes);
   protectedRouter.use('/prospecting', prospectingRoutes);
   protectedRouter.use('/prospecting', prospectingRelease2Routes);
+  protectedRouter.use('/prospecting', discoveryPreviewRoutes);
   protectedRouter.use('/eagleview', eagleViewRoutes);
   protectedRouter.use('/construction-estimator', constructionEstimatorRoutes);
 

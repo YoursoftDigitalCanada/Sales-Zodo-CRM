@@ -6,13 +6,13 @@ import { ROUTE_MODULE_MAP } from '../../common/constants/modules.guard';
 import { hasPermissionWithAliases } from '../../common/constants/permission-aliases';
 import {
     DataAccessContext, buildClientAccessWhere, buildContactAccessWhere,
-    buildLeadAccessWhere, buildProjectAccessWhere,
+    buildLeadAccessWhere, buildProjectAccessWhere, buildTaskAccessWhere,
 } from '../../common/access/data-access';
 import { Prisma } from '@prisma/client';
 
 export type CopilotResource =
     | 'leads' | 'clients' | 'contacts' | 'projects' | 'tasks'
-    | 'invoices' | 'quotes' | 'payments' | 'expenses' | 'bookings'
+    | 'invoices' | 'quotes' | 'contracts' | 'payments' | 'subscriptions' | 'expenses' | 'bookings' | 'meetings'
     | 'analytics';
 
 type CopilotAction = 'view' | 'create' | 'update';
@@ -21,13 +21,16 @@ const RESOURCE_PERMISSIONS: Record<CopilotResource, Partial<Record<CopilotAction
     leads: { view: PERMISSIONS.LEADS_VIEW, create: PERMISSIONS.LEADS_CREATE, update: PERMISSIONS.LEADS_UPDATE },
     clients: { view: PERMISSIONS.CLIENTS_VIEW, create: PERMISSIONS.CLIENTS_CREATE, update: PERMISSIONS.CLIENTS_UPDATE },
     contacts: { view: PERMISSIONS.CONTACTS_VIEW, create: PERMISSIONS.CONTACTS_CREATE, update: PERMISSIONS.CONTACTS_UPDATE },
-    projects: { view: PERMISSIONS.PROJECTS_VIEW },
-    tasks: { view: PERMISSIONS.TASKS_VIEW, create: PERMISSIONS.TASKS_CREATE },
-    invoices: { view: PERMISSIONS.INVOICES_VIEW },
-    quotes: { view: PERMISSIONS.QUOTES_VIEW },
-    payments: { view: PERMISSIONS.PAYMENTS_VIEW },
+    projects: { view: PERMISSIONS.PROJECTS_VIEW, create: PERMISSIONS.PROJECTS_CREATE, update: PERMISSIONS.PROJECTS_UPDATE },
+    tasks: { view: PERMISSIONS.TASKS_VIEW, create: PERMISSIONS.TASKS_CREATE, update: PERMISSIONS.TASKS_UPDATE },
+    invoices: { view: PERMISSIONS.INVOICES_VIEW, create: PERMISSIONS.INVOICES_CREATE, update: PERMISSIONS.INVOICES_UPDATE },
+    quotes: { view: PERMISSIONS.QUOTES_VIEW, create: PERMISSIONS.QUOTES_CREATE, update: PERMISSIONS.QUOTES_UPDATE },
+    contracts: { view: PERMISSIONS.CONTRACTS_VIEW, update: PERMISSIONS.CONTRACTS_UPDATE },
+    payments: { view: PERMISSIONS.PAYMENTS_VIEW, create: PERMISSIONS.PAYMENTS_CREATE },
+    subscriptions: { view: PERMISSIONS.SUBSCRIPTIONS_VIEW, create: PERMISSIONS.SUBSCRIPTIONS_CREATE },
     expenses: { view: PERMISSIONS.EXPENSES_VIEW },
     bookings: { view: PERMISSIONS.BOOKINGS_VIEW },
+    meetings: { view: PERMISSIONS.MEETINGS_VIEW, create: PERMISSIONS.MEETINGS_CREATE, update: PERMISSIONS.MEETINGS_UPDATE },
     analytics: { view: PERMISSIONS.ANALYTICS_VIEW },
 };
 
@@ -39,9 +42,12 @@ const RESOURCE_MODULES: Record<CopilotResource, readonly string[]> = {
     tasks: ['tasks'],
     invoices: ROUTE_MODULE_MAP.invoices,
     quotes: ROUTE_MODULE_MAP.quotes,
-    payments: ['finance', 'payments'],
+    contracts: ROUTE_MODULE_MAP.contracts,
+    payments: ['payments'],
+    subscriptions: ['subscriptions'],
     expenses: ROUTE_MODULE_MAP.expenses,
     bookings: ROUTE_MODULE_MAP.bookings,
+    meetings: ROUTE_MODULE_MAP.meetings,
     analytics: ['analytics'],
 };
 
@@ -88,9 +94,26 @@ export class CopilotAccess {
         return this.systemAdmin || hasPermissionWithAliases(this.permissions, permission);
     }
 
+    canPermission(permission: string, module: string): boolean {
+        return this.hasGrant(permission) && this.enabledModules.has(module);
+    }
+
+    requirePermission(permission: string, module: string): void {
+        if (!this.canPermission(permission, module)) {
+            throw new ForbiddenError(`Required: ${permission} and enabled ${module} module.`, ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+        }
+    }
+
+    requireMailSend(): void {
+        if (!this.hasGrant(PERMISSIONS.EMAILS_SEND)
+            || !['letterbox', 'communication'].some((module) => this.enabledModules.has(module))) {
+            throw new ForbiddenError('Email sending requires the mail module and emails.send permission.', ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+        }
+    }
+
     can(resource: CopilotResource, action: CopilotAction = 'view'): boolean {
-        // Finance documents have no shared record-level visibility policy yet.
-        if (!this.dataAccess.hasFullAccess && ['invoices', 'quotes', 'payments', 'expenses'].includes(resource)) return false;
+        // Broad context loaders cannot apply per-document grants; explicit document actions do.
+        if (!this.dataAccess.hasFullAccess && ['invoices', 'quotes', 'contracts', 'payments', 'subscriptions', 'expenses'].includes(resource)) return false;
         const permission = RESOURCE_PERMISSIONS[resource]?.[action];
         return Boolean(permission && this.hasGrant(permission)
             && RESOURCE_MODULES[resource]?.some((module) => this.enabledModules.has(module)));
@@ -105,6 +128,13 @@ export class CopilotAccess {
                 ? ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS
                 : ErrorCodes.MODULE_DISABLED,
         );
+    }
+
+    requireDocumentModule(resource: 'quotes' | 'contracts' | 'invoices' | 'payments' | 'subscriptions', action: CopilotAction = 'view'): void {
+        const permission = RESOURCE_PERMISSIONS[resource]?.[action];
+        if (!permission || !this.hasGrant(permission) || !RESOURCE_MODULES[resource].some((module) => this.enabledModules.has(module))) {
+            throw new ForbiddenError(`Access to ${resource} requires its enabled tenant module and ${permission || `${resource}.${action}`}.`, ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+        }
     }
 
     requireContext(module?: string, page?: string): void {
@@ -129,6 +159,8 @@ export class CopilotAccess {
                 return this.require('invoices');
             case 'quotes':
                 return this.require('quotes');
+            case 'contracts':
+                return this.require('contracts');
             case 'finance': {
                 if (page?.includes('invoice')) return this.require('invoices');
                 if (page === 'proposals') return this.require('quotes');
@@ -154,6 +186,7 @@ export class CopilotAccess {
     clientWhere(): Prisma.ClientWhereInput { return buildClientAccessWhere(this.dataAccess); }
     contactWhere(): Prisma.ContactWhereInput { return buildContactAccessWhere(this.dataAccess); }
     projectWhere(): Prisma.ProjectWhereInput { return buildProjectAccessWhere(this.dataAccess); }
+    taskWhere(): Prisma.TaskWhereInput { return buildTaskAccessWhere(this.dataAccess); }
 }
 
 export const copilotPermissionGuard = {

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { quotesService } from './quotes.service';
+import { documentAccessWhere } from '../../common/access/document-access';
 
 export class QuotesController {
     async create(req: Request, res: Response, next: NextFunction) {
@@ -32,7 +33,8 @@ export class QuotesController {
     async getMany(req: Request, res: Response, next: NextFunction) {
         try {
             const tenantId = req.context.tenantId;
-            const result = await quotesService.getMany(tenantId, req.query as any);
+            const accessWhere = await documentAccessWhere(tenantId, 'proposal', 'view', req.dataAccess!);
+            const result = await quotesService.getMany(tenantId, req.query as any, accessWhere);
             res.json(result);
         } catch (err) { next(err); }
     }

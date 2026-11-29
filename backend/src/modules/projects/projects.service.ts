@@ -951,20 +951,25 @@ export class ProjectsService {
 
   private async ensureDemoAutomation(tenantId: string, project: any, actorUserId?: string): Promise<void> {
     const creatorEmployeeId = await this.resolveAutomationCreator(tenantId, project, actorUserId);
-    const demoStart = project.expectedClosureDate
-      ? new Date(project.expectedClosureDate)
-      : this.nextBusinessDate(1, 10);
-    if (Number.isNaN(demoStart.getTime())) demoStart.setTime(this.nextBusinessDate(1, 10).getTime());
-    const demoEnd = new Date(demoStart);
-    demoEnd.setHours(demoEnd.getHours() + 1);
-
     const existingMeeting = await prisma.calendarEvent.findFirst({
       where: {
         tenantId,
-        referenceDoctype: 'DealAutomation',
-        referenceDocname: `${project.id}:demo`,
+        eventType: 'MEETING',
+        status: 'SCHEDULED',
+        startTime: { gt: new Date() },
+        OR: [
+          { referenceDoctype: 'DealAutomation', referenceDocname: `${project.id}:demo` },
+          { referenceDoctype: 'Deal', referenceDocname: project.id },
+        ],
       },
+      orderBy: { startTime: 'asc' },
     });
+    const demoStart = existingMeeting
+      ? new Date(existingMeeting.startTime)
+      : project.expectedClosureDate ? new Date(project.expectedClosureDate) : this.nextBusinessDate(1, 10);
+    if (Number.isNaN(demoStart.getTime())) demoStart.setTime(this.nextBusinessDate(1, 10).getTime());
+    const demoEnd = existingMeeting ? new Date(existingMeeting.endTime) : new Date(demoStart);
+    if (!existingMeeting) demoEnd.setHours(demoEnd.getHours() + 1);
 
     const meeting = existingMeeting || await prisma.calendarEvent.create({
       data: {

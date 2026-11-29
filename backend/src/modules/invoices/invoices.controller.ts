@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { invoicesService } from './invoices.service';
+import { documentAccessWhere } from '../../common/access/document-access';
 import { sendSuccess, sendCreated, sendNoContent } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { parsePaymentIdempotencyKey } from './payment-idempotency';
@@ -13,21 +14,23 @@ export class InvoicesController {
 
     async create(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const invoice = await invoicesService.create(req.context.tenantId, sanitizeBody(req.body));
+            const invoice = await invoicesService.create(req.context.tenantId, sanitizeBody(req.body), { actorEmployeeId: req.user!.employeeId });
             sendCreated(res, invoice, 'Invoice created');
         } catch (e) { next(e); }
     }
 
     async getMany(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const result = await invoicesService.getMany(req.context.tenantId, req.query as any);
+            const accessWhere = await documentAccessWhere(req.context.tenantId, 'invoice', 'view', req.dataAccess!);
+            const result = await invoicesService.getMany(req.context.tenantId, req.query as any, accessWhere);
             sendSuccess(res, result.data, undefined, 200, result.meta);
         } catch (e) { next(e); }
     }
 
     async exportCsv(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const { csv, fileName } = await invoicesService.exportCsv(req.context.tenantId, req.query as any);
+            const accessWhere = await documentAccessWhere(req.context.tenantId, 'invoice', 'view', req.dataAccess!);
+            const { csv, fileName } = await invoicesService.exportCsv(req.context.tenantId, req.query as any, accessWhere);
             res.setHeader('Content-Type', 'text/csv; charset=utf-8');
             res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
             res.send(csv);

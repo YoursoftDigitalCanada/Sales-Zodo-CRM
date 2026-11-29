@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto, RecordInvoicePaymentDto } from '@contracts/invoice';
 import { prisma } from '../../config/database';
+import { mergeDocumentWhere } from '../../common/access/document-access';
 import { BadRequestError, ConflictError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ledgerMoney } from '../accounting-engine/ledger/ledger-money';
 import { parsePaymentIdempotencyKey, paymentRequestFingerprint } from './payment-idempotency';
@@ -153,6 +154,7 @@ export class InvoicesRepository {
                 contactId: (data as any).contactId || undefined,
                 contractId: (data as any).contractId || undefined,
                 automationKey,
+                createdById: (data as any).createdById || null,
                 issueDate: dates.issueDate,
                 dueDate: dates.dueDate,
                 currency: data.currency || 'USD',
@@ -201,7 +203,7 @@ export class InvoicesRepository {
         return prisma.invoice.findFirst({ where: { id, tenantId }, include: invoiceInclude });
     }
 
-    async findMany(tenantId: string, query: InvoiceQueryDto) {
+    async findMany(tenantId: string, query: InvoiceQueryDto, accessWhere?: Record<string, unknown>) {
         const { page = 1, limit = 20, search, status, clientId, startDate, endDate, sortBy = 'issueDate', sortOrder = 'desc' } = query;
         const where: Prisma.InvoiceWhereInput = {
             tenantId,
@@ -223,9 +225,10 @@ export class InvoicesRepository {
                 ],
             }),
         };
+        const scopedWhere = accessWhere ? mergeDocumentWhere(where, accessWhere) : where;
         const [data, total] = await Promise.all([
-            prisma.invoice.findMany({ where, include: invoiceInclude, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
-            prisma.invoice.count({ where }),
+            prisma.invoice.findMany({ where: scopedWhere, include: invoiceInclude, orderBy: { [sortBy]: sortOrder }, skip: (page - 1) * limit, take: limit }),
+            prisma.invoice.count({ where: scopedWhere }),
         ]);
         return { data, total };
     }

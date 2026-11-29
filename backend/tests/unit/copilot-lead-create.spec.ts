@@ -1,9 +1,12 @@
-jest.mock('../../src/config/database', () => ({ prisma: {} }));
+jest.mock('../../src/config/database', () => ({ prisma: {
+  leadSource: { findMany: jest.fn(), findFirst: jest.fn() },
+  employee: { findMany: jest.fn(), findFirst: jest.fn() },
+} }));
 jest.mock('../../src/modules/leads/leads.service', () => ({
   DuplicateLeadError: class DuplicateLeadError extends Error {},
 }));
 jest.mock('../../src/modules/leads/leads.manager', () => ({
-  leadsManager: { createLead: jest.fn() },
+  leadsManager: { createLead: jest.fn(), updateLeadStatus: jest.fn() },
 }));
 jest.mock('../../src/modules/leads/duplicate-detection.service', () => ({
   duplicateDetectionService: { findDuplicates: jest.fn() },
@@ -20,18 +23,19 @@ import { duplicateDetectionService } from '../../src/modules/leads/duplicate-det
 import { leadsManager } from '../../src/modules/leads/leads.manager';
 import { CopilotAccess } from '../../src/modules/copilot/copilot-permission.guard';
 import { PERMISSIONS } from '../../src/common/constants/permissions';
+import { prisma } from '../../src/config/database';
 
 const session = copilotSessionService as jest.Mocked<typeof copilotSessionService>;
 const duplicates = duplicateDetectionService.findDuplicates as jest.Mock;
 const createLead = leadsManager.createLead as jest.Mock;
 const req = { employee: { id: 'employee-a', role: { name: 'Sales', isSystemRole: false } } } as any;
 
-function access(canCreate = true) {
+function access(canCreate = true, grants: string[] = []) {
   return new CopilotAccess({
     ...req,
     context: { tenantId: 'tenant-a' },
-    tenant: { id: 'tenant-a', settings: { enabledModules: ['ai-assistant', 'leads'] } },
-    permissions: [PERMISSIONS.SALES_ASSISTANT_VIEW, ...(canCreate ? [PERMISSIONS.LEADS_CREATE] : [])],
+    tenant: { id: 'tenant-a', settings: { enabledModules: ['ai-assistant', 'leads', 'lead-sources', 'users'] } },
+    permissions: [PERMISSIONS.SALES_ASSISTANT_VIEW, ...(canCreate ? [PERMISSIONS.LEADS_CREATE] : []), ...grants],
     dataAccess: {
       hasFullAccess: false, canAccessAllLeads: false,
       allowedClientIds: [], allowedProjectIds: [], employeeId: 'employee-a', roleName: 'Sales',
@@ -63,7 +67,13 @@ describe('conversational lead creation', () => {
     await copilotLeadCreateService.tryHandle(req, 'Jane Doe', scope);
     await copilotLeadCreateService.tryHandle(req, 'jane@example.ca', scope);
     await copilotLeadCreateService.tryHandle(req, '604-555-0101', scope);
-    return copilotLeadCreateService.tryHandle(req, 'Acme Roofing', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Acme Roofing', scope);
+    await copilotLeadCreateService.tryHandle(req, 'skip', scope);
+    await copilotLeadCreateService.tryHandle(req, 'auto', scope);
+    await copilotLeadCreateService.tryHandle(req, 'New', scope);
+    await copilotLeadCreateService.tryHandle(req, 'skip', scope);
+    await copilotLeadCreateService.tryHandle(req, 'skip', scope);
+    return copilotLeadCreateService.tryHandle(req, 'skip', scope);
   }
 
   it('asks for fields, previews, and creates only after confirmation', async () => {
@@ -119,5 +129,53 @@ describe('conversational lead creation', () => {
     const result = await copilotLeadCreateService.tryHandle(req, 'yes', access());
     expect(result?.answer).toContain('expired');
     expect(createLead).not.toHaveBeenCalled();
+  });
+
+  it('rejects ambiguous source names and requires source visibility', async () => {
+    const scope = access(true, [PERMISSIONS.LEAD_SOURCES_VIEW]);
+    await copilotLeadCreateService.tryHandle(req, 'Create a lead', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Jane Doe', scope);
+    await copilotLeadCreateService.tryHandle(req, 'jane@example.ca', scope);
+    await copilotLeadCreateService.tryHandle(req, '604-555-0101', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Acme Roofing', scope);
+    (prisma.leadSource.findMany as jest.Mock).mockResolvedValue([{ id: 'one', name: 'Ads' }, { id: 'two', name: 'Ads' }]);
+    expect((await copilotLeadCreateService.tryHandle(req, 'Ads', scope))?.answer).toContain('More than one');
+    expect(state.pendingAction.nextField).toBe('source');
+    (prisma.leadSource.findMany as jest.Mock).mockResolvedValue([{ id: 'one', name: 'Ads' }]);
+    await copilotLeadCreateService.tryHandle(req, 'Ads', scope);
+    expect(state.pendingAction.values.leadSourceId).toBe('one');
+    expect(prisma.leadSource.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ tenantId: 'tenant-a', isActive: true }) }));
+  });
+
+  it('requires assignment grants and an unambiguous active rep', async () => {
+    const scope = access(true, [PERMISSIONS.LEADS_ASSIGN, PERMISSIONS.USERS_VIEW]);
+    await copilotLeadCreateService.tryHandle(req, 'Create a lead', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Jane Doe', scope);
+    await copilotLeadCreateService.tryHandle(req, 'jane@example.ca', scope);
+    await copilotLeadCreateService.tryHandle(req, '604-555-0101', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Acme Roofing', scope);
+    await copilotLeadCreateService.tryHandle(req, 'skip', scope);
+    (prisma.employee.findMany as jest.Mock).mockResolvedValue([{ id: 'one', user: { firstName: 'Alex', lastName: 'A' } }, { id: 'two', user: { firstName: 'Alex', lastName: 'B' } }]);
+    expect((await copilotLeadCreateService.tryHandle(req, 'Alex', scope))?.answer).toContain('More than one');
+    expect(state.pendingAction.nextField).toBe('assignedRep');
+    await expect(copilotLeadCreateService.tryHandle(req, 'Alex', access())).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('runs qualified status through the lifecycle manager after creation', async () => {
+    const scope = access(true, [PERMISSIONS.LEADS_UPDATE]);
+    await copilotLeadCreateService.tryHandle(req, 'Create a lead', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Jane Doe', scope);
+    await copilotLeadCreateService.tryHandle(req, 'jane@example.ca', scope);
+    await copilotLeadCreateService.tryHandle(req, '604-555-0101', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Acme Roofing', scope);
+    await copilotLeadCreateService.tryHandle(req, 'skip', scope);
+    await copilotLeadCreateService.tryHandle(req, 'auto', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Qualified', scope);
+    await copilotLeadCreateService.tryHandle(req, '$1,000-$2,000', scope);
+    await copilotLeadCreateService.tryHandle(req, '1-3 months', scope);
+    await copilotLeadCreateService.tryHandle(req, 'Roofing sales CRM', scope);
+    await copilotLeadCreateService.tryHandle(req, 'yes', scope);
+    expect(createLead).toHaveBeenCalledWith(req, 'tenant-a', expect.objectContaining({ status: 'NEW', budgetRange: '$1,000-$2,000', purchaseTimeline: '1-3 months', useCase: 'Roofing sales CRM' }), 'employee-a');
+    expect(leadsManager.updateLeadStatus).toHaveBeenCalledWith(req, 'new-lead-id', 'tenant-a', 'QUALIFIED');
   });
 });

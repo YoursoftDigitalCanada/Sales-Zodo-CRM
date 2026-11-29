@@ -186,6 +186,7 @@ class CopilotIntelligenceService {
         const contextSummary = serializeContextForLLM(ctx);
 
         const result = await llmAdapterService.generate({
+            tenantId: ctx.aiContext.tenantId,
             systemPrompt,
             userMessage: message,
             contextSummary,
@@ -216,7 +217,7 @@ class CopilotIntelligenceService {
     }
 
     private getActionsForCategory(category: GenerativeCategory, ctx: ResolvedCopilotContext): string[] {
-        if (category === 'email') return ['Copy to clipboard', 'Send via CRM'];
+        if (category === 'email') return ['Copy to clipboard'];
         if (category === 'summary') return ['Export as PDF', 'Share with team'];
         return ctx.entityData ? ['View full details', 'Edit record'] : ['View dashboard'];
     }

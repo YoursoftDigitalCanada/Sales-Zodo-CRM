@@ -392,6 +392,25 @@ describe('Sales CRM deal pipeline hardening', () => {
     }));
   });
 
+  it('reuses a scheduled deal meeting instead of creating a duplicate demo', async () => {
+    const booked = { id: 'meeting-1', startTime: new Date('2099-12-01T19:00:00Z'), endTime: new Date('2099-12-01T20:00:00Z') };
+    mockProjectsRepository.findById.mockResolvedValue(dealRecord({ dealStatus: 'Demo Scheduled' }));
+    mockDb.calendarEvent.findFirst.mockResolvedValue(booked);
+
+    await projectsService.processDealStageChange({
+      tenantId: 'tenant-1', dealId: 'deal-1', projectId: 'deal-1', dealName: 'Acme',
+      newStageName: 'Demo Scheduled', changedById: 'user-1',
+    });
+
+    expect(mockDb.calendarEvent.create).not.toHaveBeenCalled();
+    expect(mockDb.calendarEvent.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ OR: expect.arrayContaining([{ referenceDoctype: 'Deal', referenceDocname: 'deal-1' }]) }),
+    }));
+    expect(mockDb.task.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ title: expect.stringContaining('Prepare demo') }),
+    }));
+  });
+
   it('does not mark an existing draft quote or proposal as sent on a stage change', async () => {
     mockProjectsRepository.findById.mockResolvedValue(dealRecord({ dealStatus: 'Proposal Sent', quoteId: 'quote-1' }));
     mockDb.quote.findFirst.mockResolvedValue({ id: 'quote-1', status: 'DRAFT' });

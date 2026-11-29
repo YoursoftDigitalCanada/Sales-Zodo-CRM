@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { proposalsService } from './proposals.service';
+import { documentAccessWhere } from '../../common/access/document-access';
 import { logger } from '../../common/utils/logger';
 
 export class ProposalsController {
@@ -29,7 +30,8 @@ export class ProposalsController {
     async getMany(req: Request, res: Response, next: NextFunction) {
         try {
             const tenantId = req.context.tenantId;
-            const result = await proposalsService.getMany(tenantId, req.query as any);
+            const where = await documentAccessWhere(tenantId, 'legacy-proposal', 'view', req.dataAccess!);
+            const result = await proposalsService.getMany(tenantId, req.query as any, where);
             res.json(result);
         } catch (err) { next(err); }
     }

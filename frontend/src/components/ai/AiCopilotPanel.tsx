@@ -36,6 +36,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useCopilotContext } from "@/contexts/CopilotContext";
 import { askCopilot } from "@/features/copilot";
+import { getCopilotKnowledgeSource } from "@/features/copilot/services/copilot-service";
+import { CopilotAdvancedActions } from "./CopilotAdvancedActions";
 
 // ============================================
 // TYPES
@@ -140,6 +142,7 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
     const [messages, setMessages] = useState<Message[]>([]);
     const [input, setInput] = useState("");
     const [isTyping, setIsTyping] = useState(false);
+    const [source, setSource] = useState<{ title: string; content: string } | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -209,6 +212,15 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
 
     const handleQuickPrompt = (prompt: string) => {
         handleSend(prompt);
+    };
+
+    const showSource = async (id: string) => {
+        try {
+            const result = await getCopilotKnowledgeSource(id);
+            setSource({ title: result.title, content: result.content });
+        } catch {
+            setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: 'That source is no longer available to you.', timestamp: new Date(), isError: true }]);
+        }
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -284,6 +296,8 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
                             </button>
                         </div>
 
+                        <CopilotAdvancedActions onAsk={handleSend} onResult={(content) => setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content, timestamp: new Date() }])} />
+
                         {/* Messages */}
                         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 scrollbar-thin">
                             {messages.length === 0 && (
@@ -293,6 +307,7 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
                                         <div className="w-12 h-12 rounded-xl bg-primary/8 flex items-center justify-center mx-auto mb-3">
                                             <CtxIcon size={22} className="text-primary" />
                                         </div>
+
                                         <h4 className="text-sm font-semibold text-foreground mb-1">
                                             {copilotCtx.module === "general"
                                                 ? "AI Business Intelligence"
@@ -452,6 +467,9 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
                                         </div>
 
                                         {/* Suggested follow-ups */}
+                                        {msg.role === 'assistant' && /\/copilot\/knowledge\/([0-9a-f-]{36})/i.test(msg.content) && (
+                                            <button type="button" onClick={() => showSource(msg.content.match(/\/copilot\/knowledge\/([0-9a-f-]{36})/i)![1])} className="mt-2 text-xs text-primary underline">View cited source</button>
+                                        )}
                                         {msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && !isTyping && (
                                             <div className="mt-2 space-y-1">
                                                 {msg.suggestedFollowUps.slice(0, 3).map((fu, i) => (
@@ -514,6 +532,11 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
 
                             <div ref={messagesEndRef} />
                         </div>
+
+                        {source && <div className="absolute inset-0 z-20 flex flex-col bg-background" role="dialog" aria-modal="true" aria-label={source.title}>
+                            <div className="flex items-center justify-between border-b border-border px-4 py-3"><h4 className="text-sm font-semibold">{source.title}</h4><button autoFocus type="button" aria-label="Close source" onClick={() => setSource(null)}><X size={16} /></button></div>
+                            <div className="overflow-y-auto px-4 py-3 text-sm whitespace-pre-wrap">{source.content}</div>
+                        </div>}
 
                         {/* Input */}
                         <div className="px-4 py-3 border-t border-border">

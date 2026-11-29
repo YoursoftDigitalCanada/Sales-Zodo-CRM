@@ -9,6 +9,8 @@ jest.mock('../../src/common/middleware/auth.middleware', () => ({
   authenticate: (_req: any, _res: any, next: any) => next(),
   loadEmployee: (_req: any, _res: any, next: any) => next(),
 }));
+jest.mock('../../src/common/middleware/data-access.middleware', () => ({ loadDataAccess: (req: any, _res: any, next: any) => { req.dataAccess = { hasFullAccess: true }; next(); } }));
+jest.mock('../../src/common/access/document-access', () => ({ assertDocumentAccess: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../../src/modules/invoices/invoices.controller', () => ({
   invoicesController: new Proxy({}, {
     get: () => (_req: any, res: any) => res.status(204).end(),

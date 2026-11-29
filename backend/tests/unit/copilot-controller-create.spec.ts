@@ -5,6 +5,10 @@ jest.mock('../../src/modules/copilot/copilot-permission.guard', () => ({ copilot
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: { appendMessage: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-crm-action.service', () => ({ copilotCRMActionService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-lead-create.service', () => ({ copilotLeadCreateService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-sales-workflow.service', () => ({ copilotSalesWorkflowService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-document-preview.service', () => ({ copilotDocumentPreviewService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-document-action.service', () => ({ copilotDocumentActionService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-proposal-draft.service', () => ({ copilotProposalDraftService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn() } }));
 
 import { copilotController } from '../../src/modules/copilot/copilot.controller';

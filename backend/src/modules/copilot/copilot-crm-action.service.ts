@@ -477,6 +477,8 @@ class CopilotCRMActionService {
                 return { email: value };
             case 'phone':
                 return { mobilePhone: value };
+            case 'notes':
+                return { notes: value };
             default:
                 return {};
         }
@@ -745,7 +747,7 @@ class CopilotCRMActionService {
             phone: row.mobilePhone || row.officePhone,
             status: row.type || ContactType.CLIENT,
             owner: null,
-            notes: null,
+            notes: row.notes,
             company: null,
             score: this.scoreMatch([row.contactName, row.email, row.mobilePhone, row.officePhone], filters),
             summaryLines: [
@@ -753,6 +755,7 @@ class CopilotCRMActionService {
                 `• **Phone:** ${row.mobilePhone || row.officePhone || 'Not provided'}`,
                 `• **Type:** ${row.type || 'Unknown'}`,
                 `• **Job Title:** ${row.jobTitle || 'Not provided'}`,
+                `• **Notes:** ${row.notes || 'None'}`,
             ],
         };
     }
@@ -812,7 +815,7 @@ class CopilotCRMActionService {
             case 'lead':
                 return 'Lead';
             case 'client':
-                return 'Client';
+                return 'Account';
             case 'contact':
                 return 'Contact';
         }
@@ -854,16 +857,13 @@ class CopilotCRMActionService {
 
     private isFieldSupported(entityType: CopilotCRMEntityType, field: CopilotCRMUpdateField): boolean {
         if (entityType === 'unknown') return true;
-        if (entityType === 'contact' && (field === 'status' || field === 'notes')) return false;
+        if (entityType === 'contact' && field === 'status') return false;
         return true;
     }
 
     private unsupportedFieldMessage(entityType: CopilotCRMEntityType, field: CopilotCRMUpdateField): string {
         if (entityType === 'contact' && field === 'status') {
             return 'Contacts do not have a CRM status field in this system, so I cannot update status on a contact.';
-        }
-        if (entityType === 'contact' && field === 'notes') {
-            return 'Contacts do not have a notes field in this system, so I cannot update notes on a contact.';
         }
         return `I cannot update **${field}** for that entity right now.`;
     }
@@ -874,7 +874,7 @@ class CopilotCRMActionService {
 
         if (/\b(change|update|set)\b/.test(lower)) return true;
         if (/\b(tell me about|show details|details of|detail of|find|lookup|get record)\b/.test(lower)) return true;
-        if (/\b(lead|client|contact)\b/.test(lower)) return true;
+        if (/\b(lead|client|account|organization|contact)\b/.test(lower)) return true;
         if (lower.includes('@')) return true;
 
         return /^[a-z0-9.'+\-\s]{3,80}$/i.test(lower) && !/\b(how|why|what|when|where|which|should|could|would|can)\b/.test(lower);
@@ -888,7 +888,7 @@ class CopilotCRMActionService {
         }
 
         const normalized = this.normalizeComparable(trimmed
-            .replace(/\b(show|details|detail|of|about|tell|me|lead|client|contact)\b/gi, ' ')
+            .replace(/\b(show|details|detail|of|about|tell|me|lead|client|account|organization|contact)\b/gi, ' ')
             .replace(/\s+/g, ' ')
             .trim());
         if (!normalized) return null;

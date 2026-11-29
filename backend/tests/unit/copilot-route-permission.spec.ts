@@ -3,7 +3,12 @@ jest.mock('../../src/common/middleware/auth.middleware', () => ({
 }));
 
 jest.mock('../../src/modules/copilot/copilot.controller', () => ({
-  copilotController: { ask: jest.fn(), clearHistory: jest.fn() },
+  copilotController: {
+    ask: jest.fn(), clearHistory: jest.fn(), capabilities: jest.fn(),
+    previewMail: jest.fn(), confirmMail: jest.fn(), previewPlan: jest.fn(), confirmPlan: jest.fn(),
+    listKnowledge: jest.fn(), createKnowledge: jest.fn(), getKnowledge: jest.fn(),
+    reviewKnowledge: jest.fn(), approveKnowledge: jest.fn(), revokeKnowledge: jest.fn(),
+  },
 }));
 
 jest.mock('../../src/common/utils/logger', () => ({

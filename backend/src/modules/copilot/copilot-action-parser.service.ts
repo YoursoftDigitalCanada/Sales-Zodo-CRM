@@ -74,6 +74,7 @@ Return ONLY compact JSON with this exact shape:
 }
 
 Rules:
+- Treat account and organization as client.
 - For lookup questions like "tell me about Bharti Dhawan", use get_record.
 - For updates like "change phone of Bharti to 9876543210", use update_record.
 - If the message is just a person's name, treat it as get_record with filters.name.
@@ -100,7 +101,7 @@ Rules:
 
     private parseWithRules(message: string): CopilotCRMAction {
         const updateMatch = message.match(
-            /^(?:please\s+)?(?:change|update|set)\s+(name|email|phone|status|notes)\s+(?:of|for)\s+(?:(lead|client|contact)\s+)?(.+?)\s+to\s+(.+)$/i,
+            /^(?:please\s+)?(?:change|update|set)\s+(name|email|phone|status|notes)\s+(?:of|for)\s+(?:(lead|client|account|organization|contact)\s+)?(.+?)\s+to\s+(.+)$/i,
         );
 
         if (updateMatch) {
@@ -119,7 +120,7 @@ Rules:
         }
 
         const readMatch = message.match(
-            /^(?:please\s+)?(?:tell me about|show(?: me)?|show details of|show me details of|details of|detail of|find|get)\s+(?:(lead|client|contact)\s+)?(.+)$/i,
+            /^(?:please\s+)?(?:tell me about|show(?: me)?|show details of|show me details of|details of|detail of|find|get)\s+(?:(lead|client|account|organization|contact)\s+)?(.+)$/i,
         );
 
         if (readMatch) {
@@ -173,6 +174,8 @@ Rules:
             case 'lead':
                 return 'lead';
             case 'client':
+            case 'account':
+            case 'organization':
                 return 'client';
             case 'contact':
                 return 'contact';

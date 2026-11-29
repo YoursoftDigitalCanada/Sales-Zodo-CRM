@@ -217,6 +217,12 @@ if [ ! -s "$RELEASE_DIR/backend/dist/backend/src/server.js" ]; then
   echo "Deployment failed: release backend entrypoint is missing." >&2
   exit 1
 fi
+echo "Installing isolated read-only agent runtime in the release worktree..."
+cd "$RELEASE_DIR/agent-runtime"
+"$NPM_RUNTIME" ci --omit=dev
+"$NODE_RUNTIME" --check index.mjs
+ln -s "$RELEASE_DIR/agent-runtime" "$RELEASE_DIR/backend/dist/agent-runtime"
+cd "$RELEASE_DIR/backend"
 echo "Validating production secrets before migration or runtime changes..."
 NODE_ENV=production "$NODE_RUNTIME" -e "require('./dist/backend/src/config/index.js')"
 echo "Verifying automated CRM sender before migration or runtime changes..."

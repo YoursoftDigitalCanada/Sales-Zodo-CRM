@@ -19,7 +19,8 @@ export function isLeadReadIntent(message: string): boolean {
 export async function runReadOnlyLeadPilot(tenantId: string, message: string, access: CopilotAccess): Promise<string> {
     access.require('leads', 'view');
     if (access.tenantId !== tenantId) throw new Error('Tenant mismatch');
-    const workerPath = path.resolve(process.cwd(), '../agent-runtime/index.mjs');
+    // The release build links this package inside backend/dist, alongside the compiled API.
+    const workerPath = path.resolve(__dirname, '../../../../agent-runtime/index.mjs');
     const child = fork(workerPath, [], {
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
         env: {

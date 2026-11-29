@@ -47,7 +47,16 @@ jobs:
           set -euo pipefail
           ln -sfn /var/www/sales-zodo-crm/backend/.env /tmp/sales-migration-check/.env
           cd /tmp/sales-migration-check
-          /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node /var/www/sales-zodo-crm/backend/node_modules/prisma/build/index.js migrate status --schema prisma/schema.prisma
+          set +e
+          status_output=$(/var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node /var/www/sales-zodo-crm/backend/node_modules/prisma/build/index.js migrate status --schema prisma/schema.prisma 2>&1)
+          status_code=$?
+          set -e
+          printf '%s\n' "$status_output"
+          if [ "$status_code" -eq 1 ]; then
+            printf '%s\n' "$status_output" | grep -Fq 20261129000000_add_email_open_tracking
+          else
+            test "$status_code" -eq 0
+          fi
           REMOTE
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

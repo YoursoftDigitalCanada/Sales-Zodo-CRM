@@ -53,7 +53,9 @@ The agent may autonomously perform authorized *reads, bounded discovery, summari
 - Port existing lead-create and task workflows as typed SDK tools. Collect missing fields one question at a time; return structured preview; persist approval state; recheck authorization on resume; invoke existing managers.
 - Test cancellation, expiry, double confirmation, duplicate lead, invalid phone/email, changed role, changed record owner, stale state, and partial failure.
 
-The first lead-action slice routes a create intent through the SDK's `begin_lead_create` tool. The tool cannot save a record: the CRM's existing lead dialogue gathers the fields one at a time and owns duplicate review, confirmation, and the final permission-checked write. SDK failure falls back to that same dialogue. Task actions and other CRM writes remain later gates.
+The first lead-action slice routes a create intent through the SDK's `begin_lead_create` tool. The tool cannot save a record: the CRM's existing lead dialogue gathers the fields one at a time and owns duplicate review, confirmation, and the final permission-checked write. SDK failure falls back to that same dialogue. Other CRM writes remain later gates.
+
+The next slice adds `begin_task_create`. The backend asks for title, tenant employee assignee (or unassigned), due time with explicit timezone, and priority. It previews the task and requires confirmation, then rechecks `tasks.create` and `tasks.assign` before using the existing task service. This slice covers assignment during creation; reassignment of an existing task needs a separate record-access and confirmation workflow.
 
 ### 3. Remaining CRM parity
 

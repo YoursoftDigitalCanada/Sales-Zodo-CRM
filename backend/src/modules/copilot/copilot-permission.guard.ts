@@ -107,6 +107,12 @@ export class CopilotAccess {
         );
     }
 
+    requireTaskAssign(): void {
+        if (this.enabledModules.has('tasks') && this.hasGrant(PERMISSIONS.TASKS_ASSIGN)) return;
+        throw new ForbiddenError('Assigning a task requires the tasks module and tasks.assign permission.',
+            this.hasGrant(PERMISSIONS.TASKS_ASSIGN) ? ErrorCodes.MODULE_DISABLED : ErrorCodes.AUTHZ_INSUFFICIENT_PERMISSIONS);
+    }
+
     requireContext(module?: string, page?: string): void {
         switch (module) {
             case undefined:

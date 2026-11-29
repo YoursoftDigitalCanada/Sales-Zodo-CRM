@@ -63,6 +63,7 @@ class CopilotLeadCreateService {
         if (/\b(?:don't|do not|never|without)\b/i.test(message)
             || !/\b(?:create|add|new)\s+(?:a\s+|new\s+)?lead\b(?!\s+source)/i.test(message)) return null;
         access.require('leads', 'create');
+        if (state.pendingAction) return response('Finish or cancel your current CRM action before starting a lead.');
         const draft: PendingLeadCreate = {
             kind: 'lead_create', nonce: randomUUID(), createdAt: Date.now(),
             nextField: 'fullName', values: {},

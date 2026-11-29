@@ -60,6 +60,10 @@ describe('scheduled email delivery outcome', () => {
     await emailsService.sendDueScheduledDrafts('worker-1');
 
     expect(mockMarkSent).toHaveBeenCalledWith('draft-1', 'worker-1', expect.objectContaining({ messageId: 'smtp-1' }));
+    const deliveredHtml = mockSend.mock.calls[0][1].html as string;
+    const token = mockMarkSent.mock.calls[0][2].openTrackingToken as string;
+    expect(token).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(deliveredHtml).toContain(`/api/v1/public/emails/open/${token}`);
     expect(mockMarkFailed).not.toHaveBeenCalled();
     expect(mockMarkUncertain).not.toHaveBeenCalled();
   });

@@ -84,6 +84,7 @@ export interface EmailResponseDto {
     folder: EmailFolder;
     status: EmailStatus;
     isRead: boolean;
+    firstOpenedAt: Date | null;
     isStarred: boolean;
     isImportant: boolean;
     hasAttachments: boolean;
@@ -204,6 +205,7 @@ export function toEmailResponseDto(e: EmailWithRelations): EmailResponseDto {
         folder: e.folder,
         status: e.status,
         isRead: e.isRead,
+        firstOpenedAt: e.firstOpenedAt,
         isStarred: e.isStarred,
         isImportant: e.isImportant,
         hasAttachments: e.hasAttachments,

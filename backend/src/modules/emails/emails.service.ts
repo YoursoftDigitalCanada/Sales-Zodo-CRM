@@ -22,6 +22,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
 import { resolveTenantUploadPath } from '../files/file-storage-path';
+import { randomUUID } from 'crypto';
+import { appendOpenTrackingPixel, createOpenTrackingToken } from './email-open-tracking';
 
 export class EmailsService {
     private escapeHtml(value: string) {
@@ -298,6 +300,8 @@ export class EmailsService {
         const mailboxSignature = await this.buildMailboxSignature(tenantId, mailboxConfig.smtp);
         const bodyHtml = `${data.bodyHtml || data.bodyText || ''}${mailboxSignature.html}`;
         const bodyText = `${data.bodyText || ''}${mailboxSignature.text}`;
+        const emailId = randomUUID();
+        const openTrackingToken = createOpenTrackingToken();
 
         const delivery = await mailerService.sendMailWithConfigDetailed(
             {
@@ -314,7 +318,7 @@ export class EmailsService {
                 cc: ccAddresses,
                 bcc: bccAddresses,
                 subject: data.subject,
-                html: bodyHtml,
+                html: appendOpenTrackingPixel(bodyHtml, openTrackingToken),
                 text: bodyText || undefined,
                 replyTo,
                 attachments: uploadedAttachments.map((attachment) => ({
@@ -364,6 +368,8 @@ export class EmailsService {
             sentByEmployeeId: actor?.employeeId,
             mailboxOwnerUserId,
             mailAccountId: mailboxConfig.accountId,
+            id: emailId,
+            openTrackingToken,
         });
         const dto = toEmailResponseDto(email);
 
@@ -568,6 +574,7 @@ export class EmailsService {
                 const mailboxSignature = await this.buildMailboxSignature(draft.tenantId, mailboxConfig.smtp);
                 const bodyHtml = `${draft.bodyHtml || draft.bodyText || ''}${mailboxSignature.html}`;
                 const bodyText = `${draft.bodyText || ''}${mailboxSignature.text}`;
+                const openTrackingToken = createOpenTrackingToken();
 
                 const delivery = await mailerService.sendMailWithConfigDetailed(
                     {
@@ -584,7 +591,7 @@ export class EmailsService {
                         cc: ccAddresses,
                         bcc: bccAddresses,
                         subject: draft.subject,
-                        html: bodyHtml,
+                        html: appendOpenTrackingPixel(bodyHtml, openTrackingToken),
                         text: bodyText || undefined,
                         replyTo,
                         attachments,
@@ -602,6 +609,7 @@ export class EmailsService {
                     fromAddress: senderEmail,
                     sentAt: new Date(),
                     messageId: delivery.messageId,
+                    openTrackingToken,
                 });
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);

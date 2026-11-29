@@ -5009,6 +5009,8 @@ model Email {
   processingStartedAt DateTime?
   lastError      String? @db.Text
   sendAttempts   Int     @default(0)
+  openTrackingToken String? @unique
+  firstOpenedAt DateTime?
 
   // Size (for quota)
   size BigInt @default(0)

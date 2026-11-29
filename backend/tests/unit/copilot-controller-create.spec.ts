@@ -100,3 +100,20 @@ it('routes a new task through the SDK but keeps the CRM dialogue as the write ow
   expect(copilotTaskCreateService.tryHandle).not.toHaveBeenCalled();
   expect(contextResolverService.resolve).not.toHaveBeenCalled();
 });
+
+it('does not enable the task action for tenants outside the SDK pilot', async () => {
+  jest.clearAllMocks();
+  (sdkPilotEnabled as jest.Mock).mockReturnValue(false);
+  (isTaskCreateIntent as jest.Mock).mockReturnValue(true);
+  (copilotPermissionGuard.forRequest as jest.Mock).mockReturnValue({ tenantId: 'tenant-b', requireContext: jest.fn() });
+  (copilotLeadCreateService.tryHandle as jest.Mock).mockResolvedValue(null);
+  (contextResolverService.resolve as jest.Mock).mockResolvedValue({ module: 'general', aiContext: {} });
+  const { copilotIntelligenceService } = require('../../src/modules/copilot/copilot-intelligence.service');
+  (copilotIntelligenceService.generateResponse as jest.Mock).mockResolvedValue({ answer: 'Pilot unavailable', suggestedActions: [], suggestedFollowUps: [] });
+  const req = { body: { message: 'Create a task' }, context: { tenantId: 'tenant-b' }, employee: { id: 'employee-b' } } as any;
+  const next = jest.fn();
+  await copilotController.ask(req, {} as any, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(runTaskCreatePilot).not.toHaveBeenCalled();
+  expect(copilotTaskCreateService.tryHandle).not.toHaveBeenCalled();
+});

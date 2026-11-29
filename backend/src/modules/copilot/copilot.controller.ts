@@ -83,7 +83,7 @@ class CopilotController {
                 const state = await copilotSessionService.getState(tenantId, employeeId);
                 if (!state.pendingAction) taskActionResponse = await runTaskCreatePilot(req, message, access);
             }
-            if (!leadActionResponse) taskActionResponse ||= await copilotTaskCreateService.tryHandle(req, message, access);
+            if (!leadActionResponse && sdkPilotEnabled(tenantId)) taskActionResponse ||= await copilotTaskCreateService.tryHandle(req, message, access);
             if (!leadActionResponse && !taskActionResponse) access.requireContext(context?.module, context?.page);
 
             let sdkResponse: { answer: string; suggestedActions: string[]; suggestedFollowUps: string[] } | null = null;

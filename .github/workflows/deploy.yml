@@ -5,11 +5,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      inspect_only:
-        description: 'Check old VPS relay access to new VPS'
-        required: false
-        default: false
-        type: boolean
       backup_reference:
         description: 'Verified current Hostinger VPS snapshot reference or completion timestamp'
         required: false
@@ -27,28 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  inspect:
-    if: github.event_name == 'workflow_dispatch' && inputs.inspect_only == true
-    runs-on: ubuntu-latest
-    env:
-      VPS_HOST: ${{ secrets.VPS_HOST }}
-      VPS_USER: ${{ secrets.VPS_USER }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Check trusted relay to replacement VPS
-        env:
-          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
-          chmod 600 "$HOME/.ssh/zodo_deploy_key"
-          ssh-keyscan -T 10 -t ed25519 "$VPS_HOST" 2>/dev/null > "$HOME/.ssh/old-scanned-host"
-          test "$(ssh-keygen -lf "$HOME/.ssh/old-scanned-host" -E sha256 | awk '{print $2}')" = 'SHA256:DuPfMBTm00vFTXUhl4a+ImPd1efCVvhrkscQxP34His'
-          sed "s/^[^ ]*/zodo-old-forwarder/" "$HOME/.ssh/old-scanned-host" > "$HOME/.ssh/old-verified-host"
-          ssh -T -i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-old-forwarder -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$HOME/.ssh/old-verified-host" -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'set -eu; ssh-keyscan -T 10 -t ed25519 66.209.180.172 2>/dev/null > /tmp/zodo-new-scanned-host; test "$(ssh-keygen -lf /tmp/zodo-new-scanned-host -E sha256 | awk '\''{print $2}'\'')" = "SHA256:oRutH+c2nwfPfq8z2EJMzxaCv1YisCifdP0NNBgFtQ8"; echo NEW_HOST_VERIFIED; if ssh -o BatchMode=yes -o ConnectTimeout=7 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/zodo-new-scanned-host root@66.209.180.172 id -un; then echo RELAY_ACCESS=yes; else echo RELAY_ACCESS=no; fi'
   validate:
-    if: github.event_name != 'workflow_dispatch' || inputs.inspect_only != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -105,7 +79,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && inputs.inspect_only != true
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

@@ -8,6 +8,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check replacement VPS login
+        env:
+          SSHPASS: ${{ secrets.SALES_NEW_VPS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
+          test -n "$SSHPASS"
+          sshpass -e ssh -T -o PreferredAuthentications=password -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 zodo@66.209.180.172 'id -un; hostname; test -d /var/www/sales-zodo-crm && echo APP_PRESENT || echo APP_MISSING; command -v pm2 || true'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Configure SSH transport
         env:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}

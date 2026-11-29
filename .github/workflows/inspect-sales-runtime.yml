@@ -30,35 +30,27 @@ jobs:
           test -L "$BACKEND" && test -L "$FRONTEND"
           OLD_BACKEND=$(readlink -f "$BACKEND")
           OLD_FRONTEND=$(readlink -f "$FRONTEND")
-          ln -sfn "$APP/backend/.env" "$RELEASE/backend/.env"
-          for file in "$APP/.env" "$APP/backend/.env"; do
-            printf 'ENV_FILE %s: ' "$file"
-            ls -l "$file" | sed -E 's/.* (\/var\/www\/.*)/\1/'
-            sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$file" | grep -E '^(DATABASE_URL|JWT_ACCESS_SECRET|JWT_REFRESH_SECRET|SMTP_)' || true
-          done
-          pm2 jlist | "$NODE" -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const p=JSON.parse(s).find(x=>x.name==="sales-zodo-crm-api");for(const k of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET","SMTP_USER","SMTP_HOST"])console.log(`PM2 ${k}: ${Boolean(p?.pm2_env?.[k])}`)})'
-          pm2 jlist | "$NODE" -e '
-            let input = "";
-            process.stdin.on("data", chunk => input += chunk);
-            process.stdin.on("end", () => {
-              const app = JSON.parse(input).find(item => item.name === "sales-zodo-crm-api");
-              if (!app || app.pm2_env?.status !== "online") process.exit(1);
-              const env = { ...process.env, ...app.pm2_env, NODE_ENV: "production" };
-              const { spawnSync } = require("node:child_process");
-              const release = process.argv[1];
-              for (const [cwd, args] of [
-                [release + "/backend", ["-e", "require(\"./dist/backend/src/config/index.js\")"]],
-                [release, ["deploy/verify-system-smtp.cjs"]],
-              ]) {
-                const result = spawnSync(process.execPath, args, { cwd, env, stdio: "inherit" });
-                if (result.status !== 0) process.exit(result.status || 1);
-              }
-            });
-          ' "$RELEASE"
+          ln -sfn "$APP/.env" "$RELEASE/backend/.env"
+          cd "$RELEASE/backend"
+          NODE_ENV=production "$NODE" -e "require('./dist/backend/src/config/index.js')"
+          cd "$RELEASE"
+          NODE_ENV=production "$NODE" deploy/verify-system-smtp.cjs
           cd "$RELEASE/backend"
           echo 'Applying reviewed mail open migration...'
           "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate deploy --schema prisma/schema.prisma
           "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate status --schema prisma/schema.prisma
+          reload_api() {
+            cd "$RELEASE/backend"
+            "$NODE" -e '
+              const fs = require("node:fs");
+              const { spawnSync } = require("node:child_process");
+              const vars = require("dotenv").parse(fs.readFileSync(process.argv[1]));
+              const result = spawnSync("pm2", ["reload", "sales-zodo-crm-api", "--interpreter", process.argv[2], "--update-env"], {
+                env: { ...process.env, ...vars, PRODUCT_VARIANT: "sales-crm" }, stdio: "inherit"
+              });
+              process.exit(result.status ?? 1);
+            ' "$APP/.env" "$NODE"
+          }
           echo 'Switching API runtime...'
           ln -s "$RELEASE/backend/dist" "$APP/backend/.dist-mail-open-next"
           mv -Tf "$APP/backend/.dist-mail-open-next" "$BACKEND"
@@ -67,10 +59,10 @@ jobs:
             echo 'Restoring previous API runtime after activation failure'
             ln -s "$OLD_BACKEND" "$APP/backend/.dist-mail-open-rollback"
             mv -Tf "$APP/backend/.dist-mail-open-rollback" "$BACKEND"
-            PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --interpreter "$NODE" --update-env || true
+            reload_api || true
           }
           trap rollback_backend ERR
-          PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --interpreter "$NODE" --update-env
+          reload_api
           sleep 5
           HEALTH=$(curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 5 --retry-delay 3 https://salesapi.zodo.ca/api/health)
           printf '%s' "$HEALTH" | "$NODE" -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const h=JSON.parse(s);if(h.success!==true||h.services?.database!=="healthy")process.exit(1);console.log("API and database healthy")})'

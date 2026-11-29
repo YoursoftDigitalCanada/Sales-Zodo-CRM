@@ -27,11 +27,14 @@ jobs:
           pm2 jlist | node -e '
             let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{
               for(const p of JSON.parse(s)){
-                if(p.name!=="sales-zodo-crm-api")continue;
                 const e=p.pm2_env||{};
                 console.log(JSON.stringify({name:p.name,status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));
               }
             });'
+          printf 'Listening TCP services: '
+          ss -ltnp 2>/dev/null | grep -E ':(3000|3001|4000|4001|5000|5001|8000|8080) ' | sed -E 's/users:\(.*//g' | head -12 || true
+          printf 'Sales API health: '
+          curl --max-time 10 --silent --show-error -o /dev/null -w '%{http_code}\n' https://salesapi.zodo.ca/api/health
           for path in /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; do
             printf '%s -> ' "$path"
             readlink -f "$path"

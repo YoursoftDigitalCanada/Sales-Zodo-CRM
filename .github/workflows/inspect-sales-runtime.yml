@@ -1,10 +1,11 @@
-name: Inspect Sales runtime
+name: Activate staged Sales mail open release
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  inspect:
+  activate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Configure replacement VPS key
@@ -14,76 +15,59 @@ jobs:
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_sales_key"
           chmod 600 "$HOME/.ssh/zodo_sales_key"
-      - name: Inspect replacement VPS
+      - name: Activate verified staged release
         run: |
           ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 zodo@66.209.180.172 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          printf 'USER '; id -un
-          printf 'APP_DIR '; ls -ld /var/www/sales-zodo-crm
-          printf 'APP_CONTENTS '; ls -la /var/www/sales-zodo-crm | head -20
-          printf 'NODE '; /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node --version || true
-          printf 'DISK '; df -h /var/www/sales-zodo-crm | tail -1
-          printf 'PM2 '; pm2 list | grep sales-zodo-crm-api || true
-          printf 'GIT_DIRS '; find /var/www -maxdepth 3 -name .git -type d -print 2>/dev/null | head -20
-          printf 'SIZES\n'; du -sh /var/www/sales-zodo-crm /var/www/sales-zodo-crm-releases /var/www/sales-zodo-crm/backend/node_modules /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist 2>/dev/null || true
-          printf 'BACKEND_ENV '; test -s /var/www/sales-zodo-crm/backend/.env && echo present || echo missing
-          printf 'PRISMA_CLI '; test -x /var/www/sales-zodo-crm/backend/node_modules/.bin/prisma && echo present || echo missing
-          printf 'MIGRATIONS '; find /var/www/sales-zodo-crm/backend/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l
-          printf 'APP_GITIGNORE '; test -f /var/www/sales-zodo-crm/.gitignore && echo present || echo missing
-          printf 'RELEASES '; ls -1 /var/www/sales-zodo-crm-releases 2>/dev/null | tail -8 || true
-          printf 'PM2_DETAIL '; pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{for(const p of JSON.parse(s)){if(p.name==="sales-zodo-crm-api"){const e=p.pm2_env;console.log(JSON.stringify({status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));}}});'
-          printf 'BACKEND_NODE_MODULES '; du -shL /var/www/sales-zodo-crm/backend/node_modules | cut -f1
-          printf 'BACKEND_DIST '; du -shL /var/www/sales-zodo-crm/backend/dist | cut -f1
-          printf 'FRONTEND_DIST '; du -shL /var/www/sales-zodo-crm/frontend/dist | cut -f1
-          printf 'BACKEND_LOCK '; sha256sum /var/www/sales-zodo-crm/backend/package-lock.json | cut -d' ' -f1
-          printf 'BACKEND_SCHEMA '; sha256sum /var/www/sales-zodo-crm/backend/prisma/schema.prisma | cut -d' ' -f1
-          printf 'MIGRATE_STATUS\n'; cd /var/www/sales-zodo-crm/backend && /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node node_modules/prisma/build/index.js migrate status | tail -15
+          set -Eeuo pipefail
+          APP=/var/www/sales-zodo-crm
+          RELEASE="$APP/.releases/mail-open-3e1f685315cb94997f46ab99d6b0a2354b826867"
+          NODE="$APP/.runtime/node-v22.23.3-linux-x64/bin/node"
+          BACKEND="$APP/backend/dist"
+          FRONTEND="$APP/frontend/dist"
+          test -s "$RELEASE/backend/dist/backend/src/server.js"
+          test -s "$RELEASE/frontend/dist/index.html"
+          test -d "$RELEASE/backend/node_modules/@prisma/client"
+          test -L "$BACKEND" && test -L "$FRONTEND"
+          OLD_BACKEND=$(readlink -f "$BACKEND")
+          OLD_FRONTEND=$(readlink -f "$FRONTEND")
+          ln -sfn "$APP/backend/.env" "$RELEASE/backend/.env"
+          cd "$RELEASE/backend"
+          NODE_ENV=production "$NODE" -e "require('./dist/backend/src/config/index.js')"
+          cd "$RELEASE"
+          NODE_ENV=production "$NODE" deploy/verify-system-smtp.cjs
+          cd "$RELEASE/backend"
+          echo 'Applying reviewed mail open migration...'
+          "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate deploy --schema prisma/schema.prisma
+          "$NODE" "$APP/backend/node_modules/prisma/build/index.js" migrate status --schema prisma/schema.prisma
+          echo 'Switching API runtime...'
+          ln -s "$RELEASE/backend/dist" "$APP/backend/.dist-mail-open-next"
+          mv -Tf "$APP/backend/.dist-mail-open-next" "$BACKEND"
+          rollback_backend() {
+            trap - ERR
+            echo 'Restoring previous API runtime after activation failure'
+            ln -s "$OLD_BACKEND" "$APP/backend/.dist-mail-open-rollback"
+            mv -Tf "$APP/backend/.dist-mail-open-rollback" "$BACKEND"
+            PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --interpreter "$NODE" --update-env || true
+          }
+          trap rollback_backend ERR
+          PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --interpreter "$NODE" --update-env
+          sleep 5
+          HEALTH=$(curl --fail --silent --show-error --connect-timeout 5 --max-time 15 --retry 5 --retry-delay 3 https://salesapi.zodo.ca/api/health)
+          printf '%s' "$HEALTH" | "$NODE" -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const h=JSON.parse(s);if(h.success!==true||h.services?.database!=="healthy")process.exit(1);console.log("API and database healthy")})'
+          echo 'Publishing frontend...'
+          ln -s "$RELEASE/frontend/dist" "$APP/frontend/.dist-mail-open-next"
+          mv -Tf "$APP/frontend/.dist-mail-open-next" "$FRONTEND"
+          curl --fail --silent --show-error --max-time 15 -o /dev/null https://sales.zodo.ca/
+          trap - ERR
+          pm2 save
+          printf 'Previous backend: %s\nPrevious frontend: %s\n' "$OLD_BACKEND" "$OLD_FRONTEND"
+          printf 'Live backend: %s\nLive frontend: %s\n' "$(readlink -f "$BACKEND")" "$(readlink -f "$FRONTEND")"
+          echo 'Sales mail open release activated.'
           REMOTE
-      - name: Check target migration status
+      - name: Verify public tracking pixel
         run: |
           set -euo pipefail
-          tar -czf - -C backend prisma | ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'mkdir -p /tmp/sales-migration-check && tar -xzf - -C /tmp/sales-migration-check'
-          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          ln -sfn /var/www/sales-zodo-crm/backend/.env /tmp/sales-migration-check/.env
-          cd /tmp/sales-migration-check
-          set +e
-          status_output=$(/var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node /var/www/sales-zodo-crm/backend/node_modules/prisma/build/index.js migrate status --schema prisma/schema.prisma 2>&1)
-          status_code=$?
-          set -e
-          printf '%s\n' "$status_output"
-          if [ "$status_code" -eq 1 ]; then
-            printf '%s\n' "$status_output" | grep -Fq 20261129000000_add_email_open_tracking
-          else
-            test "$status_code" -eq 0
-          fi
-          REMOTE
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
-      - name: Build release assets
-        run: |
-          set -euo pipefail
-          cd backend
-          npm ci --include=dev
-          npm run prisma:generate
-          npm run build
-          npm prune --omit=dev
-          test -s dist/backend/src/server.js
-          cd ../frontend
-          npm ci
-          VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca npm run build
-          test -s dist/index.html
-          cd ..
-          du -sh backend/node_modules backend/dist frontend/dist
-      - name: Stage release on replacement VPS
-        run: |
-          set -euo pipefail
-          RELEASE_DIR="/var/www/sales-zodo-crm/.releases/mail-open-${GITHUB_SHA}"
-          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "mkdir -p '$RELEASE_DIR'"
-          tar -czf - backend/dist backend/node_modules backend/prisma backend/package.json backend/package-lock.json backend/scripts/verify-prisma-schema.js frontend/dist deploy/verify-system-smtp.cjs | ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "tar -xzf - -C '$RELEASE_DIR'"
-          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "test -s '$RELEASE_DIR/backend/dist/backend/src/server.js' && test -s '$RELEASE_DIR/frontend/dist/index.html' && du -sh '$RELEASE_DIR' && df -h '$RELEASE_DIR' | tail -1"
+          curl -fsS -D /tmp/open-pixel-headers -o /tmp/open-pixel-body "https://salesapi.zodo.ca/api/v1/public/emails/open/00000000000000000000000000000000"
+          grep -qi '^content-type: image/gif' /tmp/open-pixel-headers
+          test "$(wc -c < /tmp/open-pixel-body)" -gt 0
+          echo 'Public tracking pixel responds with image/gif.'

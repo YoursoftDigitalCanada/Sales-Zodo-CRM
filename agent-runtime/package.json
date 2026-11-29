@@ -1,0 +1,12 @@
+{
+  "name": "zodo-agent-runtime",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@openai/agents": "0.22.0",
+    "zod": "4.6.7"
+  }
+}

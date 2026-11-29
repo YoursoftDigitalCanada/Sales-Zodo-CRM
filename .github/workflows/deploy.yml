@@ -1,6 +1,8 @@
 name: Deploy to VPS
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -64,6 +66,14 @@ jobs:
           npm run prisma:verify-schema
           NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=4096' npm test -- --runInBand
           npm run build
+      - name: Validate isolated Agents SDK runtime
+        working-directory: agent-runtime
+        run: |
+          set -euo pipefail
+          npm ci --omit=dev
+          npm audit --audit-level=high
+          node --check index.mjs
+          node -e "import('@openai/agents').then(m => { if (!m.Agent || !m.run || !m.tool) process.exit(1) })"
       - name: Validate Sales CRM frontend
         working-directory: frontend
         run: |

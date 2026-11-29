@@ -27,11 +27,14 @@ function fixture(name) {
   mkdirSync(path.join(author, 'backend'));
   mkdirSync(path.join(author, 'backend', 'prisma'));
   mkdirSync(path.join(author, 'frontend'));
+  mkdirSync(path.join(author, 'agent-runtime'));
   writeFileSync(path.join(author, 'tracked.txt'), 'original\n');
   writeFileSync(path.join(author, '.gitignore'), '.env\nnode_modules/\nbackend/dist/\nfrontend/dist/\nignored.txt\n');
   writeFileSync(path.join(author, 'backend', 'package.json'), '{"name":"fixture-backend"}\n');
   writeFileSync(path.join(author, 'backend', 'prisma', 'schema.prisma'), 'datasource db { provider = "postgresql" }\n');
   writeFileSync(path.join(author, 'frontend', 'package.json'), '{"name":"fixture-frontend"}\n');
+  writeFileSync(path.join(author, 'agent-runtime', 'package.json'), '{"name":"fixture-agent-runtime"}\n');
+  writeFileSync(path.join(author, 'agent-runtime', 'index.mjs'), 'export const ready = true;\n');
   git(author, 'add', '.');
   git(author, 'commit', '-m', 'initial');
   git(author, 'push', '-u', 'origin', 'main');
@@ -275,6 +278,7 @@ try {
   assert.equal(readFileSync(path.join(healthy.frontend, 'dist', 'index.html'), 'utf8'), 'release frontend\n');
   assert.equal(readFileSync(path.join(healthy.backend, 'node_modules', 'marker'), 'utf8'), 'old modules\n');
   assert.equal(readFileSync(path.join(release, 'backend', 'node_modules', 'marker'), 'utf8'), 'release modules\n');
+  assert.equal(realpathSync(path.join(healthy.backend, 'dist', 'agent-runtime')), realpathSync(path.join(release, 'agent-runtime')));
   assert.equal(readFileSync(path.join(healthy.backend, 'uploads', 'customer-file'), 'utf8'), 'old upload\n');
   assert.equal(readFileSync(path.join(healthy.backend, '.env'), 'utf8'), 'DATABASE_URL=fixture-secret\n');
   assert.doesNotMatch(readFileSync(path.join(healthy.backend, '.env'), 'utf8'), /PRODUCT_VARIANT/);

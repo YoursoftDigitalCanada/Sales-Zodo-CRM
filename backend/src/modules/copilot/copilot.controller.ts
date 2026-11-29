@@ -25,6 +25,7 @@ import { copilotSessionService } from './copilot-session.service';
 import { logger } from '../../common/utils/logger';
 import { copilotCRMActionService } from './copilot-crm-action.service';
 import { copilotLeadCreateService } from './copilot-lead-create.service';
+import { isLeadReadIntent, runReadOnlyLeadPilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
 
 // ── Request validation schema ───────────────────────────────────────────
 
@@ -71,13 +72,22 @@ class CopilotController {
             const leadActionResponse = await copilotLeadCreateService.tryHandle(req, message, access);
             if (!leadActionResponse) access.requireContext(context?.module, context?.page);
 
+            let sdkResponse: { answer: string; suggestedActions: string[]; suggestedFollowUps: string[] } | null = null;
+            if (!leadActionResponse && sdkPilotEnabled(tenantId) && isLeadReadIntent(message)) {
+                try {
+                    sdkResponse = { answer: await runReadOnlyLeadPilot(tenantId, message, access), suggestedActions: [], suggestedFollowUps: [] };
+                } catch (error) {
+                    logger.warn('[Copilot] SDK read pilot failed; using existing read path', { tenantId, error });
+                }
+            }
+
             // Do not hydrate unrelated CRM context while a form workflow is active.
-            const resolvedContext = leadActionResponse ? undefined : await contextResolverService.resolve(
+            const resolvedContext = leadActionResponse || sdkResponse ? undefined : await contextResolverService.resolve(
                 tenantId, context?.module, context?.entityId, message, access, context?.page,
             );
 
             // Do not replay stored answers after their underlying data grants may have changed.
-            const actionResponse = leadActionResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
+            const actionResponse = leadActionResponse || sdkResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
 
             // 3.5 Otherwise route to intelligence strategy + generate response
             const response = actionResponse || await copilotIntelligenceService.generateResponse(message, resolvedContext!);

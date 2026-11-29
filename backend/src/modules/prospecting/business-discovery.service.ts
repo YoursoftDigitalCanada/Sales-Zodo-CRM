@@ -43,6 +43,18 @@ export function overpassQuery(input: DiscoveryInput): string {
 export class DiscoverySourceError extends Error {
   constructor(message: string, public readonly retryable: boolean) { super(message); }
 }
+export function configuredOverpassEndpoint(value = process.env.PROSPECTING_OVERPASS_URL): string {
+  if (!value) throw new DiscoverySourceError('Configure a licensed Overpass endpoint before discovery', false);
+  let url: URL;
+  try { url = new URL(value); } catch { throw new DiscoverySourceError('Invalid Overpass endpoint configuration', false); }
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/interpreter')) {
+    throw new DiscoverySourceError('Invalid Overpass endpoint configuration', false);
+  }
+  if (['overpass-api.de', 'overpass.kumi.systems'].includes(url.hostname.toLowerCase())) {
+    throw new DiscoverySourceError('Public Overpass instances cannot serve Zodo discovery; configure a licensed endpoint', false);
+  }
+  return url.toString();
+}
 export function normalizeBusinessResults(payload: unknown, input: DiscoveryInput): BusinessResult[] {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as any).elements)) throw new DiscoverySourceError('Discovery source returned invalid data', false);
   const elements = (payload as any).elements;
@@ -71,14 +83,15 @@ export function normalizeBusinessResults(payload: unknown, input: DiscoveryInput
   return results;
 }
 export async function searchBusinesses(input: DiscoveryInput, fetcher: typeof fetch = fetch): Promise<BusinessResult[]> {
+  const endpoint = configuredOverpassEndpoint();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 18000);
   try {
-    const response = await fetcher('https://overpass-api.de/api/interpreter', {
+    const response = await fetcher(endpoint, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'ZodoCRM-Discovery/1.0 (https://zodo.ca/contact/)' },
       body: new URLSearchParams({ data: overpassQuery(input) }), signal: controller.signal,
     });
-    if (!response.ok) throw new DiscoverySourceError(response.status === 429 ? 'Discovery source is rate limited' : 'Discovery source is unavailable', response.status === 429 || response.status >= 500);
+    if (!response.ok) throw new DiscoverySourceError(response.status === 406 ? 'Discovery endpoint rejected this app; check provider authorization' : response.status === 429 ? 'Discovery source is rate limited' : 'Discovery source is unavailable', response.status === 429 || response.status >= 500);
     return normalizeBusinessResults(await response.json(), input);
   } catch (error) {
     if (error instanceof DiscoverySourceError) throw error;

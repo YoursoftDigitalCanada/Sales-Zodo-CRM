@@ -1,4 +1,7 @@
-import { discoveryInput, normalizeBusinessResults, overpassQuery, searchBusinesses } from '../../src/modules/prospecting/business-discovery.service';
+import { configuredOverpassEndpoint, discoveryInput, normalizeBusinessResults, overpassQuery, searchBusinesses } from '../../src/modules/prospecting/business-discovery.service';
+
+beforeAll(() => { process.env.PROSPECTING_OVERPASS_URL = 'https://licensed-overpass.example.com/api/interpreter'; });
+afterAll(() => { delete process.env.PROSPECTING_OVERPASS_URL; });
 
 const input = discoveryInput.parse({ industry: 'roofer', city: 'Toronto', region: 'Ontario', limit: 10 });
 const row = (type: string, id: number, name = 'Acme Roofing', website = 'https://www.acme.ca/path') => ({ type, id, tags: { name, website, phone: '+1 (416) 555-1212' } });
@@ -8,7 +11,13 @@ test('valid search builds bounded source query and normalized results', async ()
   const result = await searchBusinesses(input, fetcher as any);
   expect(overpassQuery(input)).toContain('craft"="roofer');
   expect(result).toMatchObject([{ businessName: 'Acme Roofing', website: 'acme.ca', phone: '14165551212', sourceRecordId: 'node/42', sourceUrl: 'https://www.openstreetmap.org/node/42', likelyDuplicate: false }]);
-  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('overpass-api.de'), expect.objectContaining({ method: 'POST', signal: expect.anything() }));
+  expect(fetcher).toHaveBeenCalledWith('https://licensed-overpass.example.com/api/interpreter', expect.objectContaining({ method: 'POST', signal: expect.anything() }));
+});
+test('public instance and missing licensed endpoint fail closed', () => {
+  expect(() => configuredOverpassEndpoint('https://overpass-api.de/api/interpreter')).toThrow('Public Overpass');
+  expect(() => configuredOverpassEndpoint('https://overpass.kumi.systems/api/interpreter')).toThrow('Public Overpass');
+  expect(() => configuredOverpassEndpoint('http://licensed-overpass.example.com/api/interpreter')).toThrow('Invalid');
+  expect(() => configuredOverpassEndpoint('')).toThrow('Configure');
 });
 test('unsupported industry and excessive limit are rejected', () => {
   expect(discoveryInput.safeParse({ ...input, industry: 'insurance' }).success).toBe(false);
@@ -33,6 +42,9 @@ test('malformed payload fails explicitly', () => {
 });
 test.each([429, 503])('provider status %i is a retryable error', async status => {
   await expect(searchBusinesses(input, jest.fn().mockResolvedValue({ ok: false, status }) as any)).rejects.toMatchObject({ retryable: true });
+});
+test('406 is an authorization failure and is not retried', async () => {
+  await expect(searchBusinesses(input, jest.fn().mockResolvedValue({ ok: false, status: 406 }) as any)).rejects.toMatchObject({ retryable: false, message: expect.stringContaining('authorization') });
 });
 test('provider timeout is reported', async () => {
   const fetcher = jest.fn().mockImplementation((_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')))));

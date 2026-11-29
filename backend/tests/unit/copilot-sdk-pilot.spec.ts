@@ -2,7 +2,7 @@ jest.mock('../../src/config/database', () => ({ prisma: { lead: { findFirst: jes
 jest.mock('../../src/common/access/data-access', () => ({ mergeWhereWithAccess: jest.fn((where, access) => ({ AND: [where, access] })) }));
 
 import { prisma } from '../../src/config/database';
-import { executeReadTool, isLeadReadIntent, sdkPilotEnabled } from '../../src/modules/copilot/copilot-sdk-pilot.service';
+import { executeReadTool, isLeadCreateIntent, isLeadReadIntent, sdkPilotEnabled } from '../../src/modules/copilot/copilot-sdk-pilot.service';
 import { CopilotAccess } from '../../src/modules/copilot/copilot-permission.guard';
 
 const allowed = { tenantId: 'tenant-a', require: jest.fn(), leadWhere: jest.fn(() => ({ ownerId: 'user-a' })) } as unknown as CopilotAccess;
@@ -17,6 +17,10 @@ describe('Agents SDK read-only lead boundary', () => {
         expect(isLeadReadIntent('show lead details')).toBe(true);
         expect(isLeadReadIntent('create a lead')).toBe(false);
         expect(isLeadReadIntent('show lead then delete it')).toBe(false);
+        expect(isLeadCreateIntent('create a lead')).toBe(true);
+        expect(isLeadCreateIntent('add new lead')).toBe(true);
+        expect(isLeadCreateIntent("don't create a lead")).toBe(false);
+        expect(isLeadCreateIntent('create a lead source')).toBe(false);
     });
 
     it('rechecks access and scopes searches to tenant and record access', async () => {

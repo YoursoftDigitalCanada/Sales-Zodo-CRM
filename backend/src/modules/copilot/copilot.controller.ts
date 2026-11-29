@@ -19,13 +19,13 @@ import { sendSuccess } from '../../common/utils/responseFormatter';
 import { BadRequestError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { contextResolverService } from './context-resolver.service';
-import { copilotIntelligenceService } from './copilot-intelligence.service';
+import { copilotIntelligenceService, CopilotResponse } from './copilot-intelligence.service';
 import { copilotPermissionGuard } from './copilot-permission.guard';
 import { copilotSessionService } from './copilot-session.service';
 import { logger } from '../../common/utils/logger';
 import { copilotCRMActionService } from './copilot-crm-action.service';
 import { copilotLeadCreateService } from './copilot-lead-create.service';
-import { isLeadReadIntent, runReadOnlyLeadPilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
+import { isLeadCreateIntent, isLeadReadIntent, runLeadCreatePilot, runReadOnlyLeadPilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
 
 // ── Request validation schema ───────────────────────────────────────────
 
@@ -69,7 +69,14 @@ class CopilotController {
 
             const access = copilotPermissionGuard.forRequest(req);
             // Creation needs its own grant, not a read grant for the current page.
-            const leadActionResponse = await copilotLeadCreateService.tryHandle(req, message, access);
+            let leadActionResponse: CopilotResponse | null = null;
+            if (sdkPilotEnabled(tenantId) && isLeadCreateIntent(message)) {
+                const state = await copilotSessionService.getState(tenantId, employeeId);
+                if (!state.pendingAction) {
+                    leadActionResponse = await runLeadCreatePilot(req, message, access);
+                }
+            }
+            leadActionResponse ||= await copilotLeadCreateService.tryHandle(req, message, access);
             if (!leadActionResponse) access.requireContext(context?.module, context?.page);
 
             let sdkResponse: { answer: string; suggestedActions: string[]; suggestedFollowUps: string[] } | null = null;

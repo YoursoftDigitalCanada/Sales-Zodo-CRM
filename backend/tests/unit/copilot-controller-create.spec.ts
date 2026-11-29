@@ -5,10 +5,11 @@ jest.mock('../../src/modules/copilot/copilot-permission.guard', () => ({ copilot
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: { appendMessage: jest.fn(), getState: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-sdk-pilot.service', () => ({
   sdkPilotEnabled: jest.fn(() => false), isLeadCreateIntent: jest.fn(() => true), isLeadReadIntent: jest.fn(() => false),
-  runLeadCreatePilot: jest.fn(), runReadOnlyLeadPilot: jest.fn(),
+  runLeadCreatePilot: jest.fn(), runReadOnlyLeadPilot: jest.fn(), runTaskCreatePilot: jest.fn(),
 }));
 jest.mock('../../src/modules/copilot/copilot-crm-action.service', () => ({ copilotCRMActionService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-lead-create.service', () => ({ copilotLeadCreateService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-task-create.service', () => ({ copilotTaskCreateService: { tryHandle: jest.fn() }, isTaskCreateIntent: jest.fn(() => false) }));
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn() } }));
 
 import { copilotController } from '../../src/modules/copilot/copilot.controller';
@@ -17,7 +18,8 @@ import { copilotPermissionGuard } from '../../src/modules/copilot/copilot-permis
 import { copilotLeadCreateService } from '../../src/modules/copilot/copilot-lead-create.service';
 import { sendSuccess } from '../../src/common/utils/responseFormatter';
 import { copilotSessionService } from '../../src/modules/copilot/copilot-session.service';
-import { runLeadCreatePilot, sdkPilotEnabled } from '../../src/modules/copilot/copilot-sdk-pilot.service';
+import { runLeadCreatePilot, runTaskCreatePilot, sdkPilotEnabled } from '../../src/modules/copilot/copilot-sdk-pilot.service';
+import { copilotTaskCreateService, isTaskCreateIntent } from '../../src/modules/copilot/copilot-task-create.service';
 
 it('lets a create-only user start a lead workflow without hydrating read context', async () => {
   const requireContext = jest.fn();
@@ -80,4 +82,38 @@ it('falls back to the CRM lead dialogue when the SDK cannot start', async () => 
   expect(next).not.toHaveBeenCalled();
   expect(runLeadCreatePilot).toHaveBeenCalledTimes(1);
   expect(copilotLeadCreateService.tryHandle).toHaveBeenCalledTimes(1);
+});
+
+it('routes a new task through the SDK but keeps the CRM dialogue as the write owner', async () => {
+  jest.clearAllMocks();
+  (sdkPilotEnabled as jest.Mock).mockReturnValue(true);
+  (isTaskCreateIntent as jest.Mock).mockReturnValue(true);
+  (copilotSessionService.getState as jest.Mock).mockResolvedValue({});
+  (copilotPermissionGuard.forRequest as jest.Mock).mockReturnValue({ tenantId: 'tenant-a', requireContext: jest.fn() });
+  (copilotLeadCreateService.tryHandle as jest.Mock).mockResolvedValue(null);
+  (runTaskCreatePilot as jest.Mock).mockResolvedValue({ answer: 'What is the task title?', suggestedActions: [], suggestedFollowUps: [] });
+  const req = { body: { message: 'Create a task', context: { module: 'tasks' } }, context: { tenantId: 'tenant-a' }, employee: { id: 'employee-a' } } as any;
+  const next = jest.fn();
+  await copilotController.ask(req, {} as any, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(runTaskCreatePilot).toHaveBeenCalledTimes(1);
+  expect(copilotTaskCreateService.tryHandle).not.toHaveBeenCalled();
+  expect(contextResolverService.resolve).not.toHaveBeenCalled();
+});
+
+it('does not enable the task action for tenants outside the SDK pilot', async () => {
+  jest.clearAllMocks();
+  (sdkPilotEnabled as jest.Mock).mockReturnValue(false);
+  (isTaskCreateIntent as jest.Mock).mockReturnValue(true);
+  (copilotPermissionGuard.forRequest as jest.Mock).mockReturnValue({ tenantId: 'tenant-b', requireContext: jest.fn() });
+  (copilotLeadCreateService.tryHandle as jest.Mock).mockResolvedValue(null);
+  (contextResolverService.resolve as jest.Mock).mockResolvedValue({ module: 'general', aiContext: {} });
+  const { copilotIntelligenceService } = require('../../src/modules/copilot/copilot-intelligence.service');
+  (copilotIntelligenceService.generateResponse as jest.Mock).mockResolvedValue({ answer: 'Pilot unavailable', suggestedActions: [], suggestedFollowUps: [] });
+  const req = { body: { message: 'Create a task' }, context: { tenantId: 'tenant-b' }, employee: { id: 'employee-b' } } as any;
+  const next = jest.fn();
+  await copilotController.ask(req, {} as any, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(runTaskCreatePilot).not.toHaveBeenCalled();
+  expect(copilotTaskCreateService.tryHandle).not.toHaveBeenCalled();
 });

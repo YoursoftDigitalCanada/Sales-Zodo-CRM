@@ -7,6 +7,7 @@ import { CopilotAccess } from './copilot-permission.guard';
 import { CopilotResponse } from './copilot-intelligence.service';
 import { copilotLeadCreateService } from './copilot-lead-create.service';
 import { copilotSessionService } from './copilot-session.service';
+import { copilotTaskCreateService } from './copilot-task-create.service';
 
 const TIMEOUT_MS = 15000;
 const MAX_TOOL_CALLS = 4;
@@ -61,6 +62,41 @@ export async function runLeadCreatePilot(req: Request, message: string, access: 
             }
         });
         child.send({ type: 'run', mode: 'lead_create', text: message.slice(0, 2000) });
+    });
+}
+
+export async function runTaskCreatePilot(req: Request, message: string, access: CopilotAccess): Promise<CopilotResponse | null> {
+    access.require('tasks', 'create');
+    if (access.tenantId !== req.context.tenantId) throw new Error('Tenant mismatch');
+    const workerPath = path.resolve(__dirname, '../../../../agent-runtime/index.mjs');
+    const child = fork(workerPath, [], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+        env: { OPENAI_API_KEY: process.env.OPENAI_API_KEY || '', COPILOT_SDK_MODEL: process.env.COPILOT_SDK_MODEL || 'gpt-4.1-mini' },
+    });
+    return new Promise<CopilotResponse | null>((resolve, reject) => {
+        let settled = false;
+        const finish = (result: CopilotResponse | null, error?: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            child.kill();
+            if (error) reject(error);
+            else resolve(result);
+        };
+        const timer = setTimeout(() => finish(null), TIMEOUT_MS);
+        child.on('error', () => finish(null));
+        child.on('exit', () => finish(null));
+        child.on('message', async (raw: any) => {
+            if (raw?.type === 'error' || raw?.type === 'result') return finish(null);
+            if (raw?.type !== 'tool' || raw.name !== 'begin_task_create') return;
+            try {
+                const response = await copilotTaskCreateService.tryHandle(req, 'create a task', access);
+                finish(response);
+            } catch (error: any) {
+                finish(null, error);
+            }
+        });
+        child.send({ type: 'run', mode: 'task_create', text: message.slice(0, 2000) });
     });
 }
 

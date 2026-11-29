@@ -48,6 +48,19 @@ const createAgent = new Agent({
   ],
 });
 
+const taskCreateAgent = new Agent({
+  name: 'Zodo task creation starter',
+  model: process.env.COPILOT_SDK_MODEL || 'gpt-4.1-mini',
+  instructions: 'The authenticated CRM user requested a new task. Call begin_task_create exactly once. Do not collect fields, assign anyone, create a CRM record, or claim a task was saved. The CRM backend handles the questions, preview, confirmation, permissions, and write.',
+  modelSettings: { toolChoice: 'required', parallelToolCalls: false },
+  tools: [tool({
+    name: 'begin_task_create',
+    description: 'Begin the CRM-owned task creation dialogue. This does not create a task record.',
+    parameters: z.object({}),
+    execute: async () => request('begin_task_create', {}),
+  })],
+});
+
 process.on('message', async (message) => {
   if (message?.type === 'tool_result') {
     const item = pending.get(message.id);
@@ -60,7 +73,8 @@ process.on('message', async (message) => {
   if (message?.type !== 'run' || active) return;
   active = true;
   try {
-    const result = await run(message.mode === 'lead_create' ? createAgent : readAgent, message.text, { maxTurns: 4 });
+    const agent = message.mode === 'lead_create' ? createAgent : message.mode === 'task_create' ? taskCreateAgent : readAgent;
+    const result = await run(agent, message.text, { maxTurns: 4 });
     process.send({ type: 'result', answer: String(result.finalOutput || '') });
   } catch (error) {
     process.send({ type: 'error', error: error?.message || 'Agent run failed' });

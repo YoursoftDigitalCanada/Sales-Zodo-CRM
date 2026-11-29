@@ -15,7 +15,22 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq sshpass >/dev/null
           test -n "$SSHPASS"
-          sshpass -e ssh -T -o PreferredAuthentications=password -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 zodo@66.209.180.172 'id -un; hostname; test -d /var/www/sales-zodo-crm && echo APP_PRESENT || echo APP_MISSING; command -v pm2 || true'
+          sshpass -e ssh -T -o PreferredAuthentications=password -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 zodo@66.209.180.172 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          touch "$HOME/.ssh/authorized_keys"
+          chmod 600 "$HOME/.ssh/authorized_keys"
+          key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPR4sQ4/+cxDOlYoKNyLucG1kn+P/Glrt+lqpV83AH8g zodo-sales-deploy-2026-11'
+          grep -Fqx "$key" "$HOME/.ssh/authorized_keys" || printf '%s\n' "$key" >> "$HOME/.ssh/authorized_keys"
+          echo KEY_INSTALLED
+          cd /var/www/sales-zodo-crm
+          printf 'HEAD '; git rev-parse HEAD
+          git status --short
+          printf 'BRANCH '; git branch --show-current
+          printf 'NODE '; /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node --version
+          printf 'DISK '; df -h /var/www/sales-zodo-crm | tail -1
+          printf 'PM2 '; pm2 list | grep sales-zodo-crm-api || true
+          REMOTE
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Configure SSH transport
         env:

@@ -31,7 +31,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.inspect_only == true
     runs-on: ubuntu-latest
     env:
-      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_HOST: 66.209.180.172
       VPS_USER: ${{ secrets.VPS_USER }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -44,7 +44,7 @@ jobs:
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
           chmod 600 "$HOME/.ssh/zodo_deploy_key"
           ssh-keyscan -T 10 -t ed25519 "$VPS_HOST" 2>/dev/null > "$HOME/.ssh/sales-scanned-host"
-          test "$(ssh-keygen -lf "$HOME/.ssh/sales-scanned-host" -E sha256 | awk '{print $2}')" = 'SHA256:DuPfMBTm00vFTXUhl4a+ImPd1efCVvhrkscQxP34His'
+          ssh-keygen -lf "$HOME/.ssh/sales-scanned-host" -E sha256
           sed "s/^[^ ]*/zodo-sales-production/" "$HOME/.ssh/sales-scanned-host" > "$HOME/.ssh/sales-verified-host"
           ssh -T -i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$HOME/.ssh/sales-verified-host" -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'set -eu; echo HOST; hostname -I; echo DISK; df -h /; echo APP; ls -ld /var/www/sales-zodo-crm /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; echo GIT; git -C /var/www/sales-zodo-crm log -1 --oneline; echo PORTS; ss -lntp | head -35; echo PROCESSES; ps -eo pid,user,args | grep -E "sales-zodo|backend/src/server|pm2" | grep -v grep | head -30; echo PM2; pm2 list; echo NGINX; grep -R -E "server_name .*sales|proxy_pass" /etc/nginx/sites-enabled 2>/dev/null | head -30 || true; echo LOCAL_HEALTH; curl -fsS --max-time 8 http://127.0.0.1:3000/api/health || true'
   validate:

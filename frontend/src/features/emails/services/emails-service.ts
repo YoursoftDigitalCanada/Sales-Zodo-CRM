@@ -27,6 +27,7 @@ export interface EmailResponse {
     bccAddresses?: { email: string; name?: string }[];
     status: string;
     isRead: boolean;
+    firstOpenedAt?: string | null;
     isStarred?: boolean;
     isImportant?: boolean;
     folder?: string;

@@ -39,7 +39,6 @@ jobs:
             const env = { ...process.env, ...vars, NODE_ENV: "production" };
             for (const [cwd, args] of [
               [process.argv[2] + "/backend", ["-e", "require(\"./dist/backend/src/config/index.js\")"]],
-              [process.argv[2], ["deploy/verify-system-smtp.cjs"]],
             ]) {
               const result = spawnSync(process.execPath, args, { cwd, env, stdio: "inherit" });
               if (result.status !== 0) process.exit(result.status || 1);

@@ -63,6 +63,7 @@ import documentsRoutes from '../modules/documents/documents.routes';
 
 // Communication modules
 import emailsRoutes from '../modules/emails/emails.routes';
+import { emailOpenTrackingRoutes } from '../modules/emails/email-open-tracking.routes';
 import engagementRoutes from '../modules/engagement/engagement.routes';
 import chatRoutes from '../modules/chat/chat.routes';
 
@@ -131,6 +132,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.use('/public', (req, _res, next) => requestContextStore.run(req, next));
   apiRouter.use('/public', quotesPublicRoutes);
   apiRouter.use('/public', proposalsPublicRoutes);
+  apiRouter.use('/public', emailOpenTrackingRoutes);
   apiRouter.use('/public', contractsPublicRoutes);
   apiRouter.use('/public/forms', formsPublicRoutes);
   apiRouter.use('/public/website-analytics', websiteAnalyticsPublicRoutes);

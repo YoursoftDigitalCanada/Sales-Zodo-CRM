@@ -187,6 +187,7 @@ interface Email {
   time: string;
   sortAt?: number;
   read: boolean;
+  firstOpenedAt?: string | null;
   starred: boolean;
   important: boolean;
   hasAttachments: boolean;
@@ -571,6 +572,7 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
     time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
     sortAt: d.getTime(),
     read: e.isRead ?? true,
+    firstOpenedAt: e.firstOpenedAt,
     starred: e.isStarred ?? false,
     important: e.isImportant ?? false,
     hasAttachments: e.hasAttachments ?? false,
@@ -1276,6 +1278,7 @@ const EmailListItem = ({
         <span className="sales-mail-row-sender" title={email.from.name}>{email.from.name}</span>
         <span className="sales-mail-row-subject" title={`${email.subject} - ${email.preview}`}><strong>{email.subject}</strong><span> - {email.preview}</span></span>
         <span className="sales-mail-row-meta">
+          {email.folder === "sent" ? <span title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "Sent; open not observed"} aria-label={email.firstOpenedAt ? "Open observed" : "Open not observed"}><Eye size={14} className={email.firstOpenedAt ? "text-primary" : "text-muted-foreground"} /></span> : null}
           {email.hasAttachments ? <Paperclip size={13} aria-label="Has attachments" /> : null}
           {emailLabels[0] ? <span className="sales-mail-row-label" style={{ backgroundColor: `${emailLabels[0].color}20`, color: emailLabels[0].color }}>{emailLabels[0].name}</span> : email.important ? <Flag size={13} className="text-destructive" aria-label="Important" /> : null}
           <time>{email.time || email.date}</time>
@@ -1372,6 +1375,7 @@ const EmailListItem = ({
           {email.date}, {email.time}
         </span>
         <div className="flex items-center gap-1">
+          {email.folder === "sent" ? <span title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "Sent; open not observed"} aria-label={email.firstOpenedAt ? "Open observed" : "Open not observed"}><Eye size={14} className={email.firstOpenedAt ? "text-primary" : "text-muted-foreground"} /></span> : null}
           {email.hasAttachments && (
             <Paperclip size={12} className="text-muted-foreground" />
           )}
@@ -1643,6 +1647,7 @@ const EmailDetailView = ({
                 </button>
               </div>
               <p className="text-sm text-muted-foreground">{email.from.email}</p>
+              {email.folder === "sent" ? <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><Eye size={13} />{email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "Sent; open not observed"}</p> : null}
               <div className="flex items-center gap-2 mt-1">
                 <span className="text-xs text-muted-foreground">to me</span>
                 <DropdownMenu>

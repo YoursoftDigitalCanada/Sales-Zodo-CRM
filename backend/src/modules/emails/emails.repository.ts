@@ -42,13 +42,15 @@ export class EmailsRepository {
     async send(
         tenantId: string,
         data: SendEmailDto,
-        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string; mailAccountId: string },
+        options: { sentByEmployeeId?: string; mailboxOwnerUserId: string; mailAccountId: string; id?: string; openTrackingToken?: string },
     ) {
         const sentAt = new Date();
 
         return prisma.email.create({
             data: {
+                id: options.id,
                 tenantId,
+                openTrackingToken: options.openTrackingToken,
                 messageId: data.messageId || undefined,
                 subject: data.subject,
                 bodyText: data.bodyText,
@@ -438,6 +440,7 @@ export class EmailsRepository {
             fromAddress: string;
             sentAt: Date;
             messageId?: string;
+            openTrackingToken?: string;
         },
     ) {
         const updated = await prisma.email.updateMany({
@@ -446,6 +449,7 @@ export class EmailsRepository {
                 folder: 'SENT',
                 status: 'SENT',
                 messageId: data.messageId || undefined,
+                openTrackingToken: data.openTrackingToken,
                 fromName: data.fromName,
                 fromAddress: data.fromAddress,
                 receivedAt: data.sentAt,

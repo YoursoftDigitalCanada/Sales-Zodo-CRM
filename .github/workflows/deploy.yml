@@ -79,15 +79,15 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       BACKUP_REFERENCE: ${{ inputs.backup_reference }}
-      # Pushes deploy only when the VPS verifies unchanged Prisma files and no pending migrations.
-      # Schema releases still require a manual dispatch with a verified backup reference.
+      # Deployment is manual while the replacement VPS uses a copied checkout without Git metadata.
+      # Schema releases require a verified backup reference.
       MIGRATION_FREE_WAIVER: ${{ github.event_name == 'push' && 'true' || inputs.migration_free_waiver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -8,6 +8,12 @@ The SDK does not provide business listings or email addresses. Prospect discover
 
 ## Runtime shape
 
+### Dependency isolation and rollout branch
+
+The current backend declares `zod ^3.22.4`; `@openai/agents@0.22.0` requires `zod ^4.0.0`. Keep the existing backend dependency unchanged. Put the SDK in a separate Node 22 package with its own lockfile and Zod 4 dependency. The package accepts only a typed, tenant-scoped request from the backend, and invokes CRM reads/actions through narrow authenticated service endpoints that repeat authorization. Never pass database credentials to the agent package. The backend keeps `/copilot/ask` and its current response contract, selecting the new runtime by tenant flag. Test package and backend builds independently, then an end-to-end request through the existing route.
+
+Develop on a clean branch from `origin/main` using a sparse checkout of `backend` and `docs`; the older milestone branch has diverged and must not be deployed or pushed wholesale. The sparse checkout works with the current low free disk space, but package installation and full regression tests require more free space or CI before rollout.
+
 1. Existing `/copilot/ask` route authenticates and builds `CopilotAccess` from the current request.
 2. A feature flag selects the SDK runtime for one test tenant; all other tenants continue on the current implementation until parity gates pass.
 3. One Zodo CRM agent has a small, typed tool allowlist. Add specialists only when a workflow needs separate instructions, tools, or approval policies.

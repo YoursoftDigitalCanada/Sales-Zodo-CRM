@@ -39,3 +39,13 @@ jobs:
           printf 'BACKEND_SCHEMA '; sha256sum /var/www/sales-zodo-crm/backend/prisma/schema.prisma | cut -d' ' -f1
           printf 'MIGRATE_STATUS\n'; cd /var/www/sales-zodo-crm/backend && /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node node_modules/prisma/build/index.js migrate status | tail -15
           REMOTE
+      - name: Check target migration status
+        run: |
+          set -euo pipefail
+          tar -czf - -C backend prisma | ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'mkdir -p /tmp/sales-migration-check && tar -xzf - -C /tmp/sales-migration-check'
+          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ln -sfn /var/www/sales-zodo-crm/backend/.env /tmp/sales-migration-check/.env
+          cd /tmp/sales-migration-check
+          /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node /var/www/sales-zodo-crm/backend/node_modules/prisma/build/index.js migrate status --schema prisma/schema.prisma
+          REMOTE

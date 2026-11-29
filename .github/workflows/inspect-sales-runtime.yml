@@ -32,4 +32,10 @@ jobs:
           printf 'APP_GITIGNORE '; test -f /var/www/sales-zodo-crm/.gitignore && echo present || echo missing
           printf 'RELEASES '; ls -1 /var/www/sales-zodo-crm-releases 2>/dev/null | tail -8 || true
           printf 'PM2_DETAIL '; pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{for(const p of JSON.parse(s)){if(p.name==="sales-zodo-crm-api"){const e=p.pm2_env;console.log(JSON.stringify({status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));}}});'
+          printf 'BACKEND_NODE_MODULES '; du -shL /var/www/sales-zodo-crm/backend/node_modules | cut -f1
+          printf 'BACKEND_DIST '; du -shL /var/www/sales-zodo-crm/backend/dist | cut -f1
+          printf 'FRONTEND_DIST '; du -shL /var/www/sales-zodo-crm/frontend/dist | cut -f1
+          printf 'BACKEND_LOCK '; sha256sum /var/www/sales-zodo-crm/backend/package-lock.json | cut -d' ' -f1
+          printf 'BACKEND_SCHEMA '; sha256sum /var/www/sales-zodo-crm/backend/prisma/schema.prisma | cut -d' ' -f1
+          printf 'MIGRATE_STATUS\n'; cd /var/www/sales-zodo-crm/backend && /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node node_modules/prisma/build/index.js migrate status | tail -15
           REMOTE

@@ -83,7 +83,7 @@ jobs:
       - name: Stage release on replacement VPS
         run: |
           set -euo pipefail
-          RELEASE_DIR="/var/www/sales-zodo-crm-releases/mail-open-${GITHUB_SHA}"
+          RELEASE_DIR="/var/www/sales-zodo-crm/.releases/mail-open-${GITHUB_SHA}"
           ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "mkdir -p '$RELEASE_DIR'"
           tar -czf - backend/dist backend/node_modules backend/prisma backend/package.json backend/package-lock.json backend/scripts/verify-prisma-schema.js frontend/dist deploy/verify-system-smtp.cjs | ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "tar -xzf - -C '$RELEASE_DIR'"
           ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 "test -s '$RELEASE_DIR/backend/dist/backend/src/server.js' && test -s '$RELEASE_DIR/frontend/dist/index.html' && du -sh '$RELEASE_DIR' && df -h '$RELEASE_DIR' | tail -1"

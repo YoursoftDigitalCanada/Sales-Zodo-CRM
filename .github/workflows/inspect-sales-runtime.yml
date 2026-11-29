@@ -25,4 +25,11 @@ jobs:
           printf 'DISK '; df -h /var/www/sales-zodo-crm | tail -1
           printf 'PM2 '; pm2 list | grep sales-zodo-crm-api || true
           printf 'GIT_DIRS '; find /var/www -maxdepth 3 -name .git -type d -print 2>/dev/null | head -20
+          printf 'SIZES\n'; du -sh /var/www/sales-zodo-crm /var/www/sales-zodo-crm-releases /var/www/sales-zodo-crm/backend/node_modules /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist 2>/dev/null || true
+          printf 'BACKEND_ENV '; test -s /var/www/sales-zodo-crm/backend/.env && echo present || echo missing
+          printf 'PRISMA_CLI '; test -x /var/www/sales-zodo-crm/backend/node_modules/.bin/prisma && echo present || echo missing
+          printf 'MIGRATIONS '; find /var/www/sales-zodo-crm/backend/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l
+          printf 'APP_GITIGNORE '; test -f /var/www/sales-zodo-crm/.gitignore && echo present || echo missing
+          printf 'RELEASES '; ls -1 /var/www/sales-zodo-crm-releases 2>/dev/null | tail -8 || true
+          printf 'PM2_DETAIL '; pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{for(const p of JSON.parse(s)){if(p.name==="sales-zodo-crm-api"){const e=p.pm2_env;console.log(JSON.stringify({status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));}}});'
           REMOTE

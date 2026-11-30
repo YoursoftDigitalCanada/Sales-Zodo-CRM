@@ -21,6 +21,7 @@ jobs:
           APP=/var/www/sales-zodo-crm
           cd "$APP/backend"
           "$APP/.runtime/node-v22.23.3-linux-x64/bin/node" - <<'JS'
+          require('dotenv').config();
           const { PrismaClient } = require('@prisma/client');
           const prisma = new PrismaClient();
           (async () => {

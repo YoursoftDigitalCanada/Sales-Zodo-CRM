@@ -26,12 +26,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: 08abc17699dec79ea02f92d8ef22664c9846789f
           fetch-depth: 0
           persist-credentials: false
       - name: Verify release scope and source
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = 08abc17699dec79ea02f92d8ef22664c9846789f
           test "$(git diff --name-only 0feebd2c..HEAD -- backend agent-runtime | sort)" = "$(printf '%s\n' backend/src/modules/calendar/calendar.repository.ts backend/src/modules/calendar/calendar.service.ts backend/tests/unit/calendar-tenant-security.spec.ts | sort)"
           test "$(git diff --name-only f50451a0..HEAD -- frontend)" = frontend/src/pages/Calendar.tsx
           test -z "$(git diff --name-only 0feebd2c..HEAD -- backend/prisma backend/package.json backend/package-lock.json agent-runtime)"

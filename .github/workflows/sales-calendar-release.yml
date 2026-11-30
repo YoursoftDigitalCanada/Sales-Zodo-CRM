@@ -92,7 +92,7 @@ jobs:
             throw new Error('Automated CRM SMTP sender is not fully configured');
           }
           console.log('Current SMTP host:', config.email.host, 'port:', config.email.port);
-          mailerService.testSmtpConnection({ ...config.email, host: 'smtp.hostinger.com', port: 465 }).then((result) => {
+          mailerService.testSmtpConnection({ ...config.email, host: 'smtp.hostinger.com', port: 587 }).then((result) => {
             if (!result.ok) throw new Error(`SMTP authentication failed: ${result.error || 'unknown error'}`);
             console.log('Hostinger SMTP authentication verified.');
           }).catch((error) => { console.error(error.message); process.exitCode = 1; });

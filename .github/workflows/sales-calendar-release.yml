@@ -77,15 +77,25 @@ jobs:
           ssh -T "${SSH_OPTIONS[@]}" "$VPS_USER@salesapi.zodo.ca" "EXPECTED_BACKEND='$EXPECTED_BACKEND' EXPECTED_FRONTEND='$EXPECTED_FRONTEND' bash -s" <<'REMOTE'
           set -euo pipefail
           app=/var/www/sales-zodo-crm
-          test "$(readlink -f "$app/backend/dist")" = "$EXPECTED_BACKEND"
-          test "$(readlink -f "$app/frontend/dist")" = "$EXPECTED_FRONTEND"
-          test -s "$EXPECTED_BACKEND/backend/src/server.js"
-          test -d "$(dirname "$EXPECTED_BACKEND")/node_modules"
-          test -s "$app/backend/.env"
-          test -s "$app/deploy/verify-system-smtp.cjs"
-          test "$(df -Pk "$app" | awk 'NR==2 {print $4}')" -gt 524288
-          cd "$app"
-          node deploy/verify-system-smtp.cjs
+          check() { label="$1"; shift; "$@" || { echo "Preflight failed: $label" >&2; exit 1; }; echo "Verified: $label"; }
+          check backend-path test "$(readlink -f "$app/backend/dist")" = "$EXPECTED_BACKEND"
+          check frontend-path test "$(readlink -f "$app/frontend/dist")" = "$EXPECTED_FRONTEND"
+          check backend-entry test -s "$EXPECTED_BACKEND/backend/src/server.js"
+          check backend-dependencies test -d "$(dirname "$EXPECTED_BACKEND")/node_modules"
+          check backend-env test -s "$app/backend/.env"
+          check disk-space test "$(df -Pk "$app" | awk 'NR==2 {print $4}')" -gt 524288
+          cd "$app/backend"
+          node - <<'NODE'
+          const { config } = require('./dist/backend/src/config/index.js');
+          const { mailerService } = require('./dist/backend/src/common/services/mailer.service.js');
+          if (String(config.email.user || '').toLowerCase() !== 'no-reply@zodo.ca' || !config.email.host || !config.email.pass) {
+            throw new Error('Automated CRM SMTP sender is not fully configured');
+          }
+          mailerService.testSmtpConnection(config.email).then((result) => {
+            if (!result.ok) throw new Error(`SMTP authentication failed: ${result.error || 'unknown error'}`);
+            console.log('System SMTP authentication verified.');
+          }).catch((error) => { console.error(error.message); process.exitCode = 1; });
+          NODE
           printf 'Pinned runtime and SMTP verified.\n'
           REMOTE
       - name: Publish calendar backend and frontend

@@ -163,22 +163,40 @@ describe('CalendarService tenant relationship validation', () => {
     expect(calendarUpdate).not.toHaveBeenCalled();
   });
 
-  it('does not send meeting email copy for a non-meeting calendar event', async () => {
-    leadFindFirst.mockResolvedValue({ id: 'lead-1' });
+  it('sends personalized event mail to the creator, team attendee, lead and client once each', async () => {
+    leadFindFirst.mockResolvedValue({ id: 'lead-1', firstName: 'Jane', lastName: 'Buyer', email: 'jane@example.com', assignedTo: null });
+    clientFindFirst.mockResolvedValue({ clientName: 'Buyer Co', contactName: 'Sam', primaryEmail: 'sam@example.com' });
     calendarCreate.mockResolvedValue({
       ...eventFixture,
       eventType: 'CALL',
       leadId: 'lead-1',
+      clientId: 'client-1',
+      createdBy: { userId: 'user-creator', user: { firstName: 'Chris', lastName: 'Owner', email: 'chris@example.com' } },
+      attendees: [{ employeeId: 'employee-attendee', employee: { userId: 'user-attendee', user: { firstName: 'Alex', lastName: 'Teammate', email: 'alex@example.com' } } }],
     });
 
-    await calendarService.create('tenant-1', {
+    const result = await calendarService.create('tenant-1', {
       ...createInput,
       eventType: 'CALL',
       leadId: 'lead-1',
+      clientId: 'client-1',
     }, 'employee-creator');
-    await new Promise((resolve) => setImmediate(resolve));
 
-    expect(sendTenantEmail).not.toHaveBeenCalled();
+    expect(result.mailDelivery).toEqual({ attempted: 4, sent: 4, failed: 0 });
+    expect(sendTenantEmail.mock.calls.map(([mail]) => mail.to).sort()).toEqual([
+      'alex@example.com', 'chris@example.com', 'jane@example.com', 'sam@example.com',
+    ]);
+    expect(sendTenantEmail.mock.calls.every(([mail]) => mail.useSystemSender && mail.tenantId === 'tenant-1')).toBe(true);
+    expect(sendTenantEmail.mock.calls.find(([mail]) => mail.to === 'chris@example.com')?.[0].html).toContain('Your event');
+    expect(sendTenantEmail.mock.calls.find(([mail]) => mail.to === 'jane@example.com')?.[0].html).toContain('You are invited');
+  });
+
+  it('reports a failed delivery after saving the event', async () => {
+    calendarCreate.mockResolvedValue({ ...eventFixture, createdBy: { userId: 'user-creator', user: { firstName: 'Chris', email: 'chris@example.com' } } });
+    sendTenantEmail.mockResolvedValue({ sent: false, error: 'SMTP unavailable' });
+
+    await expect(calendarService.create('tenant-1', createInput, 'employee-creator'))
+      .resolves.toMatchObject({ id: 'event-1', mailDelivery: { attempted: 1, sent: 0, failed: 1 } });
   });
 
   it('sends meeting notices through the system mailbox', async () => {

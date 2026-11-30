@@ -60,6 +60,8 @@ import {
   updateCalendarEvent,
 } from "@/features/calendar";
 import { getEmployees } from "@/features/users";
+import { getLeads } from "@/features/leads/services/leads-service";
+import { getClients } from "@/features/clients/services/clients-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
   Calendar as CalendarIcon,
@@ -1316,9 +1318,13 @@ const EventFormDialog = ({
     priority: "medium" as CalendarEvent["priority"],
     isPrivate: false,
     notes: "",
+    leadId: "",
+    clientId: "",
   });
   const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>([]);
   const [teamMembers, setTeamMembers] = useState<Attendee[]>([]);
+  const [linkedLeads, setLinkedLeads] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [linkedClients, setLinkedClients] = useState<{ id: string; name: string; email: string }[]>([]);
   const [searchAttendee, setSearchAttendee] = useState("");
 
   // Fetch employees when dialog opens
@@ -1337,6 +1343,20 @@ const EventFormDialog = ({
           );
         })
         .catch(() => setTeamMembers([]));
+      getLeads({ limit: 100 })
+        .then((leads) => setLinkedLeads(leads.map((lead) => ({
+          id: String(lead.id),
+          name: `${String(lead.firstName || "")} ${String(lead.lastName || "")}`.trim() || String(lead.email || "Lead"),
+          email: String(lead.email || ""),
+        }))))
+        .catch(() => setLinkedLeads([]));
+      getClients({ limit: 100 })
+        .then((clients) => setLinkedClients(clients.filter((client) => client.id || client.Id).map((client) => ({
+          id: String(client.id || client.Id),
+          name: String(client.clientName || client.name || "Client"),
+          email: String(client.primaryEmail || ""),
+        }))))
+        .catch(() => setLinkedClients([]));
     }
   }, [isOpen]);
 
@@ -1360,6 +1380,8 @@ const EventFormDialog = ({
         priority: event.priority,
         isPrivate: event.isPrivate,
         notes: event.notes || "",
+        leadId: event.leadId || "",
+        clientId: event.clientId || "",
       });
       setSelectedAttendees(event.attendees || []);
     } else {
@@ -1382,6 +1404,8 @@ const EventFormDialog = ({
         priority: "medium",
         isPrivate: false,
         notes: "",
+        leadId: "",
+        clientId: "",
       });
       setSelectedAttendees([]);
     }
@@ -1410,6 +1434,8 @@ const EventFormDialog = ({
       isPrivate: formData.isPrivate,
       notes: formData.notes,
       attendees: selectedAttendees,
+      leadId: formData.leadId,
+      clientId: formData.clientId,
       type: meetingOnly || formData.category === "meeting" ? "meeting" : "event",
       status: "scheduled",
     });
@@ -1689,9 +1715,33 @@ const EventFormDialog = ({
             </Select>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Linked lead</Label>
+              <Select value={formData.leadId || "none"} onValueChange={(leadId) => setFormData({ ...formData, leadId: leadId === "none" ? "" : leadId })}>
+                <SelectTrigger><SelectValue placeholder="No lead" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No lead</SelectItem>
+                  {linkedLeads.filter((lead) => lead.email).map((lead) => <SelectItem key={lead.id} value={lead.id}>{lead.name} · {lead.email}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Linked customer</Label>
+              <Select value={formData.clientId || "none"} onValueChange={(clientId) => setFormData({ ...formData, clientId: clientId === "none" ? "" : clientId })}>
+                <SelectTrigger><SelectValue placeholder="No customer" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No customer</SelectItem>
+                  {linkedClients.filter((client) => client.email).map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.email}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
           {/* Attendees */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Attendees</Label>
+            <Label className="text-sm font-medium text-muted-foreground">Team attendees</Label>
+            <p className="text-xs text-muted-foreground">Confirmation emails go to you, selected teammates, and linked leads or customers.</p>
             <div className="border border-border rounded-md p-3">
               {/* Selected Attendees */}
               {selectedAttendees.length > 0 && (
@@ -2354,12 +2404,22 @@ const CalendarPage = () => {
         referenceDoctype: data.referenceDoctype || null,
         referenceDocname: data.referenceDocname || null,
         attendeeIds: data.attendees?.map((a) => a.id) || [],
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         leadId: data.leadId || null,
         clientId: data.clientId || null,
       };
       const created = await createCalendarEvent(payload, apiSurface) as any;
       if (created) setEvents((prev) => [...prev, mapApiEvent(created)]);
-      toast({ title: "Event Created", description: `${data.title} has been added to your calendar.` });
+      const delivery = created?.mailDelivery;
+      toast({
+        title: delivery?.failed ? "Event Created — Email Issue" : "Event Created",
+        description: delivery?.failed
+          ? `${data.title} was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
+          : delivery?.attempted === 0
+            ? `${data.title} was saved. No email recipients were available.`
+            : `${data.title} was saved and ${delivery?.sent || 0} invitation${delivery?.sent === 1 ? "" : "s"} sent.`,
+        variant: delivery?.failed ? "destructive" : "default",
+      });
     } catch (error: any) {
       console.error('Failed to create event:', error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to create event.", variant: "destructive" });
@@ -2374,6 +2434,7 @@ const CalendarPage = () => {
       if (data.description !== undefined) payload.description = data.description || null;
       if (data.start) payload.startTime = data.start.toISOString();
       if (data.end) payload.endTime = data.end.toISOString();
+      payload.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       if (data.allDay !== undefined) payload.isAllDay = data.allDay;
       if (data.category !== undefined) payload.category = data.category;
       if (data.color !== undefined) payload.color = data.color;
@@ -2393,7 +2454,14 @@ const CalendarPage = () => {
 
       const updated = await updateCalendarEvent(currentEvent.id, payload, apiSurface) as any;
       if (updated) setEvents((prev) => prev.map((e) => (e.id === currentEvent.id ? mapApiEvent(updated) : e)));
-      toast({ title: "Event Updated", description: "The event has been updated successfully." });
+      const delivery = updated?.mailDelivery;
+      toast({
+        title: delivery?.failed ? "Event Updated — Email Issue" : "Event Updated",
+        description: delivery?.failed
+          ? `The event was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
+          : delivery?.sent ? `The event was saved and ${delivery.sent} update email${delivery.sent === 1 ? "" : "s"} sent.` : "The event has been updated.",
+        variant: delivery?.failed ? "destructive" : "default",
+      });
     } catch (error: any) {
       console.error('Failed to update event:', error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to update event.", variant: "destructive" });

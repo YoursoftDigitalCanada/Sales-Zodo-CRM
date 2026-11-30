@@ -50,6 +50,20 @@ export default function ResetPasswordPage() {
     }
   };
 
+  if (!token) {
+    return (
+      <PublicV2Shell>
+        <div className="flex min-h-screen items-center justify-center bg-hero-bg px-4 py-10">
+          <Card className="w-full max-w-md border-border/60 p-6 text-center shadow-lg sm:p-8">
+            <h1 className="text-2xl font-bold text-foreground">Reset link required</h1>
+            <p className="mt-3 text-sm text-muted-foreground">Request a password reset email to get a secure link.</p>
+            <Button className="mt-6 w-full" asChild><Link to="/forgot-password">Request reset link</Link></Button>
+          </Card>
+        </div>
+      </PublicV2Shell>
+    );
+  }
+
   return (
     <PublicV2Shell>
       <div className="flex min-h-screen items-center justify-center bg-hero-bg px-4 py-10">

@@ -111,6 +111,7 @@ const AddClientPage = lazy(() => import("./pages/AddClient"));
 const LetterBoxPage = lazy(() => import("./pages/LetterBoxPage"));
 const FileManagerPage = lazy(() => import("./pages/FileManager"));
 const LoginPage = lazy(() => import("./pages/Login"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPassword"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPassword"));
 const SignupPage = lazy(() => import("./pages/Signup"));
 const UsersPage = lazy(() => import("./pages/Users"));
@@ -312,6 +313,7 @@ const PUBLIC_SITE_PATHS = new Set([
   "/",
   "/login",
   "/signin",
+  "/forgot-password",
   "/reset-password",
   "/signup",
   "/onboarding",
@@ -738,6 +740,7 @@ const AppRoutes = () => {
         <Route path="/compare/leap" element={publicRoofingRoute(<CompareLeapPage />)} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signin" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/quote/:token" element={<PublicQuoteView />} />

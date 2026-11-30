@@ -119,6 +119,8 @@ jobs:
           test "$(readlink -f "$frontend")" = "$EXPECTED_FRONTEND"
           test -s "$RELEASE/sales-calendar-backend.tgz"
           test -s "$RELEASE/sales-calendar-frontend.tgz"
+          test -s "$app/backend/.env"
+          grep -qx 'SMTP_PORT=465' "$app/backend/.env"
           mkdir -p "$RELEASE/backend/dist" "$RELEASE/frontend/dist"
           cp -a "$EXPECTED_BACKEND/." "$RELEASE/backend/dist/"
           tar -xzf "$RELEASE/sales-calendar-backend.tgz" -C "$RELEASE/backend/dist/backend/src/modules/calendar"
@@ -126,12 +128,16 @@ jobs:
           ln -s "$(dirname "$EXPECTED_BACKEND")/node_modules" "$RELEASE/backend/node_modules"
           test -s "$RELEASE/backend/dist/backend/src/server.js"
           test -s "$RELEASE/frontend/dist/index.html"
+          cp -p "$app/backend/.env" "$RELEASE/backend.env.before"
           rollback() {
+            cp -p "$RELEASE/backend.env.before" "$app/backend/.env"
             ln -sfn "$EXPECTED_BACKEND" "$backend"
             PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --update-env || true
             ln -sfn "$EXPECTED_FRONTEND" "$frontend"
           }
           trap rollback ERR
+          sed -i 's/^SMTP_PORT=465$/SMTP_PORT=587/' "$app/backend/.env"
+          grep -qx 'SMTP_PORT=587' "$app/backend/.env"
           ln -s "$RELEASE/backend/dist" "$app/backend/.dist-calendar-next"
           mv -Tf "$app/backend/.dist-calendar-next" "$backend"
           PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --update-env

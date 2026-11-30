@@ -14,23 +14,6 @@ jobs:
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_sales_key"
           chmod 600 "$HOME/.ssh/zodo_sales_key"
-      - name: Find Sales CRM account
+      - name: Check reset mail delivery result
         run: |
-          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          APP=/var/www/sales-zodo-crm
-          cd "$APP/backend"
-          "$APP/.runtime/node-v22.23.3-linux-x64/bin/node" - <<'JS'
-          require('dotenv').config();
-          const { PrismaClient } = require('@prisma/client');
-          const prisma = new PrismaClient();
-          (async () => {
-            const prefix = 'saad.s@';
-            const users = await prisma.user.findMany({
-              where: { email: { startsWith: prefix, mode: 'insensitive' } },
-              select: { id: true, email: true, status: true, emailVerified: true, tenantId: true },
-            });
-            console.log(JSON.stringify(users));
-          })().finally(() => prisma.$disconnect());
-          JS
-          REMOTE
+          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'pm2 logs sales-zodo-crm-api --nostream --lines 300 2>&1 | grep "Password reset requested" | tail -3 | sed -E "s/.*sent[^:]*: *(true|false).*/sent=\1/"'

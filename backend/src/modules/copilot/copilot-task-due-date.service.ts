@@ -27,6 +27,7 @@ function parseDate(value: string): string | null | undefined {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!match) return undefined;
     const date = new Date(`${value}T12:00:00.000Z`);
+    if (Number.isNaN(date.getTime())) return undefined;
     return date.toISOString().slice(0, 10) === value ? date.toISOString() : undefined;
 }
 

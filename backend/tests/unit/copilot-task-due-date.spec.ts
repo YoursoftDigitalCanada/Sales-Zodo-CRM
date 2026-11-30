@@ -58,6 +58,7 @@ describe('task follow-up date dialogue', () => {
     expect((await copilotTaskDueDateService.tryHandle(req, 'Call client', scope))?.answer).toContain('Several tasks');
     await copilotTaskDueDateService.tryHandle(req, taskId, scope);
     expect((await copilotTaskDueDateService.tryHandle(req, '2026-02-30', scope))?.answer).toContain('valid calendar date');
+    expect((await copilotTaskDueDateService.tryHandle(req, '2026-13-01', scope))?.answer).toContain('valid calendar date');
     expect(update).not.toHaveBeenCalled();
   });
   it('can clear an existing follow-up date after preview', async () => {

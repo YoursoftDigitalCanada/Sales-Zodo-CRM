@@ -29,7 +29,7 @@ const calendarEventInclude = (tenantId: string) => ({
         select: {
             id: true,
             tenantId: true,
-            user: { select: { firstName: true, lastName: true } },
+            user: { select: { firstName: true, lastName: true, email: true } },
         },
     },
 });

@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      EXPECTED_BACKEND: /var/www/sales-zodo-crm/.releases/agents-sdk-reassign-0feebd2c/backend/dist
+      EXPECTED_BACKEND: /var/www/sales-zodo-crm/.releases/agents-sdk-status-e4af6a1e/backend/dist
       EXPECTED_FRONTEND: /var/www/sales-zodo-crm/.releases/mail-list-f50451a0/frontend/dist
       VPS_USER: ${{ secrets.VPS_USER }}
     steps:

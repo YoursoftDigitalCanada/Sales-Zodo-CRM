@@ -74,6 +74,19 @@ const taskReassignAgent = new Agent({
   })],
 });
 
+const taskStatusAgent = new Agent({
+  name: 'Zodo task status starter',
+  model: process.env.COPILOT_SDK_MODEL || 'gpt-4.1-mini',
+  instructions: 'The authenticated CRM user requested a task status change. Call begin_task_status_update exactly once. Do not select a task, change its status, or claim it was saved. The CRM backend handles identification, preview, permission checks, confirmation, and write.',
+  modelSettings: { toolChoice: 'required', parallelToolCalls: false },
+  tools: [tool({
+    name: 'begin_task_status_update',
+    description: 'Begin the CRM-owned task status dialogue. This does not modify a task.',
+    parameters: z.object({}),
+    execute: async () => request('begin_task_status_update', {}),
+  })],
+});
+
 process.on('message', async (message) => {
   if (message?.type === 'tool_result') {
     const item = pending.get(message.id);
@@ -88,7 +101,8 @@ process.on('message', async (message) => {
   try {
     const agent = message.mode === 'lead_create' ? createAgent
       : message.mode === 'task_create' ? taskCreateAgent
-      : message.mode === 'task_reassign' ? taskReassignAgent : readAgent;
+      : message.mode === 'task_reassign' ? taskReassignAgent
+      : message.mode === 'task_status' ? taskStatusAgent : readAgent;
     const result = await run(agent, message.text, { maxTurns: 4 });
     process.send({ type: 'result', answer: String(result.finalOutput || '') });
   } catch (error) {

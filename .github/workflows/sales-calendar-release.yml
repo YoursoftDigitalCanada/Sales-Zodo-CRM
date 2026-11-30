@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sales-zodo-crm-release
+  group: sales-calendar-email-release
   cancel-in-progress: false
 
 jobs:
@@ -97,7 +97,7 @@ jobs:
           release="/var/www/sales-zodo-crm/.releases/calendar-$GITHUB_SHA"
           ssh -T "${SSH_OPTIONS[@]}" "$target" "mkdir -p '$release'"
           scp "${SSH_OPTIONS[@]}" /tmp/sales-calendar-backend.tgz /tmp/sales-calendar-frontend.tgz "$target:$release/"
-          ssh -T "${SSH_OPTIONS[@]}" "$target" "EXPECTED_BACKEND='$EXPECTED_BACKEND' EXPECTED_FRONTEND='$EXPECTED_FRONTEND' RELEASE='$release' bash -s" <<'REMOTE'
+          ssh -T "${SSH_OPTIONS[@]}" "$target" "EXPECTED_BACKEND='$EXPECTED_BACKEND' EXPECTED_FRONTEND='$EXPECTED_FRONTEND' RELEASE='$release' flock -w 900 /run/lock/sales-zodo-crm-deploy.lock bash -s" <<'REMOTE'
           set -euo pipefail
           app=/var/www/sales-zodo-crm
           backend="$app/backend/dist"

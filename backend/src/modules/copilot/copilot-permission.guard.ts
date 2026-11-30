@@ -22,7 +22,7 @@ const RESOURCE_PERMISSIONS: Record<CopilotResource, Partial<Record<CopilotAction
     clients: { view: PERMISSIONS.CLIENTS_VIEW, create: PERMISSIONS.CLIENTS_CREATE, update: PERMISSIONS.CLIENTS_UPDATE },
     contacts: { view: PERMISSIONS.CONTACTS_VIEW, create: PERMISSIONS.CONTACTS_CREATE, update: PERMISSIONS.CONTACTS_UPDATE },
     projects: { view: PERMISSIONS.PROJECTS_VIEW },
-    tasks: { view: PERMISSIONS.TASKS_VIEW, create: PERMISSIONS.TASKS_CREATE },
+    tasks: { view: PERMISSIONS.TASKS_VIEW, create: PERMISSIONS.TASKS_CREATE, update: PERMISSIONS.TASKS_UPDATE },
     invoices: { view: PERMISSIONS.INVOICES_VIEW },
     quotes: { view: PERMISSIONS.QUOTES_VIEW },
     payments: { view: PERMISSIONS.PAYMENTS_VIEW },

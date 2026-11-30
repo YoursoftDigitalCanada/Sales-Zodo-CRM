@@ -201,13 +201,15 @@ export class TasksService {
         await tasksRepository.delete(id, tenantId);
     }
 
-    async updateStatus(id: string, tenantId: string, status: TaskStatus, actorUserId?: string): Promise<TaskResponseDto> {
+    async updateStatus(id: string, tenantId: string, status: TaskStatus, actorUserId?: string, expectedStatus?: TaskStatus): Promise<TaskResponseDto> {
         const existing = await tasksRepository.findById(id, tenantId);
         if (!existing) {
             throw new NotFoundError('Task not found', ErrorCodes.RESOURCE_NOT_FOUND);
         }
         const oldStatus = (existing as any).status || '';
-        const task = await tasksRepository.updateStatus(id, tenantId, status);
+        if (expectedStatus !== undefined && oldStatus !== expectedStatus) throw new ConflictError('Task status changed since preview');
+        const task = await tasksRepository.updateStatus(id, tenantId, status, expectedStatus);
+        if (!task) throw new ConflictError('Task status changed since preview');
         const dto = toTaskResponseDto(task);
 
         // Domain event: task completed

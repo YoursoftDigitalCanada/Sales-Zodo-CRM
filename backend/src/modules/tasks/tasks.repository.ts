@@ -283,11 +283,19 @@ export class TasksRepository {
         });
     }
 
-    async updateStatus(id: string, tenantId: string, status: TaskStatus) {
+    async updateStatus(id: string, tenantId: string, status: TaskStatus, expectedStatus?: TaskStatus) {
         // Verify tenant ownership
         const existing = await prisma.task.findFirst({ where: { id, tenantId, parentTaskId: null } });
         if (!existing) throw new Error('Task not found or access denied');
 
+        if (expectedStatus !== undefined) {
+            const result = await prisma.task.updateMany({
+                where: { id, tenantId, parentTaskId: null, status: expectedStatus },
+                data: { status, completedAt: status === 'DONE' || status === 'COMPLETED' ? new Date() : null },
+            });
+            if (result.count !== 1) return null;
+            return prisma.task.findFirstOrThrow({ where: { id, tenantId, parentTaskId: null }, include: taskInclude });
+        }
         return prisma.task.update({
             where: { id_tenantId: { id, tenantId } },
             data: {

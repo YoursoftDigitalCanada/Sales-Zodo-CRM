@@ -236,6 +236,18 @@ export class TasksService {
         return dto;
     }
 
+    async updateDueDate(id: string, tenantId: string, dueDate: Date | null, expectedDueDate: Date | null, actorUserId?: string): Promise<TaskResponseDto> {
+        const task = await tasksRepository.updateDueDate(id, tenantId, dueDate, expectedDueDate);
+        if (!task) throw new ConflictError('Task follow-up date changed since preview');
+        const dto = toTaskResponseDto(task);
+        activityLogger.log({
+            tenantId, entityType: 'Task', entityId: dto.id, action: 'UPDATE', module: 'tasks',
+            description: `Task "${task.title}" follow-up date updated`, userId: actorUserId,
+            metadata: { oldDueDate: expectedDueDate?.toISOString() || null, newDueDate: dueDate?.toISOString() || null },
+        });
+        return dto;
+    }
+
     async assign(id: string, tenantId: string, assignedToId: string | null, expectedAssignedToId?: string | null, actorUserId?: string): Promise<TaskResponseDto> {
         const existing = await tasksRepository.findById(id, tenantId);
         if (!existing) {

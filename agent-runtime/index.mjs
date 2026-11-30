@@ -87,6 +87,19 @@ const taskStatusAgent = new Agent({
   })],
 });
 
+const taskDueDateAgent = new Agent({
+  name: 'Zodo task follow-up date starter',
+  model: process.env.COPILOT_SDK_MODEL || 'gpt-4.1-mini',
+  instructions: 'The authenticated CRM user requested a task follow-up date change. Call begin_task_due_date_update exactly once. Do not select a task, change its follow-up date, or claim it was saved. The CRM backend handles identification, preview, permission checks, confirmation, and write.',
+  modelSettings: { toolChoice: 'required', parallelToolCalls: false },
+  tools: [tool({
+    name: 'begin_task_due_date_update',
+    description: 'Begin the CRM-owned task follow-up date dialogue. This does not modify a task.',
+    parameters: z.object({}),
+    execute: async () => request('begin_task_due_date_update', {}),
+  })],
+});
+
 process.on('message', async (message) => {
   if (message?.type === 'tool_result') {
     const item = pending.get(message.id);
@@ -102,7 +115,8 @@ process.on('message', async (message) => {
     const agent = message.mode === 'lead_create' ? createAgent
       : message.mode === 'task_create' ? taskCreateAgent
       : message.mode === 'task_reassign' ? taskReassignAgent
-      : message.mode === 'task_status' ? taskStatusAgent : readAgent;
+      : message.mode === 'task_status' ? taskStatusAgent
+      : message.mode === 'task_due_date' ? taskDueDateAgent : readAgent;
     const result = await run(agent, message.text, { maxTurns: 4 });
     process.send({ type: 'result', answer: String(result.finalOutput || '') });
   } catch (error) {

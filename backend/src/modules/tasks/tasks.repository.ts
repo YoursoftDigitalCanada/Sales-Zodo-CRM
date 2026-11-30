@@ -306,6 +306,15 @@ export class TasksRepository {
         });
     }
 
+    async updateDueDate(id: string, tenantId: string, dueDate: Date | null, expectedDueDate: Date | null) {
+        const result = await prisma.task.updateMany({
+            where: { id, tenantId, parentTaskId: null, dueDate: expectedDueDate },
+            data: { dueDate },
+        });
+        if (result.count !== 1) return null;
+        return prisma.task.findFirstOrThrow({ where: { id, tenantId, parentTaskId: null }, include: taskInclude });
+    }
+
     async delete(id: string, tenantId: string) {
         // Tenant-scoped delete
         const existing = await prisma.task.findFirst({ where: { id, tenantId, parentTaskId: null } });

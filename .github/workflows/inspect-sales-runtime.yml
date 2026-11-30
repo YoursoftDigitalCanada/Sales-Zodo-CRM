@@ -1,6 +1,5 @@
 name: Inspect Sales runtime
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
@@ -8,59 +7,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Configure SSH transport
+      - name: Configure SSH
         env:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
         run: |
-          set -euo pipefail
-          install -m 700 -d "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
-          chmod 600 "$HOME/.ssh/zodo_deploy_key"
-      - name: Inspect process paths and live release
-        if: false # Retired admin host; inspect the pinned Sales production host below.
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_sales_key"
+          chmod 600 "$HOME/.ssh/zodo_sales_key"
+      - name: Find Sales CRM account
         run: |
+          ssh -T -i "$HOME/.ssh/zodo_sales_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts zodo@66.209.180.172 'bash -s' <<'REMOTE'
           set -euo pipefail
-          ssh -T -i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-admin-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-vps-known-hosts -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          pm2 jlist | node -e '
-            let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{
-              for(const p of JSON.parse(s)){
-                const e=p.pm2_env||{};
-                console.log(JSON.stringify({name:p.name,status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd,interpreter:e.exec_interpreter,variant:e.PRODUCT_VARIANT}));
-              }
-            });'
-          printf 'Listening TCP services: '
-          ss -ltnp 2>/dev/null | grep -E ':(3000|3001|4000|4001|5000|5001|8000|8080) ' | sed -E 's/users:\(.*//g' | head -12 || true
-          printf 'Sales API health: '
-          curl --max-time 10 --silent --show-error -o /dev/null -w '%{http_code}\n' https://salesapi.zodo.ca/api/health
-          for path in /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; do
-            printf '%s -> ' "$path"
-            readlink -f "$path"
-          done
-          REMOTE
-      - name: Inspect current public Sales server
-        env:
-          VPS_USER: ${{ secrets.VPS_USER }}
-        run: |
-          set -euo pipefail
-          ssh -T -i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 "$VPS_USER@salesapi.zodo.ca" 'bash -s' <<'REMOTE'
-          set -euo pipefail
-          printf 'Connected user: '; id -un
-          printf 'Sales app directory: '; test -d /var/www/sales-zodo-crm && echo present || echo absent
-          printf 'PM2 process names and status:\n'
-          pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{for(const p of JSON.parse(s)){const e=p.pm2_env||{};console.log(JSON.stringify({name:p.name,status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd}));}});'
-          for path in /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; do
-            printf '%s -> ' "$path"
-            readlink -f "$path"
-          done
-          printf 'Disk available: '; df -h /var/www/sales-zodo-crm | tail -1
-          printf 'Git checkout: '; test -d /var/www/sales-zodo-crm/.git && echo present || echo absent
-          printf 'SMTP settings present: '
-          for name in SMTP_HOST SMTP_USER SMTP_PASS EMAIL_HOST EMAIL_USER EMAIL_PASS; do
-            if grep -q "^${name}=" /var/www/sales-zodo-crm/backend/.env 2>/dev/null; then printf '%s ' "$name"; fi
-          done
-          printf '\n'
+          APP=/var/www/sales-zodo-crm
+          cd "$APP/backend"
+          "$APP/.runtime/node-v22.23.3-linux-x64/bin/node" - <<'JS'
+          const { PrismaClient } = require('@prisma/client');
+          const prisma = new PrismaClient();
+          (async () => {
+            const prefix = 'saad.s@';
+            const users = await prisma.user.findMany({
+              where: { email: { startsWith: prefix, mode: 'insensitive' } },
+              select: { id: true, email: true, status: true, emailVerified: true, tenantId: true },
+            });
+            console.log(JSON.stringify(users));
+          })().finally(() => prisma.$disconnect());
+          JS
           REMOTE

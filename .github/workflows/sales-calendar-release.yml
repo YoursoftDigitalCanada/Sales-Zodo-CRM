@@ -1,0 +1,138 @@
+name: Publish Sales calendar emails
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the calendar-only release after the pinned runtime checks
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sales-zodo-crm-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      EXPECTED_BACKEND: /var/www/sales-zodo-crm/.releases/agents-sdk-reassign-0feebd2c/backend/dist
+      EXPECTED_FRONTEND: /var/www/sales-zodo-crm/.releases/mail-list-f50451a0/frontend/dist
+      VPS_USER: ${{ secrets.VPS_USER }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release scope and source
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git diff --name-only 0feebd2c..HEAD -- backend agent-runtime | sort)" = "$(printf '%s\n' backend/src/modules/calendar/calendar.repository.ts backend/src/modules/calendar/calendar.service.ts backend/tests/unit/calendar-tenant-security.spec.ts | sort)"
+          test "$(git diff --name-only f50451a0..HEAD -- frontend)" = frontend/src/pages/Calendar.tsx
+          test -z "$(git diff --name-only 0feebd2c..HEAD -- backend/prisma backend/package.json backend/package-lock.json agent-runtime)"
+          git diff --check 0feebd2c..HEAD
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: inputs.publish
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Build and package only changed runtime assets
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          cd backend
+          npm ci --include=dev --no-audit --no-fund
+          npm run prisma:generate
+          npm run build
+          test -s dist/backend/src/modules/calendar/calendar.service.js
+          test -s dist/backend/src/modules/calendar/calendar.repository.js
+          tar -czf /tmp/sales-calendar-backend.tgz -C dist/backend/src/modules/calendar calendar.service.js calendar.repository.js
+          cd ../frontend
+          npm ci --no-audit --no-fund
+          VITE_PUBLIC_PRODUCT_VARIANT=sales-crm VITE_API_URL=https://salesapi.zodo.ca npm run build
+          test -s dist/index.html
+          tar -czf /tmp/sales-calendar-frontend.tgz -C dist .
+      - name: Configure pinned Sales SSH transport
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_USER"
+          test -n "$VPS_SSH_PRIVATE_KEY"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
+          chmod 600 "$HOME/.ssh/zodo_deploy_key"
+      - name: Inspect production paths, SMTP, and available disk
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20)
+          ssh -T "${SSH_OPTIONS[@]}" "$VPS_USER@salesapi.zodo.ca" "EXPECTED_BACKEND='$EXPECTED_BACKEND' EXPECTED_FRONTEND='$EXPECTED_FRONTEND' bash -s" <<'REMOTE'
+          set -euo pipefail
+          app=/var/www/sales-zodo-crm
+          test "$(readlink -f "$app/backend/dist")" = "$EXPECTED_BACKEND"
+          test "$(readlink -f "$app/frontend/dist")" = "$EXPECTED_FRONTEND"
+          test -s "$EXPECTED_BACKEND/backend/src/server.js"
+          test -d "$(dirname "$EXPECTED_BACKEND")/node_modules"
+          test -s "$app/backend/.env"
+          test -s "$app/deploy/verify-system-smtp.cjs"
+          test "$(df -Pk "$app" | awk 'NR==2 {print $4}')" -gt 524288
+          cd "$app"
+          node deploy/verify-system-smtp.cjs
+          printf 'Pinned runtime and SMTP verified.\n'
+          REMOTE
+      - name: Publish calendar backend and frontend
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20)
+          target="$VPS_USER@salesapi.zodo.ca"
+          release="/var/www/sales-zodo-crm/.releases/calendar-$GITHUB_SHA"
+          ssh -T "${SSH_OPTIONS[@]}" "$target" "mkdir -p '$release'"
+          scp "${SSH_OPTIONS[@]}" /tmp/sales-calendar-backend.tgz /tmp/sales-calendar-frontend.tgz "$target:$release/"
+          ssh -T "${SSH_OPTIONS[@]}" "$target" "EXPECTED_BACKEND='$EXPECTED_BACKEND' EXPECTED_FRONTEND='$EXPECTED_FRONTEND' RELEASE='$release' bash -s" <<'REMOTE'
+          set -euo pipefail
+          app=/var/www/sales-zodo-crm
+          backend="$app/backend/dist"
+          frontend="$app/frontend/dist"
+          test "$(readlink -f "$backend")" = "$EXPECTED_BACKEND"
+          test "$(readlink -f "$frontend")" = "$EXPECTED_FRONTEND"
+          test -s "$RELEASE/sales-calendar-backend.tgz"
+          test -s "$RELEASE/sales-calendar-frontend.tgz"
+          mkdir -p "$RELEASE/backend/dist" "$RELEASE/frontend/dist"
+          cp -a "$EXPECTED_BACKEND/." "$RELEASE/backend/dist/"
+          tar -xzf "$RELEASE/sales-calendar-backend.tgz" -C "$RELEASE/backend/dist/backend/src/modules/calendar"
+          tar -xzf "$RELEASE/sales-calendar-frontend.tgz" -C "$RELEASE/frontend/dist"
+          ln -s "$(dirname "$EXPECTED_BACKEND")/node_modules" "$RELEASE/backend/node_modules"
+          test -s "$RELEASE/backend/dist/backend/src/server.js"
+          test -s "$RELEASE/frontend/dist/index.html"
+          rollback() {
+            ln -sfn "$EXPECTED_BACKEND" "$backend"
+            PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --update-env || true
+            ln -sfn "$EXPECTED_FRONTEND" "$frontend"
+          }
+          trap rollback ERR
+          ln -s "$RELEASE/backend/dist" "$app/backend/.dist-calendar-next"
+          mv -Tf "$app/backend/.dist-calendar-next" "$backend"
+          PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --update-env
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://salesapi.zodo.ca/api/health >/dev/null
+          ln -s "$RELEASE/frontend/dist" "$app/frontend/.dist-calendar-next"
+          mv -Tf "$app/frontend/.dist-calendar-next" "$frontend"
+          test "$(readlink -f "$backend")" = "$RELEASE/backend/dist"
+          test "$(readlink -f "$frontend")" = "$RELEASE/frontend/dist"
+          trap - ERR
+          echo 'Sales calendar release published.'
+          REMOTE
+      - name: Verify public Sales endpoints
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://salesapi.zodo.ca/api/health | grep -q '"success":true'
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 -o /dev/null https://sales.zodo.ca/app/calendar

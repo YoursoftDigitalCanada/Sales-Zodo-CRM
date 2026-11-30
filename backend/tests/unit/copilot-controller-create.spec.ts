@@ -5,11 +5,12 @@ jest.mock('../../src/modules/copilot/copilot-permission.guard', () => ({ copilot
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: { appendMessage: jest.fn(), getState: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-sdk-pilot.service', () => ({
   sdkPilotEnabled: jest.fn(() => false), isLeadCreateIntent: jest.fn(() => true), isLeadReadIntent: jest.fn(() => false),
-  runLeadCreatePilot: jest.fn(), runReadOnlyLeadPilot: jest.fn(), runTaskCreatePilot: jest.fn(),
+  runLeadCreatePilot: jest.fn(), runReadOnlyLeadPilot: jest.fn(), runTaskCreatePilot: jest.fn(), runTaskReassignPilot: jest.fn(),
 }));
 jest.mock('../../src/modules/copilot/copilot-crm-action.service', () => ({ copilotCRMActionService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-lead-create.service', () => ({ copilotLeadCreateService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-task-create.service', () => ({ copilotTaskCreateService: { tryHandle: jest.fn() }, isTaskCreateIntent: jest.fn(() => false) }));
+jest.mock('../../src/modules/copilot/copilot-task-reassign.service', () => ({ copilotTaskReassignService: { tryHandle: jest.fn() }, isTaskReassignIntent: jest.fn(() => false) }));
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn() } }));
 
 import { copilotController } from '../../src/modules/copilot/copilot.controller';
@@ -20,6 +21,8 @@ import { sendSuccess } from '../../src/common/utils/responseFormatter';
 import { copilotSessionService } from '../../src/modules/copilot/copilot-session.service';
 import { runLeadCreatePilot, runTaskCreatePilot, sdkPilotEnabled } from '../../src/modules/copilot/copilot-sdk-pilot.service';
 import { copilotTaskCreateService, isTaskCreateIntent } from '../../src/modules/copilot/copilot-task-create.service';
+import { copilotTaskReassignService, isTaskReassignIntent } from '../../src/modules/copilot/copilot-task-reassign.service';
+import { runTaskReassignPilot } from '../../src/modules/copilot/copilot-sdk-pilot.service';
 
 it('lets a create-only user start a lead workflow without hydrating read context', async () => {
   const requireContext = jest.fn();
@@ -116,4 +119,23 @@ it('does not enable the task action for tenants outside the SDK pilot', async ()
   expect(next).not.toHaveBeenCalled();
   expect(runTaskCreatePilot).not.toHaveBeenCalled();
   expect(copilotTaskCreateService.tryHandle).not.toHaveBeenCalled();
+});
+
+it('starts task reassignment via the SDK and keeps CRM record checks in the backend', async () => {
+  jest.clearAllMocks();
+  (sdkPilotEnabled as jest.Mock).mockReturnValue(true);
+  (isTaskCreateIntent as jest.Mock).mockReturnValue(false);
+  (isTaskReassignIntent as jest.Mock).mockReturnValue(true);
+  (copilotSessionService.getState as jest.Mock).mockResolvedValue({});
+  (copilotPermissionGuard.forRequest as jest.Mock).mockReturnValue({ tenantId: 'tenant-a', requireContext: jest.fn() });
+  (copilotLeadCreateService.tryHandle as jest.Mock).mockResolvedValue(null);
+  (copilotTaskCreateService.tryHandle as jest.Mock).mockResolvedValue(null);
+  (runTaskReassignPilot as jest.Mock).mockResolvedValue({ answer: 'Which task?', suggestedActions: [], suggestedFollowUps: [] });
+  const req = { body: { message: 'Reassign task', context: { module: 'tasks' } }, context: { tenantId: 'tenant-a' }, employee: { id: 'employee-a' } } as any;
+  const next = jest.fn();
+  await copilotController.ask(req, {} as any, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(runTaskReassignPilot).toHaveBeenCalledTimes(1);
+  expect(copilotTaskReassignService.tryHandle).not.toHaveBeenCalled();
+  expect(contextResolverService.resolve).not.toHaveBeenCalled();
 });

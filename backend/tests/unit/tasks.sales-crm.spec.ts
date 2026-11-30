@@ -207,4 +207,21 @@ describe('Sales CRM task and activity hardening', () => {
       referenceDocname: 'tenant-1:lead.created:Lead:lead-1:first-followup-task',
     }), 'employee-1');
   });
+
+  it('reassigns only from the previewed owner and records the actor', async () => {
+    mockTasksRepository.assign.mockResolvedValue(taskRecord({ assignedToId: 'employee-2' }));
+    const result = await tasksService.assign('task-1', 'tenant-1', 'employee-2', 'employee-1', 'user-1');
+    expect(result.id).toBe('task-1');
+    expect(mockTasksRepository.assign).toHaveBeenCalledWith('task-1', 'tenant-1', 'employee-2', 'employee-1');
+    expect(mockActivityLogger.log).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'user-1', metadata: expect.objectContaining({ oldAssignedToId: 'employee-1', assignedToId: 'employee-2' }),
+    }));
+  });
+
+  it('rejects a concurrent assignment change before logging success', async () => {
+    mockTasksRepository.assign.mockResolvedValue(null);
+    await expect(tasksService.assign('task-1', 'tenant-1', 'employee-2', 'employee-1', 'user-1'))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect(mockActivityLogger.log).not.toHaveBeenCalled();
+  });
 });

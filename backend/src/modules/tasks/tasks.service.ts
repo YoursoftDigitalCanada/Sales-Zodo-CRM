@@ -12,6 +12,7 @@ import {
 import {
     NotFoundError,
     BadRequestError,
+    ConflictError,
 } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { TaskStatus } from '@prisma/client';
@@ -231,10 +232,13 @@ export class TasksService {
         return dto;
     }
 
-    async assign(id: string, tenantId: string, assignedToId: string | null): Promise<TaskResponseDto> {
+    async assign(id: string, tenantId: string, assignedToId: string | null, expectedAssignedToId?: string | null, actorUserId?: string): Promise<TaskResponseDto> {
         const existing = await tasksRepository.findById(id, tenantId);
         if (!existing) {
             throw new NotFoundError('Task not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        }
+        if (expectedAssignedToId !== undefined && (existing as any).assignedToId !== expectedAssignedToId) {
+            throw new ConflictError('Task assignment changed since preview. Review it again.');
         }
 
         if (assignedToId) {
@@ -244,7 +248,8 @@ export class TasksService {
             }
         }
 
-        const task = await tasksRepository.assign(id, tenantId, assignedToId);
+        const task = await tasksRepository.assign(id, tenantId, assignedToId, expectedAssignedToId);
+        if (!task) throw new ConflictError('Task assignment changed since preview. Review it again.');
         const dto = toTaskResponseDto(task);
 
         activityLogger.log({
@@ -253,7 +258,8 @@ export class TasksService {
             description: assignedToId
                 ? `Task "${(task as any).title || dto.id}" assigned`
                 : `Task "${(task as any).title || dto.id}" unassigned`,
-            metadata: { assignedToId },
+            userId: actorUserId,
+            metadata: { oldAssignedToId: (existing as any).assignedToId, assignedToId },
         });
 
         return dto;

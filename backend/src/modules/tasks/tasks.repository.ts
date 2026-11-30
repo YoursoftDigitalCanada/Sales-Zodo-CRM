@@ -349,11 +349,19 @@ export class TasksRepository {
         return count > 0;
     }
 
-    async assign(id: string, tenantId: string, assignedToId: string | null) {
+    async assign(id: string, tenantId: string, assignedToId: string | null, expectedAssignedToId?: string | null) {
         // Verify tenant ownership
         const existing = await prisma.task.findFirst({ where: { id, tenantId, parentTaskId: null } });
         if (!existing) throw new Error('Task not found or access denied');
 
+        if (expectedAssignedToId !== undefined) {
+            const changed = await prisma.task.updateMany({
+                where: { id, tenantId, parentTaskId: null, assignedToId: expectedAssignedToId },
+                data: { assignedToId },
+            });
+            if (changed.count !== 1) return null;
+            return prisma.task.findFirst({ where: { id, tenantId, parentTaskId: null }, include: taskInclude });
+        }
         return prisma.task.update({
             where: { id_tenantId: { id, tenantId } },
             data: { assignedToId },

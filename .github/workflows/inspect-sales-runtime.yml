@@ -17,6 +17,7 @@ jobs:
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
           chmod 600 "$HOME/.ssh/zodo_deploy_key"
       - name: Inspect process paths and live release
+        if: false # Retired admin host; inspect the pinned Sales production host below.
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -51,4 +52,15 @@ jobs:
           printf 'Sales app directory: '; test -d /var/www/sales-zodo-crm && echo present || echo absent
           printf 'PM2 process names and status:\n'
           pm2 jlist | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{for(const p of JSON.parse(s)){const e=p.pm2_env||{};console.log(JSON.stringify({name:p.name,status:e.status,script:e.pm_exec_path,cwd:e.pm_cwd}));}});'
+          for path in /var/www/sales-zodo-crm/backend/dist /var/www/sales-zodo-crm/frontend/dist; do
+            printf '%s -> ' "$path"
+            readlink -f "$path"
+          done
+          printf 'Disk available: '; df -h /var/www/sales-zodo-crm | tail -1
+          printf 'Git checkout: '; test -d /var/www/sales-zodo-crm/.git && echo present || echo absent
+          printf 'SMTP settings present: '
+          for name in SMTP_HOST SMTP_USER SMTP_PASS EMAIL_HOST EMAIL_USER EMAIL_PASS; do
+            if grep -q "^${name}=" /var/www/sales-zodo-crm/backend/.env 2>/dev/null; then printf '%s ' "$name"; fi
+          done
+          printf '\n'
           REMOTE

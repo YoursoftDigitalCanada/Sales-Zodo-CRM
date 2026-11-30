@@ -164,7 +164,9 @@ function leadResponseToData(entity: LeadEntity): LeadData {
     const lastName = stringOrNull(entity.lastName);
     const status = stringOrNull(entity.status);
     const createdAt = stringOrNull(entity.createdAt);
-    if (!id || !firstName || !lastName || !status || !createdAt || Number.isNaN(Date.parse(createdAt))) {
+    // Imported leads can have an empty first or last name. Keep the record accessible
+    // so its company, contact details, notes, and activities can still be reviewed.
+    if (!id || !status || !createdAt || Number.isNaN(Date.parse(createdAt))) {
         throw new Error("Lead response is missing required fields");
     }
 
@@ -181,8 +183,8 @@ function leadResponseToData(entity: LeadEntity): LeadData {
 
     return {
         id,
-        firstName,
-        lastName,
+        firstName: firstName?.trim() || (lastName?.trim() ? "" : "Unnamed lead"),
+        lastName: lastName?.trim() || "",
         email: stringOrNull(entity.email),
         phone: stringOrNull(entity.phone),
         location: stringOrNull(entity.location),

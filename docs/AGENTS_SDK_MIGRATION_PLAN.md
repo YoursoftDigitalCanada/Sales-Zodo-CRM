@@ -55,7 +55,9 @@ The agent may autonomously perform authorized *reads, bounded discovery, summari
 
 The first lead-action slice routes a create intent through the SDK's `begin_lead_create` tool. The tool cannot save a record: the CRM's existing lead dialogue gathers the fields one at a time and owns duplicate review, confirmation, and the final permission-checked write. SDK failure falls back to that same dialogue. Other CRM writes remain later gates.
 
-The next slice adds `begin_task_create`. The backend asks for title, tenant employee assignee (or unassigned), due time with explicit timezone, and priority. It previews the task and requires confirmation, then rechecks `tasks.create` and `tasks.assign` before using the existing task service. This slice covers assignment during creation; reassignment of an existing task needs a separate record-access and confirmation workflow.
+The next slice adds `begin_task_create`. The backend asks for title, tenant employee assignee (or unassigned), due time with explicit timezone, and priority. It previews the task and requires confirmation, then rechecks `tasks.create` and `tasks.assign` before using the existing task service. This slice covers assignment during creation.
+
+The following slice adds `begin_task_reassign` for existing tasks. It resolves an accessible task by ID or exact title, resolves one active employee within the tenant, previews old and new assignees, and requires confirmation. The backend rechecks task visibility and `tasks.assign`, consumes a single-use draft, and atomically changes assignment only if the old assignee still matches the preview. It records the actor and both assignee IDs in task activity.
 
 ### 3. Remaining CRM parity
 

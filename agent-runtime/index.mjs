@@ -61,6 +61,19 @@ const taskCreateAgent = new Agent({
   })],
 });
 
+const taskReassignAgent = new Agent({
+  name: 'Zodo task reassignment starter',
+  model: process.env.COPILOT_SDK_MODEL || 'gpt-4.1-mini',
+  instructions: 'The authenticated CRM user requested reassignment of an existing task. Call begin_task_reassign exactly once. Do not select a task or employee, modify CRM data, or claim reassignment happened. The CRM backend handles identification, preview, permission checks, confirmation, and write.',
+  modelSettings: { toolChoice: 'required', parallelToolCalls: false },
+  tools: [tool({
+    name: 'begin_task_reassign',
+    description: 'Begin the CRM-owned task reassignment dialogue. This does not modify a task.',
+    parameters: z.object({}),
+    execute: async () => request('begin_task_reassign', {}),
+  })],
+});
+
 process.on('message', async (message) => {
   if (message?.type === 'tool_result') {
     const item = pending.get(message.id);
@@ -73,7 +86,9 @@ process.on('message', async (message) => {
   if (message?.type !== 'run' || active) return;
   active = true;
   try {
-    const agent = message.mode === 'lead_create' ? createAgent : message.mode === 'task_create' ? taskCreateAgent : readAgent;
+    const agent = message.mode === 'lead_create' ? createAgent
+      : message.mode === 'task_create' ? taskCreateAgent
+      : message.mode === 'task_reassign' ? taskReassignAgent : readAgent;
     const result = await run(agent, message.text, { maxTurns: 4 });
     process.send({ type: 'result', answer: String(result.finalOutput || '') });
   } catch (error) {

@@ -443,16 +443,33 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
   flex: none;
   color: hsl(var(--muted-foreground));
 }
 
-.sales-mail-row-meta time {
-  min-width: 43px;
+.sales-mail-row-datetime {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 83px;
   text-align: right;
   font-size: 11px;
   white-space: nowrap;
+}
+
+.sales-mail-open-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: hsl(var(--muted-foreground));
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sales-mail-open-status.is-opened {
+  color: hsl(var(--primary));
 }
 
 .sales-mail-row-label {
@@ -476,11 +493,6 @@
 .sales-mail-row:hover .sales-mail-row-actions,
 .sales-mail-row:focus-within .sales-mail-row-actions {
   display: flex;
-}
-
-.sales-mail-row:hover .sales-mail-row-meta,
-.sales-mail-row:focus-within .sales-mail-row-meta {
-  display: none;
 }
 
 .sales-mail-row-actions button {

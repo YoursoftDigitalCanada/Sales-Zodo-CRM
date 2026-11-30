@@ -553,7 +553,6 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
   const bccArr = Array.isArray(e.bccAddresses) ? e.bccAddresses : [];
   const created = e.sentAt || e.receivedAt || e.createdAt;
   const d = created ? new Date(created) : new Date();
-  const isToday = new Date().toDateString() === d.toDateString();
   const safeBodyHtml = sanitizeEmailHtmlForDisplay(e.bodyHtml || "");
 
   return {
@@ -568,7 +567,7 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
     subject: e.subject || "(No Subject)",
     preview: e.bodyText ? e.bodyText.slice(0, 120) : htmlToPlainText(safeBodyHtml).slice(0, 120),
     body: safeBodyHtml || plainTextToHtml(e.bodyText || "") || "",
-    date: isToday ? "Today" : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    date: d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
     time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
     sortAt: d.getTime(),
     read: e.isRead ?? true,
@@ -1278,10 +1277,10 @@ const EmailListItem = ({
         <span className="sales-mail-row-sender" title={email.from.name}>{email.from.name}</span>
         <span className="sales-mail-row-subject" title={`${email.subject} - ${email.preview}`}><strong>{email.subject}</strong><span> - {email.preview}</span></span>
         <span className="sales-mail-row-meta">
-          {email.folder === "sent" ? <span title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "Sent; open not observed"} aria-label={email.firstOpenedAt ? "Open observed" : "Open not observed"}><Eye size={14} className={email.firstOpenedAt ? "text-primary" : "text-muted-foreground"} /></span> : null}
+          {email.folder === "sent" ? <span className={cn("sales-mail-open-status", email.firstOpenedAt && "is-opened")} title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "No open observed yet"}><Eye size={13} aria-hidden="true" />{email.firstOpenedAt ? "Opened" : "Open not observed"}</span> : null}
           {email.hasAttachments ? <Paperclip size={13} aria-label="Has attachments" /> : null}
           {emailLabels[0] ? <span className="sales-mail-row-label" style={{ backgroundColor: `${emailLabels[0].color}20`, color: emailLabels[0].color }}>{emailLabels[0].name}</span> : email.important ? <Flag size={13} className="text-destructive" aria-label="Important" /> : null}
-          <time>{email.time || email.date}</time>
+          <time className="sales-mail-row-datetime"><span>{email.date}</span><span>{email.time}</span></time>
         </span>
         <span className="sales-mail-row-actions" onClick={(event) => event.stopPropagation()}>
           <button type="button" onClick={onMarkRead} title={email.read ? "Mark unread" : "Mark read"} aria-label={email.read ? "Mark unread" : "Mark read"}>{email.read ? <Mail size={15} /> : <MailOpen size={15} />}</button>
@@ -1368,14 +1367,14 @@ const EmailListItem = ({
 
       {/* Meta */}
       <div className="flex flex-col items-end gap-1 flex-shrink-0">
-        <span className={cn(
+        <time className={cn(
           "text-xs",
           !email.read ? "text-primary font-semibold" : "text-muted-foreground"
         )}>
-          {email.date}, {email.time}
-        </span>
+          {email.date}<br />{email.time}
+        </time>
         <div className="flex items-center gap-1">
-          {email.folder === "sent" ? <span title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "Sent; open not observed"} aria-label={email.firstOpenedAt ? "Open observed" : "Open not observed"}><Eye size={14} className={email.firstOpenedAt ? "text-primary" : "text-muted-foreground"} /></span> : null}
+          {email.folder === "sent" ? <span className={cn("sales-mail-open-status", email.firstOpenedAt && "is-opened")} title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "No open observed yet"}><Eye size={13} aria-hidden="true" />{email.firstOpenedAt ? "Opened" : "Open not observed"}</span> : null}
           {email.hasAttachments && (
             <Paperclip size={12} className="text-muted-foreground" />
           )}

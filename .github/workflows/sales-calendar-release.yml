@@ -90,7 +90,7 @@ jobs:
           node - <<'NODE'
           const { config } = require('./dist/backend/src/config/index.js');
           const { mailerService } = require('./dist/backend/src/common/services/mailer.service.js');
-          if (String(config.email.user || '').toLowerCase() !== 'no-reply@zodo.ca' || !config.email.host || !config.email.pass) {
+          if (String(config.email.user || '').toLowerCase() !== 'no-reply@zodo.ca' || !config.email.host || !config.email.pass || config.email.port !== 465) {
             throw new Error('Automated CRM SMTP sender is not fully configured');
           }
           console.log('Current SMTP host:', config.email.host, 'port:', config.email.port);
@@ -120,7 +120,8 @@ jobs:
           test -s "$RELEASE/sales-calendar-backend.tgz"
           test -s "$RELEASE/sales-calendar-frontend.tgz"
           test -s "$app/backend/.env"
-          grep -qx 'SMTP_PORT=465' "$app/backend/.env"
+          grep -Eq '^[[:space:]]*SMTP_PORT[[:space:]]*=' "$app/backend/.env"
+          echo 'Release archives and SMTP setting verified.'
           mkdir -p "$RELEASE/backend/dist" "$RELEASE/frontend/dist"
           cp -a "$EXPECTED_BACKEND/." "$RELEASE/backend/dist/"
           tar -xzf "$RELEASE/sales-calendar-backend.tgz" -C "$RELEASE/backend/dist/backend/src/modules/calendar"
@@ -128,6 +129,7 @@ jobs:
           ln -s "$(dirname "$EXPECTED_BACKEND")/node_modules" "$RELEASE/backend/node_modules"
           test -s "$RELEASE/backend/dist/backend/src/server.js"
           test -s "$RELEASE/frontend/dist/index.html"
+          echo 'Staged backend and frontend assets verified.'
           cp -p "$app/backend/.env" "$RELEASE/backend.env.before"
           rollback() {
             cp -p "$RELEASE/backend.env.before" "$app/backend/.env"
@@ -136,8 +138,20 @@ jobs:
             ln -sfn "$EXPECTED_FRONTEND" "$frontend"
           }
           trap rollback ERR
-          sed -i 's/^SMTP_PORT=465$/SMTP_PORT=587/' "$app/backend/.env"
+          python3 - "$app/backend/.env" <<'PY'
+          import pathlib
+          import re
+          import sys
+          path = pathlib.Path(sys.argv[1])
+          lines = path.read_text().splitlines(keepends=True)
+          matches = [i for i, line in enumerate(lines) if re.match(r'^\s*SMTP_PORT\s*=', line)]
+          if len(matches) != 1:
+              raise SystemExit('Expected exactly one SMTP_PORT setting')
+          lines[matches[0]] = 'SMTP_PORT=587\n'
+          path.write_text(''.join(lines))
+          PY
           grep -qx 'SMTP_PORT=587' "$app/backend/.env"
+          echo 'SMTP port changed to verified 587 route.'
           ln -s "$RELEASE/backend/dist" "$app/backend/.dist-calendar-next"
           mv -Tf "$app/backend/.dist-calendar-next" "$backend"
           PRODUCT_VARIANT=sales-crm pm2 reload sales-zodo-crm-api --update-env

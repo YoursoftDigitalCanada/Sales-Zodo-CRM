@@ -208,7 +208,9 @@ export class TasksService {
         }
         const oldStatus = (existing as any).status || '';
         if (expectedStatus !== undefined && oldStatus !== expectedStatus) throw new ConflictError('Task status changed since preview');
-        const task = await tasksRepository.updateStatus(id, tenantId, status, expectedStatus);
+        const task = expectedStatus === undefined
+            ? await tasksRepository.updateStatus(id, tenantId, status)
+            : await tasksRepository.updateStatus(id, tenantId, status, expectedStatus);
         if (!task) throw new ConflictError('Task status changed since preview');
         const dto = toTaskResponseDto(task);
 

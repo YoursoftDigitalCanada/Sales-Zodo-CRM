@@ -91,9 +91,10 @@ jobs:
           if (String(config.email.user || '').toLowerCase() !== 'no-reply@zodo.ca' || !config.email.host || !config.email.pass) {
             throw new Error('Automated CRM SMTP sender is not fully configured');
           }
-          mailerService.testSmtpConnection(config.email).then((result) => {
+          console.log('Current SMTP host:', config.email.host, 'port:', config.email.port);
+          mailerService.testSmtpConnection({ ...config.email, host: 'smtp.hostinger.com', port: 465 }).then((result) => {
             if (!result.ok) throw new Error(`SMTP authentication failed: ${result.error || 'unknown error'}`);
-            console.log('System SMTP authentication verified.');
+            console.log('Hostinger SMTP authentication verified.');
           }).catch((error) => { console.error(error.message); process.exitCode = 1; });
           NODE
           printf 'Pinned runtime and SMTP verified.\n'

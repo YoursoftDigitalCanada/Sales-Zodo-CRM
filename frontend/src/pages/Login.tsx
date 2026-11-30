@@ -1248,7 +1248,7 @@ export default function LoginPage() {
                   />
                   Remember me
                 </label>
-                <Link to="/reset-password" className="zodo-forgot-link">Forgot password?</Link>
+                <Link to="/forgot-password" className="zodo-forgot-link">Forgot password?</Link>
               </div>
 
               <button type="submit" className="zodo-btn-login" disabled={isSubmitting || !email.trim() || !password}>

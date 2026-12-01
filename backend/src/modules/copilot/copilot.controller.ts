@@ -29,6 +29,7 @@ import { copilotTaskCreateService, isTaskCreateIntent } from './copilot-task-cre
 import { copilotTaskReassignService, isTaskReassignIntent } from './copilot-task-reassign.service';
 import { copilotTaskStatusService, isTaskStatusIntent } from './copilot-task-status.service';
 import { copilotTaskDueDateService, isTaskDueDateIntent } from './copilot-task-due-date.service';
+import { copilotTaskSearchService } from './copilot-task-search.service';
 import { isLeadCreateIntent, isLeadReadIntent, runLeadCreatePilot, runReadOnlyLeadPilot, runTaskCreatePilot, runTaskReassignPilot, runTaskStatusPilot, runTaskDueDatePilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
 
 // ── Request validation schema ───────────────────────────────────────────
@@ -111,10 +112,15 @@ class CopilotController {
             if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && sdkPilotEnabled(tenantId)) {
                 taskDueDateResponse ||= await copilotTaskDueDateService.tryHandle(req, message, access);
             }
-            if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && !taskDueDateResponse) access.requireContext(context?.module, context?.page);
+            let taskReadResponse: CopilotResponse | null = null;
+            if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && !taskDueDateResponse && sdkPilotEnabled(tenantId)) {
+                taskReadResponse = await copilotTaskSearchService.tryHandle(req, message, access)
+                    || await copilotTaskSearchService.tryHandleReference(req, message, access);
+            }
+            if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && !taskDueDateResponse && !taskReadResponse) access.requireContext(context?.module, context?.page);
 
             let sdkResponse: { answer: string; suggestedActions: string[]; suggestedFollowUps: string[] } | null = null;
-            if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && !taskDueDateResponse && sdkPilotEnabled(tenantId) && isLeadReadIntent(message)) {
+            if (!leadActionResponse && !taskActionResponse && !taskReassignResponse && !taskStatusResponse && !taskDueDateResponse && !taskReadResponse && sdkPilotEnabled(tenantId) && isLeadReadIntent(message)) {
                 try {
                     sdkResponse = { answer: await runReadOnlyLeadPilot(tenantId, message, access), suggestedActions: [], suggestedFollowUps: [] };
                 } catch (error) {
@@ -123,12 +129,12 @@ class CopilotController {
             }
 
             // Do not hydrate unrelated CRM context while a form workflow is active.
-            const resolvedContext = leadActionResponse || taskActionResponse || taskReassignResponse || taskStatusResponse || taskDueDateResponse || sdkResponse ? undefined : await contextResolverService.resolve(
+            const resolvedContext = leadActionResponse || taskActionResponse || taskReassignResponse || taskStatusResponse || taskDueDateResponse || taskReadResponse || sdkResponse ? undefined : await contextResolverService.resolve(
                 tenantId, context?.module, context?.entityId, message, access, context?.page,
             );
 
             // Do not replay stored answers after their underlying data grants may have changed.
-            const actionResponse = leadActionResponse || taskActionResponse || taskReassignResponse || taskStatusResponse || taskDueDateResponse || sdkResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
+            const actionResponse = leadActionResponse || taskActionResponse || taskReassignResponse || taskStatusResponse || taskDueDateResponse || taskReadResponse || sdkResponse || await copilotCRMActionService.tryHandle(tenantId, employeeId, message, access);
 
             // 3.5 Otherwise route to intelligence strategy + generate response
             const response = actionResponse || await copilotIntelligenceService.generateResponse(message, resolvedContext!);

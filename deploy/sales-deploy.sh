@@ -5,6 +5,7 @@ APP_DIR="${SALES_CRM_APP_DIR:-/var/www/sales-zodo-crm}"
 BRANCH="${SALES_CRM_BRANCH:-main}"
 PM2_APP="${SALES_CRM_PM2_APP:-sales-zodo-crm-api}"
 RELEASE_SHA="${SALES_CRM_DEPLOY_SHA:-}"
+STAGED_RELEASE="${SALES_CRM_STAGED_RELEASE:-}"
 
 if [ -n "$RELEASE_SHA" ] && ! [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
   echo "Deployment refused: release SHA must be a full commit hash." >&2
@@ -22,12 +23,19 @@ fi
 
 cd "$APP_DIR"
 
-if ! git diff --quiet --ignore-submodules=none || ! git diff --cached --quiet --ignore-submodules=none; then
+if [ -z "$STAGED_RELEASE" ] && { ! git diff --quiet --ignore-submodules=none || ! git diff --cached --quiet --ignore-submodules=none; }; then
   echo "Deployment refused: tracked server changes must be preserved and reviewed first." >&2
   git status --short >&2
   exit 1
 fi
 
+if [ "${1:-}" = "--preflight-only" ] && [ -n "$STAGED_RELEASE" ]; then
+  [ -d "$STAGED_RELEASE" ] && [ -s "$STAGED_RELEASE/backend/package-lock.json" ] && [ -s "$STAGED_RELEASE/frontend/package-lock.json" ] || {
+    echo "Preflight failed: staged release is incomplete." >&2; exit 1;
+  }
+  echo "Read-only preflight passed: staged release exists."
+  exit 0
+fi
 if [ "${1:-}" = "--preflight-only" ]; then
   if ! git ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
     echo "Preflight failed: origin/$BRANCH is unavailable." >&2
@@ -127,7 +135,7 @@ fi
 mkdir -p "$RELEASE_ROOT"
 RELEASE_ROOT="$(cd "$RELEASE_ROOT" && pwd -P)"
 APP_PHYSICAL="$(pwd -P)"
-if [[ "$RELEASE_ROOT" == "$APP_PHYSICAL" || "$RELEASE_ROOT" == "$APP_PHYSICAL/"* ]]; then
+if [ -z "$STAGED_RELEASE" ] && [[ "$RELEASE_ROOT" == "$APP_PHYSICAL" || "$RELEASE_ROOT" == "$APP_PHYSICAL/"* ]]; then
   echo "Deployment refused: release worktrees must be outside the live checkout." >&2
   exit 1
 fi
@@ -155,6 +163,7 @@ for candidate in "$RELEASE_ROOT"/*; do
   fi
 done
 echo "Checking generated release worktrees for safe disk cleanup..."
+if [ -z "$STAGED_RELEASE" ]; then
 for candidate in "$RELEASE_ROOT"/*; do
   [ -d "$candidate" ] && [ ! -L "$candidate" ] || continue
   [[ "${candidate##*/}" =~ ^[a-f0-9]{40}-[0-9]{8}T[0-9]{6}Z-[0-9]+$ ]] || continue
@@ -170,8 +179,22 @@ for candidate in "$RELEASE_ROOT"/*; do
   echo "Removing old generated release $candidate"
   git worktree remove --force "$candidate"
 done
+fi
 df -h "$RELEASE_ROOT"
 
+if [ -n "$STAGED_RELEASE" ]; then
+  [ -n "$RELEASE_SHA" ] && [[ "$STAGED_RELEASE" == /* ]] && [ -d "$STAGED_RELEASE" ] && [ ! -L "$STAGED_RELEASE" ] || {
+    echo "Deployment refused: staged release needs an absolute directory and full SHA." >&2; exit 1;
+  }
+  RELEASE_DIR="$(cd "$STAGED_RELEASE" && pwd -P)"
+  [[ "$RELEASE_DIR" == "$RELEASE_ROOT/"* ]] && [ -s "$RELEASE_DIR/backend/package-lock.json" ] && [ -s "$RELEASE_DIR/frontend/package-lock.json" ] || {
+    echo "Deployment refused: staged release is outside the release root or incomplete." >&2; exit 1;
+  }
+  [ "$(cat "$RELEASE_DIR/.release-sha" 2>/dev/null)" = "$RELEASE_SHA" ] || {
+    echo "Deployment refused: staged release SHA mismatch." >&2; exit 1;
+  }
+  TARGET_COMMIT="$RELEASE_SHA"
+else
 echo "Fetching the reviewed Sales CRM release..."
 git fetch origin "$BRANCH"
 TARGET_COMMIT="$(git rev-parse --verify "${RELEASE_SHA:-origin/$BRANCH}^{commit}")"
@@ -187,6 +210,15 @@ fi
 RELEASE_DIR="$RELEASE_ROOT/$TARGET_COMMIT-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 echo "Preparing isolated release $RELEASE_DIR"
 git worktree add --detach "$RELEASE_DIR" "$TARGET_COMMIT"
+fi
+
+# npm installs and builds need room for a second dependency tree. Refuse before
+# touching production if the copied VPS cannot hold an isolated release.
+FREE_KIB="$(df -Pk "$RELEASE_ROOT" | awk 'NR==2 { print $4 }')"
+if [ "$FREE_KIB" -lt "${SALES_CRM_MIN_FREE_KIB:-1572864}" ]; then
+  echo "Deployment refused: at least 1.5 GiB free disk space is required for an isolated build." >&2
+  exit 1
+fi
 
 if [ "$MIGRATION_FREE_WAIVER" = "YES" ]; then
   if [ ! -L "$BACKEND_LIVE" ]; then

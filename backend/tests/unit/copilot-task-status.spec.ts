@@ -81,6 +81,6 @@ describe('task status dialogue', () => {
   it('recognizes status requests and rejects negated requests', () => {
     expect(isTaskStatusIntent('mark task complete')).toBe(true);
     expect(isTaskStatusIntent('update task status')).toBe(true);
-    expect((isTaskStatusIntent("don't mark task complete"))).toBe(true);
+    expect(isTaskStatusIntent("don't mark task complete")).toBe(false);
   });
 });

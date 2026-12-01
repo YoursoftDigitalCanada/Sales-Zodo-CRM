@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,6 +121,7 @@ function fixture(name) {
     SALES_CRM_APP_DIR: checkout,
     SALES_CRM_RELEASE_ROOT: releaseRoot,
     SALES_CRM_BRANCH: 'main',
+    SALES_CRM_MIN_FREE_KIB: '0',
     SALES_CRM_NODE_BIN: path.join(bin, 'node'),
     SALES_CRM_BACKUP_CONFIRMED: 'YES',
     SALES_CRM_BACKUP_REFERENCE: 'fixture-backup-id',
@@ -157,6 +158,26 @@ function fixture(name) {
 }
 
 try {
+  const copied = fixture('copied-server');
+  const stagedSha = git(copied.checkout, 'rev-parse', 'HEAD');
+  const stagedRelease = path.join(copied.releaseRoot, `github-${stagedSha}-fixture`);
+  mkdirSync(stagedRelease, { recursive: true });
+  for (const directory of ['backend', 'frontend', 'agent-runtime']) {
+    cpSync(path.join(copied.author, directory), path.join(stagedRelease, directory), { recursive: true });
+  }
+  mkdirSync(path.join(stagedRelease, 'deploy'));
+  writeFileSync(path.join(stagedRelease, 'deploy', 'verify-system-smtp.cjs'), '');
+  for (const directory of ['backend', 'frontend']) writeFileSync(path.join(stagedRelease, directory, 'package-lock.json'), '{}\n');
+  writeFileSync(path.join(stagedRelease, '.release-sha'), `${stagedSha}\n`);
+  rmSync(path.join(copied.checkout, '.git'), { recursive: true, force: true });
+  const stagedEnv = { SALES_CRM_STAGED_RELEASE: stagedRelease, SALES_CRM_DEPLOY_SHA: stagedSha, SALES_TEST_FAIL_STEP: '' };
+  assert.equal(copied.runWithEnv(stagedEnv, '--preflight-only').status, 0);
+  const copiedResult = copied.runWithEnv(stagedEnv);
+  assert.equal(copiedResult.status, 0, copiedResult.stderr);
+  assert.equal(realpathSync(path.join(copied.backend, 'dist')), realpathSync(path.join(stagedRelease, 'backend', 'dist')));
+  assert.equal(readFileSync(path.join(copied.backend, 'uploads', 'customer-file'), 'utf8'), 'old upload\n');
+  pass('copied non-Git server deploys staged SHA and preserves uploads');
+
   for (const staged of [false, true]) {
     const f = fixture(staged ? 'staged' : 'unstaged');
     const head = git(f.checkout, 'rev-parse', 'HEAD');

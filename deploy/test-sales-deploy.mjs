@@ -113,6 +113,7 @@ function fixture(name) {
   writeFileSync(path.join(bin, 'curl'), [
     '#!/bin/sh',
     'printf "curl:%s\\n" "$*" >> "$SALES_TEST_LOG"',
+    'case "$*" in *https://sales.zodo.ca/login*) [ "${SALES_TEST_LOGIN_FAIL:-}" != 1 ] || exit 22;; esac',
     'if [ "${SALES_TEST_CURL_STATUS:-0}" -ne 0 ]; then exit "$SALES_TEST_CURL_STATUS"; fi',
     'printf "%s\\n" "$SALES_TEST_HEALTH_BODY"',
     '',
@@ -322,11 +323,22 @@ try {
   assert(at('pm2:reload') < at('curl:'));
   assert(at('curl:') < steps.findIndex((step) => step.startsWith('exchange:') && step.includes('/frontend/')));
   assert.equal(steps.at(-1), 'pm2:save');
+  assert(steps.some((step) => step.startsWith('curl:') && step.endsWith('https://sales.zodo.ca/login')));
   const backendPrevious = readdirSync(healthy.backend).find((entry) => entry.startsWith('.dist-exchange-'));
   const frontendPrevious = readdirSync(healthy.frontend).find((entry) => entry.startsWith('.dist-exchange-'));
   assert.equal(readFileSync(path.join(healthy.backend, backendPrevious, 'backend', 'src', 'server.js'), 'utf8'), 'old backend\n');
   assert.equal(readFileSync(path.join(healthy.frontend, frontendPrevious, 'index.html'), 'utf8'), 'old frontend\n');
   pass('built release switches only after migration; PM2 variant, cwd and health gate frontend');
+
+  const loginFailure = fixture('login-page-failure');
+  loginFailure.publish('tracked.txt', 'release\n');
+  const failedLogin = loginFailure.runWithEnv({ SALES_TEST_FAIL_STEP: '', SALES_TEST_LOGIN_FAIL: '1' });
+  assert.equal(failedLogin.status, 1);
+  assert.match(failedLogin.stderr, /restoring previous frontend assets/);
+  assert.equal(readFileSync(path.join(loginFailure.frontend, 'dist', 'index.html'), 'utf8'), 'old frontend\n');
+  assert.equal(readFileSync(path.join(loginFailure.backend, 'dist', 'backend', 'src', 'server.js'), 'utf8'), 'release backend\n');
+  assert(!loginFailure.commands().includes('pm2:save'));
+  pass('failed public login check restores previous frontend assets');
 
   const waiver = fixture('migration-free-waiver');
   waiver.publish('tracked.txt', 'first release\n');

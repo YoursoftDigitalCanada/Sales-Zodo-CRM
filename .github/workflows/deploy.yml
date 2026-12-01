@@ -122,7 +122,7 @@ jobs:
           TARGET="$VPS_USER@$VPS_HOST"
           STAGE="/var/www/sales-zodo-crm/.releases/github-$RELEASE_SHA-$RELEASE_RUN"
           ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; test ! -e '$STAGE'; mkdir -m 700 '$STAGE'"
-          git archive --format=tar "$RELEASE_SHA" | ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; tar -xf - -C '$STAGE'; printf '%s\\n' '$RELEASE_SHA' > '$STAGE/.release-sha'"
+          git archive --format=tar "$RELEASE_SHA" | ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; tar -xf - -C '$STAGE'; printf '%s\\n' '$RELEASE_SHA' > '$STAGE/.release-sha'; chmod 711 '$STAGE'"
       - name: Deploy the staged release without discarding server changes
         env:
           RELEASE_SHA: ${{ github.sha }}

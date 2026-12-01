@@ -335,7 +335,7 @@ if ! CURRENT_PM2_CWD="$(pm2_cwd "$NODE_RUNTIME")" || [ "$CURRENT_PM2_CWD" != "$P
   exit 1
 fi
 echo "Checking production API and database health..."
-if ! HEALTH_RESPONSE="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 5 --retry-connrefused --retry-delay 3 https://salesapi.zodo.ca/api/health)"; then
+if ! HEALTH_RESPONSE="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 25 --retry-all-errors --retry-delay 3 --retry-max-time 90 https://salesapi.zodo.ca/api/health)"; then
   echo "Deployment failed: https://salesapi.zodo.ca/api/health did not return a successful HTTP response after reload." >&2
   exit 1
 fi
@@ -363,6 +363,12 @@ echo "Atomically publishing frontend after API health..."
 atomic_exchange "$FRONTEND_SWAP" "$FRONTEND_LIVE"
 if [ "$(readlink "$FRONTEND_LIVE")" != "$RELEASE_DIR/frontend/dist" ]; then
   echo "Deployment failed: frontend assets did not point to the built release after exchange." >&2
+  exit 1
+fi
+echo "Checking production login page..."
+if ! curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 2 --retry-delay 2 https://sales.zodo.ca/login >/dev/null; then
+  echo "Deployment failed: login page is unavailable; restoring previous frontend assets." >&2
+  atomic_exchange "$FRONTEND_SWAP" "$FRONTEND_LIVE"
   exit 1
 fi
 pm2 save

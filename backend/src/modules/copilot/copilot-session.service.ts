@@ -27,6 +27,7 @@ export interface CopilotSessionMessage {
 export interface CopilotSessionState {
     pendingAction?: Record<string, unknown> | null;
     lastCandidates?: Record<string, unknown>[] | null;
+    lastTaskResults?: { ids: string[]; query: string; offset: number; createdAt: number } | null;
 }
 
 // ── Configuration ───────────────────────────────────────────────────────

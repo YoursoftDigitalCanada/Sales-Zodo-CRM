@@ -117,6 +117,12 @@ describe('task search and references', () => {
     expect((await copilotTaskSearchService.tryHandle(req, 'more', access()))?.answer).toContain('expired');
   });
 
+  it('caps deep pagination before querying the database', async () => {
+    state.lastTaskResults = { ids: [taskId], query: 'show my tasks', offset: 190, createdAt: Date.now() };
+    expect((await copilotTaskSearchService.tryHandle(req, 'more', access()))?.answer).toContain('limited to 200 tasks');
+    expect(prisma.task.findMany).not.toHaveBeenCalled();
+  });
+
   it('uses only the latest result ID and starts existing confirmation dialogue', async () => {
     state.lastTaskResults = { ids: [taskId], query: 'show my tasks', offset: 0, createdAt: Date.now() };
     const status = copilotTaskStatusService.tryHandle as jest.Mock;

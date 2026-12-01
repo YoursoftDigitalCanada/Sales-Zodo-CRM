@@ -10,6 +10,7 @@ import { copilotTaskReassignService } from './copilot-task-reassign.service';
 import { copilotTaskDueDateService } from './copilot-task-due-date.service';
 
 const PAGE_SIZE = 10;
+const MAX_OFFSET = 190;
 const REFERENCE_TTL_MS = 15 * 60 * 1000;
 const CLOSED: TaskStatus[] = ['DONE', 'COMPLETED', 'CANCELLED'];
 const reply = (answer: string): CopilotResponse => ({ answer, suggestedActions: [], suggestedFollowUps: [] });
@@ -132,6 +133,7 @@ export class CopilotTaskSearchService {
         }
         const query = more ? previous!.query : message;
         const offset = more ? previous!.offset + PAGE_SIZE : 0;
+        if (offset > MAX_OFFSET) return reply('This search is limited to 200 tasks. Narrow the filters and search again.');
         const owner = assigneeName(query);
         if (!owner && /\btasks?\s+(?:for|assigned to)\b/i.test(query)) {
             return reply('Enter the employee’s exact name or work email after “tasks for”.');

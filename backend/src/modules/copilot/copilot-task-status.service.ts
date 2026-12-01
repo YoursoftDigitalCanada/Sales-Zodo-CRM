@@ -24,6 +24,7 @@ const STATUS: Record<string, TaskStatus> = {
 const parseStatus = (value: string): TaskStatus | undefined => STATUS[value.trim().toLowerCase().replace(/\s+/g, ' ')];
 
 export function isTaskStatusIntent(message: string): boolean {
+    if (/\b(?:don't|do not|never|without)\b/i.test(message)) return false;
     return /\b(?:update|change|set|mark|move)\s+(?:the\s+|a\s+)?task(?:'s)?\s+status\b/i.test(message)
         || /\b(?:mark|set|move)\s+(?:the\s+|a\s+)?task\s+(?:as\s+|to\s+)?(?:done|complete|completed|in progress|pending|blocked|review|cancelled|canceled)\b/i.test(message);
 }

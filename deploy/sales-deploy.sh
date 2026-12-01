@@ -62,7 +62,10 @@ if ! [[ "$NODE_VERSION" =~ ^v22\.([0-9]+)\.[0-9]+$ ]] || (( ${BASH_REMATCH[1]:-0
 fi
 NPM_RUNTIME="$(dirname "$NODE_RUNTIME")/npm"
 if [ ! -x "$NPM_RUNTIME" ]; then
-  echo "Deployment refused: npm is missing beside the reviewed Node.js runtime: $NPM_RUNTIME" >&2
+  NPM_RUNTIME="${SALES_CRM_NPM_BIN:-$(command -v npm || true)}"
+fi
+if [[ "$NPM_RUNTIME" != /* ]] || [ ! -x "$NPM_RUNTIME" ] || ! "$NPM_RUNTIME" --version >/dev/null; then
+  echo "Deployment refused: no executable npm is available under the reviewed Node.js runtime." >&2
   exit 1
 fi
 

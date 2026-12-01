@@ -50,7 +50,7 @@ export function dateWindow(now: Date, zone: string, daysFromToday: number): { st
 
 function statusFilter(message: string): TaskStatus[] | undefined {
     if (/\bin[ -]?progress\b/i.test(message)) return ['IN_PROGRESS'];
-    if (/\bcompleted|done\b/i.test(message)) return ['COMPLETED', 'DONE'];
+    if (/\b(?:completed|done)\b/i.test(message)) return ['COMPLETED', 'DONE'];
     if (/\bblocked\b/i.test(message)) return ['BLOCKED'];
     if (/\breview\b/i.test(message)) return ['REVIEW'];
     if (/\bpending\b/i.test(message)) return ['PENDING'];
@@ -63,13 +63,18 @@ function assigneeName(message: string): string | null {
     const cleaned = message.replace(/^\s*(?:show|list|find|search)\s+/i, '');
     const possessive = /^([a-z][a-z .'-]{1,70})'s\s+(?:(?:in[ -]?progress|overdue|pending|blocked|completed|review)\s+)?tasks?\b/i.exec(cleaned);
     const hinglish = /^([a-z][a-z .'-]{1,70})\s+ke\s+(?:(?:in[ -]?progress|overdue|pending|blocked|completed|review)\s+)?tasks?\b/i.exec(cleaned);
+    const email = /\btasks?\s+(?:for|assigned to)\s+([^\s@]+@[^\s@]+\.[^\s@?.!,]+)/i.exec(message);
     const forName = /\btasks?\s+(?:for|assigned to)\s+([a-z][a-z .'-]{1,70}?)(?=\s+(?:that|which|due|are|with|in|today|tomorrow|overdue|$)|[?.!,]|$)/i.exec(message);
-    return (possessive?.[1] || hinglish?.[1] || forName?.[1] || '').trim() || null;
+    return (possessive?.[1] || hinglish?.[1] || email?.[1] || forName?.[1] || '').trim() || null;
 }
 
 function titleQuery(message: string): string | null {
-    const match = /\btasks?\s+(?:containing|about|with title)\s+["“]?([^"”?.!]{2,120})["”]?\s*[?.!]?$/.exec(message);
+    const match = /\btasks?\s+(?:containing|about|with title)\s+["“]?([^"”?.!]{2,120})["”]?\s*[?.!]?$/i.exec(message);
     return match?.[1]?.trim() || null;
+}
+
+function safeText(value: string): string {
+    return value.replace(/[\r\n\t]/g, ' ').replace(/[\\`*_{}\[\]()#+.!<>|~]/g, '\\$&').slice(0, 255);
 }
 
 export class CopilotTaskSearchService {
@@ -128,6 +133,9 @@ export class CopilotTaskSearchService {
         const query = more ? previous!.query : message;
         const offset = more ? previous!.offset + PAGE_SIZE : 0;
         const owner = assigneeName(query);
+        if (!owner && /\btasks?\s+(?:for|assigned to)\b/i.test(query)) {
+            return reply('Enter the employee’s exact name or work email after “tasks for”.');
+        }
         let assignedToId: string | undefined;
         let createdById: string | undefined;
         if (owner) {
@@ -138,9 +146,12 @@ export class CopilotTaskSearchService {
                     { lastName: { equals: tokens.slice(1).join(' '), mode: 'insensitive' as const } }] }] :
                     [{ firstName: { equals: owner, mode: 'insensitive' as const } }, { lastName: { equals: owner, mode: 'insensitive' as const } }]),
             ] } }, select: { id: true, user: { select: { email: true } } }, take: 11 });
-            if (people.length !== 1) return reply(people.length === 0
+            if (people.length !== 1) {
+                if (!more) await copilotSessionService.setState(tenantId, employeeId, { ...state, lastTaskResults: null });
+                return reply(people.length === 0
                 ? 'No active employee matched. Use their exact work email.'
                 : `Several employees matched. Use an exact work email: ${people.slice(0, 10).map(p => p.user.email).join(', ')}.`);
+            }
             assignedToId = people[0].id;
         } else if (/\b(?:my|mine|mere)\b/i.test(query)) {
             if (/\b(?:created|made|banaye)\b/i.test(query)) createdById = employeeId;
@@ -161,7 +172,7 @@ export class CopilotTaskSearchService {
             : window ? { gte: window.start, lt: window.end } : undefined;
         const base: Prisma.TaskWhereInput = { tenantId, parentTaskId: null,
             ...(assignedToId ? { assignedToId } : {}), ...(createdById ? { createdById } : {}),
-            ...(status ? { status: { in: status } } : overdue ? { status: { notIn: CLOSED } } : {}),
+            ...(status ? { status: { in: status } } : overdue || /\bopen\b/i.test(query) ? { status: { notIn: CLOSED } } : {}),
             ...(dueDate ? { dueDate } : {}),
             ...(titleQuery(query) ? { title: { contains: titleQuery(query)!, mode: 'insensitive' } } : {}),
         };
@@ -170,11 +181,14 @@ export class CopilotTaskSearchService {
             select: { id: true, title: true, status: true, dueDate: true, assignedTo: { select: { user: { select: { firstName: true, lastName: true } } } } },
             orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], skip: offset, take: PAGE_SIZE + 1 });
         const page = tasks.slice(0, PAGE_SIZE);
-        if (page.length === 0) return reply(more ? 'No more accessible tasks matched.' : 'No accessible tasks matched.');
+        if (page.length === 0) {
+            if (!more) await copilotSessionService.setState(tenantId, employeeId, { ...state, lastTaskResults: null });
+            return reply(more ? 'No more accessible tasks matched.' : 'No accessible tasks matched.');
+        }
         await copilotSessionService.setState(tenantId, employeeId, { ...state, lastTaskResults: { ids: page.map(t => t.id), query, offset, createdAt: Date.now() } });
         const lines = page.map((task, index) => {
             const who = task.assignedTo ? `${task.assignedTo.user.firstName} ${task.assignedTo.user.lastName}`.trim() : 'Unassigned';
-            return `${index + 1}. [${task.title}](/tasks?taskId=${task.id}) — ${task.status}; due ${task.dueDate?.toISOString() || 'not set'}; assigned to ${who}`;
+            return `${index + 1}. [${safeText(task.title)}](/tasks?taskId=${task.id}) — ${task.status}; due ${task.dueDate?.toISOString() || 'not set'}; assigned to ${safeText(who)}`;
         });
         return reply(`${lines.join('\n')}\n\n${tasks.length > PAGE_SIZE ? 'Say **more** for the next page. ' : ''}You can refer to a task by number from this page for the next 15 minutes.`);
     }

@@ -72,6 +72,30 @@ describe('task search and references', () => {
     expect((prisma.task.findMany as jest.Mock).mock.calls[1][0].where.AND[0].title).toEqual({ contains: 'roof', mode: 'insensitive' });
   });
 
+  it('filters by employee email and refuses malformed owner filters', async () => {
+    (prisma.employee.findMany as jest.Mock).mockResolvedValueOnce([{ id: 'rakesh-id', user: { email: 'rakesh@example.com' } }]);
+    await copilotTaskSearchService.tryHandle(req, 'show tasks for rakesh@example.com', access());
+    expect((prisma.task.findMany as jest.Mock).mock.calls[0][0].where.AND[0].assignedToId).toBe('rakesh-id');
+    expect((await copilotTaskSearchService.tryHandle(req, 'show tasks for @@@', access()))?.answer).toContain('exact name');
+    expect(prisma.task.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears old ordinal references after a new empty search', async () => {
+    state.lastTaskResults = { ids: [taskId], query: 'show my tasks', offset: 0, createdAt: Date.now() };
+    (prisma.task.findMany as jest.Mock).mockResolvedValueOnce([]);
+    expect((await copilotTaskSearchService.tryHandle(req, 'show open tasks', access()))?.answer).toContain('No accessible tasks');
+    expect(state.lastTaskResults).toBeNull();
+    expect((prisma.task.findMany as jest.Mock).mock.calls[0][0].where.AND[0].status).toEqual({ notIn: ['DONE', 'COMPLETED', 'CANCELLED'] });
+  });
+
+  it('escapes untrusted task titles in Markdown', async () => {
+    (prisma.task.findMany as jest.Mock).mockResolvedValueOnce([{ id: taskId, title: 'Click](https://bad.example)', status: 'TODO',
+      dueDate: null, assignedTo: null }]);
+    const answer = (await copilotTaskSearchService.tryHandle(req, 'show my tasks', access()))!.answer;
+    expect(answer).not.toContain('Click](https://bad.example)');
+    expect(answer).toContain(`/tasks?taskId=${taskId}`);
+  });
+
   it('uses workspace local day boundaries including DST', () => {
     const spring = dateWindow(new Date('2026-03-08T12:00:00Z'), 'America/Toronto', 0);
     expect(spring.start.toISOString()).toBe('2026-03-08T05:00:00.000Z');

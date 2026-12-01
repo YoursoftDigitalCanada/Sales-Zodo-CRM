@@ -177,9 +177,12 @@ export class CopilotTaskSearchService {
             ...(titleQuery(query) ? { title: { contains: titleQuery(query)!, mode: 'insensitive' } } : {}),
         };
         const where = mergeWhereWithAccess(base, buildTaskAccessWhere(access.dataAccess));
-        const tasks = await prisma.task.findMany({ where,
-            select: { id: true, title: true, status: true, dueDate: true, assignedTo: { select: { user: { select: { firstName: true, lastName: true } } } } },
-            orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], skip: offset, take: PAGE_SIZE + 1 });
+        const [tasks, total] = await Promise.all([
+            prisma.task.findMany({ where,
+                select: { id: true, title: true, status: true, dueDate: true, assignedTo: { select: { user: { select: { firstName: true, lastName: true } } } } },
+                orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], skip: offset, take: PAGE_SIZE + 1 }),
+            prisma.task.count({ where }),
+        ]);
         const page = tasks.slice(0, PAGE_SIZE);
         if (page.length === 0) {
             if (!more) await copilotSessionService.setState(tenantId, employeeId, { ...state, lastTaskResults: null });
@@ -190,7 +193,7 @@ export class CopilotTaskSearchService {
             const who = task.assignedTo ? `${task.assignedTo.user.firstName} ${task.assignedTo.user.lastName}`.trim() : 'Unassigned';
             return `${index + 1}. [${safeText(task.title)}](/tasks?taskId=${task.id}) — ${task.status}; due ${task.dueDate?.toISOString() || 'not set'}; assigned to ${safeText(who)}`;
         });
-        return reply(`${lines.join('\n')}\n\n${tasks.length > PAGE_SIZE ? 'Say **more** for the next page. ' : ''}You can refer to a task by number from this page for the next 15 minutes.`);
+        return reply(`Showing ${offset + 1}–${offset + page.length} of ${total} accessible tasks:\n${lines.join('\n')}\n\n${tasks.length > PAGE_SIZE ? 'Say **more** for the next page. ' : ''}You can refer to a task by number from this page for the next 15 minutes.`);
     }
 }
 

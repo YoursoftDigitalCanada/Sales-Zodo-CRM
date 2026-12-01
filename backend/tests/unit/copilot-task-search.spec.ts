@@ -1,5 +1,5 @@
 jest.mock('../../src/config/database', () => ({ prisma: {
-  task: { findMany: jest.fn() }, employee: { findMany: jest.fn() }, tenantSettings: { findUnique: jest.fn() },
+  task: { findMany: jest.fn(), count: jest.fn() }, employee: { findMany: jest.fn() }, tenantSettings: { findUnique: jest.fn() },
 } }));
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: {
   getState: jest.fn(), setState: jest.fn(),
@@ -34,12 +34,14 @@ describe('task search and references', () => {
     (session.setState as jest.Mock).mockImplementation(async (_t, _e, value) => { state = value; });
     (prisma.task.findMany as jest.Mock).mockResolvedValue([{ id: taskId, title: 'Call client', status: 'IN_PROGRESS',
       dueDate: new Date('2026-12-02T12:00:00Z'), assignedTo: { user: { firstName: 'Rakesh', lastName: 'Dhawan' } } }]);
+    (prisma.task.count as jest.Mock).mockResolvedValue(1);
     (prisma.tenantSettings.findUnique as jest.Mock).mockResolvedValue({ timezone: 'America/Toronto' });
   });
 
   it('searches only accessible tasks assigned to me, stores IDs, and returns links', async () => {
     const response = await copilotTaskSearchService.tryHandle(req, 'show my overdue tasks', access());
     expect(response?.answer).toContain(`/tasks?taskId=${taskId}`);
+    expect(response?.answer).toContain('Showing 1–1 of 1 accessible tasks');
     const where = (prisma.task.findMany as jest.Mock).mock.calls[0][0].where;
     expect(where.AND[0]).toMatchObject({ tenantId, parentTaskId: null, assignedToId: employeeId,
       status: { notIn: ['DONE', 'COMPLETED', 'CANCELLED'] } });
@@ -103,6 +105,7 @@ describe('task search and references', () => {
   });
 
   it('paginates with a cap and expires old results', async () => {
+    (prisma.task.count as jest.Mock).mockResolvedValue(11);
     (prisma.task.findMany as jest.Mock).mockResolvedValueOnce(Array.from({ length: 11 }, (_, i) => ({ id: `id-${i}`, title: `Task ${i}`,
       status: 'TODO', dueDate: null, assignedTo: null })));
     expect((await copilotTaskSearchService.tryHandle(req, 'show my tasks', access()))?.answer).toContain('Say **more**');

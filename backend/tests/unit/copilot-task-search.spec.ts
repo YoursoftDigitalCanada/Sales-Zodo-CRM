@@ -64,6 +64,14 @@ describe('task search and references', () => {
     expect(prisma.task.findMany).toHaveBeenCalledTimes(1);
   });
 
+  it('supports Hinglish owner wording and bounded title filters', async () => {
+    (prisma.employee.findMany as jest.Mock).mockResolvedValueOnce([{ id: 'rakesh-id', user: { email: 'rakesh@example.com' } }]);
+    await copilotTaskSearchService.tryHandle(req, 'Rakesh ke tasks', access());
+    expect((prisma.task.findMany as jest.Mock).mock.calls[0][0].where.AND[0].assignedToId).toBe('rakesh-id');
+    await copilotTaskSearchService.tryHandle(req, 'show tasks containing roof', access());
+    expect((prisma.task.findMany as jest.Mock).mock.calls[1][0].where.AND[0].title).toEqual({ contains: 'roof', mode: 'insensitive' });
+  });
+
   it('uses workspace local day boundaries including DST', () => {
     const spring = dateWindow(new Date('2026-03-08T12:00:00Z'), 'America/Toronto', 0);
     expect(spring.start.toISOString()).toBe('2026-03-08T05:00:00.000Z');

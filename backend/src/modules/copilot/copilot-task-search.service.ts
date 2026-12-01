@@ -19,7 +19,8 @@ const write = /\b(?:create|add|make|update|change|mark|complete|assign|reassign|
 export function isTaskSearchIntent(message: string): boolean {
     return /\btasks?\b/i.test(message) && !negative.test(message) && !write.test(message)
         && (/\b(?:show|list|find|search|which|what|my|mine|mere|overdue|today|tomorrow|pending|blocked|review|completed|done|in.progress|open|all)\b/i.test(message)
-            || /\btasks?\s+(?:for|assigned to)\b/i.test(message) || /\b\w+'s\s+tasks?\b/i.test(message));
+            || /\btasks?\s+(?:for|assigned to)\b/i.test(message) || /\b\w+'s\s+tasks?\b/i.test(message)
+            || /\b[a-z][a-z .'-]{1,70}\s+ke\s+tasks?\b/i.test(message));
 }
 
 function zoneParts(date: Date, zone: string) {
@@ -61,8 +62,14 @@ function statusFilter(message: string): TaskStatus[] | undefined {
 function assigneeName(message: string): string | null {
     const cleaned = message.replace(/^\s*(?:show|list|find|search)\s+/i, '');
     const possessive = /^([a-z][a-z .'-]{1,70})'s\s+(?:(?:in[ -]?progress|overdue|pending|blocked|completed|review)\s+)?tasks?\b/i.exec(cleaned);
+    const hinglish = /^([a-z][a-z .'-]{1,70})\s+ke\s+(?:(?:in[ -]?progress|overdue|pending|blocked|completed|review)\s+)?tasks?\b/i.exec(cleaned);
     const forName = /\btasks?\s+(?:for|assigned to)\s+([a-z][a-z .'-]{1,70}?)(?=\s+(?:that|which|due|are|with|in|today|tomorrow|overdue|$)|[?.!,]|$)/i.exec(message);
-    return (possessive?.[1] || forName?.[1] || '').trim() || null;
+    return (possessive?.[1] || hinglish?.[1] || forName?.[1] || '').trim() || null;
+}
+
+function titleQuery(message: string): string | null {
+    const match = /\btasks?\s+(?:containing|about|with title)\s+["“]?([^"”?.!]{2,120})["”]?\s*[?.!]?$/.exec(message);
+    return match?.[1]?.trim() || null;
 }
 
 export class CopilotTaskSearchService {
@@ -156,6 +163,7 @@ export class CopilotTaskSearchService {
             ...(assignedToId ? { assignedToId } : {}), ...(createdById ? { createdById } : {}),
             ...(status ? { status: { in: status } } : overdue ? { status: { notIn: CLOSED } } : {}),
             ...(dueDate ? { dueDate } : {}),
+            ...(titleQuery(query) ? { title: { contains: titleQuery(query)!, mode: 'insensitive' } } : {}),
         };
         const where = mergeWhereWithAccess(base, buildTaskAccessWhere(access.dataAccess));
         const tasks = await prisma.task.findMany({ where,

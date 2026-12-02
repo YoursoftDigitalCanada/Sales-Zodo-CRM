@@ -13,6 +13,14 @@ it('extracts only bounded public BBB fields and never infers website absence', a
   expect(data[0].website).toBeUndefined();
 });
 
+it('keeps only the requested city before applying the ten-result cap', () => {
+  const rows = [row('outside', { city: 'Langley' }), ...Array.from({ length: 11 }, (_, i) => row(String(i), { city: 'Surrey' }))];
+  const data = parseBbbSearchPage(html(rows), 10, 'Surrey');
+  expect(data).toHaveLength(10);
+  expect(data.every(result => result.city === 'Surrey')).toBe(true);
+  expect(data.some(result => result.sourceId === 'outside')).toBe(false);
+});
+
 it.each([0, 11])('rejects an invalid limit %s', limit => {
   expect(() => parseBbbSearchPage(html([row('1')]), limit)).toThrow('limit');
 });

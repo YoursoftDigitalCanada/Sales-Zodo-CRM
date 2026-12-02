@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AiCopilotPanel } from "./AiCopilotPanel";
 import { cn } from "@/lib/utils";
 import { APP_SHORTCUT_EVENTS } from "@/lib/app-shortcuts";
@@ -32,12 +32,14 @@ export function GlobalAiFloatingButton() {
     const [showPulse, setShowPulse] = useState(true);
     const [hasOpenDialog, setHasOpenDialog] = useState(false);
     const location = useLocation();
+    const navigate = useNavigate();
     const { isMobile } = useIsMobile();
     const isRoofEstimatorRoute = location.pathname.startsWith("/roof-estimator");
 
     // Hide on public routes
     const isHiddenRoute =
         HIDDEN_ROUTES.has(location.pathname) ||
+        location.pathname === "/ai/sales-assistant" ||
         location.pathname.startsWith("/compare/") ||
         location.pathname.startsWith("/product/") ||
         location.pathname.startsWith("/solutions/");
@@ -106,7 +108,7 @@ export function GlobalAiFloatingButton() {
                         <motion.button
                             whileHover={{ scale: 1.08 }}
                             whileTap={{ scale: 0.95 }}
-                            onClick={() => setIsOpen(true)}
+                            onClick={() => navigate("/ai/sales-assistant")}
                             onMouseEnter={() => setIsHovered(true)}
                             onMouseLeave={() => setIsHovered(false)}
                             className={cn(

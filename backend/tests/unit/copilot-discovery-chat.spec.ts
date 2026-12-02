@@ -37,7 +37,9 @@ beforeEach(() => {
 afterEach(() => { delete process.env.COPILOT_DISCOVERY_TENANTS; delete process.env.COPILOT_DISCOVERY_SOURCES; });
 
 it('routes search, unknown website filtering, selection, questions, preview and confirmed import', async () => {
-  expect((await service.tryHandle(req, 'Find 10 roofing companies in Toronto', access))?.answer).toContain('Acme Roofing');
+  const search = await service.tryHandle(req, 'Find 10 roofing companies in Toronto', access);
+  expect(search?.answer).toContain('Acme Roofing');
+  expect(search?.discoveryResults).toEqual([expect.objectContaining({ number: 1, name: 'Acme Roofing', websiteStatus: 'unknown' })]);
   expect((await service.tryHandle(req, 'show without website', access))?.answer).toContain('No matching businesses');
   expect((await service.tryHandle(req, 'select 1', access))?.answer).toContain('full name');
   expect((await service.tryHandle(req, 'Jane Doe', access))?.answer).toContain('email');

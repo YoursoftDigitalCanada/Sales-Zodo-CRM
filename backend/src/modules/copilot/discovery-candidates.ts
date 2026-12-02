@@ -47,8 +47,8 @@ const validPublicUrl = (value: string): boolean => {
 };
 
 export function validateDiscoveryQuery(query: DiscoveryQuery): DiscoveryQuery {
-  const industry = query.industry?.trim();
-  const location = query.location?.trim();
+  const industry = typeof query?.industry === 'string' ? query.industry.trim() : '';
+  const location = typeof query?.location === 'string' ? query.location.trim() : '';
   if (!industry || !location || industry.length > 100 || location.length > 100) {
     throw new Error('Industry and location are required (maximum 100 characters each).');
   }
@@ -116,7 +116,7 @@ export function prepareDiscoveryResults(
     const keys = candidateKeys(clean);
     if (keys.some(key => seen.has(key))) continue;
     keys.forEach(key => seen.add(key));
-    const websiteStatus = domain(clean.website) ? 'listed' : clean.websiteChecked ? 'not_listed' : 'unknown';
+    const websiteStatus = domain(clean.website) ? 'listed' : candidate.website ? 'unknown' : clean.websiteChecked ? 'not_listed' : 'unknown';
     if (query.website !== 'any' && query.website !== websiteStatus) continue;
     results.push({ ...clean, websiteStatus,
       duplicate: keys.some(key => existingKeys.has(key)) });

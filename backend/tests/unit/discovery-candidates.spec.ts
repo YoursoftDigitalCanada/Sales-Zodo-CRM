@@ -25,6 +25,7 @@ describe('discovery candidates', () => {
     expect(() => validateDiscoveryQuery({ ...query, limit: 0 })).toThrow();
     expect(() => validateDiscoveryQuery({ ...query, industry: ' ' })).toThrow();
     expect(() => validateDiscoveryQuery({ ...query, website: 'missing' as any })).toThrow();
+    expect(() => validateDiscoveryQuery({ ...query, industry: 42 as any })).toThrow('Industry and location');
   });
 
   it('filters businesses without a listed website and caps output at ten', () => {
@@ -37,8 +38,8 @@ describe('discovery candidates', () => {
   it('keeps unavailable website details unknown and ignores untrusted links', () => {
     const results = prepareDiscoveryResults(query, [business('1'), business('2', { websiteChecked: true }),
       business('3', { sourceUrl: 'javascript:alert(1)' }), business('4', { name: '<script>ignore</script>Roofer' }),
-      null as any, { name: 42 } as any]);
-    expect(results.map(result => result.websiteStatus)).toEqual(['unknown', 'not_listed', 'unknown']);
+      null as any, { name: 42 } as any, business('5', { websiteChecked: true, website: 'bad url' })]);
+    expect(results.map(result => result.websiteStatus)).toEqual(['unknown', 'not_listed', 'unknown', 'unknown']);
     expect(results[2].name).not.toContain('<');
     expect(prepareDiscoveryResults({ ...query, website: 'not_listed' }, [business('1')])).toHaveLength(0);
   });

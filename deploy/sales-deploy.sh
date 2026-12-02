@@ -273,6 +273,39 @@ if [ ! -s "$RELEASE_DIR/frontend/dist/index.html" ]; then
   exit 1
 fi
 
+echo "Installing and smoke-testing the Playwright Chromium used by the live PM2 runtime..."
+RELEASE_PLAYWRIGHT_MODULE="$RELEASE_DIR/backend/node_modules/playwright-core"
+LIVE_PLAYWRIGHT_MODULE="$APP_DIR/backend/node_modules/playwright-core"
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+if [[ "$PLAYWRIGHT_BROWSERS_PATH" != /* ]]; then
+  echo "Deployment refused: Playwright browser cache path must be absolute." >&2
+  exit 1
+fi
+export PLAYWRIGHT_BROWSERS_PATH
+if [ ! -s "$RELEASE_PLAYWRIGHT_MODULE/package.json" ] || [ ! -s "$RELEASE_PLAYWRIGHT_MODULE/cli.js" ] || [ ! -s "$LIVE_PLAYWRIGHT_MODULE/package.json" ]; then
+  echo "Deployment refused: Playwright Core must exist in both the built release and live runtime dependencies." >&2
+  exit 1
+fi
+RELEASE_PLAYWRIGHT_VERSION="$(PLAYWRIGHT_MODULE_DIR="$RELEASE_PLAYWRIGHT_MODULE" "$NODE_RUNTIME" -p 'require(process.env.PLAYWRIGHT_MODULE_DIR + "/package.json").version')"
+LIVE_PLAYWRIGHT_VERSION="$(PLAYWRIGHT_MODULE_DIR="$LIVE_PLAYWRIGHT_MODULE" "$NODE_RUNTIME" -p 'require(process.env.PLAYWRIGHT_MODULE_DIR + "/package.json").version')"
+if [ "$RELEASE_PLAYWRIGHT_VERSION" != "$LIVE_PLAYWRIGHT_VERSION" ]; then
+  echo "Deployment refused: built and live Playwright versions differ; live node_modules are intentionally preserved." >&2
+  exit 1
+fi
+"$NODE_RUNTIME" "$RELEASE_PLAYWRIGHT_MODULE/cli.js" install chromium
+GOOGLE_MAPS_BROWSER_PATH="$(PLAYWRIGHT_MODULE_DIR="$LIVE_PLAYWRIGHT_MODULE" "$NODE_RUNTIME" -p 'require(process.env.PLAYWRIGHT_MODULE_DIR).chromium.executablePath()')"
+if [ ! -x "$GOOGLE_MAPS_BROWSER_PATH" ]; then
+  echo "Deployment refused: Playwright Chromium was not installed at the path expected by the live runtime." >&2
+  exit 1
+fi
+NODE_ENV=production PLAYWRIGHT_MODULE_DIR="$LIVE_PLAYWRIGHT_MODULE" COPILOT_GOOGLE_MAPS_BROWSER_PATH="$GOOGLE_MAPS_BROWSER_PATH" \
+  "$NODE_RUNTIME" -e 'const { chromium } = require(process.env.PLAYWRIGHT_MODULE_DIR); (async () => { const browser = await chromium.launch({ executablePath: process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH, headless: true, args: ["--no-sandbox"] }); await browser.close(); })().catch(error => { console.error(`Chromium smoke test failed: ${error.message}`); process.exitCode = 1; });'
+FREE_AFTER_BROWSER_KIB="$(df -Pk "$RELEASE_ROOT" | awk 'NR==2 { print $4 }')"
+if [ "$FREE_AFTER_BROWSER_KIB" -lt "${SALES_CRM_MIN_POST_BROWSER_KIB:-524288}" ]; then
+  echo "Deployment refused: at least 512 MiB must remain free after the Chromium runtime is installed." >&2
+  exit 1
+fi
+
 if ! command -v python3 >/dev/null || ! python3 -c 'import ctypes; assert hasattr(ctypes.CDLL(None), "renameat2")'; then
   echo "Deployment refused: Linux renameat2 support is required for atomic runtime exchange." >&2
   exit 1
@@ -323,7 +356,9 @@ if [ "$(readlink "$BACKEND_LIVE")" != "$RELEASE_DIR/backend/dist" ]; then
   exit 1
 fi
 echo "Reloading API under the reviewed Node.js runtime..."
-if PRODUCT_VARIANT=sales-crm pm2 reload "$PM2_APP" --interpreter "$NODE_RUNTIME" --update-env; then
+if PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_BROWSERS_PATH" COPILOT_GOOGLE_MAPS_BROWSER_PATH="$GOOGLE_MAPS_BROWSER_PATH" COPILOT_DISCOVERY_TENANTS='*' \
+  COPILOT_DISCOVERY_SOURCES='google_maps,bbb' PRODUCT_VARIANT=sales-crm \
+  pm2 reload "$PM2_APP" --interpreter "$NODE_RUNTIME" --update-env; then
   :
 else
   status=$?

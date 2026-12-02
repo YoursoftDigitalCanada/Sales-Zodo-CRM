@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Remove only obsolete, complete Sales release builds before staging a deploy."""
+
+import argparse
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+
+GENERATED_RELEASE = re.compile(
+    r"(?:github-[a-f0-9]{40}-[0-9]+-[0-9]+|[a-f0-9]{40}-[0-9]{8}T[0-9]{6}Z-[0-9]+)"
+)
+
+
+def fail(message: str) -> "NoReturn":
+    print(f"Release cleanup refused: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def resolve_live_release(app_dir: Path, path: Path, label: str, release_root: Path) -> Path:
+    if not path.is_symlink():
+        fail(f"live {label} path is not a release symlink")
+    resolved = path.resolve(strict=True)
+    try:
+        resolved.relative_to(release_root)
+    except ValueError:
+        fail(f"live {label} path resolves outside the release root")
+    release = resolved.parent.parent
+    if release.parent != release_root:
+        fail(f"live {label} release is not a direct child of the release root")
+    return release
+
+
+def is_complete_release(path: Path) -> bool:
+    return all(
+        (path / relative).is_file()
+        for relative in (
+            "backend/package-lock.json",
+            "frontend/package-lock.json",
+            "backend/dist/backend/src/server.js",
+            "frontend/dist/index.html",
+        )
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app-dir", required=True, type=Path)
+    parser.add_argument("--release-root", required=True, type=Path)
+    parser.add_argument("--minimum-free-kib", type=int, default=2 * 1024 * 1024)
+    args = parser.parse_args()
+
+    app_dir = args.app_dir.resolve(strict=True)
+    expected_release_root = app_dir / ".releases"
+    if args.release_root.is_symlink():
+        fail("release root is a symlink")
+    try:
+        requested_release_root = args.release_root.resolve(strict=True)
+    except FileNotFoundError:
+        fail("release root does not exist")
+    if requested_release_root != expected_release_root:
+        fail("release root must be the app's .releases directory")
+    if not expected_release_root.is_dir() or expected_release_root.is_symlink():
+        fail("release root is missing or is a symlink")
+    release_root = expected_release_root.resolve(strict=True)
+
+    backend_live = resolve_live_release(app_dir, app_dir / "backend/dist", "backend", release_root)
+    frontend_live = resolve_live_release(app_dir, app_dir / "frontend/dist", "frontend", release_root)
+    retained = {backend_live, frontend_live}
+
+    candidates: list[Path] = []
+    for entry in release_root.iterdir():
+        if entry.is_symlink() or not entry.is_dir() or not GENERATED_RELEASE.fullmatch(entry.name):
+            continue
+        if is_complete_release(entry):
+            candidates.append(entry)
+
+    rollback_candidates = sorted(
+        (entry for entry in candidates if entry not in retained),
+        key=lambda entry: (entry.stat().st_mtime_ns, entry.name),
+        reverse=True,
+    )
+    if rollback_candidates:
+        retained.add(rollback_candidates[0])
+
+    removed = 0
+    for entry in candidates:
+        if entry in retained:
+            continue
+        # Re-check direct-child and no-symlink constraints immediately before removal.
+        if entry.parent != release_root or entry.is_symlink():
+            fail("candidate changed while cleanup was running")
+        size = sum(item.stat().st_size for item in entry.rglob("*") if item.is_file() and not item.is_symlink())
+        shutil.rmtree(entry)
+        print(f"Removed obsolete release {entry.name} ({size // (1024 * 1024)} MiB)")
+        removed += 1
+
+    free_kib = shutil.disk_usage(app_dir).free // 1024
+    print(f"Retained active backend/frontend releases and {max(0, len(retained) - len({backend_live, frontend_live}))} rollback release; removed {removed} obsolete release(s).")
+    print(f"Free disk after release cleanup: {free_kib} KiB")
+    if free_kib < args.minimum_free_kib:
+        fail(f"only {free_kib} KiB is free; at least {args.minimum_free_kib} KiB is required before staging")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

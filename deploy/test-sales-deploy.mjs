@@ -50,6 +50,11 @@ function fixture(name) {
   mkdirSync(path.join(frontend, 'dist'));
   writeFileSync(path.join(backend, 'dist', 'backend', 'src', 'server.js'), 'old backend\n');
   writeFileSync(path.join(backend, 'node_modules', 'marker'), 'old modules\n');
+  const livePlaywright = path.join(backend, 'node_modules', 'playwright-core');
+  mkdirSync(livePlaywright);
+  writeFileSync(path.join(livePlaywright, 'package.json'), '{\"version\":\"1.65.2\"}\n');
+  writeFileSync(path.join(livePlaywright, 'index.js'), 'exports.chromium = { executablePath: () => process.env.SALES_TEST_CHROMIUM_PATH, launch: async () => ({ close: async () => {} }) };\n');
+  writeFileSync(path.join(livePlaywright, 'cli.js'), '# fixture\n');
   writeFileSync(path.join(backend, '.env'), 'DATABASE_URL=fixture-secret\n');
   writeFileSync(path.join(backend, 'uploads', 'customer-file'), 'old upload\n');
   writeFileSync(path.join(frontend, 'dist', 'index.html'), 'old frontend\n');
@@ -61,9 +66,18 @@ function fixture(name) {
   const releaseRoot = path.join(dir, 'releases');
   writeFileSync(log, '');
   writeFileSync(pm2State, '/usr/bin/node\n');
+  const browserPath = path.join(bin, 'chromium');
+  writeFileSync(browserPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const playwrightTemplate = path.join(dir, 'playwright-template');
+  mkdirSync(playwrightTemplate);
+  writeFileSync(path.join(playwrightTemplate, 'package.json'), '{\"version\":\"1.65.2\"}\n');
+  writeFileSync(path.join(playwrightTemplate, 'index.js'), 'exports.chromium = { executablePath: () => process.env.SALES_TEST_CHROMIUM_PATH, launch: async () => ({ close: async () => {} }) };\n');
+  writeFileSync(path.join(playwrightTemplate, 'cli.js'), '# fixture\n');
   writeFileSync(path.join(bin, 'node'), [
     '#!/bin/sh',
     'if [ "$1" = --version ]; then printf "%s\\n" "${SALES_TEST_NODE_VERSION:-v22.23.3}"; exit 0; fi',
+    'if [ "${1##*/}" = cli.js ] && [ "${1#*/playwright-core/}" != "$1" ]; then printf "playwright:install:%s\\n" "$*" >> "$SALES_TEST_LOG"; [ "${SALES_TEST_CHROMIUM_INSTALL_FAIL:-}" != 1 ] || exit 58; exit 0; fi',
+    'if [ "$1" = -e ] && [ "${2#*chromium.launch}" != "$2" ]; then printf "playwright:smoke\\n" >> "$SALES_TEST_LOG"; [ "${SALES_TEST_CHROMIUM_SMOKE_FAIL:-}" != 1 ] || exit 59; fi',
     "if [ \"$1\" = -e ] && [ \"$2\" = \"require('./dist/backend/src/config/index.js')\" ]; then printf 'config:production-check\\n' >> \"$SALES_TEST_LOG\"; [ \"${NODE_ENV:-}\" = production ] || exit 72; [ \"${SALES_TEST_CONFIG_FAIL:-}\" != 1 ] || exit 73; exit 0; fi",
     'if [ "${1##*/}" = verify-system-smtp.cjs ]; then printf "smtp:verify\\n" >> "$SALES_TEST_LOG"; [ "${NODE_ENV:-}" = production ] || exit 74; [ "${SALES_TEST_SMTP_FAIL:-}" != 1 ] || exit 75; exit 0; fi',
     `exec "${process.execPath}" "$@"`,
@@ -76,7 +90,7 @@ function fixture(name) {
     'printf "%s\\n" "$step" >> "$SALES_TEST_LOG"',
     'if [ "$step" = "${SALES_TEST_FAIL_STEP:-}" ]; then exit 55; fi',
     'if [ -n "${SALES_TEST_FAIL_PREFIX:-}" ] && [ "${step#"$SALES_TEST_FAIL_PREFIX"}" != "$step" ]; then exit 55; fi',
-    'if [ "$1" = ci ] && [ "${PWD##*/}" = backend ]; then mkdir -p node_modules; printf "release modules\\n" > node_modules/marker; fi',
+    'if [ "$1" = ci ] && [ "${PWD##*/}" = backend ]; then mkdir -p node_modules/playwright-core; printf "release modules\\n" > node_modules/marker; cp -R "$SALES_TEST_PLAYWRIGHT_TEMPLATE/." node_modules/playwright-core/; fi',
     'if [ "$1" = run ] && [ "$2" = build ] && [ "${PWD##*/}" = backend ]; then mkdir -p dist/backend/src; printf "release backend\\n" > dist/backend/src/server.js; fi',
     'if [ "$1" = run ] && [ "$2" = build ] && [ "${PWD##*/}" = frontend ]; then mkdir -p "$5"; printf "release frontend\\n" > "$5/index.html"; fi',
     'exit 0',
@@ -89,7 +103,7 @@ function fixture(name) {
     'if [ "$step" = "${SALES_TEST_FAIL_STEP:-}" ]; then exit 55; fi',
     'if [ -n "${SALES_TEST_FAIL_PREFIX:-}" ] && [ "${step#"$SALES_TEST_FAIL_PREFIX"}" != "$step" ]; then exit 55; fi',
     'if [ "$1" = reload ]; then',
-    '  [ "$2" = sales-zodo-crm-api ] && [ "$3" = --interpreter ] && [ "$4" = "$SALES_CRM_NODE_BIN" ] && [ "$5" = --update-env ] && [ "${PRODUCT_VARIANT:-}" = sales-crm ] || exit 56',
+    '  [ "$2" = sales-zodo-crm-api ] && [ "$3" = --interpreter ] && [ "$4" = "$SALES_CRM_NODE_BIN" ] && [ "$5" = --update-env ] && [ "${PRODUCT_VARIANT:-}" = sales-crm ] && [ "${COPILOT_DISCOVERY_TENANTS:-}" = "*" ] && [ "${COPILOT_DISCOVERY_SOURCES:-}" = google_maps,bbb ] && [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = "$HOME/.cache/ms-playwright" ] && [ -x "${COPILOT_GOOGLE_MAPS_BROWSER_PATH:-}" ] || exit 56',
     '  [ -z "${SALES_CRM_BACKUP_CONFIRMED:-}" ] && [ -z "${SALES_CRM_BACKUP_REFERENCE:-}" ] && [ -z "${SALES_CRM_MIGRATION_FREE_WAIVER:-}" ] || exit 57',
     '  printf "%s\\n" "$SALES_CRM_NODE_BIN" > "$SALES_TEST_PM2_STATE"',
     '  printf "%s\\n" "$PRODUCT_VARIANT" > "$SALES_TEST_PM2_VARIANT"',
@@ -130,6 +144,8 @@ function fixture(name) {
     SALES_TEST_FAIL_STEP: 'npm:backend:ci --include=dev',
     SALES_TEST_HEALTH_BODY: '{"success":true,"services":{"database":"healthy"}}',
     SALES_TEST_LOG: log,
+    SALES_TEST_CHROMIUM_PATH: browserPath,
+    SALES_TEST_PLAYWRIGHT_TEMPLATE: playwrightTemplate,
     SALES_TEST_PM2_STATE: pm2State,
     SALES_TEST_PM2_VARIANT: path.join(dir, 'pm2-variant'),
     PATH: `${bin}:${process.env.PATH}`,
@@ -318,6 +334,9 @@ try {
   assert(at('npm:frontend:run build') < at('npm:backend:run prisma:migrate:prod'));
   assert(at('config:production-check') < at('npm:backend:run prisma:migrate:prod'));
   assert(at('smtp:verify') < at('npm:backend:run prisma:migrate:prod'));
+  assert(at('playwright:install:') >= 0 && at('playwright:install:') < at('npm:backend:run prisma:migrate:prod'));
+  assert(at('playwright:smoke') >= 0 && at('playwright:smoke') < at('npm:backend:run prisma:migrate:prod'));
+  assert(steps.find(step => step.startsWith('playwright:install:')).includes('install chromium'));
   assert(at('npm:backend:run prisma:verify-schema') < at('exchange:'));
   assert(at('exchange:') < at('pm2:reload'));
   assert(at('pm2:reload') < at('curl:'));
@@ -386,6 +405,20 @@ try {
   assert(!invalidSmtp.commands().some((step) => step.startsWith('npm:backend:run prisma:migrate:prod')));
   assert(!invalidSmtp.commands().some((step) => step.startsWith('pm2:reload')));
   pass('invalid system SMTP stops before migration and preserves old runtime');
+
+  for (const [name, env, error] of [
+    ['chromium-install-failure', { SALES_TEST_CHROMIUM_INSTALL_FAIL: '1' }, /Chromium/],
+    ['chromium-smoke-failure', { SALES_TEST_CHROMIUM_SMOKE_FAIL: '1' }, /Chromium/],
+  ]) {
+    const f = fixture(name);
+    f.publish('tracked.txt', 'release\n');
+    const result = f.runWithEnv({ SALES_TEST_FAIL_STEP: '', ...env });
+    assert.notEqual(result.status, 0);
+    assert(!f.commands().some(step => step.startsWith('npm:backend:run prisma:migrate:prod')));
+    assert(!f.commands().some(step => step.startsWith('exchange:')));
+    f.oldRuntime();
+    pass(`${name} stops before migration and keeps active runtime`);
+  }
 
   for (const [name, fail] of [
     ['backend-generate', 'npm:backend:run prisma:generate'],

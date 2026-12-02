@@ -56,3 +56,22 @@ it('rejects unexpected navigation, changed layout, and cancellation', async () =
   const cancelled = new AbortController(); cancelled.abort();
   await expect(source.search(query, cancelled.signal)).rejects.toThrow('cancelled');
 });
+
+it('returns a genuine no-results page as empty and leaves missing websites unknown', async () => {
+  const page = pageFixture([]);
+  page.locator = jest.fn((selector: string) => selector === 'body'
+    ? { innerText: jest.fn().mockResolvedValue('No results found') }
+    : { first: () => ({ waitFor: jest.fn().mockRejectedValue(new Error('timeout')) }) });
+  const source = new GoogleMapsDiscoverySource({ open: jest.fn().mockResolvedValue({ page, close: jest.fn().mockResolvedValue(undefined) }) });
+  expect(await source.search(query, new AbortController().signal)).toEqual([]);
+  expect((await extractGoogleMapsListings(pageFixture([{ name: 'No website', href }]), query))[0].websiteChecked).toBeUndefined();
+});
+
+it('surfaces browser navigation timeouts and closes the worker', async () => {
+  const page = pageFixture([]);
+  page.goto.mockRejectedValue(new Error('navigation timeout'));
+  const close = jest.fn().mockResolvedValue(undefined);
+  const source = new GoogleMapsDiscoverySource({ open: jest.fn().mockResolvedValue({ page, close }) });
+  await expect(source.search(query, new AbortController().signal)).rejects.toThrow('navigation timeout');
+  expect(close).toHaveBeenCalled();
+});

@@ -49,3 +49,15 @@ it('does not make a request after cancellation', async () => {
   await expect(new BbbDiscoverySource(get).search(query, signal.signal)).rejects.toThrow('cancelled');
   expect(get).not.toHaveBeenCalled();
 });
+
+it('returns a genuine empty page as zero results and keeps missing website unknown', () => {
+  expect(parseBbbSearchPage(html([]), 10)).toEqual([]);
+  const rows = parseBbbSearchPage(html([row('1', { city: 'Montréal', phone: [] })]), 10);
+  expect(rows[0].city).toBe('Montréal');
+  expect(rows[0].websiteChecked).toBeUndefined();
+});
+
+it('surfaces a source timeout rather than an empty result', async () => {
+  const get = jest.fn().mockRejectedValue(new Error('timeout'));
+  await expect(new BbbDiscoverySource(get).search(query, new AbortController().signal)).rejects.toThrow('timeout');
+});

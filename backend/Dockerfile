@@ -1,7 +1,7 @@
 # ============================================================================
 # Stage 1: Build
 # ============================================================================
-FROM node:20-alpine AS builder
+FROM node:20-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -23,19 +23,33 @@ RUN npm run build
 # ============================================================================
 # Stage 2: Production
 # ============================================================================
-FROM node:20-alpine AS production
+FROM node:20-bookworm-slim AS production
 
 WORKDIR /app
 
+# Keep the browser cache in a stable shared path across build and runtime users.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
 # Create non-root user
-RUN addgroup -g 1001 -S nodejs
-RUN adduser -S nodejs -u 1001
+RUN groupadd --system --gid 1001 nodejs \
+  && useradd --system --uid 1001 --gid nodejs --create-home nodejs
 
 # Copy package files
 COPY package*.json ./
 
 # Install production dependencies only
 RUN npm ci --only=production
+
+# Keep the existing HTTP health check available on the slim base image.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates wget \
+  && rm -rf /var/lib/apt/lists/*
+
+# Install the Chromium revision that matches the locked playwright-core version,
+# together with its Debian runtime libraries. Alpine/musl is not supported by
+# Playwright's Linux browser builds.
+RUN mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" \
+  && ./node_modules/.bin/playwright-core install --with-deps chromium
 
 # Copy Prisma schema and generate client
 COPY prisma ./prisma/
@@ -45,7 +59,8 @@ RUN npx prisma generate
 COPY --from=builder /app/dist ./dist
 
 # Create directories for uploads and logs
-RUN mkdir -p uploads logs && chown -R nodejs:nodejs uploads logs
+RUN mkdir -p uploads logs \
+  && chown -R nodejs:nodejs uploads logs "$PLAYWRIGHT_BROWSERS_PATH"
 
 # Switch to non-root user
 USER nodejs

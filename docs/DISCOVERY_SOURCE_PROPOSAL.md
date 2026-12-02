@@ -18,7 +18,7 @@ User: “Toronto mein 10 roofing businesses dhoondo jinki website listed nahi ha
 
 ## Source access needed for Google and BBB review
 
-Ask each provider for written authorization covering: automated search by geography/category; returning name, address, phone, website, and stable ID; displaying results in Zodo CRM; filtering by missing website; storing selected records as CRM leads; permitted caching/storage duration; attribution; quotas; and whether customers may run searches from their own tenant. Request sandbox/API access and technical docs. Until approved, keep the connector disabled. No browser scraping or credentials are needed to review this design.
+The owner reports permission for limited collection from public Google Maps and BBB pages without API keys. No approval email or credential is required from the owner to continue source-independent development. Each page connector should be independently enabled, identify itself, use only publicly visible fields, honor the ten-result cap, stop on challenge/blocked responses, and record the source URL and collection time. Avoid login, CAPTCHA bypass, private endpoints, and background bulk harvesting. Provider-specific storage duration, attribution and quotas remain deployment configuration and validation items.
 
 ## Acceptance scenarios
 
@@ -34,4 +34,4 @@ Ask each provider for written authorization covering: automated search by geogra
 
 ## Remaining implementation gates
 
-The source-neutral contract is preparatory code. It is not wired into chat, CRM matching, import, or any live provider. Those integrations need source authorization plus end-to-end tests before deployment.
+The source-neutral contract and conservative chat request parser are preparatory code. They are not wired into chat, CRM matching, import, or any live provider. Those integrations need a working page connector and end-to-end tests before deployment.

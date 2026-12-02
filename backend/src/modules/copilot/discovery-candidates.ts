@@ -52,6 +52,25 @@ export function validateDiscoveryQuery(query: DiscoveryQuery): DiscoveryQuery {
   return { ...query, industry, location };
 }
 
+/** Conservative parser: ambiguity is returned for a clarifying chat question. */
+export function parseDiscoveryRequest(message: string): DiscoveryQuery | null {
+  const intent = /\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show)\b/i.test(message);
+  const business = /\b(?:businesses|companies|shops|contractors|leads|roofers|roofing)\b/i.test(message);
+  if (!intent || !business) return null;
+  const limitMatch = /\b(\d{1,3})\s+(?:(?:[a-z]+\s+){0,3})(?:businesses|companies|shops|contractors|leads|roofers)\b/i.exec(message);
+  const limit = limitMatch ? Number(limitMatch[1]) : 10;
+  const locationMatch = /\b(?:in|near|around)\s+([a-z][a-z\s'-]{1,70}?)(?=\s+(?:with|without|who|that|which|jinki|jinke|having)\b|[,.!?]|$)/i.exec(message);
+  if (!locationMatch) return null;
+  const industryPart = message.slice(0, locationMatch.index)
+    .replace(/\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show|me|for|please|businesses|companies|shops|contractors|leads|in|near|around)\b/gi, ' ')
+    .replace(/\b\d{1,3}\b/g, ' ').trim().replace(/\s+/g, ' ');
+  if (!industryPart) return null;
+  const missingWebsite = /\b(?:without|no|don't have|do not have|missing)\s+(?:a\s+)?website\b|\bwebsite\s+(?:nahi|nahin|not listed|missing)\b/i.test(message);
+  const listedWebsite = /\b(?:with|having)\s+(?:a\s+)?website\b/i.test(message);
+  return validateDiscoveryQuery({ industry: industryPart, location: locationMatch[1].trim(), limit,
+    website: missingWebsite ? 'not_listed' : listedWebsite ? 'listed' : 'any' });
+}
+
 /** Run after a source search. `not_listed` is intentionally not a claim that no website exists. */
 export function prepareDiscoveryResults(
   query: DiscoveryQuery,

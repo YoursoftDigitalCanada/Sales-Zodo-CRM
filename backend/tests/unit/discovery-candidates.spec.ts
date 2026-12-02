@@ -1,4 +1,4 @@
-import { prepareDiscoveryResults, validateDiscoveryQuery } from '../../src/modules/copilot/discovery-candidates';
+import { parseDiscoveryRequest, prepareDiscoveryResults, validateDiscoveryQuery } from '../../src/modules/copilot/discovery-candidates';
 
 const query = { industry: 'roofing', location: 'Toronto', limit: 10, website: 'any' as const };
 const business = (id: string, overrides = {}) => ({
@@ -7,6 +7,11 @@ const business = (id: string, overrides = {}) => ({
 });
 
 describe('discovery candidates', () => {
+  it('parses a bounded website-filtered chat search', () => {
+    expect(parseDiscoveryRequest('Find 10 roofing companies in Toronto without a website')).toEqual(queryWith('roofing', 'not_listed'));
+    expect(parseDiscoveryRequest('Show my overdue tasks')).toBeNull();
+    expect(() => parseDiscoveryRequest('Find 11 roofing companies in Toronto')).toThrow();
+  });
   it('requires bounded searches and valid filters', () => {
     expect(() => validateDiscoveryQuery({ ...query, limit: 11 })).toThrow();
     expect(() => validateDiscoveryQuery({ ...query, limit: 0 })).toThrow();
@@ -37,3 +42,7 @@ describe('discovery candidates', () => {
     expect(results[1].duplicate).toBe(false);
   });
 });
+
+function queryWith(industry: string, website: 'not_listed') {
+  return { industry, location: 'Toronto', limit: 10, website };
+}

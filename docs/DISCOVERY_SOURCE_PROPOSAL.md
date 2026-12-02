@@ -35,3 +35,7 @@ The owner reports permission for limited collection from public Google Maps and 
 ## Remaining implementation gates
 
 The source-neutral contract and conservative chat request parser are preparatory code. They are not wired into chat, CRM matching, import, or any live provider. Those integrations need a working page connector and end-to-end tests before deployment.
+
+## Public-page feasibility check (2026-12-02)
+
+An unauthenticated BBB search page for roofing in Toronto returned HTTP 200 and exposed a short public results list with business names and phones. The tested BBB business profile returned HTTP 403, so the search page alone cannot reliably establish whether a business has a website. A Google Maps search page returned HTTP 200, but its initial HTML did not contain a stable business list or website fields. The source connectors must therefore fail closed when details are unavailable; they must not label a business as having no website based only on a missing search-page field.

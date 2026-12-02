@@ -115,9 +115,9 @@ export function prepareDiscoveryResults(
     if (!clean.source || !clean.sourceId || !clean.name) continue;
     const keys = candidateKeys(clean);
     if (keys.some(key => seen.has(key))) continue;
-    keys.forEach(key => seen.add(key));
     const websiteStatus = domain(clean.website) ? 'listed' : candidate.website ? 'unknown' : clean.websiteChecked ? 'not_listed' : 'unknown';
     if (query.website !== 'any' && query.website !== websiteStatus) continue;
+    keys.forEach(key => seen.add(key));
     results.push({ ...clean, websiteStatus,
       duplicate: keys.some(key => existingKeys.has(key)) });
     if (results.length === query.limit) break;

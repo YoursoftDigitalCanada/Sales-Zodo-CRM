@@ -60,6 +60,11 @@ describe('discovery candidates', () => {
     expect(prepareDiscoveryResults(query, candidates).map(result => result.sourceId)).toEqual(['1', '5']);
   });
 
+  it('does not let a filtered-out row suppress a later eligible record', () => {
+    const candidates = [business('1', { website: 'one.ca' }), business('1', { websiteChecked: true })];
+    expect(prepareDiscoveryResults({ ...query, website: 'not_listed' }, candidates).map(row => row.sourceId)).toEqual(['1']);
+  });
+
   it('flags existing CRM matches and ignores malformed source rows', () => {
     const results = prepareDiscoveryResults(query, [business('1'), business('2'), business('3', { name: '' })],
       [business('other', { name: 'Roofing 1' })]);

@@ -5,7 +5,7 @@ import type { CreateLeadDto } from '@contracts/lead';
 import { CopilotResponse } from './copilot-intelligence.service';
 import { CopilotAccess } from './copilot-permission.guard';
 import { parseDiscoveryIntent, DiscoveryQuery, DiscoveryResult } from './discovery-candidates';
-import { discoveryPolicy } from './discovery-policy';
+import { discoveryPolicy, discoveryTenantEnabled } from './discovery-policy';
 import { GoogleMapsDiscoverySource } from './discovery-google-maps.source';
 import { BbbDiscoverySource } from './discovery-bbb.source';
 import { discoveryMatchingService } from './discovery-matching.service';
@@ -16,7 +16,7 @@ import { DuplicateLeadError } from '../leads/leads.service';
 
 const reply = (answer: string): CopilotResponse => ({ answer, suggestedActions: [], suggestedFollowUps: [] });
 const sources = [new BbbDiscoverySource(), new GoogleMapsDiscoverySource()];
-const enabled = (tenant: string) => (process.env.COPILOT_DISCOVERY_TENANTS || '').split(',').map(v => v.trim()).includes(tenant);
+const enabled = (tenant: string) => discoveryTenantEnabled(tenant, process.env.COPILOT_DISCOVERY_TENANTS || '');
 const cancel = /^(cancel|stop|no)$/i;
 const confirm = /^(yes|confirm|create)$/i;
 type Draft = { kind: 'discovery_import'; nonce: string; snapshotId: string; selected: number[]; cursor: number; field: 'fullName' | 'email' | 'phone' | 'confirm'; details: Record<number, { fullName?: string; email?: string; phone?: string }>; createdAt: number };

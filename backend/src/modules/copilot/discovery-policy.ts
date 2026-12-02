@@ -44,7 +44,7 @@ export class DiscoveryPolicy {
   async search(input: { tenantId: string; userId: string; query: DiscoveryQuery; source: DiscoverySource; canViewLeads: boolean; signal?: AbortSignal }): Promise<DiscoveryResult[]> {
     const { tenantId, userId, source, canViewLeads } = input;
     if (!canViewLeads) throw new Error('Lead view permission required for discovery.');
-    if (!this.enabledTenants().split(',').map(x => x.trim()).includes(tenantId)
+    if (!discoveryTenantEnabled(tenantId, this.enabledTenants())
       || !this.enabledSources().split(',').map(x => x.trim()).includes(source.id)) throw new Error('Discovery source is disabled.');
     if (!/^[a-z0-9_-]{1,50}$/i.test(source.id)) throw new Error('Invalid discovery source.');
     const query = validateDiscoveryQuery(input.query);
@@ -85,6 +85,11 @@ export class DiscoveryPolicy {
       if (!timedOut && !cancelled) await this.permits.release(tenantId, source.id, token);
     }
   }
+}
+
+export function discoveryTenantEnabled(tenantId: string, configured: string): boolean {
+  const allowed = configured.split(',').map(value => value.trim());
+  return Boolean(tenantId) && (allowed.includes('*') || allowed.includes(tenantId));
 }
 
 export const discoveryPolicy = new DiscoveryPolicy();

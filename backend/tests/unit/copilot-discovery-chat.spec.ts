@@ -5,7 +5,10 @@ import { discoverySnapshotService } from '../../src/modules/copilot/discovery-sn
 import { copilotSessionService } from '../../src/modules/copilot/copilot-session.service';
 import { leadsManager } from '../../src/modules/leads/leads.manager';
 
-jest.mock('../../src/modules/copilot/discovery-policy', () => ({ discoveryPolicy: { search: jest.fn() } }));
+jest.mock('../../src/modules/copilot/discovery-policy', () => ({
+  discoveryPolicy: { search: jest.fn() },
+  discoveryTenantEnabled: (tenant: string, configured: string) => configured.split(',').map(value => value.trim()).some(value => value === '*' || value === tenant),
+}));
 jest.mock('../../src/modules/copilot/discovery-matching.service', () => ({ discoveryMatchingService: { prepare: jest.fn() } }));
 jest.mock('../../src/modules/copilot/discovery-snapshot.service', () => ({ discoverySnapshotService: { save: jest.fn(), load: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: { getState: jest.fn(), setState: jest.fn(), clearState: jest.fn(), consumePendingAction: jest.fn() } }));

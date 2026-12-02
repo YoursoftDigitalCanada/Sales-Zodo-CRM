@@ -57,6 +57,22 @@ jobs:
             readlink -f "$path"
           done
           printf 'Disk available: '; df -h /var/www/sales-zodo-crm | tail -1
+          printf 'Release directories and sizes:
+'
+          if [ -d /var/www/sales-zodo-crm/.releases ]; then
+            du -sh /var/www/sales-zodo-crm/.releases/* 2>/dev/null | sort -h | tail -30 || true
+          else
+            echo 'release root absent'
+          fi
+          printf 'Chromium commands: '
+          for browser in chromium chromium-browser google-chrome google-chrome-stable; do
+            command -v "$browser" 2>/dev/null || true
+          done
+          printf 'Playwright package/browser path: '
+          cd /var/www/sales-zodo-crm/backend
+          node -e 'try { const p=require("playwright-core"); const fs=require("fs"); const x=p.chromium.executablePath(); console.log(JSON.stringify({executable:x,exists:fs.existsSync(x)})); } catch(e) { console.log(JSON.stringify({error:e.message})); }'
+          printf 'Passwordless sudo available: '
+          if sudo -n true 2>/dev/null; then echo yes; else echo no; fi
           printf 'Git checkout: '; test -d /var/www/sales-zodo-crm/.git && echo present || echo absent
           printf 'SMTP settings present: '
           for name in SMTP_HOST SMTP_USER SMTP_PASS EMAIL_HOST EMAIL_USER EMAIL_PASS; do

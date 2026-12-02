@@ -1,5 +1,5 @@
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn() } }));
-import { DiscoveryPolicy, DiscoveryPermitStore } from '../../src/modules/copilot/discovery-policy';
+import { DiscoveryPolicy, DiscoveryPermitStore, discoveryTenantEnabled } from '../../src/modules/copilot/discovery-policy';
 import { DiscoverySource } from '../../src/modules/copilot/discovery-candidates';
 
 const query = { industry: 'roofing', location: 'Toronto', limit: 10, website: 'any' as const };
@@ -11,6 +11,21 @@ function setup(outcome: 'ok' | 'quota' | 'busy' = 'ok') {
 const result = (id: number) => ({ source: 'maps', sourceId: `${id}`, sourceUrl: `https://example.org/${id}`, name: `Roofer ${id}`, city: 'Toronto' });
 
 describe('discovery policy', () => {
+  it('allows every tenant with the explicit wildcard and keeps the empty flag disabled', () => {
+    expect(discoveryTenantEnabled('existing-tenant', '*')).toBe(true);
+    expect(discoveryTenantEnabled('future-tenant', '*')).toBe(true);
+    expect(discoveryTenantEnabled('future-tenant', 'existing-tenant')).toBe(false);
+    expect(discoveryTenantEnabled('future-tenant', '')).toBe(false);
+    expect(discoveryTenantEnabled('', '*')).toBe(false);
+  });
+
+  it('searches for a newly created tenant when the wildcard is enabled', async () => {
+    const permits: DiscoveryPermitStore = { reserve: jest.fn().mockResolvedValue('ok'), release: jest.fn().mockResolvedValue(undefined) };
+    const source = { id: 'maps', search: jest.fn().mockResolvedValue([]) };
+    const policy = new DiscoveryPolicy(permits, () => '*', () => 'maps');
+    await expect(policy.search({ ...input(source), tenantId: 'future-tenant' })).resolves.toEqual([]);
+    expect(source.search).toHaveBeenCalledTimes(1);
+  });
   it('never calls a source when tenant/source flag is off or permission absent', async () => {
     const source = { id: 'maps', search: jest.fn() };
     const permits = { reserve: jest.fn(), release: jest.fn() } as unknown as DiscoveryPermitStore;

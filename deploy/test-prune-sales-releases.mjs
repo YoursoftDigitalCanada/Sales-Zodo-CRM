@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prune-sales-releases.py');
+const root = mkdtempSync(path.join(tmpdir(), 'sales-release-prune-'));
+let count = 0;
+function pass(name) { count++; console.log(`PASS ${name}`); }
+function release(releaseRoot, name, complete = true, modified = 1) {
+  const dir = path.join(releaseRoot, name);
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(path.join(dir, 'backend', 'dist', 'backend', 'src'), { recursive: true });
+  mkdirSync(path.join(dir, 'frontend', 'dist'), { recursive: true });
+  if (complete) {
+    writeFileSync(path.join(dir, 'backend', 'package-lock.json'), '{}');
+    writeFileSync(path.join(dir, 'frontend', 'package-lock.json'), '{}');
+    writeFileSync(path.join(dir, 'backend', 'dist', 'backend', 'src', 'server.js'), 'release');
+    writeFileSync(path.join(dir, 'frontend', 'dist', 'index.html'), 'release');
+  }
+  const stamp = new Date(modified * 1000);
+  utimesSync(dir, stamp, stamp);
+  return dir;
+}
+function run(appDir, releaseRoot, extra = []) {
+  return spawnSync('python3', [script, '--app-dir', appDir, '--release-root', releaseRoot, '--minimum-free-kib', '0', ...extra], { encoding: 'utf8' });
+}
+
+try {
+  const app = path.join(root, 'app');
+  const releaseRoot = path.join(app, '.releases');
+  mkdirSync(path.join(app, 'backend'), { recursive: true });
+  mkdirSync(path.join(app, 'frontend'), { recursive: true });
+  const apiLive = release(releaseRoot, `github-${'a'.repeat(40)}-10-1`, true, 10);
+  const webLive = release(releaseRoot, `${'b'.repeat(40)}-20261201T000000Z-1`, true, 11);
+  const rollback = release(releaseRoot, `github-${'c'.repeat(40)}-12-1`, true, 12);
+  const stale = release(releaseRoot, `github-${'d'.repeat(40)}-13-1`, true, 1);
+  const partial = release(releaseRoot, `github-${'e'.repeat(40)}-14-1`, false, 14);
+  const unrelated = path.join(releaseRoot, 'customer-data');
+  mkdirSync(unrelated);
+  symlinkSync(path.join(apiLive, 'backend', 'dist'), path.join(app, 'backend', 'dist'));
+  symlinkSync(path.join(webLive, 'frontend', 'dist'), path.join(app, 'frontend', 'dist'));
+
+  const cleaned = run(app, releaseRoot);
+  assert.equal(cleaned.status, 0, `${cleaned.stdout}\n${cleaned.stderr}`);
+  assert(existsSync(apiLive));
+  assert(existsSync(webLive));
+  assert(existsSync(rollback));
+  assert(!existsSync(stale));
+  assert(existsSync(partial));
+  assert(existsSync(unrelated));
+  pass('retains active backend/frontend and newest complete rollback, prunes older complete release only');
+
+  const unsafeApp = path.join(root, 'unsafe-app');
+  const unsafeRoot = path.join(unsafeApp, '.releases');
+  mkdirSync(path.join(unsafeApp, 'backend'), { recursive: true });
+  mkdirSync(path.join(unsafeApp, 'frontend'), { recursive: true });
+  const unsafeStale = release(unsafeRoot, `github-${'f'.repeat(40)}-1-1`, true, 1);
+  const external = path.join(root, 'external-live');
+  release(root, 'external-live', true, 2);
+  symlinkSync(path.join(external, 'backend', 'dist'), path.join(unsafeApp, 'backend', 'dist'));
+  symlinkSync(path.join(external, 'frontend', 'dist'), path.join(unsafeApp, 'frontend', 'dist'));
+  const refused = run(unsafeApp, unsafeRoot);
+  assert.notEqual(refused.status, 0);
+  assert(existsSync(unsafeStale));
+  pass('refuses cleanup when live runtime symlinks cannot be confirmed inside the release root');
+  console.log(`Verified ${count} release-pruning safety cases using disposable local directories only.`);
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

@@ -86,6 +86,8 @@ jobs:
           set -euo pipefail
           bash -n deploy/sales-deploy.sh
           node deploy/test-sales-deploy.mjs
+          python3 -m py_compile deploy/prune-sales-releases.py
+          node deploy/test-prune-sales-releases.mjs
 
   deploy:
     needs: validate
@@ -111,6 +113,14 @@ jobs:
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
           chmod 600 "$HOME/.ssh/zodo_deploy_key"
+      - name: Safely prune obsolete generated releases before staging
+        env:
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          TARGET="$VPS_USER@$VPS_HOST"
+          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "python3 - --app-dir /var/www/sales-zodo-crm --release-root /var/www/sales-zodo-crm/.releases" < deploy/prune-sales-releases.py
       - name: Stage the exact GitHub commit on the copied VPS
         env:
           RELEASE_SHA: ${{ github.sha }}
@@ -141,6 +151,6 @@ jobs:
           bash -n deploy/sales-deploy.sh
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
           TARGET="$VPS_USER@$VPS_HOST"
-          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' SALES_CRM_RELEASE_ROOT=/var/www/sales-zodo-crm/.releases SALES_CRM_STAGED_RELEASE='/var/www/sales-zodo-crm/.releases/github-$RELEASE_SHA-$RELEASE_RUN' $GATE_ENV flock -w 900 /home/zodo/sales-zodo-crm-deploy.lock bash -s" < deploy/sales-deploy.sh
+          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "set -eu; SALES_CRM_DEPLOY_SHA='$RELEASE_SHA' SALES_CRM_RELEASE_ROOT=/var/www/sales-zodo-crm/.releases SALES_CRM_STAGED_RELEASE='/var/www/sales-zodo-crm/.releases/github-$RELEASE_SHA-$RELEASE_RUN' $GATE_ENV COPILOT_DISCOVERY_TENANTS='*' COPILOT_DISCOVERY_SOURCES='google_maps,bbb' flock -w 900 /home/zodo/sales-zodo-crm-deploy.lock bash -s" < deploy/sales-deploy.sh
       - name: Verify production API health
         run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://salesapi.zodo.ca/api/health

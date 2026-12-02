@@ -9,6 +9,7 @@ jest.mock('../../src/modules/copilot/copilot-sdk-pilot.service', () => ({
 }));
 jest.mock('../../src/modules/copilot/copilot-crm-action.service', () => ({ copilotCRMActionService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-lead-create.service', () => ({ copilotLeadCreateService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-discovery-chat.service', () => ({ copilotDiscoveryChatService: { tryHandle: jest.fn().mockResolvedValue(null) } }));
 jest.mock('../../src/modules/copilot/copilot-task-create.service', () => ({ copilotTaskCreateService: { tryHandle: jest.fn() }, isTaskCreateIntent: jest.fn(() => false) }));
 jest.mock('../../src/modules/copilot/copilot-task-reassign.service', () => ({ copilotTaskReassignService: { tryHandle: jest.fn() }, isTaskReassignIntent: jest.fn(() => false) }));
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn() } }));

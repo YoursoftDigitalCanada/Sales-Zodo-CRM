@@ -156,7 +156,7 @@ export class CopilotDiscoveryChatService {
         if (!name) { results.push(`${index}. ${row.name}: missing contact details.`); continue; }
         const data = CreateLeadSchema.parse({ ...name, email: values.email, phone: values.phone, companyName: row.name,
           city: row.city, website: row.website, leadType: 'Outbound', leadSourceUTM: row.source,
-          landingPageURL: row.sourceUrl, notes: `Discovery source: ${row.source}\nSource ID: ${row.sourceId}\nSource URL: ${row.sourceUrl}` }) as CreateLeadDto;
+          landingPageURL: row.sourceUrl, notes: `Discovery source: ${row.source}\nSource ID: ${row.sourceId}\nSource URL: ${row.sourceUrl}\nCaptured at: ${snapshot.createdAt}` }) as CreateLeadDto;
         const lead = await leadsManager.createLead(req, tenant, data, employee);
         results.push(`${index}. ${row.name}: created [lead](/leads/${lead.id}).`);
       } catch (error) {

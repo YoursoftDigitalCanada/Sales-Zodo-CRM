@@ -11,7 +11,7 @@ jest.mock('../../src/modules/copilot/discovery-snapshot.service', () => ({ disco
 jest.mock('../../src/modules/copilot/copilot-session.service', () => ({ copilotSessionService: { getState: jest.fn(), setState: jest.fn(), clearState: jest.fn(), consumePendingAction: jest.fn() } }));
 jest.mock('../../src/modules/leads/leads.manager', () => ({ leadsManager: { createLead: jest.fn() } }));
 const row = { source: 'bbb', sourceId: '42', sourceUrl: 'https://www.bbb.org/ca/on/acme', name: 'Acme Roofing', city: 'Toronto', phone: '4165550199', websiteStatus: 'unknown', duplicate: false, crmMatchIds: [], matchCheck: 'complete' };
-const snapshot = { id: '11111111-1111-4111-8111-111111111111', tenantId: 'tenant-a', employeeId: 'employee-a', query: { industry: 'roofing', location: 'Toronto', limit: 10, website: 'any' }, results: [row], expiresAt: new Date(Date.now() + 900000).toISOString() };
+const snapshot = { id: '11111111-1111-4111-8111-111111111111', tenantId: 'tenant-a', employeeId: 'employee-a', query: { industry: 'roofing', location: 'Toronto', limit: 10, website: 'any' }, results: [row], createdAt: '2026-12-02T00:00:00.000Z', expiresAt: new Date(Date.now() + 900000).toISOString() };
 const req = { employee: { id: 'employee-a' }, context: { tenantId: 'tenant-a' } } as any;
 const access = { tenantId: 'tenant-a', require: jest.fn(), can: jest.fn(() => true) } as any;
 const service = new CopilotDiscoveryChatService();
@@ -45,6 +45,7 @@ it('routes search, unknown website filtering, selection, questions, preview and 
   const created = (leadsManager.createLead as jest.Mock).mock.calls[0][2];
   expect(created.companyName).toBe('Acme Roofing');
   expect(created.landingPageURL).toContain('bbb.org');
+  expect(created.notes).toContain('Captured at: 2026-12-02T00:00:00.000Z');
 });
 it('does not import an item that becomes duplicate after preview', async () => {
   state = { pendingAction: { kind: 'discovery_import', nonce: 'x', snapshotId: snapshot.id, selected: [1], cursor: 1, field: 'confirm', details: { 1: { fullName: 'Jane Doe', email: 'jane@example.ca', phone: '4165550199' } }, createdAt: Date.now() } };

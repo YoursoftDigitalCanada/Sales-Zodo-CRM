@@ -30,6 +30,9 @@ import { copilotTaskReassignService, isTaskReassignIntent } from './copilot-task
 import { copilotTaskStatusService, isTaskStatusIntent } from './copilot-task-status.service';
 import { copilotTaskDueDateService, isTaskDueDateIntent } from './copilot-task-due-date.service';
 import { copilotTaskSearchService } from './copilot-task-search.service';
+import { handleDiscoveryIntent } from './copilot-discovery.service';
+import { copilotDiscoveryChatService } from './copilot-discovery-chat.service';
+import { parseDiscoveryIntent } from './discovery-candidates';
 import { isLeadCreateIntent, isLeadReadIntent, runLeadCreatePilot, runReadOnlyLeadPilot, runTaskCreatePilot, runTaskReassignPilot, runTaskStatusPilot, runTaskDueDatePilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
 
 // ── Request validation schema ───────────────────────────────────────────
@@ -73,6 +76,20 @@ class CopilotController {
             const employeeId = req.employee!.id;
 
             const access = copilotPermissionGuard.forRequest(req);
+            let discoveryIntent;
+            try { discoveryIntent = parseDiscoveryIntent(message); }
+            catch (error) { throw new BadRequestError(error instanceof Error ? error.message : String(error), ErrorCodes.VALIDATION_FAILED); }
+            const discoveryState = discoveryIntent.kind === 'none' ? null : await copilotSessionService.getState(tenantId, employeeId);
+            const discoveryResponse = await copilotDiscoveryChatService.tryHandle(req, message, access)
+                || (discoveryState?.pendingAction || discoveryIntent.kind === 'none' ? null : handleDiscoveryIntent(message, access));
+            if (discoveryResponse) {
+                const now = Date.now();
+                await copilotSessionService.appendMessage(tenantId, employeeId, { role: 'user', content: message, timestamp: now });
+                await copilotSessionService.appendMessage(tenantId, employeeId, { role: 'assistant', content: discoveryResponse.answer, timestamp: now });
+                sendSuccess(res, { ...discoveryResponse, context: { module: 'leads', entityId: null, businessType: 'general' }, generatedAt: new Date().toISOString() });
+                return;
+            }
+
             // Creation needs its own grant, not a read grant for the current page.
             let leadActionResponse: CopilotResponse | null = null;
             if (sdkPilotEnabled(tenantId) && isLeadCreateIntent(message)) {

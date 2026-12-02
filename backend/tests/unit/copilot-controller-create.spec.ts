@@ -9,6 +9,7 @@ jest.mock('../../src/modules/copilot/copilot-sdk-pilot.service', () => ({
 }));
 jest.mock('../../src/modules/copilot/copilot-crm-action.service', () => ({ copilotCRMActionService: { tryHandle: jest.fn() } }));
 jest.mock('../../src/modules/copilot/copilot-lead-create.service', () => ({ copilotLeadCreateService: { tryHandle: jest.fn() } }));
+jest.mock('../../src/modules/copilot/copilot-discovery-chat.service', () => ({ copilotDiscoveryChatService: { tryHandle: jest.fn().mockResolvedValue(null) } }));
 jest.mock('../../src/modules/copilot/copilot-task-create.service', () => ({ copilotTaskCreateService: { tryHandle: jest.fn() }, isTaskCreateIntent: jest.fn(() => false) }));
 jest.mock('../../src/modules/copilot/copilot-task-reassign.service', () => ({ copilotTaskReassignService: { tryHandle: jest.fn() }, isTaskReassignIntent: jest.fn(() => false) }));
 jest.mock('../../src/common/utils/logger', () => ({ logger: { info: jest.fn() } }));
@@ -23,6 +24,20 @@ import { runLeadCreatePilot, runTaskCreatePilot, sdkPilotEnabled } from '../../s
 import { copilotTaskCreateService, isTaskCreateIntent } from '../../src/modules/copilot/copilot-task-create.service';
 import { copilotTaskReassignService, isTaskReassignIntent } from '../../src/modules/copilot/copilot-task-reassign.service';
 import { runTaskReassignPilot } from '../../src/modules/copilot/copilot-sdk-pilot.service';
+
+it('routes explicit discovery without generating CRM results', async () => {
+  jest.clearAllMocks();
+  (copilotSessionService.getState as jest.Mock).mockResolvedValue({});
+  const requireLead = jest.fn();
+  (copilotPermissionGuard.forRequest as jest.Mock).mockReturnValue({ require: requireLead });
+  const req = { body: { message: 'Find 10 roofing companies in Toronto' }, context: { tenantId: 'tenant-a' }, employee: { id: 'employee-a' } } as any;
+  const next = jest.fn();
+  await copilotController.ask(req, {} as any, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(requireLead).toHaveBeenCalledWith('leads', 'view');
+  expect(contextResolverService.resolve).not.toHaveBeenCalled();
+  expect(sendSuccess).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ answer: expect.stringContaining('No external search was run') }));
+});
 
 it('lets a create-only user start a lead workflow without hydrating read context', async () => {
   const requireContext = jest.fn();

@@ -14,7 +14,7 @@ User: “Toronto mein 10 roofing businesses dhoondo jinki website listed nahi ha
 
 ## Source-neutral contract
 
-`backend/src/modules/copilot/discovery-candidates.ts` provides `DiscoveryQuery`, `DiscoveryCandidate`, `DiscoverySource`, validation, a ten-result cap, website filtering, and same-run/CRM duplicate signals. Source adapters are separate and can be enabled per tenant after access is granted. Each adapter must declare permitted fields, storage duration, attribution, allowed use, quotas, and authentication method.
+`backend/src/modules/copilot/discovery-candidates.ts` provides `DiscoveryQuery`, `DiscoveryCandidate`, `DiscoverySource`, validation, a ten-result cap, website filtering, and same-run duplicate signals. Website state can be `listed`, `not_listed`, or `unknown`; an empty search result field remains `unknown` until a detail source was checked. `discovery-policy.ts` enforces default-off tenant/source flags, permission, Redis-backed per-user/per-tenant minute quotas, a per-tenant/source concurrency cap, 10-second timeout, cancellation, and trace logging. Source adapters are separate. Each adapter must declare permitted fields, storage duration, attribution, allowed use, quotas, and authentication method.
 
 ## Source access needed for Google and BBB review
 

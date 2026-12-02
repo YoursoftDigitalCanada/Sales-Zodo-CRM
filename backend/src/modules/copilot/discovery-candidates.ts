@@ -7,24 +7,27 @@ export interface DiscoveryCandidate {
   city?: string;
   phone?: string;
   website?: string;
+  /** True only when a detail source was checked successfully. */
+  websiteChecked?: boolean;
 }
 
 export interface DiscoveryQuery {
   industry: string;
   location: string;
   limit: number;
-  website: 'any' | 'listed' | 'not_listed';
+  website: 'any' | 'listed' | 'not_listed' | 'unknown';
 }
 
 export interface DiscoverySource {
   id: string;
-  search(query: DiscoveryQuery): Promise<DiscoveryCandidate[]>;
+  search(query: DiscoveryQuery, signal: AbortSignal): Promise<DiscoveryCandidate[]>;
 }
 
 export interface DiscoveryResult extends DiscoveryCandidate {
-  websiteStatus: 'listed' | 'not_listed';
+  websiteStatus: 'listed' | 'not_listed' | 'unknown';
   duplicate: boolean;
 }
+export type DiscoveryIntent = { kind: 'none' } | { kind: 'clarify'; field: 'industry' | 'location'; question: string } | { kind: 'query'; query: DiscoveryQuery };
 
 const domain = (website?: string): string => {
   if (!website) return '';
@@ -36,6 +39,12 @@ const domain = (website?: string): string => {
 
 const normalized = (value?: string): string => (value || '').toLowerCase()
   .normalize('NFKD').replace(/[^a-z0-9]/g, '');
+const cleanText = (value: unknown, max = 160): string => typeof value === 'string'
+  ? value.replace(/<[^>]*>/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
+const validPublicUrl = (value: string): boolean => {
+  try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password; }
+  catch { return false; }
+};
 
 export function validateDiscoveryQuery(query: DiscoveryQuery): DiscoveryQuery {
   const industry = query.industry?.trim();
@@ -46,29 +55,40 @@ export function validateDiscoveryQuery(query: DiscoveryQuery): DiscoveryQuery {
   if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 10) {
     throw new Error('Discovery limit must be between 1 and 10.');
   }
-  if (!['any', 'listed', 'not_listed'].includes(query.website)) {
+  if (!['any', 'listed', 'not_listed', 'unknown'].includes(query.website)) {
     throw new Error('Unsupported website filter.');
   }
   return { ...query, industry, location };
 }
 
-/** Conservative parser: ambiguity is returned for a clarifying chat question. */
-export function parseDiscoveryRequest(message: string): DiscoveryQuery | null {
-  const intent = /\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show)\b/i.test(message);
-  const business = /\b(?:businesses|companies|shops|contractors|leads|roofers|roofing)\b/i.test(message);
-  if (!intent || !business) return null;
-  const limitMatch = /\b(\d{1,3})\s+(?:(?:[a-z]+\s+){0,3})(?:businesses|companies|shops|contractors|leads|roofers)\b/i.exec(message);
+/** External business discovery is explicit; ordinary CRM lead search stays on its existing path. */
+export function parseDiscoveryIntent(message: string): DiscoveryIntent {
+  const intent = /\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show|dikhao|batao|do)\b/i.test(message);
+  const business = /\b(?:business(?:es)?|compan(?:y|ies)|shops?|contractors?|roofers?|restaurants?)\b/i.test(message);
+  const external = /\b(?:google\s*maps?|bbb|external|new\s+businesses|prospects?)\b/i.test(message);
+  if (!intent || (!business && !external) || (/\b(?:my|our|mere|existing|crm)\s+leads?\b/i.test(message) && !external)) return { kind: 'none' };
+  const limitMatch = /\b(\d{1,3})\s+(?:(?:[a-z]+\s+){0,3})(?:business(?:es)?|compan(?:y|ies)|shops?|contractors?|roofers?)\b/i.exec(message);
   const limit = limitMatch ? Number(limitMatch[1]) : 10;
-  const locationMatch = /\b(?:in|near|around)\s+([a-z][a-z\s'-]{1,70}?)(?=\s+(?:with|without|who|that|which|jinki|jinke|having)\b|[,.!?]|$)/i.exec(message);
-  if (!locationMatch) return null;
-  const industryPart = message.slice(0, locationMatch.index)
-    .replace(/\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show|me|for|please|businesses|companies|shops|contractors|leads|in|near|around)\b/gi, ' ')
+  if (limit < 1 || limit > 10) throw new Error('Discovery limit must be between 1 and 10.');
+  const locationFirst = /^\s*([a-z][a-z\s'-]{1,60}?)\s+(?:mein|me)\s+(?:\d{1,3}\s+)?([a-z][a-z\s'-]{1,60}?)\s+(?:business(?:es)?|compan(?:y|ies)|shops?|contractors?)\b/i.exec(message);
+  if (locationFirst) return { kind: 'query', query: validateDiscoveryQuery({
+    location: locationFirst[1].trim(), industry: locationFirst[2].trim(), limit,
+    website: /\bwebsite\s+(?:nahi|nahin|not listed|missing)\b/i.test(message) ? 'not_listed' : 'any',
+  }) };
+  const locationMatch = /\b(?:in|near|around|mein|me)\s+([a-z][a-z\s'-]{1,70}?)(?=\s+(?:with|without|who|that|which|jinki|jinke|website|ka|ki|ke|dhoondo|dhundo|dikhao|batao|find|show)\b|[,.!?]|$)/i.exec(message);
+  if (!locationMatch) return { kind: 'clarify', field: 'location', question: 'Which city or region should I search?' };
+  const industry = message.slice(0, locationMatch.index)
+    .replace(/\b(?:find|discover|search|dhoondo|dhundo|lao|bring|show|dikhao|batao|me|for|please|business(?:es)?|compan(?:y|ies)|shops?|contractors?|leads?|google|maps?|bbb|ka|ki|ke|detail|details)\b/gi, ' ')
     .replace(/\b\d{1,3}\b/g, ' ').trim().replace(/\s+/g, ' ');
-  if (!industryPart) return null;
+  if (!industry) return { kind: 'clarify', field: 'industry', question: 'Which type of business should I find?' };
   const missingWebsite = /\b(?:without|no|don't have|do not have|missing)\s+(?:a\s+)?website\b|\bwebsite\s+(?:nahi|nahin|not listed|missing)\b/i.test(message);
   const listedWebsite = /\b(?:with|having)\s+(?:a\s+)?website\b/i.test(message);
-  return validateDiscoveryQuery({ industry: industryPart, location: locationMatch[1].trim(), limit,
-    website: missingWebsite ? 'not_listed' : listedWebsite ? 'listed' : 'any' });
+  return { kind: 'query', query: validateDiscoveryQuery({ industry, location: locationMatch[1].trim(), limit,
+    website: missingWebsite ? 'not_listed' : listedWebsite ? 'listed' : 'any' }) };
+}
+export function parseDiscoveryRequest(message: string): DiscoveryQuery | null {
+  const intent = parseDiscoveryIntent(message);
+  return intent.kind === 'query' ? intent.query : null;
 }
 
 /** Run after a source search. `not_listed` is intentionally not a claim that no website exists. */
@@ -82,13 +102,23 @@ export function prepareDiscoveryResults(
   const existingKeys = new Set(existing.flatMap(candidate => candidateKeys(candidate)));
   const results: DiscoveryResult[] = [];
   for (const candidate of candidates) {
-    if (!candidate.name?.trim() || !candidate.sourceId?.trim() || !candidate.sourceUrl?.trim()) continue;
-    const keys = candidateKeys(candidate);
+    if (!candidate || typeof candidate !== 'object' || typeof candidate.name !== 'string'
+      || typeof candidate.sourceId !== 'string' || typeof candidate.sourceUrl !== 'string'
+      || typeof candidate.source !== 'string' || !candidate.name.trim() || !candidate.sourceId.trim()
+      || !validPublicUrl(candidate.sourceUrl) || /[\u0000-\u001f]/.test(candidate.sourceUrl)) continue;
+    const clean: DiscoveryCandidate = {
+      source: cleanText(candidate.source, 80), sourceId: cleanText(candidate.sourceId, 160),
+      sourceUrl: candidate.sourceUrl, name: cleanText(candidate.name), city: cleanText(candidate.city),
+      phone: cleanText(candidate.phone, 40), website: typeof candidate.website === 'string' && domain(candidate.website) ? candidate.website : undefined,
+      websiteChecked: candidate.websiteChecked === true,
+    };
+    if (!clean.source || !clean.sourceId || !clean.name) continue;
+    const keys = candidateKeys(clean);
     if (keys.some(key => seen.has(key))) continue;
     keys.forEach(key => seen.add(key));
-    const websiteStatus = domain(candidate.website) ? 'listed' : 'not_listed';
+    const websiteStatus = domain(clean.website) ? 'listed' : clean.websiteChecked ? 'not_listed' : 'unknown';
     if (query.website !== 'any' && query.website !== websiteStatus) continue;
-    results.push({ ...candidate, name: candidate.name.trim(), websiteStatus,
+    results.push({ ...clean, websiteStatus,
       duplicate: keys.some(key => existingKeys.has(key)) });
     if (results.length === query.limit) break;
   }

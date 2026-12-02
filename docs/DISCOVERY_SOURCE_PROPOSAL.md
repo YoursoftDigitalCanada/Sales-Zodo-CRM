@@ -39,3 +39,10 @@ The source-neutral contract and conservative chat request parser are preparatory
 ## Public-page feasibility check (2026-12-02)
 
 An unauthenticated BBB search page for roofing in Toronto returned HTTP 200 and exposed a short public results list with business names and phones. The tested BBB business profile returned HTTP 403, so the search page alone cannot reliably establish whether a business has a website. A Google Maps search page returned HTTP 200, but its initial HTML did not contain a stable business list or website fields. The source connectors must therefore fail closed when details are unavailable; they must not label a business as having no website based only on a missing search-page field.
+
+## Phase B connector status (2026-12-02)
+
+- BBB public search-page adapter extracts at most 10 distinct business listings from the rendered page state. It returns the public profile URL, business name, city, and first listed phone. It never infers website absence from a blank search listing. A read-only Toronto roofing smoke check returned 10 records.
+- Google Maps adapter uses a separate headless Chrome process and a fresh browser context. It reads visible map listing links and card text, scrolls the results pane at most once, and returns at most 10 records. It does not call a private Maps endpoint. A read-only Toronto roofing smoke check returned 10 distinct records and visible website links for those listings.
+- Both connectors reject changed or blocked pages instead of producing fabricated rows. The browser path must be set with `COPILOT_GOOGLE_MAPS_BROWSER_PATH`; without it, Google Maps fails closed. Neither connector is registered in the CRM chat flow or enabled for tenants yet.
+- Search-listing pages do not establish that a business has no website. BBB leaves website status `unknown`. Google Maps marks a website `listed` only when a visible listing card contains a valid website link; missing card links remain `unknown`. Detail-page checks and the no-website filter remain a separate acceptance gate.

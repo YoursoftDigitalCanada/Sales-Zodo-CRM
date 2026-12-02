@@ -21,7 +21,7 @@ interface BbbRow {
 }
 
 /** Public search-page fields only. Missing website information remains unknown. */
-export function parseBbbSearchPage(html: string, limit: number): DiscoveryCandidate[] {
+export function parseBbbSearchPage(html: string, limit: number, location?: string): DiscoveryCandidate[] {
   if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Discovery limit must be between 1 and 10.');
   if (typeof html !== 'string' || html.length > MAX_HTML_BYTES) throw new Error('BBB search page is invalid or oversized.');
   const marker = 'window.__PRELOADED_STATE__ = ';
@@ -37,9 +37,11 @@ export function parseBbbSearchPage(html: string, limit: number): DiscoveryCandid
   if (!Array.isArray(rows)) throw new Error('BBB search layout changed.');
   const results: DiscoveryCandidate[] = [];
   const seen = new Set<string>();
+  const requestedCity = location?.split(',')[0].trim().toLowerCase();
   for (const raw of rows) {
     if (!raw || typeof raw !== 'object') continue;
     const row = raw as BbbRow;
+    if (requestedCity && (typeof row.city !== 'string' || row.city.trim().toLowerCase() !== requestedCity)) continue;
     if (typeof row.id !== 'string' || typeof row.businessName !== 'string'
       || typeof row.reportUrl !== 'string' || !/^\/(?:ca|us)\//.test(row.reportUrl)) continue;
     const url = new URL(row.reportUrl, 'https://www.bbb.org');
@@ -70,6 +72,6 @@ export class BbbDiscoverySource implements DiscoverySource {
     if (response.status === 403 || response.status === 429) throw new Error(`BBB blocked or rate-limited the request (${response.status}).`);
     if (response.status < 200 || response.status >= 300) throw new Error(`BBB search failed (${response.status}).`);
     if (new URL(response.url).hostname !== 'www.bbb.org') throw new Error('BBB redirected outside its site.');
-    return parseBbbSearchPage(response.data, valid.limit);
+    return parseBbbSearchPage(response.data, valid.limit, valid.location);
   }
 }

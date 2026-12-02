@@ -67,7 +67,7 @@ export class CopilotDiscoveryChatService {
     if (filter && /\b(?:filter|show|only|without|with|unknown|website)\b/i.test(message)) {
       access.require('leads', 'view');
       const rows = snapshot.results.map((r, i) => ({ r, i: i + 1 })).filter(({ r }) => r.websiteStatus === filter);
-      return reply(`${format(rows.map(x => x.r), rows.map(x => x.i))}\n\nWebsite status reflects only checked source data. Select a numbered result with **select 1,2**.`);
+      return { ...reply(`${format(rows.map(x => x.r), rows.map(x => x.i))}\n\nWebsite status reflects only checked source data. Select a numbered result with **select 1,2**.`), discoveryResults: rows.map(({ r, i }) => ({ ...r, number: i })) };
     }
     let selected: number[] | null;
     try { selected = selectedIndexes(message, snapshot.results.length); }
@@ -104,7 +104,7 @@ export class CopilotDiscoveryChatService {
     const matched = await discoveryMatchingService.prepare(query, found, access);
     const snapshot = await discoverySnapshotService.save(tenant, employee, matched, query);
     await copilotSessionService.setState(tenant, employee, { lastCandidates: [{ snapshotId: snapshot.id }] });
-    return reply(`${format(matched)}\n\n${matched.length ? 'Reply **select 1,2** to prepare leads, or ask to **show without website**. Unknown means the source did not verify a website.' : 'Try a different industry or location.'}`);
+    return { ...reply(`${format(matched)}\n\n${matched.length ? 'Reply **select 1,2** to prepare leads, or ask to **show without website**. Unknown means the source did not verify a website.' : 'Try a different industry or location.'}`), discoveryResults: matched.map((result, index) => ({ ...result, number: index + 1 })) };
   }
 
   private async recheck(snapshot: DiscoverySnapshot, selected: number[], access: CopilotAccess) {

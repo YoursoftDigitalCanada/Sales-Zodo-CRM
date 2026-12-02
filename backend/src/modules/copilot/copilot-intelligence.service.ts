@@ -25,6 +25,7 @@ export interface CopilotResponse {
     answer: string;
     suggestedActions: string[];
     suggestedFollowUps: string[];
+    discoveryResults?: Array<{ number: number; name: string; city?: string; phone?: string; source: string; websiteStatus: 'listed' | 'not_listed' | 'unknown'; sourceUrl: string; duplicate: boolean }>;
 }
 
 // ── Intent Classification ───────────────────────────────────────────────

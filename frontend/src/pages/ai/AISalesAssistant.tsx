@@ -6,7 +6,7 @@ import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { askSalesAI } from "@/features/sales-ai";
+import { askCopilot, type CopilotResponse } from "@/features/copilot";
 import { getProjects } from "@/features/projects/services/projects-service";
 
 const PROMPTS = [
@@ -40,13 +40,13 @@ export default function AISalesAssistantPage() {
     id: String(deal.id),
     label: deal.name || deal.organization || deal.dealName || "Deal",
   })), [dealsQuery.data]);
-  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; records?: any[]; aiAvailable?: boolean }>>([
+  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; records?: any[]; aiAvailable?: boolean; discoveryResults?: CopilotResponse["discoveryResults"] }>>([
     { role: "assistant", text: "Ask me about leads, accounts, contacts, deals, proposals, invoices, payments, subscriptions, sales reps, or lead sources." },
   ]);
   const askMutation = useMutation({
-    mutationFn: ({ message, deal }: AssistantRequest) => askSalesAI(message, deal ? { dealId: deal.id } : undefined),
+    mutationFn: ({ message, deal }: AssistantRequest) => askCopilot(message, { module: deal ? "projects" : "general", entityId: deal?.id, page: "/ai/sales-assistant" }),
     onSuccess: (data) => {
-      setMessages((items) => [...items, { role: "assistant", text: data.answer, records: data.records || [], aiAvailable: data.aiAvailable }]);
+      setMessages((items) => [...items, { role: "assistant", text: data.answer, discoveryResults: data.discoveryResults }]);
       setInput("");
     },
   });
@@ -87,9 +87,17 @@ export default function AISalesAssistantPage() {
         <section className="min-h-[520px] rounded-card border border-border bg-card p-4">
           <div className="space-y-4">
             {messages.map((message, index) => (
-              <div key={index} className={message.role === "user" ? "ml-auto max-w-2xl rounded-lg bg-primary px-4 py-3 text-primary-foreground" : "max-w-3xl rounded-lg border border-border bg-background px-4 py-3 text-muted-foreground"}>
+              <div key={index} className={message.role === "user" ? "ml-auto max-w-2xl rounded-lg bg-primary px-4 py-3 text-primary-foreground" : "w-full rounded-lg border border-border bg-background px-4 py-3 text-muted-foreground"}>
                 <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase opacity-80">{message.role === "assistant" ? <Bot size={14} /> : null}{message.role === "assistant" ? "Sales AI" : "You"}{message.aiAvailable === false ? <Badge variant="outline">Deterministic mode</Badge> : null}</div>
-                <p className="whitespace-pre-wrap text-sm">{message.text}</p>
+                {message.discoveryResults?.length ? <>
+                  <p className="mb-3 text-sm">Found {message.discoveryResults.length} businesses. Select results by typing <strong>select 1,2</strong>. Website status is Unknown when the source has not verified it.</p>
+                  <div className="overflow-x-auto rounded-md border border-border">
+                    <table className="w-full min-w-[650px] text-left text-sm">
+                      <thead className="bg-muted text-foreground"><tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Business</th><th className="px-3 py-2">City</th><th className="px-3 py-2">Phone</th><th className="px-3 py-2">Website</th><th className="px-3 py-2">Source</th></tr></thead>
+                      <tbody>{message.discoveryResults.map((result) => <tr key={`${result.number}-${result.sourceUrl}`} className="border-t border-border text-foreground"><td className="px-3 py-2">{result.number}</td><td className="px-3 py-2 font-medium">{result.name}{result.duplicate ? <Badge variant="outline" className="ml-2">Possible duplicate</Badge> : null}</td><td className="px-3 py-2">{result.city || "—"}</td><td className="px-3 py-2">{result.phone || "—"}</td><td className="px-3 py-2">{result.websiteStatus === "listed" ? "Listed" : result.websiteStatus === "not_listed" ? "Not listed" : "Unknown"}</td><td className="px-3 py-2"><a href={result.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline">{result.source.toUpperCase()} <ExternalLink size={13} /></a></td></tr>)}</tbody>
+                    </table>
+                  </div>
+                </> : <p className="whitespace-pre-wrap text-sm">{message.text}</p>}
                 {message.records?.length ? <div className="mt-3 grid gap-2">{message.records.map((record) => <a key={`${record.type}-${record.id}`} href={record.href} className="flex items-center justify-between rounded-md bg-card px-3 py-2 text-sm text-foreground hover:bg-brand-hover"><span><strong>{record.type}</strong> · {record.label}<span className="ml-2 text-muted-foreground">{record.meta}</span></span><ExternalLink size={14} /></a>)}</div> : null}
               </div>
             ))}

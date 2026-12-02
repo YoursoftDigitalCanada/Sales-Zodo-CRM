@@ -2,8 +2,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Sparkles } from "lucide-react";
-import { useLocation } from "react-router-dom";
-import { AiCopilotPanel } from "./AiCopilotPanel";
+import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { APP_SHORTCUT_EVENTS } from "@/lib/app-shortcuts";
 import useIsMobile from "@/hooks/useIsMobile";
@@ -27,17 +26,18 @@ const HIDDEN_ROUTES = new Set([
 ]);
 
 export function GlobalAiFloatingButton() {
-    const [isOpen, setIsOpen] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
     const [showPulse, setShowPulse] = useState(true);
     const [hasOpenDialog, setHasOpenDialog] = useState(false);
     const location = useLocation();
+    const navigate = useNavigate();
     const { isMobile } = useIsMobile();
     const isRoofEstimatorRoute = location.pathname.startsWith("/roof-estimator");
 
     // Hide on public routes
     const isHiddenRoute =
         HIDDEN_ROUTES.has(location.pathname) ||
+        location.pathname === "/ai/sales-assistant" ||
         location.pathname.startsWith("/compare/") ||
         location.pathname.startsWith("/product/") ||
         location.pathname.startsWith("/solutions/");
@@ -48,23 +48,15 @@ export function GlobalAiFloatingButton() {
         return () => clearTimeout(timer);
     }, []);
 
-    // Close panel on route change
     useEffect(() => {
-        setIsOpen(false);
-    }, [location.pathname]);
-
-    useEffect(() => {
-        const handleOpen = () => setIsOpen(true);
-        const handleClose = () => setIsOpen(false);
+        const handleOpen = () => navigate("/ai/sales-assistant");
 
         window.addEventListener(APP_SHORTCUT_EVENTS.openAi, handleOpen);
-        window.addEventListener(APP_SHORTCUT_EVENTS.closeAi, handleClose);
 
         return () => {
             window.removeEventListener(APP_SHORTCUT_EVENTS.openAi, handleOpen);
-            window.removeEventListener(APP_SHORTCUT_EVENTS.closeAi, handleClose);
         };
-    }, []);
+    }, [navigate]);
 
     useEffect(() => {
         const syncDialogState = () => setHasOpenDialog(Boolean(document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')));
@@ -80,7 +72,7 @@ export function GlobalAiFloatingButton() {
         <>
             {/* Floating Action Button */}
             <AnimatePresence>
-                {!isOpen && !hasOpenDialog && (
+                {!hasOpenDialog && (
                     <motion.div
                         initial={{ scale: 0, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
@@ -106,7 +98,7 @@ export function GlobalAiFloatingButton() {
                         <motion.button
                             whileHover={{ scale: 1.08 }}
                             whileTap={{ scale: 0.95 }}
-                            onClick={() => setIsOpen(true)}
+                            onClick={() => navigate("/ai/sales-assistant")}
                             onMouseEnter={() => setIsHovered(true)}
                             onMouseLeave={() => setIsHovered(false)}
                             className={cn(
@@ -156,8 +148,6 @@ export function GlobalAiFloatingButton() {
                 )}
             </AnimatePresence>
 
-            {/* Copilot Panel */}
-            <AiCopilotPanel isOpen={isOpen} onClose={() => setIsOpen(false)} />
         </>
     );
 }

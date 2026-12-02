@@ -31,6 +31,7 @@ import { copilotTaskStatusService, isTaskStatusIntent } from './copilot-task-sta
 import { copilotTaskDueDateService, isTaskDueDateIntent } from './copilot-task-due-date.service';
 import { copilotTaskSearchService } from './copilot-task-search.service';
 import { handleDiscoveryIntent } from './copilot-discovery.service';
+import { copilotDiscoveryChatService } from './copilot-discovery-chat.service';
 import { parseDiscoveryIntent } from './discovery-candidates';
 import { isLeadCreateIntent, isLeadReadIntent, runLeadCreatePilot, runReadOnlyLeadPilot, runTaskCreatePilot, runTaskReassignPilot, runTaskStatusPilot, runTaskDueDatePilot, sdkPilotEnabled } from './copilot-sdk-pilot.service';
 
@@ -79,7 +80,8 @@ class CopilotController {
             try { discoveryIntent = parseDiscoveryIntent(message); }
             catch (error) { throw new BadRequestError(error instanceof Error ? error.message : String(error), ErrorCodes.VALIDATION_FAILED); }
             const discoveryState = discoveryIntent.kind === 'none' ? null : await copilotSessionService.getState(tenantId, employeeId);
-            const discoveryResponse = discoveryState?.pendingAction || discoveryIntent.kind === 'none' ? null : handleDiscoveryIntent(message, access);
+            const discoveryResponse = await copilotDiscoveryChatService.tryHandle(req, message, access)
+                || (discoveryState?.pendingAction || discoveryIntent.kind === 'none' ? null : handleDiscoveryIntent(message, access));
             if (discoveryResponse) {
                 const now = Date.now();
                 await copilotSessionService.appendMessage(tenantId, employeeId, { role: 'user', content: message, timestamp: now });

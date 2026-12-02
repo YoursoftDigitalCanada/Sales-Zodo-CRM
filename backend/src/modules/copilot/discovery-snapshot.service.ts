@@ -1,16 +1,16 @@
 import { randomUUID } from 'crypto';
 import { getRedisClient } from '../../config/redis';
-import { DiscoveryResult } from './discovery-candidates';
+import { DiscoveryResult, DiscoveryQuery } from './discovery-candidates';
 const TTL_SECONDS = 900;
 const key = (tenant: string, employee: string, id: string) => `copilot:discovery:v1:${tenant}:${employee}:${id}`;
-export interface DiscoverySnapshot { id: string; tenantId: string; employeeId: string; createdAt: string; expiresAt: string; results: DiscoveryResult[]; }
+export interface DiscoverySnapshot { id: string; tenantId: string; employeeId: string; createdAt: string; expiresAt: string; results: DiscoveryResult[]; query?: DiscoveryQuery; }
 export class DiscoverySnapshotService {
-  async save(tenantId: string, employeeId: string, results: DiscoveryResult[]): Promise<DiscoverySnapshot> {
+  async save(tenantId: string, employeeId: string, results: DiscoveryResult[], query?: DiscoveryQuery): Promise<DiscoverySnapshot> {
     if (!tenantId || !employeeId || results.length > 10 || results.some(r => !r.sourceId || !r.sourceUrl)) throw new Error('Invalid discovery snapshot.');
     const redis = getRedisClient();
     if (!redis) throw new Error('Discovery snapshot storage is unavailable.');
     const now = Date.now();
-    const snapshot: DiscoverySnapshot = { id: randomUUID(), tenantId, employeeId, createdAt: new Date(now).toISOString(), expiresAt: new Date(now + TTL_SECONDS * 1000).toISOString(), results: results.map(({ source, sourceId, sourceUrl, extractionVersion, name, city, phone, website, websiteChecked, websiteStatus, duplicate }) => ({ source, sourceId, sourceUrl, extractionVersion, name, city, phone, website, websiteChecked, websiteStatus, duplicate })) };
+    const snapshot: DiscoverySnapshot = { id: randomUUID(), tenantId, employeeId, createdAt: new Date(now).toISOString(), query, expiresAt: new Date(now + TTL_SECONDS * 1000).toISOString(), results: results.map(({ source, sourceId, sourceUrl, extractionVersion, name, city, phone, website, websiteChecked, websiteStatus, duplicate }) => ({ source, sourceId, sourceUrl, extractionVersion, name, city, phone, website, websiteChecked, websiteStatus, duplicate })) };
     await redis.setex(key(tenantId, employeeId, snapshot.id), TTL_SECONDS, JSON.stringify(snapshot));
     return snapshot;
   }

@@ -3,6 +3,7 @@ export interface DiscoveryCandidate {
   source: string;
   sourceId: string;
   sourceUrl: string;
+  extractionVersion?: string;
   name: string;
   city?: string;
   phone?: string;
@@ -108,7 +109,7 @@ export function prepareDiscoveryResults(
       || !validPublicUrl(candidate.sourceUrl) || /[\u0000-\u001f]/.test(candidate.sourceUrl)) continue;
     const clean: DiscoveryCandidate = {
       source: cleanText(candidate.source, 80), sourceId: cleanText(candidate.sourceId, 160),
-      sourceUrl: candidate.sourceUrl, name: cleanText(candidate.name), city: cleanText(candidate.city),
+      sourceUrl: candidate.sourceUrl, extractionVersion: cleanText(candidate.extractionVersion, 40) || undefined, name: cleanText(candidate.name), city: cleanText(candidate.city),
       phone: cleanText(candidate.phone, 40), website: typeof candidate.website === 'string' && domain(candidate.website) ? candidate.website : undefined,
       websiteChecked: candidate.websiteChecked === true,
     };

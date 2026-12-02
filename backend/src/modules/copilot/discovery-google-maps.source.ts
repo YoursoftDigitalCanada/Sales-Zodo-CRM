@@ -52,7 +52,7 @@ export async function extractGoogleMapsListings(page: Page, query: DiscoveryQuer
       catch { /* Invalid website links remain unknown. */ }
     }
     const phone = cardText.match(/(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}/)?.[0]?.trim();
-    results.push({ source: 'google_maps', sourceId, sourceUrl: `${MAPS_ORIGIN}${url.pathname}`,
+    results.push({ source: 'google_maps', sourceId, sourceUrl: `${MAPS_ORIGIN}${url.pathname}`, extractionVersion: 'maps-visible-card-v1',
       name, city: valid.location, phone, website });
   }
   return results;

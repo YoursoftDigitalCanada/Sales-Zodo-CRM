@@ -8,7 +8,7 @@ it('extracts only bounded public BBB fields and never infers website absence', a
   const rows = Array.from({ length: 15 }, (_, i) => row(String(i)));
   const data = parseBbbSearchPage(html(rows), 10);
   expect(data).toHaveLength(10);
-  expect(data[0]).toEqual({ source: 'bbb', sourceId: '0', sourceUrl: 'https://www.bbb.org/ca/on/toronto/profile/roofing/0', name: 'Roofing 0', city: 'Toronto', phone: '416-555-0100' });
+  expect(data[0]).toEqual({ source: 'bbb', sourceId: '0', sourceUrl: 'https://www.bbb.org/ca/on/toronto/profile/roofing/0', extractionVersion: 'bbb-preloaded-v1', name: 'Roofing 0', city: 'Toronto', phone: '416-555-0100' });
   expect(data[0].websiteChecked).toBeUndefined();
   expect(data[0].website).toBeUndefined();
 });

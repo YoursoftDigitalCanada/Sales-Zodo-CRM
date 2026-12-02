@@ -47,7 +47,7 @@ export function parseBbbSearchPage(html: string, limit: number): DiscoveryCandid
     const identity = `${row.businessName.toLowerCase().trim()}:${typeof row.city === 'string' ? row.city.toLowerCase().trim() : ''}`;
     if (seen.has(identity)) continue;
     seen.add(identity);
-    results.push({ source: 'bbb', sourceId: row.id, sourceUrl: url.toString(), name: row.businessName,
+    results.push({ source: 'bbb', sourceId: row.id, sourceUrl: url.toString(), extractionVersion: 'bbb-preloaded-v1', name: row.businessName,
       city: typeof row.city === 'string' ? row.city : undefined,
       phone: Array.isArray(row.phone) && typeof row.phone[0] === 'string' ? row.phone[0] : undefined });
     if (results.length >= limit) break;

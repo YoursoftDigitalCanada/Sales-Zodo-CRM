@@ -21,6 +21,7 @@ it('extracts visible listings with stable IDs, bounded output, and listed websit
   const rows = await extractGoogleMapsListings(page, query);
   expect(rows).toHaveLength(10);
   expect(rows[0].sourceId).toBe('0x0:0xdef');
+  expect(rows[0].extractionVersion).toBe('maps-visible-card-v1');
   expect(rows[0].phone).toBe('(416) 555-0100');
   expect(rows[0].website).toBe('https://example.ca/');
   expect(rows[0].websiteChecked).toBeUndefined();

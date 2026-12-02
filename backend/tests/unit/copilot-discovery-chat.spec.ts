@@ -128,3 +128,35 @@ it('stops before confirmation when create permission is revoked', async () => {
   await expect(service.tryHandle(req, 'yes', access)).rejects.toThrow('permission revoked');
   expect(leadsManager.createLead).not.toHaveBeenCalled();
 });
+
+it('combines results from all enabled sources for a source-neutral search', async () => {
+  const mapsRow = { ...row, source: 'google_maps', sourceId: 'maps-7', sourceUrl: 'https://www.google.com/maps/place/Maple+Roofing', name: 'Maple Roofing', city: 'Toronto' };
+  process.env.COPILOT_DISCOVERY_SOURCES = 'bbb,google_maps';
+  delete process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH;
+  (discoveryPolicy.search as jest.Mock).mockResolvedValueOnce([row]).mockResolvedValueOnce([mapsRow]);
+  (discoveryMatchingService.prepare as jest.Mock).mockImplementation(async (_query, candidates) => candidates);
+  const response = await service.tryHandle(req, 'Find 10 roofing companies in Toronto', access);
+  expect(discoveryPolicy.search).toHaveBeenCalledTimes(2);
+  expect(response?.discoveryResults?.map(result => result.name)).toEqual(['Acme Roofing', 'Maple Roofing']);
+});
+
+it('searches only the explicitly requested discovery source', async () => {
+  const mapsRow = { ...row, source: 'google_maps', sourceId: 'maps-7', sourceUrl: 'https://www.google.com/maps/place/Maple+Roofing', name: 'Maple Roofing' };
+  process.env.COPILOT_DISCOVERY_SOURCES = 'bbb,google_maps';
+  (discoveryPolicy.search as jest.Mock).mockResolvedValue([mapsRow]);
+  (discoveryMatchingService.prepare as jest.Mock).mockImplementation(async (_query, candidates) => candidates);
+  const response = await service.tryHandle(req, 'Find 10 roofing businesses in Toronto on Google Maps', access);
+  expect(discoveryPolicy.search).toHaveBeenCalledTimes(1);
+  expect((discoveryPolicy.search as jest.Mock).mock.calls[0][0].source.id).toBe('google_maps');
+  expect(response?.discoveryResults?.[0].name).toBe('Maple Roofing');
+});
+
+it('returns successful source results while reporting another enabled source failure', async () => {
+  const mapsRow = { ...row, source: 'google_maps', sourceId: 'maps-7', sourceUrl: 'https://www.google.com/maps/place/Maple+Roofing', name: 'Maple Roofing' };
+  process.env.COPILOT_DISCOVERY_SOURCES = 'bbb,google_maps';
+  (discoveryPolicy.search as jest.Mock).mockRejectedValueOnce(new Error('BBB blocked the search request.')).mockResolvedValueOnce([mapsRow]);
+  (discoveryMatchingService.prepare as jest.Mock).mockImplementation(async (_query, candidates) => candidates);
+  const response = await service.tryHandle(req, 'Find 10 roofing businesses in Toronto', access);
+  expect(response?.discoveryResults?.map(result => result.name)).toEqual(['Maple Roofing']);
+  expect(response?.answer).toContain('Some enabled sources could not be searched');
+});

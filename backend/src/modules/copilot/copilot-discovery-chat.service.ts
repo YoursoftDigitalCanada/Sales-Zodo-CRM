@@ -87,24 +87,26 @@ export class CopilotDiscoveryChatService {
     const choices = sources.filter(s => allowed.includes(s.id) && (!requested || requested === s.id));
     if (!choices.length) return reply('Business discovery is disabled for this workspace or requested source. No external search was run.');
     if (!requested && process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH) choices.sort((a, b) => Number(b.id === 'google_maps') - Number(a.id === 'google_maps'));
-    let found: DiscoveryResult[] | null = null;
-    let lastError = '';
+    const found: DiscoveryResult[] = [];
+    const failures: string[] = [];
+    let searchedAtLeastOneSource = false;
     for (const source of choices) {
       try {
-        found = await discoveryPolicy.search({ tenantId: tenant, userId: employee, query, source, canViewLeads: access.can('leads', 'view') });
-        break;
+        found.push(...await discoveryPolicy.search({ tenantId: tenant, userId: employee, query, source, canViewLeads: access.can('leads', 'view') }));
+        searchedAtLeastOneSource = true;
       } catch (error) {
         const reason = error instanceof Error ? error.message : '';
-        if (/rate limit|busy|disabled|cancelled/i.test(reason)) return reply(`${reason} No leads were created.`);
-        if (/timed out|blocked|layout changed|invalid results|search failed|not configured/i.test(reason)) { lastError = reason; continue; }
+        if (/rate limit|busy|cancelled/i.test(reason)) return reply(`${reason} No leads were created.`);
+        if (/disabled|timed out|blocked|layout changed|invalid results|search failed|not configured/i.test(reason)) { failures.push(reason); continue; }
         throw error;
       }
     }
-    if (!found) return reply(`${lastError || 'Business discovery failed.'} No leads were created.`);
+    if (!searchedAtLeastOneSource) return reply(`${failures.join(' ') || 'Business discovery failed.'} No leads were created.`);
     const matched = await discoveryMatchingService.prepare(query, found, access);
     const snapshot = await discoverySnapshotService.save(tenant, employee, matched, query);
     await copilotSessionService.setState(tenant, employee, { lastCandidates: [{ snapshotId: snapshot.id }] });
-    return { ...reply(`${format(matched)}\n\n${matched.length ? 'Reply **select 1,2** to prepare leads, or ask to **show without website**. Unknown means the source did not verify a website.' : 'Try a different industry or location.'}`), discoveryResults: matched.map((result, index) => ({ ...result, number: index + 1 })) };
+    const partialFailure = failures.length ? `\n\nSome enabled sources could not be searched: ${failures.join(' ')}` : '';
+    return { ...reply(`${format(matched)}\n\n${matched.length ? 'Reply **select 1,2** to prepare leads, or ask to **show without website**. Unknown means the source did not verify a website.' : 'Try a different industry or location.'}${partialFailure}`), discoveryResults: matched.map((result, index) => ({ ...result, number: index + 1 })) };
   }
 
   private async recheck(snapshot: DiscoverySnapshot, selected: number[], access: CopilotAccess) {

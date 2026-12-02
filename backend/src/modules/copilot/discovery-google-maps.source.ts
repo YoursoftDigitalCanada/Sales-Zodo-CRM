@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import { chromium, Page } from 'playwright-core';
 import { DiscoveryCandidate, DiscoveryQuery, DiscoverySource, validateDiscoveryQuery } from './discovery-candidates';
 
@@ -5,15 +6,26 @@ const MAPS_ORIGIN = 'https://www.google.com';
 const MAX_LISTINGS = 10;
 const MAX_PAGE_LOAD_MS = 7000;
 
+/** Prefer Playwright's browser revision; allow operators to supply a managed binary. */
+export function resolveGoogleMapsExecutablePath(): string {
+  return process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH?.trim() || chromium.executablePath();
+}
+
+function cardMentionsLocation(cardText: string, location: string): boolean {
+  const escaped = location.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  if (!escaped) return false;
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'iu').test(cardText);
+}
+
 export interface GoogleMapsBrowserFactory {
   open(signal: AbortSignal): Promise<{ page: Page; close(): Promise<void> }>;
 }
 
 const defaultBrowser: GoogleMapsBrowserFactory = {
   async open(signal) {
-    const executablePath = process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH;
-    if (!executablePath) throw new Error('Google Maps browser worker is not configured.');
+    const executablePath = resolveGoogleMapsExecutablePath();
     if (signal.aborted) throw new Error('Discovery cancelled.');
+    if (!existsSync(executablePath)) throw new Error('Google Maps browser worker is not configured: Chromium executable is missing.');
     const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
     try {
       const context = await browser.newContext({ locale: 'en-CA', serviceWorkers: 'block' });
@@ -42,9 +54,10 @@ export async function extractGoogleMapsListings(page: Page, query: DiscoveryQuer
     if (!['www.google.com', 'google.com'].includes(url.hostname) || !url.pathname.startsWith('/maps/place/')) continue;
     const sourceId = /!1s([^!]+)/.exec(url.pathname)?.[1] || url.pathname;
     if (seen.has(sourceId)) continue;
-    seen.add(sourceId);
     const card = link.locator('xpath=../..');
     const cardText = await card.innerText().catch(() => '');
+    if (!cardMentionsLocation(cardText, valid.location)) continue;
+    seen.add(sourceId);
     const websiteHref = await card.locator('a[data-value="Website"]').first().getAttribute('href').catch(() => null);
     let website: string | undefined;
     if (websiteHref) {

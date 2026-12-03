@@ -6,12 +6,15 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 
 GENERATED_RELEASE = re.compile(
     r"(?:github-[a-f0-9]{40}-[0-9]+-[0-9]+|[a-f0-9]{40}-[0-9]{8}T[0-9]{6}Z-[0-9]+)"
 )
+STAGED_RELEASE = re.compile(r"github-([a-f0-9]{40})-([0-9]+)-([0-9]+)")
+ABANDONED_STAGE_AGE_SECONDS = 15 * 60
 
 
 def fail(message: str) -> "NoReturn":
@@ -61,6 +64,32 @@ def prune_frontend_build_dependencies(release_root: Path, releases: set[Path]) -
             fail("frontend dependency path is outside a retained release")
         shutil.rmtree(dependencies)
         print(f"Removed build-only frontend dependencies from {release.name}.")
+        removed += 1
+    return removed
+
+
+def prune_abandoned_staged_releases(release_root: Path, retained: set[Path]) -> int:
+    """Remove only old, incomplete archive stages carrying their release marker."""
+    removed = 0
+    cutoff = time.time() - ABANDONED_STAGE_AGE_SECONDS
+    for entry in release_root.iterdir():
+        match = STAGED_RELEASE.fullmatch(entry.name)
+        if not match or entry.is_symlink() or not entry.is_dir() or entry in retained:
+            continue
+        if entry.parent != release_root or entry.stat().st_mtime > cutoff:
+            continue
+        marker = entry / ".release-sha"
+        if marker.is_symlink() or not marker.is_file() or marker.read_text().strip() != match.group(1):
+            print(f"Preserving unverified staged release {entry.name}.")
+            continue
+        if is_complete_release(entry):
+            continue
+        source_files = (entry / "backend" / "package-lock.json", entry / "frontend" / "package-lock.json")
+        if any(path.is_symlink() or not path.is_file() for path in source_files):
+            print(f"Preserving incomplete release without verified source manifests: {entry.name}.")
+            continue
+        shutil.rmtree(entry)
+        print(f"Removed abandoned staged release {entry.name}.")
         removed += 1
     return removed
 
@@ -120,6 +149,7 @@ def main() -> int:
         removed += 1
 
     prune_frontend_build_dependencies(release_root, retained)
+    prune_abandoned_staged_releases(release_root, retained)
     free_kib = shutil.disk_usage(app_dir).free // 1024
     print(f"Retained active backend/frontend releases and {max(0, len(retained) - len({backend_live, frontend_live}))} rollback release; removed {removed} obsolete release(s).")
     print(f"Free disk after release cleanup: {free_kib} KiB")

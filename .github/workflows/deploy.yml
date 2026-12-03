@@ -159,7 +159,7 @@ jobs:
           set -euo pipefail
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
           TARGET="$VPS_USER@$VPS_HOST"
-          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "python3 - --app-dir /var/www/sales-zodo-crm --release-root /var/www/sales-zodo-crm/.releases" < deploy/prune-sales-releases.py
+          ssh -T "${SSH_OPTIONS[@]}" "$TARGET" "flock -n /home/zodo/sales-zodo-crm-deploy.lock python3 - --app-dir /var/www/sales-zodo-crm --release-root /var/www/sales-zodo-crm/.releases" < deploy/prune-sales-releases.py
       - name: Stage the exact GitHub commit on the copied VPS
         env:
           RELEASE_SHA: ${{ github.sha }}

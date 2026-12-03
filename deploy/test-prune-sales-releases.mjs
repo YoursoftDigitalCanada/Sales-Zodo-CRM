@@ -29,6 +29,19 @@ function release(releaseRoot, name, complete = true, modified = 1) {
   utimesSync(dir, stamp, stamp);
   return dir;
 }
+function stagedRelease(releaseRoot, sha, run, modified) {
+  const dir = path.join(releaseRoot, `github-${sha}-${run}-1`);
+  mkdirSync(path.join(dir, 'backend'), { recursive: true });
+  mkdirSync(path.join(dir, 'frontend'), { recursive: true });
+  writeFileSync(path.join(dir, '.release-sha'), sha);
+  writeFileSync(path.join(dir, 'backend', 'package-lock.json'), '{}');
+  writeFileSync(path.join(dir, 'frontend', 'package-lock.json'), '{}');
+  mkdirSync(path.join(dir, 'backend', 'node_modules'), { recursive: true });
+  writeFileSync(path.join(dir, 'backend', 'node_modules', 'generated-package'), 'generated');
+  const stamp = new Date(modified * 1000);
+  utimesSync(dir, stamp, stamp);
+  return dir;
+}
 function run(appDir, releaseRoot, extra = []) {
   return spawnSync('python3', [script, '--app-dir', appDir, '--release-root', releaseRoot, '--minimum-free-kib', '0', ...extra], { encoding: 'utf8' });
 }
@@ -43,6 +56,9 @@ try {
   const rollback = release(releaseRoot, `github-${'c'.repeat(40)}-12-1`, true, 12);
   const stale = release(releaseRoot, `github-${'d'.repeat(40)}-13-1`, true, 1);
   const partial = release(releaseRoot, `github-${'e'.repeat(40)}-14-1`, false, 14);
+  const abandonedStage = stagedRelease(releaseRoot, '1'.repeat(40), 47199141719, 1);
+  const recentStage = stagedRelease(releaseRoot, '2'.repeat(40), 47200838530, Math.floor(Date.now() / 1000) - 60);
+  const unmarkedStage = release(releaseRoot, `github-${'3'.repeat(40)}-47200000000-1`, false, 1);
   const unrelated = path.join(releaseRoot, 'customer-data');
   mkdirSync(unrelated);
   symlinkSync(path.join(apiLive, 'backend', 'dist'), path.join(app, 'backend', 'dist'));
@@ -59,8 +75,11 @@ try {
   }
   assert(!existsSync(stale));
   assert(existsSync(partial));
+  assert(!existsSync(abandonedStage));
+  assert(existsSync(recentStage));
+  assert(existsSync(unmarkedStage));
   assert(existsSync(unrelated));
-  pass('retains live and rollback assets/backend dependencies while removing only build-only frontend dependencies');
+  pass('retains live/rollback releases, removes only verified stale stages, and prunes build-only frontend dependencies');
 
   const unsafeApp = path.join(root, 'unsafe-app');
   const unsafeRoot = path.join(unsafeApp, '.releases');

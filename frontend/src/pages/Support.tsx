@@ -502,7 +502,7 @@ const SupportPage = () => {
       <div className="flex-1 overflow-auto">
         <div className={cn("max-w-[1400px] mx-auto", isMobile ? "p-3" : "p-6")}>
           {/* Header */}
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className={cn("crm-module-header sticky top-0 z-20 mb-6 rounded-xl px-4 py-4", isMobile ? "space-y-4" : "")}>
+          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className={cn("crm-page-header sticky top-0 z-30 mb-6", isMobile ? "space-y-4" : "")}>
             <div className={cn("crm-toolbar-row", isMobile && "items-start")}>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center"><Headphones size={20} className="text-primary" /></div>

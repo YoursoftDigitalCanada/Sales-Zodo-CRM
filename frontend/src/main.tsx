@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import "./styles/zodo-app-shell-reference.css";
 import { initializeUserLocalization } from "@/lib/user-localization";
 
 initializeUserLocalization();

@@ -1,11 +1,11 @@
 // src/pages/Calendar.tsx
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import "./calendar-reference.css";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -67,6 +75,7 @@ import {
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Plus,
   Filter,
   Search,
@@ -117,7 +126,18 @@ import {
   LayoutGrid,
   List,
   Columns,
-  PanelRight,
+  SlidersHorizontal,
+  ChartNoAxesColumn,
+  Flag,
+  FileText,
+  Bold,
+  Italic,
+  Underline,
+  ListOrdered,
+  Smile,
+  Image as ImageIcon,
+  ArrowRight,
+  CalendarCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -186,25 +206,25 @@ interface EventCategory {
 // ============================================
 
 const eventCategories: EventCategory[] = [
-  { id: "work", name: "Work", color: "hsl(var(--info))", icon: Briefcase },
-  { id: "meeting", name: "Meeting", color: "hsl(var(--primary))", icon: Users },
-  { id: "personal", name: "Personal", color: "hsl(var(--success))", icon: User },
-  { id: "client", name: "Client", color: "hsl(var(--warning))", icon: Building2 },
-  { id: "deadline", name: "Deadline", color: "hsl(var(--destructive))", icon: Target },
+  { id: "work", name: "Work", color: "#3B82F6", icon: Briefcase },
+  { id: "meeting", name: "Meeting", color: "#8B5CF6", icon: Users },
+  { id: "personal", name: "Personal", color: "#10B981", icon: User },
+  { id: "client", name: "Client", color: "#F59E0B", icon: Building2 },
+  { id: "deadline", name: "Deadline", color: "#EF4444", icon: Target },
   { id: "holiday", name: "Holiday", color: "#EC4899", icon: PartyPopper },
-  { id: "travel", name: "Travel", color: "hsl(var(--info))", icon: Plane },
-  { id: "training", name: "Training", color: "hsl(var(--success))", icon: GraduationCap },
+  { id: "travel", name: "Travel", color: "#5b4bd5", icon: Plane },
+  { id: "training", name: "Training", color: "#84CC16", icon: GraduationCap },
 ];
 
 const eventColors = [
-  { id: "blue", color: "hsl(var(--info))", name: "Blue" },
-  { id: "purple", color: "hsl(var(--primary))", name: "Purple" },
-  { id: "green", color: "hsl(var(--success))", name: "Green" },
-  { id: "yellow", color: "hsl(var(--warning))", name: "Yellow" },
-  { id: "red", color: "hsl(var(--destructive))", name: "Red" },
+  { id: "blue", color: "#3B82F6", name: "Blue" },
+  { id: "purple", color: "#8B5CF6", name: "Purple" },
+  { id: "green", color: "#10B981", name: "Green" },
+  { id: "yellow", color: "#F59E0B", name: "Yellow" },
+  { id: "red", color: "#EF4444", name: "Red" },
   { id: "pink", color: "#EC4899", name: "Pink" },
-  { id: "teal", color: "hsl(var(--primary))", name: "Teal" },
-  { id: "orange", color: "hsl(var(--warning))", name: "Orange" },
+  { id: "teal", color: "#6637F4", name: "Teal" },
+  { id: "orange", color: "#F97316", name: "Orange" },
 ];
 
 const toBackendEventType = (event: Partial<CalendarEvent>) => {
@@ -364,17 +384,17 @@ const MiniCalendar = ({
   };
 
   return (
-    <div className="bg-card rounded-card border border-border p-4 shadow-card">
+    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-foreground">
+        <h3 className="font-semibold text-[#0F172A]">
           {viewDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
         </h3>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 rounded-full hover:bg-sunken transition-colors duration-150"
+            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
             onClick={() => setViewDate(new Date(year, month - 1, 1))}
           >
             <ChevronLeft size={16} />
@@ -382,7 +402,7 @@ const MiniCalendar = ({
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 rounded-full hover:bg-sunken transition-colors duration-150"
+            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
             onClick={() => setViewDate(new Date(year, month + 1, 1))}
           >
             <ChevronRight size={16} />
@@ -395,7 +415,7 @@ const MiniCalendar = ({
         {dayNames.map((day) => (
           <div
             key={day}
-            className="text-center text-xs font-semibold text-muted-foreground py-1"
+            className="text-center text-xs font-semibold text-[#475569] py-1"
           >
             {day}
           </div>
@@ -415,19 +435,19 @@ const MiniCalendar = ({
               onClick={() => onDateSelect(date)}
               className={cn(
                 "relative h-8 w-8 rounded-full text-sm font-medium transition-all duration-150",
-                !isCurrentMonth && "text-muted-foreground",
-                isCurrentMonth && !isSelected && !isTodayDate && "text-muted-foreground hover:bg-sunken",
-                isTodayDate && !isSelected && "bg-primary text-primary-foreground font-bold",
-                isSelected && !isTodayDate && "bg-primary/15 text-primary font-bold",
-                isSelected && isTodayDate && "bg-primary text-primary-foreground font-bold ring-2 ring-primary/30 ring-offset-1"
+                !isCurrentMonth && "text-[#CBD5E1]",
+                isCurrentMonth && !isSelected && !isTodayDate && "text-[#475569] hover:bg-gray-100",
+                isTodayDate && !isSelected && "bg-[#6637F4] text-white font-bold",
+                isSelected && !isTodayDate && "bg-[#6637F4]/15 text-[#6637F4] font-bold",
+                isSelected && isTodayDate && "bg-[#6637F4] text-white font-bold ring-2 ring-[#6637F4]/30 ring-offset-1"
               )}
             >
               {day}
               {hasEvent && !isSelected && !isTodayDate && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-primary" />
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#6637F4]" />
               )}
               {hasEvent && isTodayDate && !isSelected && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-card" />
+                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-white" />
               )}
             </button>
           );
@@ -435,10 +455,10 @@ const MiniCalendar = ({
       </div>
 
       {/* Quick Actions */}
-      <div className="mt-4 pt-4 border-t border-border">
+      <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
         <Button
           variant="ghost"
-          className="w-full justify-start text-sm text-muted-foreground hover:text-primary rounded-md transition-colors duration-150"
+          className="w-full justify-start text-sm text-[#475569] hover:text-[#6637F4] rounded-md transition-colors duration-150"
           onClick={() => onDateSelect(new Date())}
         >
           <CalendarIcon size={14} className="mr-2" />
@@ -456,86 +476,45 @@ const MiniCalendar = ({
 const UpcomingEvents = ({
   events,
   onEventClick,
-  onCreateEvent,
+  onAddEvent,
+  onViewAll,
   entityLabel = "Event",
 }: {
   events: CalendarEvent[];
   onEventClick: (event: CalendarEvent) => void;
-  onCreateEvent?: () => void;
+  onAddEvent: () => void;
+  onViewAll: () => void;
   entityLabel?: "Event" | "Meeting";
 }) => {
   const upcomingEvents = events
-    .filter((e) => e.start >= new Date() && e.status !== "cancelled")
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .slice(0, 5);
+    .filter((event) => event.start >= new Date() && event.status !== "cancelled")
+    .sort((first, second) => first.start.getTime() - second.start.getTime());
 
   return (
-    <div className="bg-card rounded-card border border-border p-4 shadow-card">
-      <h3 className="font-semibold text-foreground mb-4">Upcoming {entityLabel}s</h3>
-
+    <section className="calendar-reference-widget calendar-reference-upcoming">
+      <div className="calendar-reference-widget-head">
+        <h3>Upcoming {entityLabel}s</h3>
+        <button type="button" onClick={onViewAll}>View All</button>
+      </div>
       {upcomingEvents.length === 0 ? (
-        <div className="text-center py-8 px-4 bg-gradient-to-b from-brand-surface to-card rounded-xl">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-primary/10 flex items-center justify-center">
-            <CalendarIcon size={32} className="text-primary" />
-          </div>
-          <p className="text-sm font-semibold text-foreground mb-1">No upcoming {entityLabel.toLowerCase()}s</p>
-          <p className="text-xs text-muted-foreground mb-4">Your schedule is clear!</p>
-          {onCreateEvent && (
-            <button
-              onClick={onCreateEvent}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-brand-active text-primary-foreground text-sm font-medium rounded-lg transition-colors duration-150"
-            >
-              <Plus size={14} />
-              Schedule {entityLabel}
-            </button>
-          )}
+        <div className="calendar-reference-empty">
+          <p>No upcoming {entityLabel.toLowerCase()}s</p>
+          <button type="button" onClick={onAddEvent}><Plus size={13} /> Schedule {entityLabel}</button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {upcomingEvents.map((event) => {
-            const categoryInfo = getCategoryInfo(event.category);
-            const CategoryIcon = categoryInfo.icon;
-
-            return (
-              <motion.div
-                key={event.id}
-                whileHover={{ x: 4 }}
-                onClick={() => onEventClick(event)}
-                className="flex items-start gap-3 p-3 rounded-md hover:bg-background cursor-pointer transition-colors"
-              >
-                <div
-                  className="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: `${event.color}15` }}
-                >
-                  <CategoryIcon size={18} style={{ color: event.color }} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-foreground truncate">{event.title}</p>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-                    <Clock size={12} />
-                    <span>
-                      {isToday(event.start) ? "Today" : formatShortDate(event.start)}
-                      {!event.allDay && `, ${formatTime(event.start)}`}
-                    </span>
-                  </div>
-                  {event.location && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
-                      <MapPin size={12} />
-                      <span className="truncate">{event.location}</span>
-                    </div>
-                  )}
-                </div>
-                {event.priority === "high" && (
-                  <span className="px-2 py-0.5 bg-destructive text-destructive text-xs font-medium rounded">
-                    High
-                  </span>
-                )}
-              </motion.div>
-            );
-          })}
+        <div className="calendar-reference-event-list">
+          {upcomingEvents.slice(0, 3).map((event) => (
+            <button type="button" key={event.id} onClick={() => onEventClick(event)} className="calendar-reference-event-item">
+              <span className="calendar-reference-event-dot" style={{ backgroundColor: event.color || "#6c5ce7" }} />
+              <span className="calendar-reference-event-copy">
+                <strong title={event.title}>{event.title}</strong>
+                <small>{isToday(event.start) ? "Today" : formatShortDate(event.start)} · {event.allDay ? "All day" : `${formatTime(event.start)} - ${formatTime(event.end)}`}</small>
+              </span>
+            </button>
+          ))}
         </div>
       )}
-    </div>
+    </section>
   );
 };
 
@@ -551,8 +530,8 @@ const CategoryFilter = ({
   onToggleCategory: (categoryId: string) => void;
 }) => {
   return (
-    <div className="bg-card rounded-card border border-border p-4 shadow-card">
-      <h3 className="font-semibold text-foreground mb-4">Categories</h3>
+    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
+      <h3 className="font-semibold text-[#0F172A] mb-4">Categories</h3>
       <div className="space-y-2">
         {eventCategories.map((category) => {
           const CategoryIcon = category.icon;
@@ -565,8 +544,8 @@ const CategoryFilter = ({
               className={cn(
                 "w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all duration-150",
                 isSelected
-                  ? "bg-subtle"
-                  : "hover:bg-background opacity-60 hover:opacity-100"
+                  ? "bg-white/5"
+                  : "hover:bg-[#F7F7FB] opacity-60 hover:opacity-100"
               )}
             >
               <div
@@ -574,10 +553,10 @@ const CategoryFilter = ({
                 style={{ backgroundColor: category.color }}
               />
               <CategoryIcon size={16} style={{ color: category.color }} />
-              <span className="text-sm font-medium text-foreground flex-1 text-left">
+              <span className="text-sm font-medium text-[#0F172A] flex-1 text-left">
                 {category.name}
               </span>
-              {isSelected && <Check size={14} className="text-primary" />}
+              {isSelected && <Check size={14} className="text-[#6637F4]" />}
             </button>
           );
         })}
@@ -627,14 +606,14 @@ const EventCard = ({
       <div className="flex items-start gap-2">
         <CategoryIcon size={14} style={{ color: event.color }} className="mt-0.5 flex-shrink-0" />
         <div className="flex-1 min-w-0">
-          <p className="font-medium text-foreground text-sm truncate">{event.title}</p>
+          <p className="font-medium text-[#0F172A] text-sm truncate">{event.title}</p>
           {!event.allDay && (
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="text-xs text-[#94A3B8] mt-0.5">
               {formatTime(event.start)} - {formatTime(event.end)}
             </p>
           )}
           {event.location && (
-            <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
+            <div className="flex items-center gap-1 text-xs text-[#475569] mt-1">
               <MapPin size={10} />
               <span className="truncate">{event.location}</span>
             </div>
@@ -645,16 +624,16 @@ const EventCard = ({
         <div className="flex items-center gap-1 mt-2">
           <div className="flex -space-x-2">
             {event.attendees.slice(0, 3).map((attendee) => (
-              <Avatar key={attendee.id} className="h-5 w-5 border border-card">
+              <Avatar key={attendee.id} className="h-5 w-5 border border-white">
                 <AvatarImage src={attendee.avatar} />
-                <AvatarFallback className="text-[8px] bg-border">
+                <AvatarFallback className="text-[8px] bg-slate-200">
                   {getInitials(attendee.name)}
                 </AvatarFallback>
               </Avatar>
             ))}
           </div>
           {event.attendees.length > 3 && (
-            <span className="text-xs text-muted-foreground">+{event.attendees.length - 3}</span>
+            <span className="text-xs text-[#475569]">+{event.attendees.length - 3}</span>
           )}
         </div>
       )}
@@ -686,7 +665,7 @@ const MonthView = ({
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfMonth(year, month);
 
-  const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   const days = [];
 
@@ -729,16 +708,13 @@ const MonthView = ({
   };
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
+    <div className="calendar-reference-month">
       {/* Day Headers */}
-      <div className="grid grid-cols-7 border-b border-border">
-        {dayNames.map((day, idx) => (
+      <div className="calendar-reference-weekdays">
+        {dayNames.map((day) => (
           <div
             key={day}
-            className={cn(
-              "px-4 py-3 text-sm font-semibold text-muted-foreground text-center bg-background",
-              (idx === 0 || idx === 6) && "bg-sunken/80"
-            )}
+            className="calendar-reference-weekday"
           >
             {day}
           </div>
@@ -746,48 +722,34 @@ const MonthView = ({
       </div>
 
       {/* Calendar Grid */}
-      <div className="grid grid-cols-7">
+      <div className="calendar-reference-days">
         {days.map(({ day, isCurrentMonth, date }, index) => {
           const dayEvents = getEventsForDate(date);
           const isTodayDate = isToday(date);
-          const isPast = isPastDate(date) && !isTodayDate;
-          const isWeekend = date.getDay() === 0 || date.getDay() === 6;
 
           return (
             <div
               key={index}
               onClick={() => onDateClick(date)}
-              className={cn(
-                "group min-h-[120px] p-2 border-b border-r border-border cursor-pointer transition-all duration-150",
-                !isCurrentMonth && "bg-background/50",
-                isCurrentMonth && "hover:bg-subtle",
-                isWeekend && isCurrentMonth && "bg-subtle/50",
-                isTodayDate && "border-l-2 border-l-primary/40 bg-primary/[0.03]",
-                isPast && "opacity-60"
-              )}
+              className={cn("calendar-reference-day group", !isCurrentMonth && "other", isTodayDate && "selected")}
             >
               {/* Day Number */}
-              <div className="flex items-center justify-between mb-1">
+              <div className="calendar-reference-day-top">
                 <span
-                  className={cn(
-                    "w-7 h-7 flex items-center justify-center rounded-full text-sm font-medium transition-colors duration-150",
-                    !isCurrentMonth && "text-muted-foreground",
-                    isCurrentMonth && "text-foreground",
-                    isTodayDate && "bg-primary text-primary-foreground"
-                  )}
+                  className="calendar-reference-date"
                 >
                   {day}
                 </span>
                 <div className="flex items-center gap-1">
                   {dayEvents.length > 2 && (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-[#475569]">
                       +{dayEvents.length - 2} more
                     </span>
                   )}
                   {isCurrentMonth && onAddEvent && (
                     <button
                       onClick={(e) => { e.stopPropagation(); onAddEvent(date); }}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 w-6 h-6 rounded-md bg-primary/10 hover:bg-primary/20 flex items-center justify-center text-primary"
+                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 w-6 h-6 rounded-md bg-[#6637F4]/10 hover:bg-[#6637F4]/20 flex items-center justify-center text-[#6637F4]"
                       aria-label={`Add event on ${date.toDateString()}`}
                     >
                       <Plus size={12} />
@@ -797,14 +759,11 @@ const MonthView = ({
               </div>
 
               {/* Events */}
-              <div className="space-y-1">
+              <div className="calendar-reference-day-events">
                 {dayEvents.slice(0, 2).map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    onClick={() => onEventClick(event)}
-                    compact
-                  />
+                  <button type="button" key={event.id} className="calendar-reference-chip" style={{ backgroundColor: `${event.color}18`, color: event.color }} onClick={(clickEvent) => { clickEvent.stopPropagation(); onEventClick(event); }} title={event.title}>
+                    <Clock size={9} />{event.allDay ? "All day" : formatTime(event.start)} {event.title}
+                  </button>
                 ))}
               </div>
             </div>
@@ -862,25 +821,25 @@ const WeekView = ({
   };
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
+    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
       {/* Header */}
-      <div className="grid grid-cols-8 border-b border-border">
-        <div className="p-3 bg-background" />
+      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
+        <div className="p-3 bg-[#F7F7FB]" />
         {weekDays.map((date, index) => (
           <div
             key={index}
             className={cn(
-              "p-3 text-center border-l border-border",
-              isToday(date) && "bg-primary/5"
+              "p-3 text-center border-l border-[rgba(15,23,42,0.06)]",
+              isToday(date) && "bg-[#6637F4]/5"
             )}
           >
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-[#94A3B8]">
               {date.toLocaleDateString("en-US", { weekday: "short" })}
             </p>
             <p
               className={cn(
                 "text-lg font-semibold",
-                isToday(date) ? "text-primary" : "text-foreground"
+                isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
               )}
             >
               {date.getDate()}
@@ -890,8 +849,8 @@ const WeekView = ({
       </div>
 
       {/* All Day Events Row */}
-      <div className="grid grid-cols-8 border-b border-border">
-        <div className="p-2 bg-background text-xs text-muted-foreground text-center">
+      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
+        <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-center">
           All Day
         </div>
         {weekDays.map((date, index) => {
@@ -899,7 +858,7 @@ const WeekView = ({
           return (
             <div
               key={index}
-              className="p-1 border-l border-border min-h-[40px]"
+              className="p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[40px]"
             >
               {allDayEvents.map((event) => (
                 <div
@@ -919,8 +878,8 @@ const WeekView = ({
       {/* Time Grid */}
       <div className="max-h-[600px] overflow-y-auto">
         {hours.map((hour) => (
-          <div key={hour} className="grid grid-cols-8 border-b border-border">
-            <div className="p-2 bg-background text-xs text-muted-foreground text-right pr-3">
+          <div key={hour} className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
+            <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-right pr-3">
               {hour === 0
                 ? "12 AM"
                 : hour < 12
@@ -935,8 +894,8 @@ const WeekView = ({
                 <div
                   key={index}
                   className={cn(
-                    "p-1 border-l border-border min-h-[50px]",
-                    isToday(date) && "bg-primary/5"
+                    "p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[50px]",
+                    isToday(date) && "bg-[#6637F4]/5"
                   )}
                 >
                   {hourEvents.map((event) => (
@@ -989,25 +948,25 @@ const DayView = ({
   };
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
+    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
       {/* Header */}
-      <div className="p-4 border-b border-border bg-background">
+      <div className="p-4 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
         <div className="flex items-center justify-center gap-3">
           <span
             className={cn(
               "w-12 h-12 flex items-center justify-center rounded-md text-xl sm:text-2xl font-bold",
               isToday(currentDate)
-                ? "bg-primary text-primary-foreground"
-                : "bg-border text-foreground"
+                ? "bg-[#6637F4] text-white"
+                : "bg-slate-200 text-[#0F172A]"
             )}
           >
             {currentDate.getDate()}
           </span>
           <div>
-            <p className="font-semibold text-foreground">
+            <p className="font-semibold text-[#0F172A]">
               {currentDate.toLocaleDateString("en-US", { weekday: "long" })}
             </p>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-[#94A3B8]">
               {currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
             </p>
           </div>
@@ -1016,8 +975,8 @@ const DayView = ({
 
       {/* All Day Events */}
       {allDayEvents.length > 0 && (
-        <div className="p-3 border-b border-border bg-background/50">
-          <p className="text-xs text-muted-foreground mb-2">All Day</p>
+        <div className="p-3 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]/50">
+          <p className="text-xs text-[#94A3B8] mb-2">All Day</p>
           <div className="space-y-2">
             {allDayEvents.map((event) => (
               <EventCard
@@ -1038,9 +997,9 @@ const DayView = ({
           return (
             <div
               key={hour}
-              className="flex border-b border-border min-h-[60px]"
+              className="flex border-b border-[rgba(15,23,42,0.06)] min-h-[60px]"
             >
-              <div className="w-20 p-3 bg-background text-sm text-muted-foreground text-right flex-shrink-0">
+              <div className="w-20 p-3 bg-[#F7F7FB] text-sm text-[#94A3B8] text-right flex-shrink-0">
                 {hour === 0
                   ? "12 AM"
                   : hour < 12
@@ -1101,13 +1060,13 @@ const AgendaView = ({
   );
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden shadow-card">
+    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
       <div className="max-h-[700px] overflow-y-auto">
         {dateKeys.length === 0 ? (
           <div className="p-12 text-center">
-            <CalendarIcon size={48} className="text-muted-foreground mx-auto mb-3" />
-            <p className="text-muted-foreground font-medium">No events to display</p>
-            <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
+            <CalendarIcon size={48} className="text-[#475569] mx-auto mb-3" />
+            <p className="text-[#94A3B8] font-medium">No events to display</p>
+            <p className="text-[#475569] text-sm">Try adjusting your filters</p>
           </div>
         ) : (
           dateKeys.map((dateKey) => {
@@ -1115,12 +1074,12 @@ const AgendaView = ({
             const dayEvents = groupedEvents[dateKey];
 
             return (
-              <div key={dateKey} className="border-b border-border last:border-0">
+              <div key={dateKey} className="border-b border-[rgba(15,23,42,0.06)] last:border-0">
                 {/* Date Header */}
                 <div
                   className={cn(
-                    "sticky top-0 px-4 py-3 bg-background border-b border-border",
-                    isToday(date) && "bg-primary/10"
+                    "sticky top-0 px-4 py-3 bg-[#F7F7FB] border-b border-[rgba(15,23,42,0.06)]",
+                    isToday(date) && "bg-[#6637F4]/10"
                   )}
                 >
                   <div className="flex items-center gap-3">
@@ -1128,8 +1087,8 @@ const AgendaView = ({
                       className={cn(
                         "w-10 h-10 flex items-center justify-center rounded-md font-bold",
                         isToday(date)
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-card text-foreground border border-border"
+                          ? "bg-[#6637F4] text-white"
+                          : "bg-white text-[#0F172A] border border-[rgba(15,23,42,0.06)]"
                       )}
                     >
                       {date.getDate()}
@@ -1138,14 +1097,14 @@ const AgendaView = ({
                       <p
                         className={cn(
                           "font-semibold",
-                          isToday(date) ? "text-primary" : "text-foreground"
+                          isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
                         )}
                       >
                         {isToday(date)
                           ? "Today"
                           : date.toLocaleDateString("en-US", { weekday: "long" })}
                       </p>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-sm text-[#94A3B8]">
                         {date.toLocaleDateString("en-US", {
                           month: "long",
                           day: "numeric",
@@ -1153,7 +1112,7 @@ const AgendaView = ({
                         })}
                       </p>
                     </div>
-                    <span className="ml-auto text-sm text-muted-foreground">
+                    <span className="ml-auto text-sm text-[#475569]">
                       {dayEvents.length} event{dayEvents.length !== 1 && "s"}
                     </span>
                   </div>
@@ -1170,18 +1129,18 @@ const AgendaView = ({
                         key={event.id}
                         whileHover={{ x: 4 }}
                         onClick={() => onEventClick(event)}
-                        className="flex items-start gap-4 p-4 rounded-md hover:bg-background cursor-pointer transition-colors group"
+                        className="flex items-start gap-4 p-4 rounded-md hover:bg-[#F7F7FB] cursor-pointer transition-colors group"
                       >
                         {/* Time */}
                         <div className="w-20 flex-shrink-0 text-right">
                           {event.allDay ? (
-                            <span className="text-sm text-muted-foreground">All Day</span>
+                            <span className="text-sm text-[#475569]">All Day</span>
                           ) : (
                             <>
-                              <p className="text-sm font-medium text-foreground">
+                              <p className="text-sm font-medium text-[#0F172A]">
                                 {formatTime(event.start)}
                               </p>
-                              <p className="text-xs text-muted-foreground">
+                              <p className="text-xs text-[#475569]">
                                 {formatTime(event.end)}
                               </p>
                             </>
@@ -1198,17 +1157,17 @@ const AgendaView = ({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between">
                             <div>
-                              <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                              <h4 className="font-semibold text-[#0F172A] group-hover:text-[#6637F4] transition-colors">
                                 {event.title}
                               </h4>
                               {event.description && (
-                                <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                                <p className="text-sm text-[#94A3B8] mt-1 line-clamp-2">
                                   {event.description}
                                 </p>
                               )}
                             </div>
                             {event.priority === "high" && (
-                              <span className="px-2 py-1 bg-destructive text-destructive text-xs font-medium rounded-md">
+                              <span className="px-2 py-1 bg-red-100 text-red-600 text-xs font-medium rounded-md">
                                 High Priority
                               </span>
                             )}
@@ -1217,19 +1176,19 @@ const AgendaView = ({
                           {/* Meta */}
                           <div className="flex items-center flex-wrap gap-3 mt-3">
                             {event.location && (
-                              <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <div className="flex items-center gap-1 text-sm text-[#94A3B8]">
                                 <MapPin size={14} />
                                 <span>{event.location}</span>
                               </div>
                             )}
                             {event.meetingLink && (
-                              <div className="flex items-center gap-1 text-sm text-info">
+                              <div className="flex items-center gap-1 text-sm text-blue-500">
                                 <Video size={14} />
                                 <span>Video Call</span>
                               </div>
                             )}
                             {!event.allDay && (
-                              <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                              <div className="flex items-center gap-1 text-sm text-[#475569]">
                                 <Clock size={14} />
                                 <span>{getEventDuration(event.start, event.end)}</span>
                               </div>
@@ -1243,17 +1202,17 @@ const AgendaView = ({
                                 {event.attendees.slice(0, 5).map((attendee) => (
                                   <Avatar
                                     key={attendee.id}
-                                    className="h-6 w-6 border-2 border-card"
+                                    className="h-6 w-6 border-2 border-white"
                                   >
                                     <AvatarImage src={attendee.avatar} />
-                                    <AvatarFallback className="text-xs bg-border">
+                                    <AvatarFallback className="text-xs bg-slate-200">
                                       {getInitials(attendee.name)}
                                     </AvatarFallback>
                                   </Avatar>
                                 ))}
                               </div>
                               {event.attendees.length > 5 && (
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-xs text-[#475569]">
                                   +{event.attendees.length - 5} more
                                 </span>
                               )}
@@ -1280,6 +1239,41 @@ const AgendaView = ({
     </div>
   );
 };
+
+// ============================================
+// EVENT FORM DIALOG
+// ============================================
+
+type MeetingTabId = "meeting" | "event" | "task" | "reminder";
+
+const meetingTabs: { id: MeetingTabId; label: string; icon: LucideIcon }[] = [
+  { id: "meeting", label: "Meeting", icon: Video },
+  { id: "event", label: "Event", icon: CalendarDays },
+  { id: "task", label: "Task", icon: CheckCircle2 },
+  { id: "reminder", label: "Reminder", icon: Bell },
+];
+
+const timeSlotOptions = Array.from({ length: 30 }, (_, index) => {
+  const minutes = 6 * 60 + index * 30; // 06:00 – 20:30 in 30-minute slots
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+});
+
+const formatSlotLabel = (value: string) => {
+  const [hours, minutes] = value.split(":").map(Number);
+  return new Date(2020, 0, 1, hours, minutes).toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
+const meetingTemplates = [
+  { id: "standup", label: "Team Standup", tab: "meeting" as MeetingTabId, title: "Team Standup", duration: 15 },
+  { id: "client-review", label: "Client Proposal Review", tab: "meeting" as MeetingTabId, title: "Client Proposal Review", duration: 60 },
+  { id: "kickoff", label: "Project Kickoff", tab: "meeting" as MeetingTabId, title: "Project Kickoff", duration: 90 },
+  { id: "inspection", label: "Site Inspection", tab: "event" as MeetingTabId, title: "Site Inspection", duration: 60 },
+  { id: "planning", label: "Weekly Planning", tab: "event" as MeetingTabId, title: "Weekly Planning", duration: 60 },
+];
 
 // ============================================
 // EVENT FORM DIALOG
@@ -2100,55 +2094,55 @@ const EventDetailsDialog = ({
 const CalendarSkeleton = () => (
   <div className="animate-pulse space-y-5">
     {/* AI Bar Skeleton */}
-    <div className="bg-card rounded-card border border-border p-5">
-      <div className="h-4 w-40 bg-border rounded mb-4" />
+    <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-5">
+      <div className="h-4 w-40 bg-gray-200 rounded mb-4" />
       <div className="grid grid-cols-6 gap-4">
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="space-y-2">
-            <div className="h-3 w-16 bg-sunken rounded" />
-            <div className="h-6 w-10 bg-border rounded" />
+            <div className="h-3 w-16 bg-gray-100 rounded" />
+            <div className="h-6 w-10 bg-gray-200 rounded" />
           </div>
         ))}
       </div>
     </div>
     {/* Grid Skeleton */}
     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      <div className="lg:col-span-3 bg-card rounded-card border border-border overflow-hidden shadow-card">
+      <div className="lg:col-span-3 bg-white rounded-lg border border-[rgba(15,23,42,0.06)] overflow-hidden">
         {/* Day headers */}
-        <div className="grid grid-cols-7 border-b border-border bg-background">
+        <div className="grid grid-cols-7 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
           {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-4 py-3 flex justify-center"><div className="h-4 w-16 bg-border rounded" /></div>
+            <div key={i} className="px-4 py-3 flex justify-center"><div className="h-4 w-16 bg-gray-200 rounded" /></div>
           ))}
         </div>
         {/* Calendar cells */}
         <div className="grid grid-cols-7">
           {Array.from({ length: 35 }).map((_, i) => (
-            <div key={i} className="min-h-[100px] p-3 border-b border-r border-border">
-              <div className="h-5 w-5 bg-border rounded-full mb-2" />
-              {i % 4 === 0 && <div className="h-3 w-full bg-sunken rounded mb-1" />}
-              {i % 7 === 2 && <div className="h-3 w-3/4 bg-sunken rounded" />}
+            <div key={i} className="min-h-[100px] p-3 border-b border-r border-[rgba(15,23,42,0.06)]">
+              <div className="h-5 w-5 bg-gray-200 rounded-full mb-2" />
+              {i % 4 === 0 && <div className="h-3 w-full bg-gray-100 rounded mb-1" />}
+              {i % 7 === 2 && <div className="h-3 w-3/4 bg-gray-100 rounded" />}
             </div>
           ))}
         </div>
       </div>
       {/* Sidebar skeleton */}
       <div className="space-y-5">
-        <div className="bg-card rounded-card border border-border p-4 shadow-card">
-          <div className="h-4 w-20 bg-border rounded mb-3" />
+        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
+          <div className="h-4 w-20 bg-gray-200 rounded mb-3" />
           <div className="grid grid-cols-2 gap-2.5">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="p-3 bg-subtle rounded-lg">
-                <div className="h-6 w-8 bg-border rounded mx-auto mb-1" />
-                <div className="h-3 w-12 bg-sunken rounded mx-auto" />
+              <div key={i} className="p-3 bg-gray-50 rounded-lg">
+                <div className="h-6 w-8 bg-gray-200 rounded mx-auto mb-1" />
+                <div className="h-3 w-12 bg-gray-100 rounded mx-auto" />
               </div>
             ))}
           </div>
         </div>
-        <div className="bg-card rounded-card border border-border p-4 shadow-card">
-          <div className="h-4 w-32 bg-border rounded mb-3" />
+        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
+          <div className="h-4 w-32 bg-gray-200 rounded mb-3" />
           <div className="grid grid-cols-7 gap-1">
             {Array.from({ length: 35 }).map((_, i) => (
-              <div key={i} className="h-8 w-8 bg-subtle rounded-full" />
+              <div key={i} className="h-8 w-8 bg-gray-50 rounded-full" />
             ))}
           </div>
         </div>
@@ -2178,22 +2172,40 @@ const CalendarPage = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"month" | "week" | "day" | "agenda">("month");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<Set<string>>(
     new Set(eventCategories.map((c) => c.id))
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("all");
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<string[]>([]);
 
   // Dialog states
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   const [currentEvent, setCurrentEvent] = useState<CalendarEvent | null>(null);
-  const fetchRequestIdRef = React.useRef(0);
+  const [newEventCategory, setNewEventCategory] = useState("work");
+  const fetchRequestIdRef = useRef(0);
+
+  const openNewEvent = useCallback((category = "work") => {
+    if (!canCreate) return;
+    setCurrentEvent(null);
+    setNewEventCategory(category);
+    setIsFormOpen(true);
+  }, [canCreate]);
+
+  useEffect(() => {
+    const onCreate = (action: Event) => openNewEvent((action as CustomEvent<string>).detail || "work");
+    const onPriority = (action: Event) => setPriorityFilter((action as CustomEvent<string>).detail || "all");
+    window.addEventListener("zodo:calendar-create", onCreate);
+    window.addEventListener("zodo:calendar-priority", onPriority);
+    return () => { window.removeEventListener("zodo:calendar-create", onCreate); window.removeEventListener("zodo:calendar-priority", onPriority); };
+  }, [openNewEvent]);
 
   // Helper: map API response to frontend CalendarEvent type
-  const mapApiEvent = React.useCallback((e: any): CalendarEvent => ({
+  const mapApiEvent = useCallback((e: any): CalendarEvent => ({
     id: e.id,
     title: e.title,
     description: e.description || '',
@@ -2202,7 +2214,7 @@ const CalendarPage = () => {
     allDay: e.isAllDay || false,
     type: fromBackendEventType(e.eventType, e.category),
     category: e.category || 'work',
-    color: e.color || 'hsl(var(--info))',
+    color: e.color || '#3B82F6',
     location: e.location || undefined,
     meetingLink: e.meetingLink || undefined,
     attending: e.attending || "Yes",
@@ -2227,7 +2239,7 @@ const CalendarPage = () => {
   }), []);
 
   // Fetch events from calendar API
-  const fetchCalendarEvents = React.useCallback(async () => {
+  const fetchCalendarEvents = useCallback(async () => {
     const requestId = ++fetchRequestIdRef.current;
     try {
       setIsLoading(true);
@@ -2365,13 +2377,6 @@ const CalendarPage = () => {
     setIsDetailsOpen(true);
   };
 
-  const openCreateEvent = (date: Date = selectedDate) => {
-    if (!canCreate) return;
-    setSelectedDate(date);
-    setCurrentEvent(null);
-    setIsFormOpen(true);
-  };
-
   const openEditEvent = () => {
     if (!canUpdate || !currentEvent) return;
     setIsDetailsOpen(false);
@@ -2394,7 +2399,7 @@ const CalendarPage = () => {
         isAllDay: data.allDay || false,
         eventType: isMeetingsPage ? "MEETING" : toBackendEventType(data),
         category: data.category || 'work',
-        color: data.color || 'hsl(var(--info))',
+        color: data.color || '#3B82F6',
         location: data.location || null,
         meetingLink: data.meetingLink || null,
         priority: (data.priority || 'medium').toUpperCase(),
@@ -2485,6 +2490,7 @@ const CalendarPage = () => {
 
   // Filter events by search
   const filteredEvents = events.filter((event) => {
+    if (priorityFilter !== "all" && event.priority !== priorityFilter) return false;
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
     return event.title.toLowerCase().includes(query) || event.description?.toLowerCase().includes(query) || event.location?.toLowerCase().includes(query);
@@ -2507,6 +2513,20 @@ const CalendarPage = () => {
   const meetingCount = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").length;
   const totalMeetingHours = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").reduce((sum, e) => sum + (e.end.getTime() - e.start.getTime()) / 3600000, 0);
   const focusHours = Math.max(0, 8 - totalMeetingHours);
+  const activeEvents = events.filter((event) => event.status !== "cancelled");
+  const previousWeekStart = new Date(weekStart);
+  previousWeekStart.setDate(previousWeekStart.getDate() - 7);
+  const previousWeekCount = activeEvents.filter((event) => event.start >= previousWeekStart && event.start < weekStart).length;
+  const weeklyChange = previousWeekCount === 0 ? null : Math.round(((thisWeekCount - previousWeekCount) / previousWeekCount) * 100);
+  const weeklyActivity = Array.from({ length: 7 }, (_, day) => thisWeekEvents.filter((event) => event.start.getDay() === day).length);
+  const eventTypes = [
+    { label: "Meetings", color: "#6c5ce7", count: activeEvents.filter((event) => event.type === "meeting" || event.category === "meeting").length },
+    { label: "Tasks", color: "#ff9f43", count: activeEvents.filter((event) => event.type === "task" && event.category !== "meeting").length },
+    { label: "Calls", color: "#ea5455", count: activeEvents.filter((event) => event.category === "call" && event.type !== "meeting").length },
+  ];
+  eventTypes.push({ label: "Others", color: "#0ea5e9", count: Math.max(0, activeEvents.length - eventTypes.reduce((sum, item) => sum + item.count, 0)) });
+  const productivityScore = Math.round((focusHours / 8) * 100);
+  const weeklyLine = weeklyActivity.map((count, day) => `${day * 50},${65 - (count / Math.max(1, ...weeklyActivity)) * 48}`).join(" ");
 
   // Detect back-to-back meetings (within 15 min gap)
   const sortedTodayMeetings = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").sort((a, b) => a.start.getTime() - b.start.getTime());
@@ -2548,111 +2568,47 @@ const CalendarPage = () => {
   if (pendingRsvpCount > 2) aiSuggestions.push({ icon: Users, text: `${pendingRsvpCount} events need RSVPs. Send reminders.`, action: "Remind" });
   if (thisWeekCount === 0) aiSuggestions.push({ icon: CalendarDays, text: "Empty week ahead. Schedule planning sessions.", action: "Plan" });
   if (aiSuggestions.length === 0) aiSuggestions.push({ icon: CheckCircle2, text: "Schedule looks balanced. No action needed.", action: "" });
+  const visibleSuggestions = aiSuggestions.filter((suggestion) => !dismissedSuggestions.includes(suggestion.text));
 
   return (
-    <div className="min-h-full">
+    <div className="calendar-reference-page min-h-screen bg-[#F7F7FB]">
 
       <main className="flex-1">
-        {/* Header */}
-        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-          <div>
-            <div className="crm-toolbar-row">
-              <CrmPageHeaderMeta
-                page={isMeetingsPage ? "/meetings" : "/calendar"}
-                description={`${getPeriodTitle()} · ${isMeetingsPage ? "Plan, run, and review customer meetings with full activity context." : "Schedule meetings, calls, and follow-ups across your team in one calendar."}`}
-              />
-              <div className="crm-toolbar-actions">
-                <div className="crm-toolbar-actions gap-2">
-                  <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button" onClick={navigatePrevious}><ChevronLeft size={18} /></Button>
-                  <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button" onClick={navigateNext}><ChevronRight size={18} /></Button>
-                  <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary" onClick={goToToday}>Today</Button>
-                </div>
-                <div className="crm-toolbar-segment">
-                  {(["month", "week", "day", "agenda"] as const).map((mode) => {
-                    const icons = { month: LayoutGrid, week: Columns, day: CalendarIcon, agenda: List };
-                    const Icon = icons[mode];
-                    return (
-                      <button
-                        key={mode}
-                        onClick={() => setViewMode(mode)}
-                        data-active={viewMode === mode}
-                        className="crm-toolbar-segment-button"
-                      >
-                        <Icon size={14} />
-                        <span className="capitalize">{mode}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="crm-toolbar-search w-full sm:w-56 lg:w-64">
-                  <Search size={16} className="crm-toolbar-search-icon z-10" />
-                  <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={`Search ${entityLabel.toLowerCase()}s...`} className="crm-toolbar-search-input" />
-                </div>
-                {canCreate && (
-                  <Button className="crm-toolbar-button crm-toolbar-button-primary" onClick={() => openCreateEvent()}>
-                    <Plus size={18} />Add {entityLabel}
-                  </Button>
-                )}
-              </div>
+        <div className="calendar-reference-content page-enter">
+          <div className="calendar-reference-toolbar">
+            <div className="calendar-reference-nav">
+              <button type="button" aria-label="Previous period" onClick={navigatePrevious}><ChevronLeft size={16} /></button>
+              <button type="button" aria-label="Next period" onClick={navigateNext}><ChevronRight size={16} /></button>
+              <button type="button" onClick={goToToday}>Today</button>
+              <h1>{getPeriodTitle()}</h1>
+            </div>
+            <div className="calendar-reference-views">
+              {(["month", "week", "day", "agenda"] as const).map((mode) => {
+                const icons = { month: Columns, week: CalendarIcon, day: Clock, agenda: List };
+                const Icon = icons[mode];
+                return <button key={mode} type="button" onClick={() => setViewMode(mode)} className={viewMode === mode ? "active" : ""}><Icon size={14} /><span>{mode.charAt(0).toUpperCase() + mode.slice(1)}</span></button>;
+              })}
+              <button type="button" aria-label="Calendar filters and settings" className="calendar-reference-settings" onClick={() => setSettingsOpen(true)}><SlidersHorizontal size={16} /></button>
             </div>
           </div>
-        </header>
 
-        <div className="p-6 space-y-5 page-enter">
-
-          {/* ===== AI SCHEDULING INTELLIGENCE BAR ===== */}
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card rounded-lg border-l-[3px] border-l-primary overflow-hidden shadow-card">
-            <div className="flex items-center justify-between px-5 pt-3.5 pb-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-md bg-primary/8 flex items-center justify-center"><Sparkles size={14} className="text-primary" /></div>
-                <span className="text-xs font-semibold text-foreground">AI Schedule Intelligence</span>
-                <span className="ai-tag">AI</span>
-              </div>
-              <span className="text-[10px] text-muted-foreground">Updated just now</span>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 divide-x divide-border">
-              <div className="px-4 py-3 border-l-[3px] border-l-info cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><CalendarDays size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Today</span></div>
-                <span className="text-lg font-bold text-foreground" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</span>
-                <span className="text-[10px] text-muted-foreground ml-1">events</span>
-              </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-primary cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Users size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Meetings</span></div>
-                <span className="text-lg font-bold text-primary" style={{ fontVariantNumeric: 'tabular-nums' }}>{meetingCount}</span>
-                <span className="text-[10px] text-muted-foreground ml-1">({totalMeetingHours.toFixed(1)}h)</span>
-              </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-success cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Target size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Focus Time</span></div>
-                <span className={cn("text-lg font-bold", focusHours >= 3 ? "text-success" : focusHours >= 1 ? "text-warning" : "text-destructive")} style={{ fontVariantNumeric: 'tabular-nums' }}>{focusHours.toFixed(1)}h</span>
-                <span className="text-[10px] text-muted-foreground ml-1">available</span>
-                <div className="mt-1.5 w-full h-1.5 bg-sunken rounded-full overflow-hidden"><div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (focusHours / 8) * 100)}%`, backgroundColor: focusHours >= 3 ? 'hsl(var(--success))' : focusHours >= 1 ? 'hsl(var(--warning))' : 'hsl(var(--destructive))' }} /></div>
-              </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-warning cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><CalendarRange size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">This Week</span></div>
-                <span className="text-lg font-bold text-foreground" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</span>
-                <span className="text-[10px] text-muted-foreground ml-1">events</span>
-              </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-destructive cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><AlertCircle size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">High Priority</span></div>
-                <span className={cn("text-lg font-bold", highPriorityCount > 0 ? "text-destructive" : "text-success")} style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</span>
-                <span className="text-[10px] text-muted-foreground ml-1">upcoming</span>
-              </div>
-              <div className="px-4 py-3 border-l-[3px] border-l-primary cursor-pointer hover:bg-background transition-all duration-150 rounded-r-md">
-                <div className="flex items-center gap-1 mb-1"><Clock size={11} className="text-muted-foreground" /><span className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">Next Free</span></div>
-                <span className="text-sm font-bold text-primary">{getNextFreeSlot()}</span>
-              </div>
-            </div>
-          </motion.div>
+          <section className="calendar-reference-stats" aria-label="Calendar statistics">
+            <article className="calendar-reference-stat"><div><span>Total Events</span><strong>{todayCount}</strong><small>Today</small></div><span className="calendar-reference-stat-icon purple"><CalendarIcon size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><rect x="10" y="8" width="40" height="36" rx="6" fill="#f3f0ff" /><rect x="18" y="4" width="6" height="8" rx="2" fill="#c4b5fd" /><rect x="36" y="4" width="6" height="8" rx="2" fill="#c4b5fd" /><line x1="10" y1="18" x2="50" y2="18" stroke="#c4b5fd" strokeWidth="2" /><circle cx="44" cy="38" r="8" fill="#6c5ce7" /><text x="44" y="41" fontSize="8" fill="#fff" fontWeight="700" textAnchor="middle">+</text></svg></article>
+            <article className="calendar-reference-stat"><div><span>Meetings</span><strong>{meetingCount}</strong><small>{totalMeetingHours.toFixed(1)}h Today</small></div><span className="calendar-reference-stat-icon green"><Users size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><circle cx="22" cy="22" r="10" fill="#e8f8ef" /><circle cx="38" cy="22" r="10" fill="#e8f8ef" /><circle cx="30" cy="34" r="10" fill="#e8f8ef" /></svg></article>
+            <article className="calendar-reference-stat"><div><span>Focus Time</span><strong>{focusHours.toFixed(1)}h</strong><small>Available</small></div><span className="calendar-reference-stat-ring" style={{ background: `conic-gradient(#28c76f ${(focusHours / 8) * 100}%, #e8f8ef 0)` }}><b>{Math.round((focusHours / 8) * 100)}%</b></span></article>
+            <article className="calendar-reference-stat"><div><span>This Week</span><strong>{thisWeekCount}</strong><small>Events</small></div><span className="calendar-reference-stat-icon orange"><ChartNoAxesColumn size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><rect x="8" y="30" width="8" height="14" rx="2" fill="#fff8eb" /><rect x="20" y="18" width="8" height="26" rx="2" fill="#fff8eb" /><rect x="32" y="24" width="8" height="20" rx="2" fill="#fff8eb" /><rect x="44" y="12" width="8" height="32" rx="2" fill="#ff9f43" /></svg></article>
+            <article className="calendar-reference-stat"><div><span>Next Free Slot</span><strong className="calendar-reference-free-slot">{getNextFreeSlot().replace(/^Tomorrow /, "")}</strong><small>{getNextFreeSlot().startsWith("Tomorrow") ? "Tomorrow" : "Today"}</small></div><span className="calendar-reference-stat-icon purple"><Clock size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><circle cx="30" cy="26" r="16" fill="#f3f0ff" /><path d="M30 14 L30 26 L40 32" stroke="#6c5ce7" strokeWidth="3" fill="none" strokeLinecap="round" /></svg></article>
+          </section>
 
           {/* ===== SMART ALERTS ===== */}
           {visibleAlerts.length > 0 && (
             <div className="space-y-2">
               {visibleAlerts.map((alert) => (
-                <motion.div key={alert.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className={cn("flex items-center gap-3 px-4 py-2 rounded-lg border", alert.type === "danger" ? "bg-destructive/5 border-destructive/15" : alert.type === "warning" ? "bg-warning/5 border-warning/15" : "bg-primary/5 border-primary/15")}>
-                  <AlertCircle size={14} className={alert.type === "danger" ? "text-destructive" : alert.type === "warning" ? "text-warning" : "text-primary"} />
-                  <span className="text-xs font-semibold text-foreground">{alert.title}</span>
-                  <span className="text-xs text-muted-foreground flex-1">{alert.message}</span>
-                  <button onClick={() => setDismissedAlerts((p) => [...p, alert.id])} className="text-muted-foreground hover:text-muted-foreground"><X size={14} /></button>
+                <motion.div key={alert.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className={cn("flex items-center gap-3 px-4 py-2 rounded-lg border", alert.type === "danger" ? "bg-[#FF2E2D]/5 border-[#FF2E2D]/15" : alert.type === "warning" ? "bg-[#D97706]/5 border-[#D97706]/15" : "bg-[#6637F4]/5 border-[#6637F4]/15")}>
+                  <AlertCircle size={14} className={alert.type === "danger" ? "text-[#FF2E2D]" : alert.type === "warning" ? "text-[#D97706]" : "text-[#6637F4]"} />
+                  <span className="text-xs font-semibold text-[#0F172A]">{alert.title}</span>
+                  <span className="text-xs text-[#475569] flex-1">{alert.message}</span>
+                  <button onClick={() => setDismissedAlerts((p) => [...p, alert.id])} className="text-[#94A3B8] hover:text-[#475569]"><X size={14} /></button>
                 </motion.div>
               ))}
             </div>
@@ -2662,13 +2618,38 @@ const CalendarPage = () => {
           {isLoading ? (
             <CalendarSkeleton />
           ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 lg:gap-6">
+            <div className="calendar-reference-body">
+              <aside className="calendar-reference-left" aria-label="Schedule context">
+                <section className="calendar-reference-insight">
+                  <div><strong><Sparkles size={15} /> AI Schedule Intelligence</strong><span>AI</span></div>
+                  <p>{visibleAlerts.length > 0 ? visibleAlerts[0].message : "Your schedule looks balanced today."}</p>
+                  <div className="calendar-reference-ai-art" aria-hidden="true"><svg viewBox="0 0 100 90">
+                    <rect x="30" y="20" width="40" height="54" rx="12" fill="#fff" stroke="#a78bfa" strokeWidth="2" />
+                    <circle cx="50" cy="40" r="10" fill="#f3f0ff" stroke="#6c5ce7" strokeWidth="2" />
+                    <circle cx="46" cy="38" r="2" fill="#6c5ce7" /><circle cx="54" cy="38" r="2" fill="#6c5ce7" />
+                    <path d="M46 46 Q50 50 54 46" stroke="#6c5ce7" strokeWidth="2" fill="none" strokeLinecap="round" />
+                    <rect x="38" y="56" width="24" height="4" rx="2" fill="#a78bfa" />
+                    <rect x="38" y="64" width="16" height="4" rx="2" fill="#c4b5fd" />
+                    <path d="M20 55 Q16 45 22 38" stroke="#c4b5fd" strokeWidth="3" fill="none" strokeLinecap="round" />
+                    <circle cx="18" cy="36" r="4" fill="#a78bfa" />
+                    <path d="M80 55 Q84 45 78 38" stroke="#c4b5fd" strokeWidth="3" fill="none" strokeLinecap="round" />
+                    <circle cx="82" cy="36" r="4" fill="#a78bfa" />
+                  </svg></div>
+                </section>
+                <UpcomingEvents events={filteredEvents} onEventClick={handleEventClick} onAddEvent={() => openNewEvent()} onViewAll={() => setViewMode("agenda")} entityLabel={entityLabel} />
+                <section className="calendar-reference-focus">
+                  <h3>Focus Time</h3>
+                  <div className="calendar-reference-focus-row"><span className="calendar-reference-focus-ring" style={{ background: `conic-gradient(#28c76f ${(focusHours / 8) * 100}%, #e8f8ef 0)` }}><b>{Math.round((focusHours / 8) * 100)}%</b></span><div><span>{focusHours.toFixed(1)}h <em>/ 8h</em></span><small>Available today</small></div></div>
+                  <div className="calendar-reference-focus-track"><span style={{ width: `${Math.min(100, (focusHours / 8) * 100)}%` }} /></div>
+                  <p className="calendar-reference-focus-quote">“Focus on progress, not perfection.”</p>
+                </section>
+              </aside>
               {/* Main Calendar View */}
-              <div className="col-span-full xl:col-span-3 overflow-x-auto">
+              <div className="calendar-reference-main overflow-x-auto">
                 <AnimatePresence mode="wait">
                   {viewMode === "month" && (
                     <motion.div key="month" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <MonthView currentDate={currentDate} events={filteredEvents} onDateClick={handleDateClick} onEventClick={handleEventClick} onAddEvent={canCreate ? openCreateEvent : undefined} selectedCategories={selectedCategories} />
+                      <MonthView currentDate={currentDate} events={filteredEvents} onDateClick={handleDateClick} onEventClick={handleEventClick} onAddEvent={(date) => { setSelectedDate(date); openNewEvent(); }} selectedCategories={selectedCategories} />
                     </motion.div>
                   )}
                   {viewMode === "week" && (
@@ -2689,120 +2670,84 @@ const CalendarPage = () => {
                 </AnimatePresence>
               </div>
 
-              {/* Sidebar Toggle Button (visible below xl) */}
-              <div className="xl:hidden fixed bottom-6 right-6 z-40">
-                <button
-                  onClick={() => setSidebarOpen(!sidebarOpen)}
-                  className="w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active flex items-center justify-center transition-all duration-200 hover:scale-105"
-                  aria-label="Toggle sidebar"
-                >
-                  <PanelRight size={20} />
-                </button>
-              </div>
+              <aside className="calendar-reference-right" aria-label="Calendar overview and suggestions">
+                <section className="calendar-reference-widget calendar-reference-summary">
+                  <div className="calendar-reference-widget-head"><h3>Overview</h3><button type="button" onClick={fetchCalendarEvents} aria-label="Refresh calendar overview"><RefreshCw size={13} /></button></div>
+                  <div className="calendar-reference-overview-grid">
+                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon purple"><CalendarIcon size={15} /></span><span><strong>{todayCount}</strong><small>Today</small></span></div>
+                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon purple"><ChartNoAxesColumn size={15} /></span><span><strong>{thisWeekCount}</strong><small>This Week</small></span></div>
+                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon orange"><Clock size={15} /></span><span><strong>{upcomingCount}</strong><small>Upcoming</small></span></div>
+                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon red"><Flag size={15} /></span><span><strong>{highPriorityCount}</strong><small>High Priority</small></span></div>
+                  </div>
+                </section>
 
-              {/* Sidebar Overlay (below xl) */}
-              <AnimatePresence>
-                {sidebarOpen && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="xl:hidden fixed inset-0 bg-foreground/30 z-40"
-                    onClick={() => setSidebarOpen(false)}
-                  />
+                {visibleSuggestions[0] && (
+                  <section className="calendar-reference-widget calendar-reference-suggestion">
+                    <div className="calendar-reference-widget-head">
+                      <h3><Sparkles size={14} /> AI Suggestions</h3>
+                      <span className="calendar-reference-suggestion-badge">AI</span>
+                      <button type="button" aria-label="Dismiss suggestion" onClick={() => setDismissedSuggestions((current) => [...current, visibleSuggestions[0].text])}><X size={13} /></button>
+                    </div>
+                    <p><CalendarIcon size={15} /> {visibleSuggestions[0].text}</p>
+                    <div className="calendar-reference-suggestion-actions">
+                      <button type="button" onClick={() => openNewEvent()}>Add Event</button>
+                      <button type="button" onClick={() => { setViewMode("agenda"); }}>View Agenda</button>
+                    </div>
+                  </section>
                 )}
-              </AnimatePresence>
 
-              {/* Right Sidebar */}
-              <div className={cn(
-                "col-span-full xl:col-span-1 space-y-5",
-                "max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:w-80 max-xl:z-50 max-xl:bg-background max-xl:p-5 max-xl:overflow-y-auto max-xl:shadow-panel",
-                "max-xl:transition-transform max-xl:duration-300 max-xl:ease-in-out",
-                sidebarOpen ? "max-xl:translate-x-0" : "max-xl:translate-x-full"
-              )}>
+                <button type="button" className="calendar-reference-quick-add" onClick={() => openNewEvent()}>
+                  <span><strong>Quick Add Event</strong><small>Create a new event in seconds</small><span><Plus size={14} /> Add Event</span></span>
+                  <svg viewBox="0 0 90 90" aria-hidden="true">
+                    <rect x="20" y="18" width="56" height="56" rx="10" fill="#f3f0ff" stroke="#c4b5fd" strokeWidth="2" />
+                    <rect x="28" y="12" width="8" height="12" rx="3" fill="#a78bfa" /><rect x="60" y="12" width="8" height="12" rx="3" fill="#a78bfa" />
+                    <line x1="20" y1="32" x2="76" y2="32" stroke="#c4b5fd" strokeWidth="2" />
+                    <circle cx="72" cy="68" r="14" fill="#6c5ce7" />
+                    <line x1="72" y1="62" x2="72" y2="74" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+                    <line x1="66" y1="68" x2="78" y2="68" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                </button>
 
-                {/* Close button (mobile sidebar) */}
-                <div className="xl:hidden flex items-center justify-between mb-2">
-                  <h3 className="font-semibold text-foreground">Sidebar</h3>
-                  <button onClick={() => setSidebarOpen(false)} className="p-1.5 rounded-lg hover:bg-border transition-colors"><X size={18} /></button>
-                </div>
-
-                {/* Quick Stats - Enhanced */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="bg-card rounded-card border border-border p-4 shadow-card">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="font-semibold text-sm text-foreground">Overview</h3>
-                    <button onClick={fetchCalendarEvents} className="p-1 rounded hover:bg-subtle text-muted-foreground hover:text-muted-foreground transition-colors"><RefreshCw size={13} /></button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="p-3 bg-info/8 rounded-lg text-center border-l-4 border-l-info hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-info cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{todayCount}</p>
-                      <p className="text-[10px] text-muted-foreground font-medium">Today</p>
-                    </div>
-                    <div className="p-3 bg-primary/8 rounded-lg text-center border-l-4 border-l-primary hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-primary cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{thisWeekCount}</p>
-                      <p className="text-[10px] text-muted-foreground font-medium">This Week</p>
-                    </div>
-                    <div className="p-3 bg-warning/8 rounded-lg text-center border-l-4 border-l-warning hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-warning cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{upcomingCount}</p>
-                      <p className="text-[10px] text-muted-foreground font-medium">Upcoming</p>
-                    </div>
-                    <div className="p-3 bg-destructive/8 rounded-lg text-center border-l-4 border-l-destructive hover:shadow-md hover:scale-[1.02] transition-all duration-150 cursor-pointer">
-                      <p className="text-xl font-bold text-destructive cursor-pointer hover:underline" style={{ fontVariantNumeric: 'tabular-nums' }}>{highPriorityCount}</p>
-                      <p className="text-[10px] text-muted-foreground font-medium">High Priority</p>
-                    </div>
-                  </div>
-                </motion.div>
-
-                {/* AI Scheduling Suggestions */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="bg-card rounded-card border border-border overflow-hidden shadow-card">
-                  <div className="px-4 py-3 border-b border-border">
-                    <div className="flex items-center gap-2"><Sparkles size={13} className="text-primary" /><span className="text-xs font-semibold text-foreground">AI Suggestions</span><span className="ai-tag">AI</span></div>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {aiSuggestions.slice(0, 3).map((suggestion, i) => (
-                      <div key={i} className="px-4 py-2.5 flex items-start gap-2.5 hover:bg-background transition-all duration-150 border-l-[3px] border-l-primary">
-                        <suggestion.icon size={13} className="text-primary mt-0.5 flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[11px] text-muted-foreground leading-relaxed">{suggestion.text}</p>
-                          {suggestion.action && canCreate && (
-                            <div className="flex items-center gap-2 mt-1.5">
-                              <button onClick={() => { openCreateEvent(); toast({ title: "Accepted", description: suggestion.text }); }} className="text-[10px] font-medium text-primary-foreground bg-primary hover:bg-brand-active px-2.5 py-1 rounded-md transition-colors duration-150">Accept</button>
-                              <button onClick={() => { toast({ title: "Reschedule", description: "Opening reschedule options..." }); }} className="text-[10px] font-medium text-muted-foreground hover:text-foreground bg-sunken hover:bg-border px-2.5 py-1 rounded-md transition-colors duration-150">Reschedule</button>
-                            </div>
-                          )}
-                        </div>
-                        <button className="text-muted-foreground hover:text-muted-foreground transition-colors duration-150 mt-0.5 flex-shrink-0" aria-label="Dismiss suggestion"><X size={12} /></button>
-                      </div>
-                    ))}
-                  </div>
-                  {aiSuggestions.length > 3 && (
-                    <div className="px-4 py-2.5 border-t border-border">
-                      <button className="text-[11px] font-medium text-primary hover:underline">See {aiSuggestions.length - 3} more suggestions →</button>
-                    </div>
-                  )}
-                </motion.div>
-
-                {/* Mini Calendar */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
-                  <MiniCalendar selectedDate={selectedDate} onDateSelect={(date) => { setSelectedDate(date); setCurrentDate(date); }} events={events} />
-                </motion.div>
-
-                {/* Upcoming Events */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                  <UpcomingEvents events={filteredEvents} onEventClick={handleEventClick} onCreateEvent={canCreate ? () => openCreateEvent() : undefined} entityLabel={entityLabel} />
-                </motion.div>
-
-                {/* Category Filter */}
-                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-                  <CategoryFilter selectedCategories={selectedCategories} onToggleCategory={toggleCategory} />
-                </motion.div>
-              </div>
+              </aside>
             </div>
           )}
+          <section className="calendar-reference-analytics" aria-label="Calendar analytics">
+            <article className="calendar-reference-analytics-card">
+              <div className="calendar-reference-analytics-head"><h3>Weekly Activity</h3>{weeklyChange !== null && <span>{weeklyChange >= 0 ? "+" : ""}{weeklyChange}% <small>vs last week</small></span>}</div>
+              <div className="calendar-reference-line-chart"><svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Events by day this week">
+                <defs><linearGradient id="calendarActivityFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6c5ce7" stopOpacity=".2" /><stop offset="100%" stopColor="#6c5ce7" stopOpacity="0" /></linearGradient></defs>
+                <polygon points={`0,80 ${weeklyLine} 300,80`} fill="url(#calendarActivityFill)" /><polyline points={weeklyLine} fill="none" stroke="#6c5ce7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg></div>
+            </article>
+            <article className="calendar-reference-analytics-card">
+              <div className="calendar-reference-analytics-head"><h3>Events By Type</h3></div>
+              <div className="calendar-reference-donut" style={{ background: activeEvents.length ? `conic-gradient(${eventTypes.map((item, index) => `${item.color} ${eventTypes.slice(0, index).reduce((sum, value) => sum + value.count, 0) / activeEvents.length * 100}% ${(eventTypes.slice(0, index).reduce((sum, value) => sum + value.count, 0) + item.count) / activeEvents.length * 100}%`).join(", ")})` : "#f0f0f5" }}><div><strong>{activeEvents.length}</strong><small>Total</small></div></div>
+              <ul className="calendar-reference-legend">{eventTypes.map((item) => <li key={item.label}><i style={{ background: item.color }} />{item.label}<b>{item.count} ({activeEvents.length ? Math.round(item.count / activeEvents.length * 100) : 0}%)</b></li>)}</ul>
+            </article>
+            <article className="calendar-reference-analytics-card">
+              <div className="calendar-reference-analytics-head"><h3>Productivity Score</h3></div>
+              <div className="calendar-reference-score"><div className="calendar-reference-score-ring" style={{ background: `conic-gradient(#6c5ce7 ${productivityScore}%, #f0f0f5 0)` }}><div><strong>{productivityScore}</strong><small>{productivityScore >= 70 ? "Balanced" : "Busy"}</small></div></div><p>Focus time available today</p></div>
+            </article>
+            <article className="calendar-reference-analytics-card">
+              <div className="calendar-reference-analytics-head"><h3>Time Distribution</h3></div>
+              <div className="calendar-reference-donut" style={{ background: `conic-gradient(#28c76f ${productivityScore}%, #6c5ce7 0)` }}><div><strong>{focusHours.toFixed(1)}h</strong><small>Available</small></div></div>
+              <ul className="calendar-reference-legend"><li><i style={{ background: "#28c76f" }} />Focus Time<b>{focusHours.toFixed(1)}h ({productivityScore}%)</b></li><li><i style={{ background: "#6c5ce7" }} />Meetings<b>{totalMeetingHours.toFixed(1)}h ({100 - productivityScore}%)</b></li></ul>
+            </article>
+          </section>
         </div>
       </main>
 
       {/* Dialogs */}
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className="max-w-[640px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Calendar settings</DialogTitle><DialogDescription>Choose a date and filter event categories.</DialogDescription></DialogHeader>
+          <label className="calendar-reference-dialog-search"><Search size={15} /><Input aria-label="Filter calendar events" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search events..." /></label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <MiniCalendar selectedDate={selectedDate} onDateSelect={(date) => { setSelectedDate(date); setCurrentDate(date); setSettingsOpen(false); }} events={events} />
+            <CategoryFilter selectedCategories={selectedCategories} onToggleCategory={toggleCategory} />
+          </div>
+        </DialogContent>
+      </Dialog>
       <EventFormDialog
         isOpen={isFormOpen && (currentEvent ? canUpdate : canCreate)}
         onClose={() => { setIsFormOpen(false); setCurrentEvent(null); }}
@@ -2829,7 +2774,7 @@ const CalendarPage = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteEvent} className="bg-destructive hover:bg-destructive rounded-md">Delete</AlertDialogAction>
+            <AlertDialogAction onClick={handleDeleteEvent} className="bg-red-500 hover:bg-red-600 rounded-md">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { motion } from "framer-motion";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import {
   BarChart3, Target, Clock, Download, Filter,
@@ -8,7 +8,7 @@ import {
   Loader2, RefreshCw, ArrowUpRight, ArrowDownRight,
 } from "lucide-react";
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  BarChart, Bar, LineChart, Line, PieChart, Pie, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell,
 } from "recharts";
 import {
@@ -45,13 +45,14 @@ function getDateRange(preset: DatePreset): { dateFrom?: string; dateTo?: string 
 // ─── Formatters ─────────────────────────────────────────────────────────────────
 
 function formatCurrency(v: number): string {
-  if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `$${(v / 1_000).toFixed(1)}K`;
-  return `$${v.toLocaleString()}`;
+  const n = Number.isFinite(v) ? v : 0;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+  return `$${n.toLocaleString()}`;
 }
 
 function formatNumber(v: number): string {
-  return v.toLocaleString();
+  return (Number.isFinite(v) ? v : 0).toLocaleString();
 }
 
 // ─── Chart colors ───────────────────────────────────────────────────────────────
@@ -152,6 +153,13 @@ export default function ReportsPage() {
     () => [...repPerf].sort((left, right) => right.revenue - left.revenue)[0] || null,
     [repPerf],
   );
+  const pipelineBreakdown = summary ? [
+    { name: "Open", value: summary.openProjects, color: "hsl(var(--primary))" },
+    { name: "Won", value: summary.completedProjects, color: "hsl(var(--success))" },
+    { name: "Lost", value: summary.cancelledProjects, color: "hsl(var(--warning))" },
+    { name: "Other", value: Math.max(0, summary.totalProjects - summary.openProjects - summary.completedProjects - summary.cancelledProjects), color: "hsl(var(--muted-foreground))" },
+  ].filter((item) => item.value > 0) : [];
+  const repPipelineValue = repPerf.reduce((sum, rep) => sum + rep.pipeline, 0);
 
   const statCards = summary
     ? (
@@ -307,7 +315,7 @@ export default function ReportsPage() {
                       <YAxis tickFormatter={(v: number) => formatCurrency(v)} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                       <Tooltip
                         contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }}
-                        formatter={(value: number) => [`$${value.toLocaleString()}`, "Revenue"]}
+                        formatter={(value: number) => [`$${(Number.isFinite(value) ? value : 0).toLocaleString()}`, "Revenue"]}
                       />
                       <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={{ r: 4, fill: "hsl(var(--primary))" }} activeDot={{ r: 6 }} />
                     </LineChart>
@@ -347,7 +355,7 @@ export default function ReportsPage() {
                       <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--body-text))" }} tickLine={false} axisLine={false} width={100} />
                       <Tooltip
                         contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }}
-                        formatter={(value: number) => [isRevenueReport ? `$${value.toLocaleString()}` : `${value}%`, isRevenueReport ? "Revenue" : "Win Rate"]}
+                        formatter={(value: number) => [isRevenueReport ? `$${(Number.isFinite(value) ? value : 0).toLocaleString()}` : `${value}%`, isRevenueReport ? "Revenue" : "Win Rate"]}
                       />
                       <Bar dataKey={isRevenueReport ? "revenue" : "winRate"} radius={[0, 4, 4, 0]} barSize={20}>
                         {repPerf.slice(0, 8).map((_, i) => (
@@ -361,6 +369,51 @@ export default function ReportsPage() {
                 )}
               </motion.div>
             </div>
+
+            {/* Sales Pipeline Overview (donut) */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.28 }}
+              className="rounded-card border border-border bg-card p-6 shadow-sm transition-all hover:shadow-lg"
+            >
+              <div className="mb-4">
+                <h3 className="text-sm font-semibold text-foreground">Sales Pipeline Overview</h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">Deals in the selected scope</p>
+              </div>
+              {pipelineBreakdown.length > 0 ? (
+                <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 sm:flex-row">
+                  <div className="relative h-[220px] w-full max-w-[220px] shrink-0">
+                    <ResponsiveContainer width="100%" height={220}>
+                      <PieChart>
+                        <Pie data={pipelineBreakdown} dataKey="value" nameKey="name" innerRadius={64} outerRadius={84} stroke="hsl(var(--card))" strokeWidth={3} paddingAngle={2}>
+                          {pipelineBreakdown.map((stage) => <Cell key={stage.name} fill={stage.color} />)}
+                        </Pie>
+                        <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }} formatter={(value: number) => [(Number.isFinite(value) ? value : 0).toLocaleString(), "Deals"]} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                      <strong className="text-lg font-bold text-foreground">{formatCurrency(repPipelineValue)}</strong>
+                      <span className="text-[10px] text-muted-foreground">Rep pipeline</span>
+                    </div>
+                  </div>
+                  <div className="w-full min-w-0 flex-1">
+                    {pipelineBreakdown.map((stage) => (
+                      <div key={stage.name} className="flex items-center gap-2 py-1.5 text-xs text-muted-foreground">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: stage.color }} />
+                        <span>{stage.name}</span>
+                        <strong className="ml-auto font-semibold text-foreground">{stage.value}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex min-h-[220px] items-center justify-center text-xs text-muted-foreground">No deals in this period</div>
+              )}
+              <Link to="/leads/pipeline" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">
+                View Pipeline Details <ArrowUpRight size={14} />
+              </Link>
+            </motion.div>
 
             {/* Sales Rep Performance Table */}
             <motion.div

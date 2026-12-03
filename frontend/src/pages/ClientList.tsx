@@ -2,6 +2,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import "./client-directory.css";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getClientInsights } from "@/components/ai/AiInsightBadge";
 import { Button } from "@/components/ui/button";
@@ -344,7 +345,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative min-w-[220px] flex-1 bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
+      className="client-directory-stat relative min-w-[220px] flex-1 bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
     >
 
       <div className="relative flex items-start justify-between">
@@ -1334,7 +1335,7 @@ const ClientListPage = () => {
 
   return (
     <div
-      className="min-h-full"
+      className="client-directory-page min-h-full"
       onTouchStart={handlers.onTouchStart}
       onTouchMove={handlers.onTouchMove}
       onTouchEnd={handlers.onTouchEnd}
@@ -1407,7 +1408,7 @@ const ClientListPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className={cn(
-              "page-header",
+              "page-header client-directory-heading",
               isMobile ? "p-4" : "p-8"
             )}
           >
@@ -1493,7 +1494,7 @@ const ClientListPage = () => {
           </motion.div>
 
           {/* Stats Cards */}
-          <div className={cn("gap-4", isMobile ? "flex overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]" : "grid grid-cols-2 md:grid-cols-4")}>
+          <div className={cn("client-directory-stats gap-4", isMobile ? "flex overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]" : "grid grid-cols-2 md:grid-cols-4")}>
             <StatCard
               title="Total Accounts"
               value={stats.total}
@@ -1823,7 +1824,7 @@ const ClientListPage = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3 }}
-            className="bg-card rounded-card border border-border overflow-hidden"
+            className="client-directory-results bg-card rounded-card border border-border overflow-hidden"
           >
             {isLoading ? (
               <div className="p-5">

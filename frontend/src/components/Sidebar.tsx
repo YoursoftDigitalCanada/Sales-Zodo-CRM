@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, useCallback } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import useIsMobile from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,6 @@ import { isRoofingProductVariant } from "@/lib/public-product-config";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import {
   LayoutDashboard,
-  Calculator,
   Users,
   FolderKanban,
   FileText,
@@ -75,10 +74,13 @@ import {
   UserPlus,
   GitBranch,
   Layers,
+  Crown,
+  ArrowRight,
   Award,
   Star,
   CalendarOff,
   UserCheck,
+  Grid3X3,
   BadgeDollarSign,
   FileSignature,
   ClipboardCheck,
@@ -95,8 +97,8 @@ import {
   isStoredEmployeeAdmin,
 } from "@/features/auth/lib/auth-storage";
 import { logoutCurrentSession } from "@/features/auth/services/auth-service";
-import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
+import { useTheme } from "next-themes";
 
 // ============================================
 // TYPES
@@ -652,10 +654,10 @@ const Badge = ({
   size?: "xs" | "sm";
 }) => {
   const colorClasses = {
-    teal: "bg-primary text-primary-foreground",
-    gold: "bg-warning text-foreground",
-    red: "bg-destructive text-destructive-foreground",
-    blue: "bg-info text-info-foreground",
+    teal: "bg-[#6637F4] text-white",
+    gold: "bg-[#FBBF23] text-[#0F172A]",
+    red: "bg-red-500 text-white",
+    blue: "bg-blue-500 text-white",
   };
 
   const sizeClasses = {
@@ -681,25 +683,18 @@ const Badge = ({
 const Tag = ({ type }: { type: "new" | "pro" }) => {
   if (type === "new") {
     return (
-      <span className="rounded-md bg-brand-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-active">
+      <span className="px-1.5 py-0.5 text-[9px] font-bold bg-[#F1F5F9]/80 text-[#0F172A] rounded-md uppercase tracking-wider">
         New
       </span>
     );
   }
   return (
-    <span className="flex items-center gap-0.5 rounded-md bg-subtle px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+    <span className="px-1.5 py-0.5 text-[9px] font-bold bg-[#F1F5F9]/80 text-[#0F172A] rounded-md uppercase tracking-wider flex items-center gap-0.5">
       <Star size={8} className="fill-current" />
       Pro
     </span>
   );
 };
-
-function getBrandInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "WS";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] || ""}${parts[1][0] || ""}`.toUpperCase();
-}
 
 // ============================================
 // MAIN SIDEBAR COMPONENT
@@ -743,6 +738,7 @@ function SidebarContent({
   }, [setMobileOpen]);
 
   const location = useLocation();
+  const { resolvedTheme, theme } = useTheme();
   const [enabledFeatures, setEnabledFeaturesState] = useState<FeatureId[]>(() =>
     getEnabledFeatures()
   );
@@ -754,11 +750,10 @@ function SidebarContent({
   const [enabledTenantModules, setEnabledTenantModules] = useState<unknown>(() => getStoredTenant()?.enabledModules);
   const [isOwnerOrAdmin, setIsOwnerOrAdmin] = useState(() => isStoredEmployeeAdmin(getStoredEmployee()));
   const [runtimeNavigationMeta, setRuntimeNavigationMeta] = useState<SidebarRuntimeMeta>({});
-  const openCalculator = useCalculatorStore((state) => state.openCalculator);
   const storedTenantName = getStoredTenant()?.name?.trim();
   const brandName = branding?.companyName?.trim() || storedTenantName || "Sales CRM";
   const brandLogoUrl = branding?.logoUrl || "/landing/zodofavicon512by512.svg";
-  const brandInitials = getBrandInitials(brandName);
+  const darkReferenceSidebar = (resolvedTheme || theme) === "dark";
 
   useEffect(() => {
     return subscribeEnabledFeatures(() =>
@@ -999,6 +994,11 @@ function SidebarContent({
     return location.pathname === path;
   };
 
+  // The attached CRM references use one compact shell throughout the product.
+  // This sidebar only renders for workspace routes, so applying it here keeps
+  // public pages untouched while making every CRM module visually consistent.
+  const referenceWorkspaceShell = true;
+
   // Check if any submenu item is active
   const isSubmenuActive = (submenu: SubMenuItem[]) => {
     return submenu.some((item) => {
@@ -1024,7 +1024,6 @@ function SidebarContent({
 
   // On mobile, sidebar is hidden unless mobileOpen is true
   const sidebarVisible = isMobile ? mobileOpen : true;
-
   return (
     <>
       {/* Mobile overlay backdrop */}
@@ -1038,43 +1037,41 @@ function SidebarContent({
 
       {/* Sidebar */}
       <aside
+        aria-hidden={!sidebarVisible || undefined}
+        {...(!sidebarVisible ? { inert: "" } : {})}
         className={cn(
-          "fixed top-0 left-0 h-screen z-[46] transition-all duration-300 flex flex-col bg-card border-r border-border",
-          collapsed ? "w-20" : "w-60",
+          "zodo-crm-v2 fixed top-0 left-0 h-screen z-[46] transition-all duration-300 flex flex-col bg-white border-r border-[rgba(15,23,42,0.06)]",
+          collapsed ? "w-20" : referenceWorkspaceShell ? "w-[240px]" : "w-72",
+          referenceWorkspaceShell && "zodo-reference-sidebar",
+          referenceWorkspaceShell && (darkReferenceSidebar ? "zodo-reference-sidebar-dark" : "zodo-reference-sidebar-light"),
           isMobile && !mobileOpen && "-translate-x-full",
-          isMobile && mobileOpen && "translate-x-0 shadow-panel",
+          isMobile && mobileOpen && "translate-x-0 shadow-2xl",
         )}
       >
 
         {/* Header */}
-        <div className="relative flex h-[62px] items-center justify-between px-5 border-b border-border flex-shrink-0">
+        <div className="zodo-sidebar-brand relative flex h-[62px] items-center justify-between px-5 flex-shrink-0">
           <AnimatePresence mode="wait">
             {!collapsed ? (
               <motion.div
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
-                className="flex flex-1 items-center"
+                className="flex min-w-0 flex-1 items-center"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-subtle">
+                <div className="flex min-w-0 w-full items-center gap-2.5">
+                  <div className={cn("zodo-sidebar-logo-mark flex h-9 shrink-0 items-center justify-center overflow-hidden", brandLogoUrl ? "zodo-sidebar-logo-custom w-16" : "w-9")}>
                     {brandLogoUrl ? (
                       <img
                         src={brandLogoUrl}
                         alt={brandName}
-                        className="h-full w-full object-contain p-1"
+                        className="h-full w-full object-contain"
                       />
-                    ) : (
-                      <span className="text-sm font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>
-                    )}
+                    ) : <img src="/assets/zodo-crm-mark.svg" alt="ZODO" className="h-full w-full object-contain" />}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-bold leading-tight tracking-[-0.02em] text-foreground">
-                      {brandName}
-                    </p>
-                    <p className="truncate text-[9px] font-semibold uppercase leading-tight tracking-[0.14em] text-muted-foreground">
-                      Workspace CRM
-                    </p>
+                    <p className="zodo-sidebar-brand-name truncate text-[16px] font-bold" title={brandName}>{brandName}</p>
+                    <p className="zodo-sidebar-brand-sub truncate text-[11px]">Workspace CRM</p>
                   </div>
                 </div>
               </motion.div>
@@ -1084,56 +1081,52 @@ function SidebarContent({
                 animate={{ opacity: 1, scale: 1 }}
                 className="mx-auto"
               >
-                <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-subtle">
+                <div className="flex h-10 w-10 items-center justify-center overflow-hidden">
                   {brandLogoUrl ? (
                     <img
                       src={brandLogoUrl}
                       alt={brandName}
-                      className="h-full w-full object-contain p-1"
+                      className="h-full w-full object-contain p-1.5"
                     />
-                  ) : (
-                    <span className="text-xs font-bold uppercase tracking-[0.14em] text-brand-active">{brandInitials}</span>
-                  )}
+                  ) : <img src="/assets/zodo-crm-mark.svg" alt="ZODO" className="h-full w-full object-contain" />}
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          <div className={cn("flex items-center gap-1", collapsed && "mx-auto")}>
-            {!collapsed ? (
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => openCalculator()}
-                className="rounded-lg p-1.5 text-muted-foreground transition-all hover:bg-brand-hover hover:text-brand-active"
-                title="Open calculator (Alt+C)"
-                aria-label="Open calculator"
-              >
-                <Calculator size={17} />
-              </motion.button>
-            ) : null}
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                if (isMobile) {
-                  closeMobileDrawer();
-                  return;
-                }
-                setCollapsed(!collapsed);
-              }}
-              className={cn(
-                "rounded-lg p-1.5 text-muted-foreground transition-all hover:bg-brand-hover hover:text-brand-active",
-                collapsed && "mx-auto"
-              )}
-            >
-              {collapsed ? <Menu size={17} /> : <X size={17} />}
-            </motion.button>
-          </div>
+          <motion.button
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => {
+              if (isMobile) {
+                closeMobileDrawer();
+                return;
+              }
+              setCollapsed(!collapsed);
+            }}
+            aria-label={isMobile ? "Close navigation" : collapsed ? "Expand navigation" : "Collapse navigation"}
+            className={cn(
+              "zodo-sidebar-collapse shrink-0 p-2 rounded-md transition-all",
+              collapsed && "mx-auto"
+            )}
+          >
+            {isMobile ? <X size={20} /> : collapsed ? <Menu size={20} /> : <ChevronRight size={16} className="rotate-180" />}
+          </motion.button>
         </div>
 
+        {!collapsed && (
+          <button
+            type="button"
+            className="zodo-sidebar-apps"
+            aria-label="Open applications"
+            onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}
+          >
+            <Grid3X3 size={17} />
+          </button>
+        )}
+
         {/* Navigation */}
-        <nav className="relative flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+        <nav className="relative flex-1 overflow-y-auto px-3 pb-3 pt-1 space-y-0.5 custom-scrollbar">
           {visibleNavigationItems.map((item, index) => {
             // Header
             if (item.isHeader) {
@@ -1142,14 +1135,14 @@ function SidebarContent({
                   key={index}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="pt-4 pb-1 first:pt-0"
+                  className="pt-6 pb-2 first:pt-0"
                 >
-                  <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                  <p className="px-3 text-[10px] font-semibold text-[#475569] uppercase tracking-[0.15em]">
                     {item.title}
                   </p>
                 </motion.div>
               ) : (
-                <div key={index} className="my-2 mx-2 border-t border-border" />
+                <div key={index} className="my-3 mx-2 border-t border-[rgba(15,23,42,0.06)]" />
               );
             }
 
@@ -1164,29 +1157,30 @@ function SidebarContent({
               return (
                 <div key={index}>
                   <motion.button
-                    whileHover={{ x: collapsed ? 0 : 3 }}
+                    whileHover={{ x: collapsed ? 0 : 4 }}
                     onClick={() => !collapsed && toggleSubmenu(item.title)}
+                    aria-current={hasActiveChild ? "page" : undefined}
                     className={cn(
-                      "flex min-h-10 w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 transition-all group relative",
+                      "flex items-center justify-between w-full gap-3 px-3 py-2 rounded-lg transition-all group relative",
                       hasActiveChild
-                        ? "bg-brand-surface text-brand-active"
-                        : "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
+                        ? "bg-[#F0EEFF] text-[#6637F4]"
+                        : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
                       collapsed && "justify-center px-3"
                     )}
                   >
                     {/* Left accent bar for active parent */}
                     {hasActiveChild && !collapsed && (
-                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-primary rounded-r-full" />
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#6637F4] rounded-r-full" />
                     )}
                     <div className="flex items-center gap-3">
                       <div className={cn(
                         "transition-colors",
-                        hasActiveChild ? "text-brand-active" : "text-muted-foreground group-hover:text-foreground"
+                        hasActiveChild ? "text-[#6637F4]" : "text-[#94A3B8] group-hover:text-[#475569]"
                       )}>
-                        {Icon && <Icon size={17} strokeWidth={1.8} />}
+                        {Icon && <Icon size={18} strokeWidth={1.75} />}
                       </div>
                       {!collapsed && (
-                        <span className="font-medium text-[13px]">{item.title}</span>
+                        <span className="font-medium text-sm">{item.title}</span>
                       )}
                     </div>
                     {!collapsed && (
@@ -1207,12 +1201,12 @@ function SidebarContent({
 
                     {/* Tooltip for collapsed state */}
                     {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
+                      <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
                         <div className="flex items-center gap-2">
                           {item.title}
                           {totalBadge && <Badge color="red" size="xs">{totalBadge}</Badge>}
                         </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
                       </div>
                     )}
                   </motion.button>
@@ -1226,7 +1220,7 @@ function SidebarContent({
                         transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <div className="pl-4 mt-1 space-y-0.5 border-l-2 border-border ml-6">
+                        <div className="pl-4 mt-1 space-y-0.5 border-l-2 border-[rgba(15,23,42,0.06)] ml-6">
                           {item.submenu.map((subItem, subIndex) => (
                             <motion.div
                               key={subIndex}
@@ -1234,56 +1228,36 @@ function SidebarContent({
                               animate={{ opacity: 1, x: 0 }}
                               transition={{ delay: subIndex * 0.05 }}
                             >
-                              {subItem.path.startsWith("javascript:") ? (
-                                <span
-                                  role="link"
-                                  aria-disabled="true"
-                                  className={cn(
-                                    "flex min-h-8 items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[12.5px] transition-all group/sub cursor-not-allowed opacity-60",
-                                    "text-muted-foreground hover:bg-brand-hover hover:text-foreground"
-                                  )}
-                                  title="Coming Soon"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <Circle className="h-1.5 w-1.5 fill-muted-foreground" />
-                                    <span>{subItem.title}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase tracking-wider">Soon</span>
-                                    {subItem.isNew && <Tag type="new" />}
-                                  </div>
-                                </span>
-                              ) : (
-                                <Link
-                                  to={subItem.path}
-                                  className={cn(
-                                    "flex min-h-8 items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[12.5px] transition-all group/sub",
-                                    isActive(subItem.path)
-                                      ? "bg-brand-surface text-brand-active font-semibold"
-                                      : "text-muted-foreground hover:bg-brand-hover hover:text-foreground"
-                                  )}
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <Circle
-                                      className={cn(
-                                        "h-1.5 w-1.5 transition-all",
-                                        isActive(subItem.path)
-                                          ? "fill-brand-active scale-125"
-                                          : "fill-muted-foreground group-hover/sub:fill-brand-active"
-                                      )}
-                                    />
-                                    <span>{subItem.title}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    {subItem.isNew && <Tag type="new" />}
-                                    {subItem.badge && (
-                                      <Badge color={subItem.badgeColor} size="xs">
-                                        {subItem.badge}
-                                      </Badge>
+                              <Link
+                                to={subItem.path}
+                                aria-current={isActive(subItem.path) ? "page" : undefined}
+                                className={cn(
+                                  "flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm transition-all group/sub",
+                                  isActive(subItem.path)
+                                    ? "bg-[#6637F4]/10 text-[#6637F4] font-medium"
+                                    : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                                )}
+                              >
+                                <div className="flex items-center gap-2">
+                                  <Circle
+                                    className={cn(
+                                      "h-1.5 w-1.5 transition-all",
+                                      isActive(subItem.path)
+                                        ? "fill-[#6637F4] scale-125"
+                                        : "fill-[#64748B] group-hover/sub:fill-[#6637F4]"
                                     )}
-                                  </div>
-                                </Link>
-                              )}
+                                  />
+                                  <span>{subItem.title}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  {subItem.isNew && <Tag type="new" />}
+                                  {subItem.badge && (
+                                    <Badge color={subItem.badgeColor} size="xs">
+                                      {subItem.badge}
+                                    </Badge>
+                                  )}
+                                </div>
+                              </Link>
                             </motion.div>
                           ))}
                         </div>
@@ -1296,108 +1270,72 @@ function SidebarContent({
 
             // Regular Link
             return (
-              <motion.div key={index} whileHover={{ x: collapsed ? 0 : 3 }}>
-                {(item.path || "").startsWith("javascript:") ? (
-                  <span
-                    role="link"
-                    aria-disabled="true"
-                    className={cn(
-                      "flex min-h-10 items-center justify-between gap-3 px-2.5 py-2 rounded-[10px] transition-all group relative cursor-not-allowed opacity-60",
-                      "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
-                      collapsed && "justify-center px-3"
-                    )}
-                    title="Coming Soon"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="text-muted-foreground group-hover:text-foreground transition-colors">
-                        {Icon && <Icon size={17} strokeWidth={1.8} />}
-                      </div>
-                      {!collapsed && (
-                        <span className="font-medium text-[13px]">{item.title}</span>
+              <motion.div key={index} whileHover={{ x: collapsed ? 0 : 4 }}>
+                <Link
+                  to={item.path || "/dashboard"}
+                  aria-current={isActive(item.path!) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between gap-3 px-3 py-2 rounded-lg transition-all group relative",
+                    isActive(item.path!)
+                      ? "bg-[#F0EEFF] text-[#6637F4]"
+                      : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+                    collapsed && "justify-center px-3"
+                  )}
+                >
+                  {/* Active Indicator */}
+                  {isActive(item.path!) && (
+                    <motion.div
+                      layoutId="activeIndicator"
+                      className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-[#6637F4] rounded-r-full"
+                    />
+                  )}
+
+                  <div className="flex items-center gap-3">
+                    <div className={cn(
+                      "transition-colors",
+                      isActive(item.path!) ? "text-[#6637F4]" : "text-[#94A3B8] group-hover:text-[#475569]"
+                    )}>
+                      {Icon && <Icon size={18} strokeWidth={1.75} />}
+                      {collapsed && item.badge && (
+                        <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full" />
                       )}
                     </div>
                     {!collapsed && (
-                      <div className="flex items-center gap-1.5">
-                        <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase tracking-wider">Soon</span>
-                        {item.isNew && <Tag type="new" />}
-                      </div>
+                      <span className="font-medium text-sm">{item.title}</span>
                     )}
-                    {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
-                        <div className="flex items-center gap-2">
-                          {item.title}
-                          <span className="px-1.5 py-0.5 text-[8px] font-bold bg-subtle text-muted-foreground rounded uppercase">Soon</span>
-                        </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
-                      </div>
-                    )}
-                  </span>
-                ) : (
-                  <Link
-                    to={item.path || "#"}
-                    className={cn(
-                      "flex min-h-10 items-center justify-between gap-2 px-2.5 py-2 rounded-[10px] transition-all group relative",
-                      isActive(item.path!)
-                        ? "bg-brand-surface text-brand-active"
-                        : "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
-                      collapsed && "justify-center px-3"
-                    )}
-                  >
-                    {/* Active Indicator */}
-                    {isActive(item.path!) && (
-                      <motion.div
-                        layoutId="activeIndicator"
-                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-primary rounded-r-full"
-                      />
-                    )}
+                  </div>
 
-                    <div className="flex items-center gap-2.5">
-                      <div className={cn(
-                        "transition-colors",
-                        isActive(item.path!) ? "text-brand-active" : "text-muted-foreground group-hover:text-foreground"
-                      )}>
-                        {Icon && <Icon size={17} strokeWidth={1.8} />}
-                        {collapsed && item.badge && (
-                          <span className="absolute -top-1 -right-1 w-2 h-2 bg-destructive rounded-full" />
-                        )}
-                      </div>
-                      {!collapsed && (
-                        <span className="font-medium text-[13px]">{item.title}</span>
+                  {!collapsed && (
+                    <div className="flex items-center gap-1.5">
+                      {item.isNew && <Tag type="new" />}
+                      {item.isPro && <Tag type="pro" />}
+                      {item.badge && (
+                        <Badge color={item.badgeColor}>{item.badge}</Badge>
                       )}
                     </div>
+                  )}
 
-                    {!collapsed && (
-                      <div className="flex items-center gap-1.5">
-                        {item.isNew && <Tag type="new" />}
-                        {item.isPro && <Tag type="pro" />}
-                        {item.badge && (
-                          <Badge color={item.badgeColor}>{item.badge}</Badge>
+                  {/* Tooltip for collapsed state */}
+                  {collapsed && (
+                    <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
+                      <div className="flex items-center gap-2">
+                        {item.title}
+                        {item.badge && typeof item.badge === "number" && (
+                          <Badge color={item.badgeColor} size="xs">{item.badge}</Badge>
                         )}
+                        {item.isNew && <Tag type="new" />}
                       </div>
-                    )}
-
-                    {/* Tooltip for collapsed state */}
-                    {collapsed && (
-                      <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
-                        <div className="flex items-center gap-2">
-                          {item.title}
-                          {item.badge && typeof item.badge === "number" && (
-                            <Badge color={item.badgeColor} size="xs">{item.badge}</Badge>
-                          )}
-                          {item.isNew && <Tag type="new" />}
-                        </div>
-                        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
-                      </div>
-                    )}
-                  </Link>
-                )}
+                      <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
+                    </div>
+                  )}
+                </Link>
               </motion.div>
             );
           })}
         </nav>
 
-        {/* Upgrade Banner - Only when expanded + plan-aware + dismissible */}
-        {!collapsed && !upgradeDismissed && hasFeatureAccess("finance", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "pricing_plans" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (() => {
+        {/* Upgrade Card - premium, plan-aware, dismissible; compact crown + tooltip when collapsed */}
+        {!upgradeDismissed && hasFeatureAccess("finance", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "pricing_plans" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (() => {
           // Read plan from localStorage
           let plan = 'free';
           try {
@@ -1412,43 +1350,107 @@ function SidebarContent({
           // Don't show for premium/pro users
           if (plan === 'premium' || plan === 'pro') return null;
           const upgradeTarget = plan === 'standard' ? 'Premium' : plan === 'basic' ? 'Standard or Premium' : 'Pro';
+
+          if (collapsed) {
+            return (
+              <div className="group relative mx-auto mb-3 flex-shrink-0">
+                <Link
+                  to="/settings/billing"
+                  aria-label={`Upgrade to ${upgradeTarget}`}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6637F4] to-[#7C3AED] text-white shadow-[0_6px_16px_rgba(102,55,244,0.35)] transition-transform duration-200 hover:scale-105"
+                >
+                  <Crown size={18} aria-hidden="true" />
+                </Link>
+                <div className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-[rgba(15,23,42,0.06)] bg-white px-3 py-2 text-sm font-medium text-[#0F172A] opacity-0 invisible transition-all group-hover:opacity-100 group-hover:visible card-shadow dark:border-white/10 dark:bg-[#1B1530] dark:text-white">
+                  Upgrade to {upgradeTarget}
+                </div>
+              </div>
+            );
+          }
+
           return (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mx-3 mb-3"
+              className="mx-3 mb-4 flex-shrink-0"
             >
-              <div className="relative overflow-hidden rounded-[14px] border border-primary/15 bg-gradient-to-br from-brand-surface to-primary/10 p-3 dark:from-foreground dark:to-foreground">
+              <div className="group relative overflow-hidden rounded-[20px] border border-[#E7E1FF] bg-gradient-to-br from-[#F4F1FF] via-white to-[#EFE8FF] p-4 shadow-[0_10px_28px_rgba(102,55,244,0.10)] transition-shadow duration-300 hover:shadow-[0_14px_34px_rgba(102,55,244,0.18)] dark:border-white/10 dark:bg-gradient-to-br dark:from-[#1C1631] dark:via-[#151226] dark:to-[#1C1631] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)]">
                 <button
                   onClick={() => setUpgradeDismissed(true)}
                   aria-label="Dismiss upgrade offer"
-                  className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground transition-colors hover:bg-card/60 hover:text-foreground dark:hover:bg-white/10"
+                  className="absolute right-2 top-2 rounded-md p-1 text-[#94A3B8] transition-colors hover:bg-[#6637F4]/10 hover:text-[#0F172A] dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <X size={14} />
                 </button>
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
-                    <Award size={14} />
+                <div className="mb-1.5 flex items-center gap-2 pr-6">
+                  <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-[#6637F4]/10 text-[#6637F4] dark:bg-[#8B5CF6]/20 dark:text-[#A78BFA]">
+                    <Crown size={15} aria-hidden="true" />
                   </span>
-                  <span className="text-[13px] font-semibold text-foreground">Upgrade to {upgradeTarget}</span>
+                  <span className="text-sm font-bold text-[#0F172A] dark:text-white">Upgrade to {upgradeTarget}</span>
                 </div>
-                <p className="mb-3 text-[11.5px] leading-relaxed text-muted-foreground">
-                  Unlock advanced analytics, custom reports, and more.
-                </p>
-                <Link
-                  to="/pricing-plans"
-                  onClick={closeMobileDrawer}
-                  className="block w-full rounded-[10px] bg-primary py-2 text-center text-[11.5px] font-semibold text-primary-foreground shadow-[0_6px_16px_-6px_hsl(var(--primary)/0.6)] transition-colors hover:bg-brand-active"
-                >
-                  Upgrade Now
-                </Link>
+                <div className="flex items-end justify-between gap-1">
+                  <div className="min-w-0">
+                    <p className="mb-3 text-xs leading-relaxed text-[#475569] dark:text-[#A9A7BE]">
+                      Unlock advanced analytics, custom reports, and more.
+                    </p>
+                    <Link
+                      to="/settings/billing"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#6637F4] to-[#7C3AED] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_18px_rgba(102,55,244,0.35)] transition-all duration-200 hover:brightness-110 hover:shadow-[0_10px_22px_rgba(102,55,244,0.5)] active:scale-[0.98]"
+                    >
+                      Upgrade Now
+                      <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                  <svg viewBox="0 0 72 104" className="h-[104px] w-[72px] flex-shrink-0 -rotate-[8deg]" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="upBody" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#8B74FF" />
+                        <stop offset="0.5" stopColor="#6637F4" />
+                        <stop offset="1" stopColor="#4C1FD0" />
+                      </linearGradient>
+                      <linearGradient id="upGloss" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.5" />
+                        <stop offset="0.45" stopColor="#FFFFFF" stopOpacity="0.06" />
+                        <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+                      </linearGradient>
+                      <linearGradient id="upFin" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stopColor="#5B34E8" />
+                        <stop offset="1" stopColor="#3F1BB8" />
+                      </linearGradient>
+                      <radialGradient id="upWin" cx="0.35" cy="0.3" r="0.9">
+                        <stop offset="0" stopColor="#EAF2FF" />
+                        <stop offset="0.5" stopColor="#9CC2FF" />
+                        <stop offset="1" stopColor="#3B82F6" />
+                      </radialGradient>
+                      <linearGradient id="upTrail" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stopColor="#A78BFA" stopOpacity="0.85" />
+                        <stop offset="1" stopColor="#A78BFA" stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <path d="M36 78 C33 88 33 96 36 103 C39 96 39 88 36 78 Z" fill="url(#upTrail)" />
+                    <path d="M28 76 C26 84 27 90 29 95" stroke="url(#upTrail)" strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.55" />
+                    <path d="M44 76 C46 84 45 90 43 95" stroke="url(#upTrail)" strokeWidth="1.6" fill="none" strokeLinecap="round" opacity="0.55" />
+                    <path d="M25 56 L14 74 L27 68 Z" fill="url(#upFin)" />
+                    <path d="M47 56 L58 74 L45 68 Z" fill="url(#upFin)" />
+                    <path d="M36 8 C44 20 48 34 48 50 L48 62 C48 70 42 76 36 76 C30 76 24 70 24 62 L24 50 C24 34 28 20 36 8 Z" fill="url(#upBody)" />
+                    <path d="M36 8 C44 20 48 34 48 50 L48 62 C48 70 42 76 36 76 C30 76 24 70 24 62 L24 50 C24 34 28 20 36 8 Z" fill="url(#upGloss)" />
+                    <path d="M36 8 C40 14 43 21 44.5 28 L27.5 28 C29 21 32 14 36 8 Z" fill="#C7B8FF" opacity="0.92" />
+                    <circle cx="36" cy="46" r="9" fill="#2A1566" />
+                    <circle cx="36" cy="46" r="7.4" fill="url(#upWin)" />
+                    <circle cx="33.6" cy="43.6" r="2.1" fill="#FFFFFF" opacity="0.85" />
+                    <path d="M24 62 C26 68 30 72 36 72 C42 72 46 68 48 62" stroke="#3F1BB8" strokeWidth="1.5" fill="none" opacity="0.45" />
+                    <path d="M58 22 l1.3 3 3 1.3 -3 1.3 -1.3 3 -1.3 -3 -3 -1.3 3 -1.3 Z" fill="#C4B5FD" />
+                    <circle cx="14" cy="36" r="1.3" fill="#A78BFA" />
+                    <circle cx="62" cy="50" r="1" fill="#C4B5FD" />
+                  </svg>
+                </div>
               </div>
             </motion.div>
           );
         })()}
 
         {/* User Footer */}
-        <div className="relative flex-shrink-0 border-t border-border p-3">
+        <div className="relative p-4 border-t border-[rgba(15,23,42,0.06)] flex-shrink-0">
           <AnimatePresence>
             {!collapsed ? (
               <motion.div
@@ -1458,39 +1460,39 @@ function SidebarContent({
               >
                 {/* User Menu Toggle */}
                 <motion.button
-                  whileHover={{ scale: 1.01 }}
+                  whileHover={{ scale: 1.02 }}
                   onClick={() => setShowUserMenu(!showUserMenu)}
-                  className="flex w-full items-center gap-2.5 rounded-[14px] border border-border bg-card p-2 transition-colors hover:bg-brand-hover group"
+                  className="w-full flex items-center gap-3 p-3 rounded-md bg-white hover:bg-[#F1F5F9] transition-colors group"
                 >
                   <div className="relative">
                     {getAvatar() ? (
                       <img
                         src={getAvatar()}
                         alt={getFullName()}
-                        className="h-8 w-8 rounded-[10px] object-cover"
+                        className="h-9 w-9 rounded-md object-cover"
                       />
                     ) : (
-                      <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-brand-surface text-[11px] font-bold text-brand-active">
+                      <div className="h-9 w-9 rounded-md bg-[#6637F4] flex items-center justify-center text-white font-bold text-sm">
                         {getInitials()}
                       </div>
                     )}
                     <motion.div
                       animate={{ scale: [1, 1.2, 1] }}
                       transition={{ repeat: Infinity, duration: 2, delay: 1 }}
-                      className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-success"
+                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-[#01C44A] rounded-full border-2 border-[#F7F7FB]"
                     />
                   </div>
-                  <div className="min-w-0 flex-1 text-left">
-                    <p className="truncate text-[12px] font-semibold text-foreground">
+                  <div className="flex-1 min-w-0 text-left">
+                    <p className="text-sm font-medium text-[#0F172A] truncate">
                       {getFullName()}
                     </p>
-                    <p className="truncate text-[10px] text-muted-foreground">{getEmail()}</p>
+                    <p className="text-xs text-[#475569] truncate">{getEmail()}</p>
                   </div>
                   <motion.div
                     animate={{ rotate: showUserMenu ? 180 : 0 }}
                     transition={{ duration: 0.2 }}
                   >
-                    <ChevronDown size={16} className="text-muted-foreground" />
+                    <ChevronDown size={16} className="text-[#475569]" />
                   </motion.div>
                 </motion.button>
 
@@ -1501,46 +1503,42 @@ function SidebarContent({
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 10 }}
-                      className="absolute bottom-full left-4 right-4 mb-2 overflow-hidden rounded-[14px] border border-border bg-popover shadow-pop"
+                      className="absolute bottom-full left-4 right-4 mb-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md card-shadow overflow-hidden"
                     >
-                      <div className="border-b border-border p-3">
-                        <p className="text-[11px] text-muted-foreground">Signed in as</p>
-                        <p className="truncate text-[13px] font-medium text-foreground">
+                      <div className="p-3 border-b border-[rgba(15,23,42,0.06)]">
+                        <p className="text-xs text-[#475569]">Signed in as</p>
+                        <p className="text-sm font-medium text-[#0F172A] truncate">
                           {getEmail()}
                         </p>
                       </div>
                       <Link
                         to="/profile"
-                        className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
+                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
                       >
                         <UserCog size={18} />
                         <span className="text-sm font-medium">My Profile</span>
                       </Link>
-                      {hasNavigationAccess({ permissionModule: "settings" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
-                        <Link
-                          to="/settings"
-                          className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
-                        >
-                          <Settings size={18} />
-                          <span className="text-sm font-medium">Settings</span>
-                        </Link>
-                      )}
-                      {hasFeatureAccess("support", enabledFeatureSet) && hasNavigationAccess({ permissionModule: "support" }, userPermissions, isOwnerOrAdmin, enabledTenantModules) && (
-                        <Link
-                          to="/help"
-                          className="flex items-center gap-3 px-4 py-2.5 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground"
-                        >
-                          <HelpCircle size={18} />
-                          <span className="text-sm font-medium">Help & Support</span>
-                        </Link>
-                      )}
-                      <div className="border-t border-border">
+                      <Link
+                        to="/settings"
+                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                      >
+                        <Settings size={18} />
+                        <span className="text-sm font-medium">Settings</span>
+                      </Link>
+                      <Link
+                        to="/help"
+                        className="flex items-center gap-3 px-4 py-2.5 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A] transition-colors"
+                      >
+                        <HelpCircle size={18} />
+                        <span className="text-sm font-medium">Help & Support</span>
+                      </Link>
+                      <div className="border-t border-[rgba(15,23,42,0.06)]">
                         <button
                           onClick={async () => {
                             await logoutCurrentSession().catch(() => undefined);
                             window.location.href = "/login";
                           }}
-                          className="flex w-full items-center gap-3 px-4 py-3 text-destructive transition-all hover:bg-destructive/10"
+                          className="flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-all w-full"
                         >
                           <LogOut size={18} />
                           <span className="text-sm font-medium">Logout</span>
@@ -1558,26 +1556,26 @@ function SidebarContent({
               >
                 <motion.div
                   whileHover={{ scale: 1.1 }}
-                  className="group relative cursor-pointer"
+                  className="relative cursor-pointer group"
                   onClick={() => setCollapsed(false)}
                 >
                   {getAvatar() ? (
                     <img
                       src={getAvatar()}
                       alt={getFullName()}
-                      className="h-9 w-9 rounded-[10px] object-cover"
+                      className="h-9 w-9 rounded-md object-cover"
                     />
                   ) : (
-                    <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-sm font-bold text-primary-foreground">
+                    <div className="h-9 w-9 rounded-md bg-[#6637F4] flex items-center justify-center text-white font-bold text-sm">
                       {getInitials()}
                     </div>
                   )}
-                  <div className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-card bg-success" />
+                  <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-[#01C44A] rounded-full border-2 border-[#F7F7FB]" />
 
                   {/* Tooltip */}
-                  <div className="absolute left-full ml-2 px-3 py-2 bg-popover border border-border rounded-[10px] text-popover-foreground text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 shadow-pop">
+                  <div className="absolute left-full ml-2 px-3 py-2 bg-white border border-[rgba(15,23,42,0.06)] rounded-md text-[#0F172A] text-sm font-medium opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50 card-shadow">
                     {getFullName()}
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-popover border-l border-b border-border rotate-45" />
+                    <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1 w-2 h-2 bg-white border-l border-b border-[rgba(15,23,42,0.06)] rotate-45" />
                   </div>
                 </motion.div>
               </motion.div>
@@ -1587,13 +1585,13 @@ function SidebarContent({
 
         {/* Version Badge */}
         {!collapsed && (
-          <div className="px-3 pb-3">
-            <div className="rounded-[10px] border border-border bg-subtle px-3 py-1.5">
+          <div className="px-4 pb-4">
+            <div className="px-3 py-1.5 rounded-md bg-white border border-[rgba(15,23,42,0.06)]">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-muted-foreground">Version</span>
+                <span className="text-[10px] text-[#94A3B8]">Version</span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-medium text-muted-foreground">v2.1.0</span>
-                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  <span className="text-[10px] font-medium text-[#475569]">v2.1.0</span>
+                  <span className="w-1.5 h-1.5 bg-[#01C44A] rounded-full" />
                 </div>
               </div>
             </div>
@@ -1606,7 +1604,7 @@ function SidebarContent({
         <div
           className={cn(
             "flex-shrink-0 transition-all duration-300 hide-mobile",
-            collapsed ? "w-20" : "w-60"
+            collapsed ? "w-20" : referenceWorkspaceShell ? "w-[240px]" : "w-72"
           )}
         />
       )}

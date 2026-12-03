@@ -109,6 +109,66 @@ function notificationErrorMessage(error: unknown, fallback: string) {
   return candidate.response?.data?.message || candidate.message || fallback;
 }
 
+// Decorative hero artwork (self-contained gradients) ported from the reference design.
+function NotificationHeroArt() {
+  return (
+    <svg viewBox="0 0 640 190" fill="none" aria-hidden="true" className="h-auto w-full">
+      <defs>
+        <linearGradient id="ntHeroGp" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#9480f8" />
+          <stop offset="100%" stopColor="#6c5ce7" />
+        </linearGradient>
+        <linearGradient id="ntHeroGb" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#82a6fb" />
+          <stop offset="100%" stopColor="#5f7cf9" />
+        </linearGradient>
+      </defs>
+      <g fill="#efeaff">
+        <ellipse cx="120" cy="60" rx="46" ry="13" />
+        <ellipse cx="152" cy="50" rx="28" ry="9" />
+        <ellipse cx="470" cy="42" rx="40" ry="11" />
+        <ellipse cx="500" cy="33" rx="22" ry="7" />
+        <ellipse cx="300" cy="30" rx="30" ry="9" />
+      </g>
+      <ellipse cx="360" cy="168" rx="120" ry="16" fill="#e6e0fa" />
+      <ellipse cx="360" cy="162" rx="96" ry="13" fill="#f1edff" />
+      <g transform="rotate(-12 190 92)">
+        <rect x="160" y="78" width="56" height="38" rx="6" fill="#ffd9a0" />
+        <path d="M160 84 L 188 104 L 216 84" stroke="#f3b64a" strokeWidth="3" fill="none" strokeLinecap="round" />
+      </g>
+      <path d="M236 40 l44 -14 -30 30 -6 -8 Z" fill="#5f9df8" />
+      <path d="M244 44 l-4 14 10 -10 Z" fill="#3f8cf3" />
+      <path d="M214 66 q 18 10 34 4" stroke="#b9c6fb" strokeWidth="2.5" strokeDasharray="1 7" strokeLinecap="round" />
+      <g>
+        <path d="M360 34 c 6 0 10 4 10 10 v 4 c 26 8 38 30 38 58 c 0 22 6 30 12 36 H 300 c 6 -6 12 -14 12 -36 c 0 -28 12 -50 38 -58 v -4 c 0 -6 4 -10 10 -10 Z" fill="url(#ntHeroGp)" />
+        <path d="M344 146 a 16 16 0 0 0 32 0 Z" fill="#5b4bd1" />
+        <circle cx="408" cy="46" r="17" fill="#ef4444" />
+        <text x="408" y="52" textAnchor="middle" fontSize="17" fontWeight="800" fill="#ffffff" fontFamily="Inter, sans-serif">3</text>
+      </g>
+      <g>
+        <path d="M470 128 q -4 -24 8 -38 q 10 16 4 38 Z" fill="#7ed491" />
+        <path d="M462 130 q -13 -13 -9 -29 q 15 7 15 27 Z" fill="#5cc479" />
+        <path d="M486 130 q 13 -13 9 -29 q -15 7 -15 27 Z" fill="#5cc479" />
+        <path d="M458 128 h34 l-5 26 h-24 Z" fill="#ffffff" stroke="#e2dcf8" strokeWidth="2" />
+      </g>
+      <g>
+        <rect x="540" y="66" width="72" height="44" rx="14" fill="url(#ntHeroGb)" />
+        <path d="M556 108 l-6 14 18 -12 Z" fill="#7c8cf8" />
+        <circle cx="562" cy="88" r="4" fill="#ffffff" />
+        <circle cx="576" cy="88" r="4" fill="#ffffff" />
+        <circle cx="590" cy="88" r="4" fill="#ffffff" />
+      </g>
+      <g fill="#a78bfa">
+        <path d="M90 118 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 Z" />
+        <path d="M520 130 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 Z" fill="#8a6cf6" />
+        <path d="M270 120 l2.5 7 7 2.5 -7 2.5 -2.5 7 -2.5 -7 -7 -2.5 7 -2.5 Z" fill="#c3b4f9" />
+        <circle cx="440" cy="70" r="3.5" fill="#c3b4f9" />
+        <circle cx="250" cy="96" r="3" fill="#d9d2f6" />
+      </g>
+    </svg>
+  );
+}
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -298,6 +358,9 @@ const NotificationsPage = () => {
               <div className="flex items-center gap-2">
                 {!n.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
                 <p className={cn("text-sm truncate", !n.read ? "font-semibold text-foreground" : "font-medium text-muted-foreground")}>{n.title}</p>
+                {!n.read && (
+                  <span className="shrink-0 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">New</span>
+                )}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.message}</p>
               {n.sender && <p className="text-xs text-muted-foreground mt-1">from {n.sender.name}</p>}
@@ -364,6 +427,25 @@ const NotificationsPage = () => {
               </Button>
             </div>
           </motion.div>
+
+          {/* Hero banner (decorative reference artwork, tokenized) */}
+          <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+            className="mb-6 overflow-hidden rounded-card border border-border bg-card shadow-sm">
+            <div className="flex flex-col items-center gap-4 p-5 sm:flex-row sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold text-foreground">Stay Ahead, Stay Informed</h2>
+                <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                  Never miss an important update. Keep notifications on and your team in the loop.
+                </p>
+                <Button variant="outline" size="sm" className="mt-3 rounded-md border-border text-primary" onClick={() => navigate("/settings/notifications")}>
+                  <Settings size={16} className="mr-2" />Manage Preferences
+                </Button>
+              </div>
+              <div className="w-full max-w-[320px] shrink-0" aria-hidden="true">
+                <NotificationHeroArt />
+              </div>
+            </div>
+          </motion.section>
 
           {/* Stats Cards */}
           <div className="mb-6">

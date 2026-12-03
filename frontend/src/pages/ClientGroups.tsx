@@ -12,6 +12,7 @@ import {
 } from "@/features/groups";
 import { getClients } from "@/features/clients";
 import { Loader2 } from "lucide-react";
+import "./client-groups-reference.css";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -621,7 +622,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="client-groups-stat-card relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
 
       <div className="relative flex items-start justify-between">
@@ -689,13 +690,13 @@ const GroupCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg transition-all group cursor-pointer"
+      className="client-groups-card relative bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg transition-all group cursor-pointer"
       onClick={onClick}
     >
       {/* Color Header */}
       <div
-        className="h-2"
-        style={{ backgroundColor: group.color }}
+        className="client-groups-card-banner"
+        style={{ background: `linear-gradient(125deg, ${group.color}ae, ${group.color})` }}
       />
 
       {/* Actions */}
@@ -843,7 +844,7 @@ const MobileGroupCard = ({
   return (
     <SwipeActionCard onView={onView} onDelete={onDelete}>
       <div
-        className="rounded-2xl border border-border bg-card p-4"
+        className="client-groups-mobile-card rounded-2xl border border-border bg-card p-4"
         onClick={onView}
       >
         <div className="flex items-start gap-3">
@@ -2039,7 +2040,7 @@ const ClientGroupsPage = () => {
     Boolean(searchQuery) || selectedType !== "all" || sortBy !== "name";
 
   return (
-    <div className="min-h-full" {...handlers}>
+    <div className="client-groups-reference-page min-h-full" {...handlers}>
       <PullToRefreshIndicator
         pullDistance={isMobile ? pullDistance : 0}
         isRefreshing={isRefreshing}

@@ -10,6 +10,7 @@ import { formatLeadScore, getLeadScorePercent, getStoredLeadScore } from "@/feat
 import { LeadFormDialog } from "@/pages/Leads/AllLeads";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
+import "./pipeline-reference.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -424,7 +425,7 @@ const PipelineLeadCard = ({
       onDragStart={enableNativeDrag ? handleDragStart : undefined}
       onDragEnd={enableNativeDrag ? handleDragEnd : undefined}
       className={cn(
-        "group rounded-xl border border-border bg-card p-3.5 shadow-sm transition-all hover:border-primary/30 hover:shadow-md",
+        "pipeline-reference-card group rounded-xl border border-border bg-card p-3.5 shadow-sm transition-all hover:border-primary/30 hover:shadow-md",
         enableNativeDrag ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
       )}
       onClick={onOpenRecord}
@@ -585,83 +586,86 @@ const PipelineColumn = ({
   };
 
   return (
-    <div className={cn("flex-shrink-0", isMobile ? "w-full" : "w-[264px]")}>
+    <div
+      className={cn("pipeline-reference-column flex-shrink-0 flex flex-col overflow-hidden", isMobile ? "w-full" : "w-[264px]")}
+      data-stage-id={stage.id}
+      style={{ "--pipeline-stage-color": stage.color } as React.CSSProperties}
+    >
+      {/* Column Header */}
       <div
-        className="flex flex-col overflow-hidden rounded-xl border border-border bg-subtle"
-        style={{ borderTopWidth: 3, borderTopColor: stage.color }}
+        className="pipeline-reference-column-header rounded-t-xl p-4 border border-b-0"
+        style={{ backgroundColor: withAlpha(stage.color, 0.08), borderColor: `${stage.color}30` }}
       >
-        {/* Column Header */}
-        <div className="px-3.5 pb-2.5 pt-3">
+        <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
-            <h3 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{stage.name}</h3>
-            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full border border-border bg-card px-1.5 text-[11px] font-semibold text-muted-foreground">
-              {stage.leads.length}
-            </span>
+            <div className="w-8 h-8 rounded-md flex items-center justify-center" style={{ backgroundColor: withAlpha(stage.color, 0.12) }}>
+              <StageIcon size={16} style={{ color: stage.color }} />
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground text-sm">{stage.name}</h3>
+              <p className="text-xs text-muted-foreground">{stage.leads.length} leads</p>
+            </div>
           </div>
-          <p className="mt-1 pl-4 text-[12px] font-medium text-foreground/75">{formatCurrency(totalValue)}</p>
+          <span className="px-2 py-1 rounded-md text-xs font-bold" style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}>
+            {stage.leads.length}
+          </span>
         </div>
-
-        {/* Column Body (Drop Zone) */}
-        <div
-          className={cn(
-            "min-h-[420px] space-y-2.5 overflow-y-auto p-2.5 transition-all duration-200",
-            isMobile ? "max-h-none" : "max-h-[calc(100vh-350px)]",
-            isDragOver ? "bg-info/10 ring-2 ring-inset ring-info" : "bg-subtle"
-          )}
-          onDragOver={enableNativeDrag ? handleDragOver : undefined}
-          onDragLeave={enableNativeDrag ? handleDragLeave : undefined}
-          onDrop={enableNativeDrag ? handleDrop : undefined}
-        >
-          {isDragOver && (
-            <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-info bg-info/10 px-3 py-3 text-xs font-medium text-info">
-              Drop here to move to {stage.name}
-            </div>
-          )}
-
-          <AnimatePresence>
-            {stage.leads.map((lead) => (
-              <PipelineLeadCard
-                key={lead.id}
-                lead={lead}
-                stageColor={stage.color}
-                onOpenRecord={() => onLeadOpenRecord(lead)}
-                onPreview={() => onLeadPreview(lead)}
-                onEdit={() => onLeadEdit(lead)}
-                onDelete={() => onLeadDelete(lead)}
-                canEdit={canEdit}
-                canDelete={canDelete}
-                isMobile={isMobile}
-                enableNativeDrag={enableNativeDrag}
-              />
-            ))}
-          </AnimatePresence>
-
-          {stage.leads.length === 0 && !isDragOver && (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <div
-                className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-md"
-                style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}
-              >
-                <StageIcon size={18} />
-              </div>
-              <p className="text-xs text-muted-foreground">No leads in this stage</p>
-            </div>
-          )}
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-semibold text-foreground">{formatCurrency(totalValue)}</span>
+          {canCreate ? (
+            <Button size="icon" variant="ghost" className="h-7 w-7 rounded-md hover:bg-card/60" onClick={() => onAddLead(stage.id)}>
+              <Plus size={14} style={{ color: stage.color }} />
+            </Button>
+          ) : null}
         </div>
+      </div>
 
-        {canCreate ? (
-          <div className="px-2.5 pb-2.5 pt-0.5">
-            <button
-              type="button"
-              onClick={() => onAddLead(stage.id)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-card px-2 py-2 text-[12px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+      {/* Column Body (Drop Zone) */}
+      <div
+        className={cn(
+          "pipeline-reference-column-body min-h-[420px] space-y-2.5 overflow-y-auto p-2.5 rounded-b-xl border border-t-0 transition-all duration-200",
+          isMobile ? "max-h-none" : "max-h-[calc(100vh-350px)]",
+          isDragOver ? "bg-info/10 ring-2 ring-inset ring-info" : "bg-subtle"
+        )}
+        onDragOver={enableNativeDrag ? handleDragOver : undefined}
+        onDragLeave={enableNativeDrag ? handleDragLeave : undefined}
+        onDrop={enableNativeDrag ? handleDrop : undefined}
+      >
+        {isDragOver && (
+          <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-info bg-info/10 px-3 py-3 text-xs font-medium text-info">
+            Drop here to move to {stage.name}
+          </div>
+        )}
+
+        <AnimatePresence>
+          {stage.leads.map((lead) => (
+            <PipelineLeadCard
+              key={lead.id}
+              lead={lead}
+              stageColor={stage.color}
+              onOpenRecord={() => onLeadOpenRecord(lead)}
+              onPreview={() => onLeadPreview(lead)}
+              onEdit={() => onLeadEdit(lead)}
+              onDelete={() => onLeadDelete(lead)}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              isMobile={isMobile}
+              enableNativeDrag={enableNativeDrag}
+            />
+          ))}
+        </AnimatePresence>
+
+        {stage.leads.length === 0 && !isDragOver && (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <div
+              className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-md"
+              style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}
             >
-              <Plus size={13} />
-              Add Lead
-            </button>
+              <StageIcon size={18} />
+            </div>
+            <p className="text-xs text-muted-foreground">No leads in this stage</p>
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );
@@ -1599,11 +1603,11 @@ const Pipeline = () => {
   };
 
   return (
-    <div className="min-h-full overflow-x-hidden">
+    <div className="sales-pipeline-reference min-h-full overflow-x-hidden">
 
       <main className="flex-1">
         {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
+        <header className="pipeline-reference-header crm-module-header sticky top-0 z-30 bg-card">
           <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
               <div className="crm-toolbar-meta">
@@ -1615,7 +1619,7 @@ const Pipeline = () => {
                   <span className="crm-toolbar-breadcrumb-current">Pipeline</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <h1 className="crm-toolbar-title">Sales Pipeline</h1>
+                  <h1 className="crm-toolbar-title">Sales <span className="pipeline-title-accent">Pipeline</span></h1>
                   <span className="crm-toolbar-status-chip">LIVE</span>
                 </div>
               </div>
@@ -1790,29 +1794,26 @@ const Pipeline = () => {
           </section>
 
           {/* Pipeline flow (desktop) */}
-          <div className="hidden items-center gap-1 overflow-x-auto rounded-card border border-border bg-card px-2.5 py-2.5 md:flex">
-            {displayedPipeline.map((stage, index) => {
-              const StageIcon = stage.icon;
-              return (
-                <React.Fragment key={stage.id}>
-                  <div className="flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-subtle xl:min-w-0 xl:flex-1">
-                    <span
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-                      style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}
-                    >
-                      <StageIcon size={16} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block whitespace-nowrap text-[12.5px] font-semibold leading-4 text-foreground xl:truncate">{stage.name}</span>
-                      <span className="block whitespace-nowrap text-[11px] leading-4 text-muted-foreground">
-                        {stage.leads.length} {stage.leads.length === 1 ? "lead" : "leads"}
-                      </span>
-                    </span>
-                  </div>
-                  {index < displayedPipeline.length - 1 ? <ArrowRight size={14} className="shrink-0 text-border" /> : null}
-                </React.Fragment>
-              );
-            })}
+          <div className="pipeline-reference-flow mb-4 hidden items-center justify-center md:flex">
+            <div className="flex items-center gap-2 px-4 py-2 bg-card rounded-md border border-border shadow-sm">
+              {displayedPipeline.map((stage, index) => {
+                const StageIcon = stage.icon;
+                return (
+                  <React.Fragment key={stage.id}>
+                    <div className="pipeline-flow-stage">
+                      <div className="pipeline-flow-icon" style={{ backgroundColor: stage.color }}>
+                        <StageIcon size={17} />
+                      </div>
+                      <div className="pipeline-flow-copy">
+                        <span>{stage.name}</span>
+                        <strong>{stage.leads.length}</strong>
+                      </div>
+                    </div>
+                    {index < displayedPipeline.length - 1 ? <ArrowRight size={16} className="pipeline-flow-arrow" /> : null}
+                  </React.Fragment>
+                );
+              })}
+            </div>
           </div>
 
           {/* Mobile stage filter */}
@@ -1867,7 +1868,7 @@ const Pipeline = () => {
               <ListCardSkeleton rows={3} />
             </div>
           ) : (
-            <div className={cn("custom-scrollbar pb-2", isMobile ? "flex flex-col gap-4" : "flex gap-4 overflow-x-auto")}>
+            <div className="pipeline-reference-board flex gap-4 overflow-x-auto custom-scrollbar pb-2">
               {visiblePipeline.map((stage) => (
                 <PipelineColumn
                   key={stage.id}

@@ -171,7 +171,7 @@ export function ChatInput({ onSendMessage, replyingTo, onCancelReply, disabled }
   const quickEmojis = ["👍", "❤️", "😊", "😂", "🎉", "🔥", "👏", "💯"];
 
   return (
-    <div className="bg-card border-t border-border p-4">
+    <div className="chat-reference-input bg-card border-t border-border p-4">
       <div className="max-w-3xl mx-auto">
         {/* Reply Preview */}
         {replyingTo && (

@@ -8,7 +8,6 @@ import { getUsers } from "@/features/users";
 import { useNavigate, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getTaskInsights } from "@/components/ai/AiInsightBadge";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,6 +148,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { format } from "date-fns";
+import "./tasks-reference.css";
+import { CoachMark } from "@/features/guidance/CoachMark";
 
 // ============================================
 // TYPES
@@ -472,47 +473,78 @@ const StatCard = ({
   trend?: { value: number; label: string };
   delay?: number;
 }) => {
+  const tone = title === "Total Tasks" ? "purple" : title === "To Do" || title === "Completed" ? "green" : title === "In Progress" ? "blue" : "red";
+  const ring = title === "To Do" || title === "In Progress";
+  const line = title === "To Do" || title === "In Progress" || title === "Overdue";
+  const squiggle = title === "Total Tasks" || title === "Completed";
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-2xl font-bold text-foreground">{value}</p>
-          {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
-          {trend && (
-            <div className="flex items-center gap-1 mt-2">
-              {trend.value >= 0 ? (
-                <ArrowUpRight size={14} className="text-success" />
-              ) : (
-                <ArrowDownRight size={14} className="text-destructive" />
-              )}
-              <span
-                className={cn(
-                  "text-xs font-semibold",
-                  trend.value >= 0 ? "text-success" : "text-destructive"
-                )}
-              >
-                {Math.abs(trend.value)}%
-              </span>
-              <span className="text-xs text-muted-foreground">{trend.label}</span>
-            </div>
-          )}
+    <motion.article initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="tk-stat-card">
+      <div className="tk-stat-top">
+        <span className={`tk-stat-icon ${tone}`}><Icon size={16} strokeWidth={2.2} /></span>
+        <div className="tk-stat-text">
+          <span className="tk-stat-title">{title}</span>
+          <strong className="tk-stat-value">{value}</strong>
+          {subtitle && <span className="tk-stat-sub">{subtitle}</span>}
+          {trend && <span className="tk-stat-trend"><ArrowUpRight size={11} />{Math.abs(trend.value)}% {trend.label}</span>}
         </div>
-        <div
-          className="w-12 h-12 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${color}15` }}
-        >
-          <Icon size={22} style={{ color }} />
-        </div>
+        {ring && <svg className="tk-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#e9e9f2" strokeWidth="3.5"/><circle cx="20" cy="20" r="16" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={title === "To Do" ? "75 100" : "28 100"} transform="rotate(-90 20 20)"/></svg>}
       </div>
-    </motion.div>
+      {line && <span className={`tk-line ${tone}`} />}
+      {squiggle && <svg className="tk-squiggle" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 Q 10 2 20 8 T 40 8 T 60 8 T 80 8 T 100 8 T 120 8 T 140 8 T 160 8 T 180 8 T 200 8" fill="none" stroke={color} strokeWidth="2"/></svg>}
+    </motion.article>
+  );
+};
+
+const TaskOverview = ({
+  tasks,
+  total,
+  todo,
+  inProgress,
+  overdue,
+  completed,
+}: {
+  tasks: Task[];
+  total: number;
+  todo: number;
+  inProgress: number;
+  overdue: number;
+  completed: number;
+}) => {
+  const safeTotal = Math.max(total, 1);
+  const stops = [
+    { label: "To Do", value: todo, color: "#3f8cf3" },
+    { label: "In Progress", value: inProgress, color: "#5b4bd5" },
+    { label: "Overdue", value: overdue, color: "#e5484d" },
+    { label: "Completed", value: completed, color: "#28c76f" },
+  ];
+  const chartStops = [
+    { value: tasks.filter(isOverdue).length, color: "#e5484d" },
+    { value: tasks.filter((task) => task.status === "todo" && !isOverdue(task)).length, color: "#3f8cf3" },
+    { value: tasks.filter((task) => task.status === "in_progress" && !isOverdue(task)).length, color: "#5b4bd5" },
+    { value: tasks.filter((task) => task.status === "backlog" && !isOverdue(task)).length, color: "#8b5cf6" },
+    { value: completed, color: "#28c76f" },
+  ];
+  const chartTotal = Math.max(1, chartStops.reduce((sum, item) => sum + item.value, 0));
+  let cursor = 0;
+  const gradient = total === 0 ? "#e8e8f0 0deg 360deg" : chartStops.map((item) => {
+    const start = cursor;
+    cursor += (item.value / chartTotal) * 360;
+    return `${item.color} ${start}deg ${cursor}deg`;
+  }).join(", ");
+
+  return (
+    <section className="tk-side-card tk-overview">
+      <div className="tk-side-head tk-overview-head">
+        <h2>Task Overview</h2>
+        <span className="tk-mini-select">All Tasks</span>
+      </div>
+      <div className="tk-overview-body">
+        <div className="tk-donut" style={{ "--tk-donut": `conic-gradient(${gradient || "#e8e8f0 0deg 360deg"})` } as React.CSSProperties} role="img" aria-label={`Task overview chart: ${total} tasks`}>
+          <strong className="tk-donut-value">{total}</strong><span className="tk-donut-label">Tasks</span>
+        </div>
+        <ul className="tk-legend">{stops.map((item) => <li key={item.label}><i className="tk-dot" style={{backgroundColor:item.color}}/><span>{item.label}</span><strong className="tk-legend-val">{item.value} ({Math.round((item.value / safeTotal) * 100)}%)</strong></li>)}</ul>
+      </div>
+    </section>
   );
 };
 
@@ -2937,81 +2969,37 @@ const TasksPage = () => {
   const backlogCount = tasks.filter((t) => t.status === "backlog").length;
   const completedCount = tasks.filter((t) => t.status === "completed").length;
 
+  const suggestedTask = tasks.filter(isOverdue).sort((a, b) => (a.dueDate?.getTime() || 0) - (b.dueDate?.getTime() || 0))[0];
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 7);
+  const plannedFocusMinutes = tasks.filter((task) => task.status !== "completed" && task.status !== "cancelled" && task.dueDate && task.dueDate >= weekStart && task.dueDate < weekEnd)
+    .reduce((minutes, task) => minutes + (task.estimatedTime || 0), 0);
+  const availableFocusHours = Math.max(0, (600 - plannedFocusMinutes) / 60);
+  const availableFocusPercent = Math.round(availableFocusHours * 10);
+
   return (
-    <div className="min-h-full">
+    <div className="tasks-reference min-h-full bg-[#f0f2f8]">
 
-      <main className="flex-1">
-        {/* Header */}
-        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-          <div>
-            <div className="crm-toolbar-row">
-              <CrmPageHeaderMeta page="/tasks" />
-
-              <div className="crm-toolbar-actions gap-2 sm:gap-3">
-                {/* Mobile sidebar toggle */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="crm-toolbar-button crm-toolbar-button-secondary lg:hidden"
-                  onClick={() => setShowMobileSidebar(!showMobileSidebar)}
-                >
-                  <Filter size={16} className="mr-1" />
-                  Filters
-                </Button>
-
-                {/* View Mode Toggle */}
-                <div className="crm-toolbar-segment hidden sm:flex">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-active={viewMode === "list"}
-                    className="crm-toolbar-segment-button"
-                    onClick={() => setViewMode("list")}
-                  >
-                    <List size={16} className="mr-1" />
-                    <span className="hidden md:inline">List</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-active={viewMode === "grid"}
-                    className="crm-toolbar-segment-button"
-                    onClick={() => setViewMode("grid")}
-                  >
-                    <LayoutGrid size={16} className="mr-1" />
-                    <span className="hidden md:inline">Grid</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-active={viewMode === "kanban"}
-                    className="crm-toolbar-segment-button"
-                    onClick={() => setViewMode("kanban")}
-                  >
-                    <KanbanSquare size={16} className="mr-1" />
-                    <span className="hidden md:inline">Kanban</span>
-                  </Button>
-                </div>
-
-                {canCreateTasks ? (
-                  <Button
-                    onClick={() => {
-                      setCurrentTask(null);
-                      setIsFormOpen(true);
-                    }}
-                    className="crm-toolbar-button crm-toolbar-button-primary gap-1 sm:gap-2"
-                    size="sm"
-                  >
-                    <Plus size={18} />
-                    <span className="hidden sm:inline">Add Task</span>
-                  </Button>
-                ) : null}
+      <main className="tk-page">
+        <div className="tk-page-content">
+          <div className="tk-head">
+            <div><h1 className="tk-title">Tasks</h1><p className="tk-subtitle">Manage and track your tasks efficiently</p></div>
+            <div className="tk-head-actions">
+              <div className="tk-view-switch" role="group" aria-label="View mode">
+                <button type="button" className={cn("tk-view-btn", viewMode === "list" && "active")} aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}><List size={14}/> List</button>
+                <button type="button" className={cn("tk-view-btn", viewMode === "grid" && "active")} aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}><LayoutGrid size={14}/> Grid</button>
+                <button type="button" className={cn("tk-view-btn", viewMode === "kanban" && "active")} aria-pressed={viewMode === "kanban"} onClick={() => setViewMode("kanban")}><KanbanSquare size={14}/> Kanban</button>
               </div>
+              <button type="button" className="tk-mobile-filter" onClick={() => setShowMobileSidebar(!showMobileSidebar)}><Filter size={15}/> Filters</button>
+              <span className="tk-coachmark"><CoachMark label="About follow-up tasks">Choose an owner and a due date, then save the task. A click on Add Task alone does not create a record.</CoachMark></span>
+              {canCreateTasks ? (
+                <button type="button" data-testid="demo-add-task" className="tk-addtask-btn md:hidden" onClick={() => { setCurrentTask(null); setIsFormOpen(true); }}><Plus size={15}/> Add Task <ChevronDown size={12}/></button>
+              ) : null}
             </div>
           </div>
-        </header>
-
-        <div className="page-shell">
           {contactContext ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-info/10 bg-brand-hover px-4 py-3 text-sm text-success">
               <span>Showing tasks linked to <strong>{contactContext.label}</strong>.</span>
@@ -3022,49 +3010,49 @@ const TasksPage = () => {
             </div>
           ) : null}
           {/* Stats Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4 lg:gap-6 mb-6 lg:mb-8">
+          <div className="tk-stats">
             <StatCard
               title="Total Tasks"
-              value={tasks.length}
+              value={taskCounts.all}
               subtitle={`${taskCounts.completed} completed`}
               icon={ListTodo}
-              color="hsl(var(--primary))"
+              color="#6637F4"
             />
             <StatCard
               title="To Do"
               value={todoCount}
               icon={Circle}
-              color="hsl(var(--muted-foreground))"
+              color="#28c76f"
               delay={0.1}
             />
             <StatCard
               title="In Progress"
               value={inProgressCount}
               icon={Play}
-              color="hsl(var(--info))"
+              color="#3B82F6"
               delay={0.2}
             />
             <StatCard
               title="Overdue"
               value={taskCounts.overdue}
               icon={AlertCircle}
-              color="hsl(var(--destructive))"
+              color="#EF4444"
               delay={0.3}
             />
             <StatCard
               title="Completed"
               value={completedCount}
               icon={CheckCircle2}
-              color="hsl(var(--success))"
+              color="#10B981"
               delay={0.4}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-8">
+          <div className="tk-layout">
             {/* Sidebar — hidden on mobile unless toggled */}
             <div className={cn(
-              "lg:col-span-1",
-              showMobileSidebar ? "block" : "hidden lg:block"
+              "tk-left-col",
+              showMobileSidebar && "tk-mobile-open"
             )}>
               <TaskSidebar
                 selectedProject={selectedProject}
@@ -3084,50 +3072,50 @@ const TasksPage = () => {
             </div>
 
             {/* Main Content */}
-            <div className="lg:col-span-3">
+            <div className="tk-center-col">
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-card rounded-card border border-border overflow-hidden"
+                className={cn("tk-list-card", viewMode === "grid" && "tk-view-grid")}
               >
                 {/* Tabs & Filters */}
-                <div className="p-3 sm:p-4 border-b border-border">
+                <div className="tk-list-header">
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <div className="flex items-center justify-between mb-3 sm:mb-4 overflow-x-auto">
-                      <TabsList className="bg-subtle rounded-md p-1 flex-shrink-0">
-                        <TabsTrigger value="all" className="rounded-md data-[state=active]:bg-card">
-                          All ({filteredTasks.length})
+                    <div className="tk-tabs-wrap">
+                      <TabsList className="tk-tabs">
+                        <TabsTrigger value="all" className="tk-tab">
+                          All ({taskCounts.all})
                         </TabsTrigger>
-                        <TabsTrigger value="backlog" className="rounded-md data-[state=active]:bg-card">
+                        <TabsTrigger value="backlog" className="tk-tab">
                           Backlog ({backlogCount})
                         </TabsTrigger>
-                        <TabsTrigger value="todo" className="rounded-md data-[state=active]:bg-card">
+                        <TabsTrigger value="todo" className="tk-tab">
                           To Do ({todoCount})
                         </TabsTrigger>
-                        <TabsTrigger value="in_progress" className="rounded-md data-[state=active]:bg-card">
+                        <TabsTrigger value="in_progress" className="tk-tab">
                           In Progress ({inProgressCount})
                         </TabsTrigger>
-                        <TabsTrigger value="completed" className="rounded-md data-[state=active]:bg-card">
+                        <TabsTrigger value="completed" className="tk-tab">
                           Completed ({completedCount})
                         </TabsTrigger>
                       </TabsList>
                     </div>
 
                     {/* Search & Sort */}
-                    <div className="flex items-center gap-3">
-                      <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <div className="tk-list-tools">
+                      <div className="tk-list-search">
+                        <Search size={15} />
                         <Input
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search tasks..."
-                          className="pl-9 h-10 rounded-md border-border"
+                          className="tk-list-search-input"
                         />
                       </div>
 
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="outline" className="rounded-md gap-2">
+                          <Button variant="outline" className="tk-sort-btn">
                             {sortOrder === "asc" ? <SortAsc size={16} /> : <SortDesc size={16} />}
                             Sort
                           </Button>
@@ -3315,6 +3303,34 @@ const TasksPage = () => {
                   )}
                 </AnimatePresence>
               </motion.div>
+            </div>
+
+            <div className="tk-right-col">
+              <TaskOverview
+                tasks={tasks.filter((task) => task.status !== "cancelled")}
+                total={taskCounts.all}
+                todo={todoCount}
+                inProgress={inProgressCount}
+                overdue={taskCounts.overdue}
+                completed={completedCount}
+              />
+              <section className="tk-ai-card">
+                <div className="tk-ai-head"><Sparkles size={17}/> AI Suggestions <span className="tk-ai-badge">AI</span></div>
+                <p>{suggestedTask ? `“${suggestedTask.title}” is overdue. Review it or choose a new due date.` : `You have ${availableFocusHours.toFixed(1)}h of focus time available this week. Schedule deep work sessions.`}</p>
+                <div className="tk-ai-actions">
+                  <button type="button" className="tk-ai-accept" onClick={() => { if (suggestedTask) { setCurrentTask(suggestedTask); setIsDetailsOpen(true); } else { setCurrentTask(null); setIsFormOpen(true); } }}>Accept</button>
+                  <button type="button" className="tk-ai-resched" onClick={() => { if (suggestedTask) { setCurrentTask(suggestedTask); setIsFormOpen(true); } else navigate("/calendar"); }}>Reschedule</button>
+                </div>
+              </section>
+              <section className="tk-side-card tk-focus-card">
+                <h2 className="tk-side-head">Focus Time</h2>
+                <div className="tk-focus-body">
+                  <div><div className="tk-focus-value"><strong>{availableFocusHours.toFixed(1)}h</strong> / 10h</div><span className="tk-focus-sub">available this week</span></div>
+                  <svg className="tk-ring big" viewBox="0 0 60 60" role="img" aria-label={`${availableFocusPercent}% focus time available`}><circle cx="30" cy="30" r="26" fill="none" stroke="#e9e9f2" strokeWidth="5"/><circle cx="30" cy="30" r="26" fill="none" stroke="#28c76f" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${availableFocusPercent * 1.634} 163.4`} transform="rotate(-90 30 30)"/><text x="30" y="34" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="12" fontWeight="700" fill="#141428">{availableFocusPercent}%</text></svg>
+                </div>
+                <div className="tk-focus-bar"><span style={{ width: `${availableFocusPercent}%` }}/></div>
+                <div className="tk-focus-quote"><span>“Focus on progress, not perfection.”</span></div>
+              </section>
             </div>
           </div>
         </div>

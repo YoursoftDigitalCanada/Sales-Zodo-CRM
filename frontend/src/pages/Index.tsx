@@ -43,6 +43,7 @@ import {
   Sparkles,
   Sun,
   Target,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -821,6 +822,60 @@ function getJobStatusBadgeClasses(status: JobItem["status"]): string {
   return "bg-primary/10 text-primary";
 }
 
+// Decorative welcome-hero artwork for the redesigned dashboard. Fully
+// self-contained and driven by semantic tokens so it stays on-brand in both
+// light and dark mode without any hardcoded palette.
+function DashboardHeroArt() {
+  return (
+    <svg viewBox="0 0 360 230" fill="none" aria-hidden="true" className="h-auto w-full">
+      <defs>
+        <linearGradient id="dashHeroBar" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0.95" />
+        </linearGradient>
+        <linearGradient id="dashHeroLine" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="hsl(var(--success))" />
+          <stop offset="100%" stopColor="hsl(var(--primary))" />
+        </linearGradient>
+      </defs>
+      <rect x="30" y="34" width="300" height="168" rx="18" fill="hsl(var(--card))" stroke="hsl(var(--primary) / 0.18)" />
+      <circle cx="52" cy="56" r="4" fill="hsl(var(--primary) / 0.5)" />
+      <circle cx="66" cy="56" r="4" fill="hsl(var(--warning) / 0.6)" />
+      <circle cx="80" cy="56" r="4" fill="hsl(var(--success) / 0.6)" />
+      <rect x="52" y="140" width="26" height="42" rx="6" fill="url(#dashHeroBar)" />
+      <rect x="90" y="118" width="26" height="64" rx="6" fill="url(#dashHeroBar)" />
+      <rect x="128" y="98" width="26" height="84" rx="6" fill="url(#dashHeroBar)" />
+      <rect x="166" y="128" width="26" height="54" rx="6" fill="url(#dashHeroBar)" />
+      <rect x="204" y="86" width="26" height="96" rx="6" fill="url(#dashHeroBar)" />
+      <path d="M65 120 L103 96 L141 78 L179 104 L217 66 L268 84" stroke="url(#dashHeroLine)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="217" cy="66" r="5.5" fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth="3" />
+      <rect x="238" y="120" width="76" height="46" rx="12" fill="hsl(var(--card))" stroke="hsl(var(--primary) / 0.2)" />
+      <path d="M252 150 L262 140 L270 146 L284 132" stroke="hsl(var(--success))" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="300" cy="134" r="4" fill="hsl(var(--success))" />
+      <circle cx="322" cy="44" r="12" fill="hsl(var(--primary) / 0.12)" />
+      <circle cx="24" cy="188" r="9" fill="hsl(var(--primary) / 0.14)" />
+    </svg>
+  );
+}
+
+function PipelineFunnelArt() {
+  return (
+    <svg viewBox="0 0 220 64" fill="none" aria-hidden="true" className="h-14 w-auto">
+      <defs>
+        <linearGradient id="pipeFunnel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0.25" />
+        </linearGradient>
+      </defs>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={i} x={i * 44 + 4} y={8 + i * 4} width={36} height={48 - i * 8} rx={8} fill="url(#pipeFunnel)" opacity={1 - i * 0.14} />
+      ))}
+      <circle cx={204} cy={14} r={6} fill="hsl(var(--success))" opacity="0.9" />
+      <path d="M196 36 L204 28 L212 36" stroke="hsl(var(--success))" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const Index = () => {
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
@@ -1546,6 +1601,42 @@ const Index = () => {
           }
         />
 
+        <section className="relative mt-4 overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-primary/[0.12] via-primary/[0.04] to-primary/[0.14]">
+          <div className="relative z-10 flex flex-col gap-6 p-6 md:flex-row md:items-center md:justify-between md:p-8">
+            <div className="max-w-xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-card/70 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-primary">
+                <Sparkles size={13} /> Sales Command Center
+              </span>
+              <h2 className="mt-4 text-2xl font-extrabold leading-tight tracking-[-0.03em] text-foreground md:text-[32px]">
+                {getGreeting()}, {user ? user.firstName : "there"}
+              </h2>
+              <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+                Your live sales snapshot for {companyName} — leads, pipeline and revenue updated in real time.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {dashboardAccess.canViewLeads ? (
+                  <button type="button" onClick={() => navigate("/leads")} className="inline-flex items-center gap-2 rounded-[10px] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-soft transition hover:bg-primary/90">
+                    <Target size={15} /> View Leads
+                  </button>
+                ) : null}
+                {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? (
+                  <button type="button" onClick={() => navigate("/deals")} className="inline-flex items-center gap-2 rounded-[10px] border border-primary/25 bg-card/80 px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary/50 hover:text-primary">
+                    <Briefcase size={15} /> Open Deals
+                  </button>
+                ) : null}
+                {dashboardAccess.canViewInvoices ? (
+                  <button type="button" onClick={() => navigate("/invoice")} className="inline-flex items-center gap-2 rounded-[10px] border border-primary/25 bg-card/80 px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary/50 hover:text-primary">
+                    <DollarSign size={15} /> Revenue
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="mx-auto hidden w-full max-w-[330px] shrink-0 md:block" aria-hidden="true">
+              <DashboardHeroArt />
+            </div>
+          </div>
+        </section>
+
       {!hasAnyDashboardModuleAccess ? (
         <div className={`${compactCard} px-5 py-4`}>
           <h2 className="text-sm font-semibold text-foreground">Dashboard Access Limited</h2>
@@ -1553,7 +1644,7 @@ const Index = () => {
         </div>
       ) : null}
 
-        <section className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <section className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {[
           { label: "New Leads", value: newLeadCount.toLocaleString(), detail: "vs previous 7 days", icon: Target, tone: "text-brand-active", bg: "bg-brand-surface", trend: kpiTrends.newLeads, path: "/leads", visible: dashboardAccess.canViewLeads },
           { label: "Open Deals", value: openDeals.length.toLocaleString(), detail: "Current snapshot", icon: Briefcase, tone: "text-primary", bg: "bg-brand-surface", path: "/deals", visible: isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects },
@@ -1566,41 +1657,46 @@ const Index = () => {
             type="button"
             onClick={() => navigate(card.path)}
             whileHover={{ y: -2 }}
-              className={`${compactCard} min-h-[104px] p-4 text-left transition-shadow hover:shadow-pop`}
+              className={`${compactCard} min-h-[150px] p-5 text-left transition-shadow hover:shadow-pop`}
           >
-              <div className="flex items-start justify-between gap-3">
-              <div>
-                  <div className={cn("mb-2.5 flex h-8 w-8 items-center justify-center rounded-[10px]", card.bg, card.tone)}>
-                    <card.icon size={15} />
-                  </div>
-                  <p className="text-[11px] font-medium text-muted-foreground">{card.label}</p>
-                  <p className="mt-1 text-[22px] font-bold leading-none tracking-[-0.03em] text-foreground">{isLoading ? "..." : card.value}</p>
-                  <p className={cn(
-                    "mt-3 text-[11px] font-semibold",
-                    card.trend?.tone === "positive" ? "text-success" : card.trend?.tone === "negative" ? "text-destructive" : "text-muted-foreground",
-                  )}>{card.trend?.label || card.detail}</p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">{card.trend ? card.detail : "Live count from CRM data"}</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-[12px] font-semibold text-muted-foreground">{card.label}</p>
+              <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", card.bg, card.tone)}>
+                <card.icon size={17} />
               </div>
-                <svg className="mt-10 h-8 w-20" viewBox="0 0 100 36" fill="none" aria-hidden="true">
-                  <path d={index % 2 === 0 ? "M2 31 C14 29 13 13 28 16 C43 19 40 4 55 9 C70 14 68 31 82 17 C89 9 94 11 98 14" : "M2 29 C13 25 15 23 28 24 C40 25 37 11 52 10 C67 9 66 24 78 17 C87 12 89 2 98 9"} stroke="currentColor" strokeWidth="2" className={card.tone} />
-                </svg>
             </div>
+            <p className="mt-1 text-[26px] font-extrabold leading-none tracking-[-0.03em] text-foreground">{isLoading ? "..." : card.value}</p>
+            <p className={cn(
+              "mt-2 text-[11px] font-semibold",
+              card.trend?.tone === "positive" ? "text-success" : card.trend?.tone === "negative" ? "text-destructive" : "text-muted-foreground",
+            )}>{card.trend?.label || card.detail}</p>
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{card.trend ? card.detail : "Live count from CRM data"}</p>
+            <svg className="mt-3 h-9 w-full" viewBox="0 0 100 36" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <path d={(index % 2 === 0 ? "M2 31 C14 29 13 13 28 16 C43 19 40 4 55 9 C70 14 68 31 82 17 C89 9 94 11 98 14" : "M2 29 C13 25 15 23 28 24 C40 25 37 11 52 10 C67 9 66 24 78 17 C87 12 89 2 98 9") + " L98 36 L2 36 Z"} fill="currentColor" opacity="0.12" className={card.tone} />
+              <path d={index % 2 === 0 ? "M2 31 C14 29 13 13 28 16 C43 19 40 4 55 9 C70 14 68 31 82 17 C89 9 94 11 98 14" : "M2 29 C13 25 15 23 28 24 C40 25 37 11 52 10 C67 9 66 24 78 17 C87 12 89 2 98 9"} stroke="currentColor" strokeWidth="2" className={card.tone} />
+            </svg>
           </motion.button>
         ))}
       </section>
 
         <section className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-[1.65fr_0.9fr]">
-          {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
-            <div className="flex h-12 items-center justify-between border-b border-border px-4">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">Sales Pipeline</h2>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">{openDeals.length} open deals · {formatMoney(isRoofingProductVariant ? totalPotentialRevenue : openDealsValue)} pipeline value</p>
+          {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} flex flex-col overflow-hidden`}>
+            <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Briefcase size={17} /></div>
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Sales Pipeline</h2>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">{openDeals.length} open deals · {formatMoney(isRoofingProductVariant ? totalPotentialRevenue : openDealsValue)} pipeline value</p>
+                </div>
               </div>
-              <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:border-primary/30 hover:text-primary">Open Pipeline</button>
+              <div className="flex items-center gap-3">
+                <div className="hidden lg:block" aria-hidden="true"><PipelineFunnelArt /></div>
+                <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="rounded-lg border border-border px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:border-primary/30 hover:text-primary">Open Pipeline</button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
+            <div className="grid flex-1 grid-cols-2 min-h-[190px] gap-px bg-[rgba(15,23,42,0.05)] md:grid-cols-5">
               {pipelineColumns.map((stage, stageIndex) => (
-                <div key={stage.id} className={cn("bg-card p-2.5", stageIndex === pipelineColumns.length - 1 && "max-md:col-span-2")}>
+                <div key={stage.id} className={cn("flex flex-col bg-card p-2.5", stageIndex === pipelineColumns.length - 1 && "max-md:col-span-2")}>
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -1611,30 +1707,59 @@ const Index = () => {
                     </div>
                     <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{stage.count}</span>
                   </div>
-                  <div className="mt-2 space-y-1.5">
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
+                    <div className={cn("h-full rounded-full", stage.color)} style={{ width: `${Math.min(100, (stage.value / Math.max(pipelineColumns.reduce((sum, column) => sum + column.value, 0), 1)) * 100)}%` }} />
+                  </div>
+                  <div className="mt-2 flex flex-1 flex-col space-y-1.5">
                     {stage.cards.map((deal) => (
                       <button key={deal.id} onClick={() => navigate(deal.path)} className="w-full rounded-card border border-border bg-card px-2.5 py-2 text-left transition hover:border-primary/30 hover:bg-brand-hover">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-[11px] font-semibold text-muted-foreground">{deal.name}</p>
+                            <p className="truncate text-[11px] font-semibold text-foreground">{deal.name}</p>
                             <p className="truncate text-[10px] text-muted-foreground">{deal.company}</p>
                           </div>
                           <p className="shrink-0 text-[11px] font-semibold text-foreground">{formatMoney(deal.value)}</p>
                         </div>
                       </button>
                     ))}
-                    {stage.cards.length === 0 && (isRoofingProductVariant ? dashboardAccess.canCreateLeads : dashboardAccess.canCreateProjects) ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads" : "/deals")} className="w-full rounded-lg border border-dashed border-border bg-background px-2 py-3 text-center text-[10px] font-medium text-muted-foreground hover:border-primary/30 hover:text-primary">Add deal</button> : null}
+                    {stage.cards.length === 0 && (isRoofingProductVariant ? dashboardAccess.canCreateLeads : dashboardAccess.canCreateProjects) ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads" : "/deals")} className="group flex w-full flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background px-2 py-6 text-center hover:border-primary/30 hover:bg-brand-hover">
+                      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true" className="mx-auto h-10 w-10">
+                        <circle cx="24" cy="24" r="15" stroke="hsl(var(--primary))" strokeOpacity="0.35" strokeWidth="2" strokeDasharray="4 4" />
+                        <path d="M24 18v12M18 24h12" stroke="hsl(var(--primary))" strokeWidth="2.5" strokeLinecap="round" />
+                      </svg>
+                      <span className="mt-1.5 block text-[10px] font-semibold text-muted-foreground group-hover:text-primary">Add deal</span>
+                    </button> : null}
                   </div>
                   {stage.count > stage.cards.length ? <button onClick={() => navigate(isRoofingProductVariant ? "/leads/pipeline" : "/deals")} className="mt-2 text-[10px] font-semibold text-primary">+ {stage.count - stage.cards.length} more</button> : null}
                 </div>
               ))}
+            </div>
+            <div className="mt-auto flex items-center justify-between gap-4 border-t border-border bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-success/10 text-success"><TrendingUp size={15} /></div>
+                <div>
+                  <p className="text-[11px] font-semibold text-foreground">Pipeline health</p>
+                  <p className="text-[10px] text-muted-foreground">{pipelineColumns[pipelineColumns.length - 1]?.count || 0} won of {pipelineColumns.reduce((sum, column) => sum + column.count, 0)} tracked deals</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-bold text-success">{Math.round(((pipelineColumns[pipelineColumns.length - 1]?.count || 0) / Math.max(pipelineColumns.reduce((sum, column) => sum + column.count, 0), 1)) * 100)}% win rate</span>
+                <svg viewBox="0 0 96 28" fill="none" aria-hidden="true" className="hidden h-7 w-24 sm:block">
+                  <path d="M2 22 C18 20 22 10 36 12 C50 14 54 6 68 8 C80 9 86 4 94 3 L94 28 L2 28 Z" fill="hsl(var(--success))" opacity="0.12" />
+                  <path d="M2 22 C18 20 22 10 36 12 C50 14 54 6 68 8 C80 9 86 4 94 3" stroke="hsl(var(--success))" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="94" cy="3" r="2.5" fill="hsl(var(--success))" />
+                </svg>
+              </div>
             </div>
           </div> : null}
 
           <div className="space-y-3">
             {dashboardAccess.canViewCalendar ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-11 items-center justify-between border-b border-border px-4">
-                <h2 className="text-sm font-semibold text-foreground">Upcoming Activities</h2>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-info/10 text-info"><Calendar size={13} /></div>
+                  <h2 className="text-sm font-semibold text-foreground">Upcoming Activities</h2>
+                </div>
                 <button onClick={() => navigate("/calendar")} className="text-[11px] font-semibold text-brand-active">View Calendar</button>
               </div>
               <div className="divide-y divide-border">
@@ -1655,9 +1780,12 @@ const Index = () => {
 
             {dashboardAccess.canViewTasks ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">Tasks</h2>
-                  <p className="text-[10px] text-muted-foreground">{pendingTasksCount} pending</p>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-warning/10 text-warning"><Clock size={13} /></div>
+                  <div>
+                    <h2 className="text-sm font-semibold text-foreground">Tasks</h2>
+                    <p className="text-[10px] text-muted-foreground">{pendingTasksCount} pending</p>
+                  </div>
                 </div>
                 <button onClick={() => navigate("/tasks")} className="text-[11px] font-semibold text-brand-active">View All</button>
               </div>
@@ -1666,7 +1794,10 @@ const Index = () => {
 
             {dashboardAccess.canViewAiAssistant && (dashboardAccess.canViewLeads || dashboardAccess.canViewTasks || dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-foreground">Sales Highlights</h2>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary"><Sparkles size={13} /></div>
+                  <h2 className="text-sm font-semibold text-foreground">Sales Highlights</h2>
+                </div>
                 <button onClick={() => navigate("/ai/sales-assistant")} className="text-[11px] font-semibold text-brand-active">Ask AI</button>
               </div>
               <div className="space-y-2 px-4 pb-3">
@@ -1686,7 +1817,10 @@ const Index = () => {
 
             {(isRoofingProductVariant ? dashboardAccess.canViewLeads : dashboardAccess.canViewProjects) ? <div className={`${compactCard} overflow-hidden`}>
               <div className="flex h-10 items-center justify-between px-4">
-                <h2 className="text-sm font-semibold text-foreground">Recent Deals</h2>
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-success/10 text-success"><Briefcase size={13} /></div>
+                  <h2 className="text-sm font-semibold text-foreground">Recent Deals</h2>
+                </div>
                 <button onClick={() => navigate("/deals")} className="text-[11px] font-semibold text-brand-active">View All</button>
               </div>
               <div className="px-4 pb-2">
@@ -1772,9 +1906,12 @@ const Index = () => {
   return (
     <div className="min-h-full w-full">
       <main>
+        {/* Mobile-only chrome: at md+ the global WorkspaceCommandBar is the
+            single header, so this embedded bar must not render there or the
+            page shows two stacked command bars. */}
         <header
           className={cn(
-            "crm-module-header sticky top-0 z-30 bg-card backdrop-blur-sm border-b border-border",
+            "crm-module-header sticky top-0 z-30 bg-card backdrop-blur-sm border-b border-border md:hidden",
             isMobile ? "pt-[env(safe-area-inset-top,7px)]" : "pt-0",
           )}
         >

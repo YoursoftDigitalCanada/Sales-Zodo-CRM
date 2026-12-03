@@ -94,6 +94,17 @@ def prune_abandoned_staged_releases(release_root: Path, retained: set[Path]) -> 
     return removed
 
 
+def prune_npm_download_cache() -> int:
+    """Drop only npm's regenerable content cache when staging space is short."""
+    npm_dir = Path.home() / ".npm"
+    cache = npm_dir / "_cacache"
+    if npm_dir.is_symlink() or not npm_dir.is_dir() or cache.is_symlink() or not cache.is_dir():
+        return 0
+    shutil.rmtree(cache)
+    print("Removed npm download cache to recover staging space.")
+    return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-dir", required=True, type=Path)
@@ -151,6 +162,8 @@ def main() -> int:
     prune_frontend_build_dependencies(release_root, retained)
     prune_abandoned_staged_releases(release_root, retained)
     free_kib = shutil.disk_usage(app_dir).free // 1024
+    if free_kib < args.minimum_free_kib and prune_npm_download_cache():
+        free_kib = shutil.disk_usage(app_dir).free // 1024
     print(f"Retained active backend/frontend releases and {max(0, len(retained) - len({backend_live, frontend_live}))} rollback release; removed {removed} obsolete release(s).")
     print(f"Free disk after release cleanup: {free_kib} KiB")
     if free_kib < args.minimum_free_kib:

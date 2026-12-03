@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,8 +42,8 @@ function stagedRelease(releaseRoot, sha, run, modified) {
   utimesSync(dir, stamp, stamp);
   return dir;
 }
-function run(appDir, releaseRoot, extra = []) {
-  return spawnSync('python3', [script, '--app-dir', appDir, '--release-root', releaseRoot, '--minimum-free-kib', '0', ...extra], { encoding: 'utf8' });
+function run(appDir, releaseRoot, extra = [], env = process.env) {
+  return spawnSync('python3', [script, '--app-dir', appDir, '--release-root', releaseRoot, '--minimum-free-kib', '0', ...extra], { encoding: 'utf8', env });
 }
 
 try {
@@ -80,6 +80,31 @@ try {
   assert(existsSync(unmarkedStage));
   assert(existsSync(unrelated));
   pass('retains live/rollback releases, removes only verified stale stages, and prunes build-only frontend dependencies');
+
+  const npmHome = path.join(root, 'npm-cache-home');
+  const npmCache = path.join(npmHome, '.npm', '_cacache');
+  mkdirSync(npmCache, { recursive: true });
+  writeFileSync(path.join(npmCache, 'generated-cache-entry'), 'regenerable');
+  mkdirSync(path.join(npmHome, '.npm', '_logs'), { recursive: true });
+  writeFileSync(path.join(npmHome, '.npm', '_logs', 'user-log'), 'preserve logs');
+  const cachePruned = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], { ...process.env, HOME: npmHome });
+  assert.notEqual(cachePruned.status, 0);
+  assert.match(cachePruned.stdout, /Removed npm download cache/);
+  assert(!existsSync(npmCache));
+  assert(existsSync(path.join(npmHome, '.npm', '_logs', 'user-log')));
+  pass('clears only npm’s regenerable download cache when disk is below the staging minimum');
+
+  const symlinkHome = path.join(root, 'npm-symlink-home');
+  const externalCache = path.join(root, 'external-npm-cache');
+  mkdirSync(path.join(symlinkHome, '.npm'), { recursive: true });
+  mkdirSync(externalCache, { recursive: true });
+  writeFileSync(path.join(externalCache, 'external-user-data'), 'preserve');
+  symlinkSync(externalCache, path.join(symlinkHome, '.npm', '_cacache'));
+  const symlinkCache = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], { ...process.env, HOME: symlinkHome });
+  assert.notEqual(symlinkCache.status, 0);
+  assert.doesNotMatch(symlinkCache.stdout, /Removed npm download cache/);
+  assert.equal(readFileSync(path.join(externalCache, 'external-user-data'), 'utf8'), 'preserve');
+  pass('refuses to follow a symlink while clearing npm cache');
 
   const unsafeApp = path.join(root, 'unsafe-app');
   const unsafeRoot = path.join(unsafeApp, '.releases');

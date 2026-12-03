@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      audit_disk:
+        description: 'Read-only report of Sales VPS disk usage without deploying'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -24,7 +29,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  audit-disk:
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_disk
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Configure SSH transport
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_HOST" && test -n "$VPS_USER" && test -n "$VPS_SSH_PRIVATE_KEY"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/zodo_deploy_key"
+          chmod 600 "$HOME/.ssh/zodo_deploy_key"
+      - name: Inspect disk usage without changing the VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          ssh -T "${SSH_OPTIONS[@]}" "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE_AUDIT'
+          set -euo pipefail
+          printf 'VPS user: %s\n' "$(id -un)"
+          df -kP / /var/www/sales-zodo-crm
+          for directory in "$HOME/.npm" "$HOME/.cache" /var/cache/apt/archives /tmp /var/www/sales-zodo-crm/.releases /var/www/sales-zodo-crm/backend/node_modules /var/www/sales-zodo-crm/frontend/node_modules; do
+            if [ -d "$directory" ]; then du -sk "$directory"; fi
+          done
+          REMOTE_AUDIT
+
   validate:
+    if: github.event_name != 'workflow_dispatch' || inputs.audit_disk != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -91,7 +130,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.audit_disk != true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

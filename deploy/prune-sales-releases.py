@@ -37,6 +37,30 @@ def resolve_live_release(app_dir: Path, path: Path, label: str, release_root: Pa
     return release
 
 
+def resolve_previous_exchange(app_dir: Path, component: str, release_root: Path) -> Path | None:
+    """Return the release referenced by the newest retained pre-deploy asset symlink."""
+    directory = app_dir / component
+    if directory.is_symlink() or not directory.is_dir():
+        return None
+    candidates = sorted(
+        (entry for entry in directory.glob(".dist-exchange-*") if entry.is_symlink()),
+        key=lambda entry: (entry.lstat().st_mtime_ns, entry.name),
+        reverse=True,
+    )
+    for entry in candidates:
+        try:
+            resolved = entry.resolve(strict=True)
+            resolved.relative_to(release_root)
+        except (OSError, ValueError):
+            continue
+        if resolved != release_root / resolved.parent.parent.name / component / "dist":
+            continue
+        release = resolved.parent.parent
+        if release.parent == release_root and is_complete_release(release):
+            return release
+    return None
+
+
 def is_complete_release(path: Path) -> bool:
     return all(
         (path / relative).is_file()
@@ -157,16 +181,32 @@ def main() -> int:
     for entry in release_root.iterdir():
         if entry.is_symlink() or not entry.is_dir() or not GENERATED_RELEASE.fullmatch(entry.name):
             continue
+        staged = STAGED_RELEASE.fullmatch(entry.name)
+        if staged:
+            marker = entry / ".release-sha"
+            if marker.is_symlink() or not marker.is_file() or marker.read_text().strip() != staged.group(1):
+                print(f"Preserving unverified staged release {entry.name}.")
+                continue
         if is_complete_release(entry):
             candidates.append(entry)
 
-    rollback_candidates = sorted(
-        (entry for entry in candidates if entry not in retained),
-        key=lambda entry: (entry.stat().st_mtime_ns, entry.name),
-        reverse=True,
-    )
-    if rollback_candidates:
-        retained.add(rollback_candidates[0])
+    # Rollback is the previous runtime symlink preserved by renameat2. A
+    # recent complete build that never activated is not a rollback release.
+    # Resolve those exchange symlinks first so failed completed stages do not
+    # consume disk or displace the real rollback release.
+    for component in ("backend", "frontend"):
+        previous = resolve_previous_exchange(app_dir, component, release_root)
+        if previous is not None:
+            retained.add(previous)
+    active_count = len({backend_live, frontend_live})
+    if len(retained) == active_count:
+        rollback_candidates = sorted(
+            (entry for entry in candidates if entry not in retained and not entry.name.startswith("github-")),
+            key=lambda entry: (entry.stat().st_mtime_ns, entry.name),
+            reverse=True,
+        )
+        if rollback_candidates:
+            retained.add(rollback_candidates[0])
 
     removed = 0
     for entry in candidates:

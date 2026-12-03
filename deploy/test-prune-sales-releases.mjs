@@ -55,20 +55,29 @@ try {
   const webLive = release(releaseRoot, `${'b'.repeat(40)}-20261201T000000Z-1`, true, 11);
   const rollback = release(releaseRoot, `github-${'c'.repeat(40)}-12-1`, true, 12);
   const stale = release(releaseRoot, `github-${'d'.repeat(40)}-13-1`, true, 1);
+  writeFileSync(path.join(stale, '.release-sha'), `${'d'.repeat(40)}\n`);
   const partial = release(releaseRoot, `github-${'e'.repeat(40)}-14-1`, false, 14);
   const abandonedStage = stagedRelease(releaseRoot, '1'.repeat(40), 47199141719, 1);
   const recentStage = stagedRelease(releaseRoot, '2'.repeat(40), 47200838530, Math.floor(Date.now() / 1000) - 60);
+  const failedCompleteStage = stagedRelease(releaseRoot, '4'.repeat(40), 47219386507, Math.floor(Date.now() / 1000));
+  mkdirSync(path.join(failedCompleteStage, 'backend', 'dist', 'backend', 'src'), { recursive: true });
+  mkdirSync(path.join(failedCompleteStage, 'frontend', 'dist'), { recursive: true });
+  writeFileSync(path.join(failedCompleteStage, 'backend', 'dist', 'backend', 'src', 'server.js'), 'built but never activated');
+  writeFileSync(path.join(failedCompleteStage, 'frontend', 'dist', 'index.html'), 'built but never activated');
   const unmarkedStage = release(releaseRoot, `github-${'3'.repeat(40)}-47200000000-1`, false, 1);
   const unrelated = path.join(releaseRoot, 'customer-data');
   mkdirSync(unrelated);
   symlinkSync(path.join(apiLive, 'backend', 'dist'), path.join(app, 'backend', 'dist'));
   symlinkSync(path.join(webLive, 'frontend', 'dist'), path.join(app, 'frontend', 'dist'));
+  symlinkSync(path.join(rollback, 'backend', 'dist'), path.join(app, 'backend', '.dist-exchange-last'));
+  symlinkSync(path.join(rollback, 'frontend', 'dist'), path.join(app, 'frontend', '.dist-exchange-last'));
 
   const cleaned = run(app, releaseRoot);
   assert.equal(cleaned.status, 0, `${cleaned.stdout}\n${cleaned.stderr}`);
   assert(existsSync(apiLive));
   assert(existsSync(webLive));
   assert(existsSync(rollback));
+  assert(!existsSync(failedCompleteStage));
   for (const retained of [apiLive, webLive, rollback]) {
     assert(!existsSync(path.join(retained, 'frontend', 'node_modules')));
     assert(existsSync(path.join(retained, 'backend', 'node_modules', 'runtime-package')));
@@ -79,7 +88,7 @@ try {
   assert(existsSync(recentStage));
   assert(existsSync(unmarkedStage));
   assert(existsSync(unrelated));
-  pass('retains live/rollback releases, removes only verified stale stages, and prunes build-only frontend dependencies');
+  pass('retains active and exchange-confirmed rollback releases, removes completed never-activated stages, and prunes build-only frontend dependencies');
 
   const npmHome = path.join(root, 'npm-cache-home');
   const npmCache = path.join(npmHome, '.npm', '_cacache');

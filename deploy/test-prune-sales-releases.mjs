@@ -83,16 +83,23 @@ try {
 
   const npmHome = path.join(root, 'npm-cache-home');
   const npmCache = path.join(npmHome, '.npm', '_cacache');
+  const sudoBin = path.join(root, 'fake-sudo-bin');
+  const sudoLog = path.join(root, 'fake-sudo.log');
+  mkdirSync(sudoBin, { recursive: true });
+  writeFileSync(path.join(sudoBin, 'sudo'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$SALES_TEST_SUDO_LOG"\n[ "$*" = "-n apt-get clean" ] || exit 78\nexit 0\n', { mode: 0o755 });
+  const cacheEnv = (home) => ({ ...process.env, HOME: home, PATH: `${sudoBin}:${process.env.PATH}`, SALES_TEST_SUDO_LOG: sudoLog });
   mkdirSync(npmCache, { recursive: true });
   writeFileSync(path.join(npmCache, 'generated-cache-entry'), 'regenerable');
   mkdirSync(path.join(npmHome, '.npm', '_logs'), { recursive: true });
   writeFileSync(path.join(npmHome, '.npm', '_logs', 'user-log'), 'preserve logs');
-  const cachePruned = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], { ...process.env, HOME: npmHome });
+  const cachePruned = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], cacheEnv(npmHome));
   assert.notEqual(cachePruned.status, 0);
   assert.match(cachePruned.stdout, /Removed npm download cache/);
+  assert.match(cachePruned.stdout, /Removed cached APT package archives/);
   assert(!existsSync(npmCache));
   assert(existsSync(path.join(npmHome, '.npm', '_logs', 'user-log')));
-  pass('clears only npm’s regenerable download cache when disk is below the staging minimum');
+  assert.match(readFileSync(sudoLog, 'utf8'), /-n apt-get clean/);
+  pass('clears only npm and APT download caches when disk is below the staging minimum');
 
   const symlinkHome = path.join(root, 'npm-symlink-home');
   const externalCache = path.join(root, 'external-npm-cache');
@@ -100,7 +107,7 @@ try {
   mkdirSync(externalCache, { recursive: true });
   writeFileSync(path.join(externalCache, 'external-user-data'), 'preserve');
   symlinkSync(externalCache, path.join(symlinkHome, '.npm', '_cacache'));
-  const symlinkCache = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], { ...process.env, HOME: symlinkHome });
+  const symlinkCache = run(app, releaseRoot, ['--minimum-free-kib', '999999999'], cacheEnv(symlinkHome));
   assert.notEqual(symlinkCache.status, 0);
   assert.doesNotMatch(symlinkCache.stdout, /Removed npm download cache/);
   assert.equal(readFileSync(path.join(externalCache, 'external-user-data'), 'utf8'), 'preserve');

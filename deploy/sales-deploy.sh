@@ -332,6 +332,11 @@ if [ -n "$MISSING_CHROMIUM_LIBRARIES" ]; then
     echo "Deployment refused: Chromium system dependencies are missing and could not be installed with noninteractive sudo." >&2
     exit 1
   fi
+  if [ "$(id -u)" -eq 0 ]; then
+    apt-get clean || echo "APT cache cleanup was unavailable after installing Chromium dependencies."
+  else
+    sudo -n apt-get clean || echo "APT cache cleanup was unavailable after installing Chromium dependencies."
+  fi
   MISSING_CHROMIUM_LIBRARIES="$(ldd "$GOOGLE_MAPS_BROWSER_PATH" | awk '/not found/ { print $1 }' || true)"
   if [ -n "$MISSING_CHROMIUM_LIBRARIES" ]; then
     echo "Deployment refused: Chromium libraries are still missing after dependency installation: $MISSING_CHROMIUM_LIBRARIES" >&2

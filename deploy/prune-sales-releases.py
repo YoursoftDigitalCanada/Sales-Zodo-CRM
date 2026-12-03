@@ -5,6 +5,7 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -105,13 +106,33 @@ def prune_npm_download_cache() -> int:
     return 1
 
 
+def prune_apt_download_cache() -> int:
+    """Clear only downloaded Debian package archives when disk is still short."""
+    if os.geteuid() == 0:
+        command = ["apt-get", "clean"]
+    else:
+        sudo = shutil.which("sudo")
+        if not sudo:
+            return 0
+        command = [sudo, "-n", "apt-get", "clean"]
+    try:
+        result = subprocess.run(command, text=True, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    if result.returncode != 0:
+        print("Could not clear the APT download cache without interactive privileges.")
+        return 0
+    print("Removed cached APT package archives to recover staging space.")
+    return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-dir", required=True, type=Path)
     parser.add_argument("--release-root", required=True, type=Path)
-    # Leave 256 MiB for staging; sales-deploy.sh rechecks 1.5 GiB after staging
+    # Leave 128 MiB for staging; sales-deploy.sh rechecks 1.5 GiB after staging
     # and 512 MiB after the Chromium runtime install, before activation.
-    parser.add_argument("--minimum-free-kib", type=int, default=7 * 1024 * 1024 // 4)
+    parser.add_argument("--minimum-free-kib", type=int, default=13 * 1024 * 1024 // 8)
     args = parser.parse_args()
 
     app_dir = args.app_dir.resolve(strict=True)
@@ -163,6 +184,8 @@ def main() -> int:
     prune_abandoned_staged_releases(release_root, retained)
     free_kib = shutil.disk_usage(app_dir).free // 1024
     if free_kib < args.minimum_free_kib and prune_npm_download_cache():
+        free_kib = shutil.disk_usage(app_dir).free // 1024
+    if free_kib < args.minimum_free_kib and prune_apt_download_cache():
         free_kib = shutil.disk_usage(app_dir).free // 1024
     print(f"Retained active backend/frontend releases and {max(0, len(retained) - len({backend_live, frontend_live}))} rollback release; removed {removed} obsolete release(s).")
     print(f"Free disk after release cleanup: {free_kib} KiB")

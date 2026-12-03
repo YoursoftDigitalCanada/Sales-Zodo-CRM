@@ -69,7 +69,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-dir", required=True, type=Path)
     parser.add_argument("--release-root", required=True, type=Path)
-    parser.add_argument("--minimum-free-kib", type=int, default=2 * 1024 * 1024)
+    # Leave 256 MiB for staging; sales-deploy.sh rechecks 1.5 GiB after staging
+    # and 512 MiB after the Chromium runtime install, before activation.
+    parser.add_argument("--minimum-free-kib", type=int, default=7 * 1024 * 1024 // 4)
     args = parser.parse_args()
 
     app_dir = args.app_dir.resolve(strict=True)

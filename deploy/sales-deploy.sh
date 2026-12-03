@@ -321,6 +321,23 @@ if [ ! -x "$GOOGLE_MAPS_BROWSER_PATH" ]; then
   echo "Deployment refused: Playwright Chromium was not installed at the path expected by the live runtime." >&2
   exit 1
 fi
+if ! command -v ldd >/dev/null 2>&1; then
+  echo "Deployment refused: ldd is required to verify Chromium system libraries before activation." >&2
+  exit 1
+fi
+MISSING_CHROMIUM_LIBRARIES="$(ldd "$GOOGLE_MAPS_BROWSER_PATH" | awk '/not found/ { print $1 }' || true)"
+if [ -n "$MISSING_CHROMIUM_LIBRARIES" ]; then
+  echo "Installing missing Chromium system dependencies through Playwright: $MISSING_CHROMIUM_LIBRARIES"
+  if ! command -v sudo >/dev/null 2>&1 || ! sudo -n "$NODE_RUNTIME" "$RELEASE_PLAYWRIGHT_MODULE/cli.js" install-deps chromium; then
+    echo "Deployment refused: Chromium system dependencies are missing and could not be installed with noninteractive sudo." >&2
+    exit 1
+  fi
+  MISSING_CHROMIUM_LIBRARIES="$(ldd "$GOOGLE_MAPS_BROWSER_PATH" | awk '/not found/ { print $1 }' || true)"
+  if [ -n "$MISSING_CHROMIUM_LIBRARIES" ]; then
+    echo "Deployment refused: Chromium libraries are still missing after dependency installation: $MISSING_CHROMIUM_LIBRARIES" >&2
+    exit 1
+  fi
+fi
 NODE_ENV=production PLAYWRIGHT_MODULE_DIR="$LIVE_PLAYWRIGHT_MODULE" COPILOT_GOOGLE_MAPS_BROWSER_PATH="$GOOGLE_MAPS_BROWSER_PATH" \
   "$NODE_RUNTIME" -e 'const { chromium } = require(process.env.PLAYWRIGHT_MODULE_DIR); (async () => { const browser = await chromium.launch({ executablePath: process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH, headless: true, args: ["--no-sandbox"] }); await browser.close(); })().catch(error => { console.error(`Chromium smoke test failed: ${error.message}`); process.exitCode = 1; });'
 FREE_AFTER_BROWSER_KIB="$(df -Pk "$RELEASE_ROOT" | awk 'NR==2 { print $4 }')"

@@ -63,6 +63,7 @@ function fixture(name) {
   mkdirSync(bin);
   const log = path.join(dir, 'commands.log');
   const pm2State = path.join(dir, 'pm2-state');
+  const systemDepsReady = path.join(dir, 'system-deps-ready');
   const releaseRoot = path.join(dir, 'releases');
   writeFileSync(log, '');
   writeFileSync(pm2State, '/usr/bin/node\n');
@@ -81,6 +82,19 @@ function fixture(name) {
     "if [ \"$1\" = -e ] && [ \"$2\" = \"require('./dist/backend/src/config/index.js')\" ]; then printf 'config:production-check\\n' >> \"$SALES_TEST_LOG\"; [ \"${NODE_ENV:-}\" = production ] || exit 72; [ \"${SALES_TEST_CONFIG_FAIL:-}\" != 1 ] || exit 73; exit 0; fi",
     'if [ "${1##*/}" = verify-system-smtp.cjs ]; then printf "smtp:verify\\n" >> "$SALES_TEST_LOG"; [ "${NODE_ENV:-}" = production ] || exit 74; [ "${SALES_TEST_SMTP_FAIL:-}" != 1 ] || exit 75; exit 0; fi',
     `exec "${process.execPath}" "$@"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  writeFileSync(path.join(bin, 'ldd'), [
+    '#!/bin/sh',
+    'if [ "${SALES_TEST_FORCE_MISSING_LIBS:-}" = 1 ] && [ ! -f "$SALES_TEST_SYSTEM_DEPS_READY" ]; then printf "libatk-1.0.so.0 => not found\\n"; else printf "libatk-1.0.so.0 => /usr/lib/libatk-1.0.so.0\\n"; fi',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  writeFileSync(path.join(bin, 'sudo'), [
+    '#!/bin/sh',
+    'printf "sudo:%s\\n" "$*" >> "$SALES_TEST_LOG"',
+    '[ "${SALES_TEST_SUDO_FAIL:-}" != 1 ] || exit 77',
+    '[ -n "${SALES_TEST_SYSTEM_DEPS_READY:-}" ] && : > "$SALES_TEST_SYSTEM_DEPS_READY"',
+    'exit 0',
     '',
   ].join('\n'), { mode: 0o755 });
   writeFileSync(path.join(bin, 'npm'), [
@@ -147,6 +161,7 @@ function fixture(name) {
     SALES_TEST_CHROMIUM_PATH: browserPath,
     SALES_TEST_PLAYWRIGHT_TEMPLATE: playwrightTemplate,
     SALES_TEST_PM2_STATE: pm2State,
+    SALES_TEST_SYSTEM_DEPS_READY: systemDepsReady,
     SALES_TEST_PM2_VARIANT: path.join(dir, 'pm2-variant'),
     PATH: `${bin}:${process.env.PATH}`,
   };
@@ -231,12 +246,23 @@ try {
     SALES_CRM_STAGED_RELEASE: releaseLayoutStage,
     SALES_CRM_DEPLOY_SHA: releaseLayoutSha,
     SALES_TEST_FAIL_STEP: '',
+    SALES_TEST_FORCE_MISSING_LIBS: '1',
   });
   assert.equal(releaseLayoutResult.status, 0, releaseLayoutResult.stderr);
   assert.equal(realpathSync(path.join(releaseLayout.backend, 'dist')), realpathSync(path.join(releaseLayoutStage, 'backend', 'dist')));
   assert(existsSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core', 'cli.js')));
   assert(!existsSync(path.join(releaseLayout.backend, 'node_modules', 'playwright-core')));
+  assert(releaseLayout.commands().some((step) => step.startsWith('sudo:-n ') && step.includes('install-deps chromium')));
   pass('Playwright smoke guard resolves dependencies from the active release symlink');
+
+  const missingSystemDeps = fixture('missing-chromium-system-dependencies');
+  missingSystemDeps.publish('tracked.txt', 'release\n');
+  const missingSystemDepsResult = missingSystemDeps.runWithEnv({ SALES_TEST_FAIL_STEP: '', SALES_TEST_FORCE_MISSING_LIBS: '1', SALES_TEST_SUDO_FAIL: '1' });
+  assert.notEqual(missingSystemDepsResult.status, 0);
+  assert.match(missingSystemDepsResult.stderr, /system dependencies are missing/);
+  assert(!missingSystemDeps.commands().some((step) => step.startsWith('exchange:') || step.startsWith('pm2:reload')));
+  missingSystemDeps.oldRuntime();
+  pass('missing Chromium system libraries stop before migration and runtime switch without noninteractive sudo');
 
   for (const staged of [false, true]) {
     const f = fixture(staged ? 'staged' : 'unstaged');

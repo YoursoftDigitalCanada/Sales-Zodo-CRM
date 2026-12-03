@@ -272,6 +272,15 @@ if [ ! -s "$RELEASE_DIR/frontend/dist/index.html" ]; then
   echo "Deployment failed: release frontend index.html is missing." >&2
   exit 1
 fi
+FRONTEND_NODE_MODULES="$RELEASE_DIR/frontend/node_modules"
+if [ -e "$FRONTEND_NODE_MODULES" ] || [ -L "$FRONTEND_NODE_MODULES" ]; then
+  if [ ! -d "$FRONTEND_NODE_MODULES" ] || [ -L "$FRONTEND_NODE_MODULES" ] || [ ! -f "$FRONTEND_NODE_MODULES/.package-lock.json" ]; then
+    echo "Deployment refused: frontend dependencies are not a verified generated npm tree." >&2
+    exit 1
+  fi
+  echo "Removing build-only frontend dependencies after the static site build..."
+  rm -rf -- "$FRONTEND_NODE_MODULES"
+fi
 
 echo "Installing and smoke-testing the Playwright Chromium used by the live PM2 runtime..."
 RELEASE_PLAYWRIGHT_MODULE="$RELEASE_DIR/backend/node_modules/playwright-core"

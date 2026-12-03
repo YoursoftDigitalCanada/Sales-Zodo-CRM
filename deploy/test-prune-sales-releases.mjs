@@ -19,6 +19,11 @@ function release(releaseRoot, name, complete = true, modified = 1) {
     writeFileSync(path.join(dir, 'frontend', 'package-lock.json'), '{}');
     writeFileSync(path.join(dir, 'backend', 'dist', 'backend', 'src', 'server.js'), 'release');
     writeFileSync(path.join(dir, 'frontend', 'dist', 'index.html'), 'release');
+    mkdirSync(path.join(dir, 'backend', 'node_modules'), { recursive: true });
+    writeFileSync(path.join(dir, 'backend', 'node_modules', 'runtime-package'), 'live runtime');
+    mkdirSync(path.join(dir, 'frontend', 'node_modules'), { recursive: true });
+    writeFileSync(path.join(dir, 'frontend', 'node_modules', '.package-lock.json'), '{}');
+    writeFileSync(path.join(dir, 'frontend', 'node_modules', 'build-package'), 'build dependency');
   }
   const stamp = new Date(modified * 1000);
   utimesSync(dir, stamp, stamp);
@@ -48,10 +53,14 @@ try {
   assert(existsSync(apiLive));
   assert(existsSync(webLive));
   assert(existsSync(rollback));
+  for (const retained of [apiLive, webLive, rollback]) {
+    assert(!existsSync(path.join(retained, 'frontend', 'node_modules')));
+    assert(existsSync(path.join(retained, 'backend', 'node_modules', 'runtime-package')));
+  }
   assert(!existsSync(stale));
   assert(existsSync(partial));
   assert(existsSync(unrelated));
-  pass('retains active backend/frontend and newest complete rollback, prunes older complete release only');
+  pass('retains live and rollback assets/backend dependencies while removing only build-only frontend dependencies');
 
   const unsafeApp = path.join(root, 'unsafe-app');
   const unsafeRoot = path.join(unsafeApp, '.releases');

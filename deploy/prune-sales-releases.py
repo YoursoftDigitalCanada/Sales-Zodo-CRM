@@ -45,6 +45,26 @@ def is_complete_release(path: Path) -> bool:
     )
 
 
+def prune_frontend_build_dependencies(release_root: Path, releases: set[Path]) -> int:
+    removed = 0
+    for release in releases:
+        if release.is_symlink() or not is_complete_release(release):
+            continue
+        frontend = release / "frontend"
+        dependencies = frontend / "node_modules"
+        if frontend.is_symlink() or dependencies.is_symlink() or not dependencies.exists():
+            continue
+        if not dependencies.is_dir() or not (dependencies / ".package-lock.json").is_file():
+            print(f"Preserving unverified frontend dependency path in {release.name}.")
+            continue
+        if release.parent != release_root:
+            fail("frontend dependency path is outside a retained release")
+        shutil.rmtree(dependencies)
+        print(f"Removed build-only frontend dependencies from {release.name}.")
+        removed += 1
+    return removed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-dir", required=True, type=Path)
@@ -97,6 +117,7 @@ def main() -> int:
         print(f"Removed obsolete release {entry.name} ({size // (1024 * 1024)} MiB)")
         removed += 1
 
+    prune_frontend_build_dependencies(release_root, retained)
     free_kib = shutil.disk_usage(app_dir).free // 1024
     print(f"Retained active backend/frontend releases and {max(0, len(retained) - len({backend_live, frontend_live}))} rollback release; removed {removed} obsolete release(s).")
     print(f"Free disk after release cleanup: {free_kib} KiB")

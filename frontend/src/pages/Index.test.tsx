@@ -97,14 +97,15 @@ describe("Sales dashboard deal KPIs", () => {
     expect(loadAllDeals).toHaveBeenCalledOnce();
 
     const pipelineHeading = [...container.querySelectorAll("h2")].find((heading) => heading.textContent === "Sales Pipeline");
-    const pipeline = pipelineHeading?.parentElement?.parentElement?.parentElement;
+    const pipeline = pipelineHeading?.closest("section");
     expect(pipeline?.textContent).toContain("2 open deals · $62,500 pipeline value");
     expect(pipeline?.textContent).toContain("Demo deal");
     expect(pipeline?.textContent).toContain("$42,500");
     expect(pipeline?.textContent).not.toContain("Converted Lead");
-    expect(pipeline?.querySelector('button')?.textContent).toContain("Open Pipeline");
-    expect(pipeline?.children[1]?.children[1]?.textContent).toContain("Demo deal");
-    expect(pipeline?.children[1]?.children[4]?.textContent).toContain("3");
+    const pipelineButtons = [...(pipeline?.querySelectorAll("button") ?? [])];
+    expect(pipelineButtons.find((button) => button.textContent?.includes("Open Pipeline"))).toBeDefined();
+    expect(pipelineButtons.find((button) => button.textContent?.includes("Demo deal"))?.textContent).toContain("$42,500");
+    expect(pipelineButtons.find((button) => button.textContent?.includes("Won one"))).toBeDefined();
   });
 
   it("shows empty dashboard data without fabricated tasks, activities, or lead sources", async () => {

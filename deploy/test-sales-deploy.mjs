@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -198,6 +198,45 @@ try {
   assert.equal(realpathSync(path.join(copied.backend, 'dist')), realpathSync(path.join(stagedRelease, 'backend', 'dist')));
   assert.equal(readFileSync(path.join(copied.backend, 'uploads', 'customer-file'), 'utf8'), 'old upload\n');
   pass('copied non-Git server deploys staged SHA with PATH npm fallback and preserves uploads');
+
+  const releaseLayout = fixture('release-layout-playwright-resolution');
+  const activeRelease = path.join(releaseLayout.releaseRoot, `${'a'.repeat(40)}-20261201T000000Z-1`);
+  mkdirSync(path.join(activeRelease, 'backend', 'dist', 'backend', 'src'), { recursive: true });
+  mkdirSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core'), { recursive: true });
+  mkdirSync(path.join(activeRelease, 'frontend', 'dist'), { recursive: true });
+  writeFileSync(path.join(activeRelease, 'backend', 'package-lock.json'), '{}\n');
+  writeFileSync(path.join(activeRelease, 'frontend', 'package-lock.json'), '{}\n');
+  writeFileSync(path.join(activeRelease, 'backend', 'dist', 'backend', 'src', 'server.js'), 'active release backend\n');
+  writeFileSync(path.join(activeRelease, 'frontend', 'dist', 'index.html'), 'active release frontend\n');
+  writeFileSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core', 'package.json'), '{"version":"1.65.2"}\n');
+  writeFileSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core', 'index.js'), 'exports.chromium = { executablePath: () => process.env.SALES_TEST_CHROMIUM_PATH, launch: async () => ({ close: async () => {} }) };\n');
+  writeFileSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core', 'cli.js'), '# fixture\n');
+  rmSync(path.join(releaseLayout.backend, 'dist'), { recursive: true, force: true });
+  rmSync(path.join(releaseLayout.frontend, 'dist'), { recursive: true, force: true });
+  rmSync(path.join(releaseLayout.backend, 'node_modules', 'playwright-core'), { recursive: true, force: true });
+  symlinkSync(path.join(activeRelease, 'backend', 'dist'), path.join(releaseLayout.backend, 'dist'));
+  symlinkSync(path.join(activeRelease, 'frontend', 'dist'), path.join(releaseLayout.frontend, 'dist'));
+  const releaseLayoutSha = git(releaseLayout.checkout, 'rev-parse', 'HEAD');
+  const releaseLayoutStage = path.join(releaseLayout.releaseRoot, `github-${releaseLayoutSha}-47204518858-1`);
+  mkdirSync(releaseLayoutStage, { recursive: true });
+  for (const directory of ['backend', 'frontend', 'agent-runtime']) {
+    cpSync(path.join(releaseLayout.author, directory), path.join(releaseLayoutStage, directory), { recursive: true });
+  }
+  mkdirSync(path.join(releaseLayoutStage, 'deploy'));
+  writeFileSync(path.join(releaseLayoutStage, 'deploy', 'verify-system-smtp.cjs'), '');
+  for (const directory of ['backend', 'frontend']) writeFileSync(path.join(releaseLayoutStage, directory, 'package-lock.json'), '{}\n');
+  writeFileSync(path.join(releaseLayoutStage, '.release-sha'), `${releaseLayoutSha}\n`);
+  rmSync(path.join(releaseLayout.checkout, '.git'), { recursive: true, force: true });
+  const releaseLayoutResult = releaseLayout.runWithEnv({
+    SALES_CRM_STAGED_RELEASE: releaseLayoutStage,
+    SALES_CRM_DEPLOY_SHA: releaseLayoutSha,
+    SALES_TEST_FAIL_STEP: '',
+  });
+  assert.equal(releaseLayoutResult.status, 0, releaseLayoutResult.stderr);
+  assert.equal(realpathSync(path.join(releaseLayout.backend, 'dist')), realpathSync(path.join(releaseLayoutStage, 'backend', 'dist')));
+  assert(existsSync(path.join(activeRelease, 'backend', 'node_modules', 'playwright-core', 'cli.js')));
+  assert(!existsSync(path.join(releaseLayout.backend, 'node_modules', 'playwright-core')));
+  pass('Playwright smoke guard resolves dependencies from the active release symlink');
 
   for (const staged of [false, true]) {
     const f = fixture(staged ? 'staged' : 'unstaged');

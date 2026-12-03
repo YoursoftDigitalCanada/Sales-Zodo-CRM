@@ -284,7 +284,21 @@ fi
 
 echo "Installing and smoke-testing the Playwright Chromium used by the live PM2 runtime..."
 RELEASE_PLAYWRIGHT_MODULE="$RELEASE_DIR/backend/node_modules/playwright-core"
-LIVE_PLAYWRIGHT_MODULE="$APP_DIR/backend/node_modules/playwright-core"
+if [ -L "$BACKEND_LIVE" ]; then
+  LIVE_BACKEND_DIST="$(readlink -f "$BACKEND_LIVE")"
+  case "$LIVE_BACKEND_DIST" in
+    "$RELEASE_ROOT"/*/backend/dist) ;;
+    *) echo "Deployment refused: live backend symlink resolves outside the release root." >&2; exit 1 ;;
+  esac
+else
+  LIVE_BACKEND_DIST="$BACKEND_LIVE"
+fi
+LIVE_BACKEND_ROOT="${LIVE_BACKEND_DIST%/dist}"
+if [ "$LIVE_BACKEND_ROOT" = "$LIVE_BACKEND_DIST" ]; then
+  echo "Deployment refused: could not resolve the active backend dependency directory." >&2
+  exit 1
+fi
+LIVE_PLAYWRIGHT_MODULE="$LIVE_BACKEND_ROOT/node_modules/playwright-core"
 PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 if [[ "$PLAYWRIGHT_BROWSERS_PATH" != /* ]]; then
   echo "Deployment refused: Playwright browser cache path must be absolute." >&2

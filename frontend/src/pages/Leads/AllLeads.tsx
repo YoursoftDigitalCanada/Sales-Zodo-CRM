@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import "./all-leads-reference.css";
+import { CoachMark } from "@/features/guidance/CoachMark";
 import { getLeads, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, checkDuplicates, mergeLeads } from "@/features/leads";
 import { getLeadPage, getLeadStatistics, type LeadStatistics } from "@/features/leads/services/leads-service";
 import { formatLeadScore, getLeadScorePercent, getStoredLeadScore, getVisibleLeadNotes } from "@/features/leads/lead-presentation";
@@ -93,7 +95,6 @@ import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import {
   getCanadianPhoneError,
@@ -158,7 +159,6 @@ import {
   PieChart,
   BarChart3,
   Activity,
-  Zap,
   Sparkles,
   Tag,
   MessageSquare,
@@ -179,9 +179,11 @@ import {
   MapPinOff,
   CalendarClock,
   FileX2,
+  ChevronRight,
+  CircleDot,
   type LucideIcon,
 } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 // ============================================
 // TYPES
@@ -617,48 +619,40 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="al-kpi-card group"
     >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">
+      <div className="al-kpi-top">
+        <div
+          className="kpi-icon-container"
+          style={{ backgroundColor: `${color}15`, color }}
+        >
+          <Icon size={18} />
+        </div>
+        <div className="al-kpi-text">
+          <p className="kpi-title">{title}</p>
+          <p className="kpi-value">
             {prefix}
             {typeof value === "number" ? value.toLocaleString() : value}
             {suffix}
           </p>
-          {change !== undefined && (
-            <div className="flex items-center gap-1 mt-2">
+          {change !== undefined ? (
+            <div className="kpi-trend up">
               {change >= 0 ? (
-                <ArrowUpRight size={14} className="text-success" />
+                <ArrowUpRight size={12} />
               ) : (
-                <ArrowDownRight size={14} className="text-destructive" />
+                <ArrowDownRight size={12} />
               )}
-              <span
-                className={cn(
-                  "text-xs font-semibold",
-                  change >= 0 ? "text-success" : "text-destructive"
-                )}
-              >
-                {Math.abs(change)}%
-              </span>
-              {changeLabel && <span className="text-xs text-muted-foreground">{changeLabel}</span>}
+              <span>{Math.abs(change)}%</span>
+              {changeLabel && <span className="kpi-trend-label">{changeLabel}</span>}
             </div>
-          )}
-        </div>
-        <div
-          className="w-12 h-12 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${color}15` }}
-        >
-          <Icon size={22} style={{ color }} />
+          ) : changeLabel ? <div className="kpi-trend-label al-kpi-caption">{changeLabel}</div> : null}
         </div>
       </div>
 
       {/* Sparkline Chart */}
       {sparklinePath && (
-        <div className="mt-3 -mx-1">
-          <svg width="120" height="30" viewBox="0 0 120 30" className="w-full">
+        <div className="al-kpi-sparkline">
+          <svg width="160" height="36" viewBox="0 0 120 30" preserveAspectRatio="none">
             <defs>
               <linearGradient id={`sparkGrad-${title.replace(/\s+/g, "")}`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={color} stopOpacity="0.15" />
@@ -676,7 +670,6 @@ const StatCard = ({
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="opacity-60"
             />
           </svg>
         </div>
@@ -5179,6 +5172,52 @@ const AllLeads = () => {
   const wonCount = statistics?.byStatus?.WON ?? 0;
   const lostCount = statistics?.byStatus?.LOST ?? 0;
   const totalValue = statistics?.totalValue ?? 0;
+  const leadSourceCounts = Object.entries(
+    leads.reduce<Record<string, number>>((summary, lead) => {
+      const source = lead.leadSourceName || "other";
+      summary[source] = (summary[source] || 0) + 1;
+      return summary;
+    }, {})
+  ).sort(([, left], [, right]) => right - left);
+  const leadSourceSummary = leadSourceCounts.slice(0, 4);
+  const sourceChart = leadSourceSummary.map(([source, count]) => ({
+    label: getSourceInfo(source).name,
+    count,
+    color: getSourceInfo(source).color,
+  }));
+  const otherSourceCount = leadSourceCounts.slice(4).reduce((sum, [, count]) => sum + count, 0);
+  if (otherSourceCount) sourceChart.push({ label: "Other", count: otherSourceCount, color: "#a4a6bb" });
+  let sourceOffset = 0;
+  const sourceGradient = sourceChart
+    .map(({ count, color }) => {
+      const start = sourceOffset;
+      sourceOffset += leads.length ? (count / leads.length) * 100 : 0;
+      return `${color} ${start}% ${sourceOffset}%`;
+    })
+    .join(", ");
+  const totalLeadsCount = statistics?.total ?? pageMeta.total ?? leads.length;
+  const wonRate = totalLeadsCount ? Math.round((wonCount / totalLeadsCount) * 100) : 0;
+  const openCount = Math.max(0, totalLeadsCount - wonCount - lostCount);
+  const conversionGradient = totalLeadsCount
+    ? `#28c76f 0% ${(wonCount / totalLeadsCount) * 100}%, #5b8def ${((wonCount) / totalLeadsCount) * 100}% ${((wonCount + openCount) / totalLeadsCount) * 100}%, #ea5455 ${((wonCount + openCount) / totalLeadsCount) * 100}% 100%`
+    : "#e8e8f2 0% 100%";
+  const activityDays = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - 6 + index);
+    const nextDay = new Date(day);
+    nextDay.setDate(day.getDate() + 1);
+    return {
+      label: day.toLocaleDateString(undefined, { weekday: "short" }),
+      count: leads.filter((lead) => {
+        const created = new Date(lead.createdAt);
+        return created >= day && created < nextDay;
+      }).length,
+    };
+  });
+  const activityMax = Math.max(1, ...activityDays.map((day) => day.count));
+  const activityPoints = activityDays.map((day, index) => `${8 + index * 40.7},${82 - (day.count / activityMax) * 66}`).join(" ");
+  const recentLeads = [...leads].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 3);
   const hasActiveFilters =
     Boolean(searchQuery) ||
     selectedSource !== "all" ||
@@ -5186,21 +5225,50 @@ const AllLeads = () => {
     selectedTemperature !== "all" || selectedLeadOwner !== "all" ||
     selectedAssignee !== "all" || selectedCreator !== "all";
 
+  const monthlyBuckets = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setDate(1);
+    date.setMonth(date.getMonth() - 6 + index);
+    return { year: date.getFullYear(), month: date.getMonth() };
+  });
+  const monthlySeries = (matches: (lead: Lead) => boolean, amount = false) =>
+    monthlyBuckets.map(({ year, month }) =>
+      leads
+        .filter((lead) => {
+          const created = new Date(lead.createdAt);
+          return created.getFullYear() === year && created.getMonth() === month && matches(lead);
+        })
+        .reduce((sum, lead) => sum + (amount ? lead.potentialValue : 1), 0)
+    );
+
   return (
     <div
-      className="min-h-full"
+      className="all-leads-reference min-h-full bg-[#F7F7FB]"
+      data-testid="all-leads-page"
       {...(isMobile ? handlers : {})}
     >
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
 
       <main className="flex-1 pb-24 md:pb-0">
+
         {/* Header */}
-        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-          <div>
+        <header className="all-leads-page-header crm-module-header bg-transparent">
+          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
             <div className="crm-toolbar-row">
-              <CrmPageHeaderMeta page="/leads" title="All Leads" />
+              <div className="crm-toolbar-meta">
+                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
+                  <Link to="/dashboard" className="hover:text-[#6637F4]">
+                    Dashboard
+                  </Link>
+                  <ChevronRight size={14} />
+                  <span className="crm-toolbar-breadcrumb-current">Leads</span>
+                </div>
+                <h1 className="crm-toolbar-title text-lg sm:text-[clamp(1.35rem,1.12rem+0.48vw,1.75rem)]">All <span className="al-title-accent">Leads</span></h1>
+                <p className="all-leads-page-subtitle">Manage your leads and grow your business</p>
+              </div>
 
               <div className="crm-toolbar-actions gap-2 sm:gap-3">
+                <CoachMark label="About capturing leads">Save contact details and the request before assigning follow-up work. Converting a qualified lead is a separate confirmed action.</CoachMark>
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -5238,11 +5306,12 @@ const AllLeads = () => {
 
                 {canCreateLeads ? (
                   <Button
+                    data-testid="demo-create-lead-toolbar"
                     onClick={() => {
                       setCurrentLead(null);
                       setIsFormOpen(true);
                     }}
-                    className="crm-toolbar-button crm-toolbar-button-primary gap-2"
+                    className="crm-toolbar-button crm-toolbar-button-primary gap-2 md:hidden"
                     size="sm"
                   >
                     <UserPlus size={16} />
@@ -5255,7 +5324,7 @@ const AllLeads = () => {
           </div>
         </header>
 
-        <div className="page-shell">
+        <div className="all-leads-content p-4 sm:p-6 lg:p-8">
           {isOffline && (
             <div className="mb-4 rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning">
               You’re offline. Showing the latest cached leads until the connection comes back.
@@ -5265,7 +5334,7 @@ const AllLeads = () => {
           {/* Stats Cards */}
           <div
             className={cn(
-              "mb-4 lg:mb-8",
+              "all-leads-stats mb-4 lg:mb-8",
               isMobile
                 ? "flex gap-3 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]"
                 : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4 lg:gap-6"
@@ -5275,35 +5344,45 @@ const AllLeads = () => {
               {
                 title: "Total Leads",
                 value: statistics?.total ?? pageMeta.total,
+                changeLabel: "Created by month",
+                sparklineData: monthlySeries(() => true),
                 icon: Target,
-                color: "hsl(var(--primary))",
+                color: "#6637F4",
               },
               {
                 title: "Hot Leads",
                 value: hotCount,
+                changeLabel: "Created by month",
+                sparklineData: monthlySeries((lead) => lead.temperature === "HOT"),
                 icon: Flame,
-                color: "hsl(var(--destructive))",
+                color: "#EF4444",
                 delay: 0.1,
               },
               {
                 title: "Qualified",
                 value: qualifiedCount,
+                changeLabel: "Created by month",
+                sparklineData: monthlySeries((lead) => lead.status === "QUALIFIED"),
                 icon: UserCheck,
-                color: "hsl(var(--warning))",
+                color: "#F59E0B",
                 delay: 0.2,
               },
               {
-                title: "Won Leads",
+                title: "Won Deals",
                 value: wonCount,
+                changeLabel: "Created by month",
+                sparklineData: monthlySeries((lead) => lead.status === "WON"),
                 icon: CheckCircle2,
-                color: "hsl(var(--success))",
+                color: "#10B981",
                 delay: 0.3,
               },
               {
                 title: "Total Value",
                 value: formatCurrency(totalValue),
+                changeLabel: "Created by month",
+                sparklineData: monthlySeries(() => true, true),
                 icon: DollarSign,
-                color: "hsl(var(--warning))",
+                color: "#FBBF24",
                 delay: 0.4,
               },
             ].map((card) => (
@@ -5313,11 +5392,65 @@ const AllLeads = () => {
             ))}
           </div>
 
+          <div className="all-leads-workspace-grid">
+            <aside className="all-leads-filter-rail" aria-label="Lead filters and source summary">
+              <section className="all-leads-rail-card">
+                <h2><Filter size={15} /> Quick Filters</h2>
+                {[
+                  ["all", "All Leads", statistics?.total ?? pageMeta.total, Target],
+                  ["new", "New", newCount, CircleDot],
+                  ["qualified", "Qualified", qualifiedCount, Star],
+                  ["hot", "Hot", hotCount, Flame],
+                  ["won", "Won", wonCount, CheckCircle2],
+                  ["lost", "Lost", lostCount, X],
+                ].map(([id, label, count, Icon]) => (
+                  <button
+                    key={String(id)}
+                    type="button"
+                    className={cn("all-leads-quick-filter", activeTab === id && "is-active")}
+                    onClick={() => setActiveTab(String(id))}
+                  >
+                    {React.createElement(Icon as LucideIcon, { size: 14 })}
+                    <span>{String(label)}</span>
+                    <strong>{String(count)}</strong>
+                  </button>
+                ))}
+              </section>
+
+              <section className="all-leads-rail-card all-leads-source-card">
+                <div className="all-leads-source-heading">
+                  <h2><PieChart size={15} /> Leads by Source</h2>
+                </div>
+                <div className="all-leads-source-donut-row">
+                  <div className="al-live-donut" role="img" aria-label={`Leads by source: ${sourceChart.map(({ label, count }) => `${label} ${count}`).join(", ") || "No leads"}`} style={{ background: sourceGradient ? `conic-gradient(${sourceGradient})` : "#e8e8f2" }}>
+                    <div className="al-live-donut-center"><strong>{leads.length}</strong><span>Total</span></div>
+                  </div>
+                </div>
+                {leadSourceSummary.length > 0 ? leadSourceSummary.map(([source, count]) => {
+                  const sourceInfo = getSourceInfo(source);
+                  const SourceIcon = sourceInfo.icon;
+                  const percentage = leads.length ? Math.round((count / leads.length) * 100) : 0;
+                  return (
+                    <button
+                      type="button"
+                      key={source}
+                      className="all-leads-source-row"
+                      onClick={() => setSelectedSource(source)}
+                    >
+                      <span className="all-leads-source-icon" style={{ color: sourceInfo.color }}><SourceIcon size={14} /></span>
+                      <span>{sourceInfo.name}</span>
+                      <strong>{count} ({percentage}%)</strong>
+                    </button>
+                  );
+                }) : <p className="all-leads-source-empty">Sources appear as leads are added.</p>}
+              </section>
+            </aside>
+
           {/* Main Content */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-card rounded-card border border-border overflow-hidden"
+            className="all-leads-main-card bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden"
           >
             {/* Tabs & Filters */}
             <div className="p-3 sm:p-4 border-b border-border">
@@ -5900,6 +6033,49 @@ const AllLeads = () => {
               </div>
             </div>
           </motion.div>
+          </div>
+
+          <section className="all-leads-analytics-grid" aria-label="Lead analytics">
+            <article className="all-leads-analytics-card">
+              <div className="all-leads-analytics-head"><h2>Lead Activity</h2><span>Last 7 days</span></div>
+              <svg className="all-leads-activity-chart" viewBox="0 0 260 96" preserveAspectRatio="none" role="img" aria-label={`Leads created in the last seven days: ${activityDays.map((day) => `${day.label} ${day.count}`).join(", ")}`}>
+                <defs><linearGradient id="al-live-activity-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6c5ce7" stopOpacity="0.16"/><stop offset="100%" stopColor="#6c5ce7" stopOpacity="0"/></linearGradient></defs>
+                <polygon points={`8,96 ${activityPoints} 252,96`} fill="url(#al-live-activity-fill)"/>
+                <polyline points={activityPoints} fill="none" stroke="#6c5ce7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                {activityDays.map((day, index) => <circle key={index} cx={8 + index * 40.7} cy={82 - (day.count / activityMax) * 66} r="3" fill="white" stroke="#6c5ce7" strokeWidth="2"/>)}
+              </svg>
+              <div className="all-leads-activity-labels">{activityDays.map((day, index) => <span key={index}>{day.label}</span>)}</div>
+            </article>
+
+            <article className="all-leads-analytics-card">
+              <div className="all-leads-analytics-head"><h2>Conversion Rate</h2></div>
+              <div className="all-leads-conversion-body">
+                <div className="al-live-donut" role="img" aria-label={`${wonRate}% won, ${wonCount} won, ${openCount} open, ${lostCount} lost`} style={{ background: `conic-gradient(${conversionGradient})` }}><div className="al-live-donut-center"><strong>{wonRate}%</strong><span>Won</span></div></div>
+                <ul className="all-leads-conversion-list">
+                  <li><i style={{ background: "#28c76f" }}/><strong>{wonCount}</strong> Won</li>
+                  <li><i style={{ background: "#5b8def" }}/><strong>{openCount}</strong> Open</li>
+                  <li><i style={{ background: "#ea5455" }}/><strong>{lostCount}</strong> Lost</li>
+                </ul>
+              </div>
+            </article>
+
+            <article className="all-leads-analytics-card">
+              <div className="all-leads-analytics-head"><h2>Top Sources</h2></div>
+              <div className="all-leads-top-sources">{leadSourceSummary.length ? leadSourceSummary.slice(0, 3).map(([source, count]) => {
+                const sourceInfo = getSourceInfo(source);
+                const SourceIcon = sourceInfo.icon;
+                const percentage = leads.length ? Math.round(count / leads.length * 100) : 0;
+                return <button type="button" key={source} className="all-leads-top-source" onClick={() => setSelectedSource(source)}><span className="all-leads-top-source-icon" style={{ background: sourceInfo.color }}><SourceIcon size={16}/></span><span className="all-leads-top-source-detail"><span><b>{sourceInfo.name}</b><small>{count} ({percentage}%)</small></span><i><em style={{ width: `${percentage}%`, background: sourceInfo.color }}/></i></span></button>;
+              }) : <p className="all-leads-source-empty">Sources appear as leads are added.</p>}</div>
+            </article>
+
+            <article className="all-leads-analytics-card">
+              <div className="all-leads-analytics-head"><h2>Recent Leads</h2><button type="button" onClick={() => { setActiveTab("all"); setSearchQuery(""); }}>View All</button></div>
+              <div className="all-leads-recent-list">{recentLeads.length ? recentLeads.map((lead) => <button type="button" key={lead.id} className="all-leads-recent-row" onClick={() => { setSidePanelLead(lead); setIsSidePanelOpen(true); }}><span className="all-leads-recent-avatar">{(lead.firstName?.[0] || "").toUpperCase()}{(lead.lastName?.[0] || "").toUpperCase()}</span><strong>{lead.firstName} {lead.lastName}</strong><span className="all-leads-recent-status">{lead.status.replace(/_/g, " ")}</span><time>{new Date(lead.createdAt).toLocaleDateString()}</time></button>) : <p className="all-leads-source-empty">Recent leads appear here.</p>}</div>
+            </article>
+
+            {canCreateLeads && <article className="all-leads-grow-card"><h2>Grow your business</h2><p>Capture more leads and close more deals with ZODO CRM.</p><button type="button" onClick={() => { setCurrentLead(null); setIsFormOpen(true); }}>Add New Lead <ArrowRight size={15}/></button><Target className="all-leads-grow-mark" size={92} strokeWidth={1.25}/></article>}
+          </section>
         </div>
       </main>
 

@@ -13,7 +13,7 @@ import {
   Attachment,
   User,
 } from "@/components/chat";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import "./chat-reference.css";
 import {
   createConversation as createConversationApi,
   deleteConversation as deleteConversationApi,
@@ -794,10 +794,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      <header className="crm-page-header mx-4 mt-4 md:mx-5 shrink-0">
-        <CrmPageHeaderMeta page="/chats" />
-      </header>
+    <div className="chat-reference-page flex bg-[#F8FAFC]">
       <div className="flex flex-1 overflow-hidden">
         {(!isMobile || !selectedConversation) ? (
           <ChatSidebar

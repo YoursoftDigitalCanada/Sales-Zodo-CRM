@@ -1,0 +1,166 @@
+.client-groups-reference-page { color: #27273e; background: #f3f4f9; }
+.client-groups-reference-page .crm-module-header { position: relative; top: auto; border: 0; background: transparent; backdrop-filter: none; }
+.client-groups-reference-page .crm-module-header > div:first-child { padding-bottom: 8px; }
+.client-groups-reference-page .crm-module-header h1 { color: #1e1e3f; font-size: 24px; font-weight: 700; }
+.client-groups-reference-page .crm-module-header h1 span { color: #6c5ce7; }
+.client-groups-reference-page .crm-module-header h1::first-letter { color: #1e1e3f; }
+.client-groups-reference-page .crm-module-header p { color: #777; font-size: 13px; }
+.client-groups-reference-page .crm-module-header button.bg-\[\#4413f6\] { border-radius: 10px; background: linear-gradient(120deg, #4413f6, #8b70ef) !important; }
+.client-groups-reference-page .crm-module-header button.bg-\[\#4413f6\]:hover { filter: brightness(1.07); }
+.client-groups-reference-page .crm-module-header > .border-t { border: 0; }
+.client-groups-reference-page .crm-module-header > div { padding-top: 14px; }
+
+/* Stats matching Client Directory */
+.client-groups-stats {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: clamp(12px, 1.2vw, 18px) !important;
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+
+.client-groups-stat-card {
+  padding: 16px 16px 10px !important;
+  border-radius: 16px !important;
+  border: 1px solid #ececf4 !important;
+  box-shadow: 0 4px 14px rgba(30, 30, 63, 0.04) !important;
+  background: #fff !important;
+  min-height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.client-groups-mobile-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.96) 100%);
+  border: 1px solid rgba(15,23,42,0.06);
+  box-shadow: 0 10px 24px rgba(15,23,42,0.06);
+}
+.client-groups-mobile-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--card-accent, #4413f6), rgba(255,255,255,0.4));
+}
+.mobile-group-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.client-groups-card { border-color: #eef0f6; border-radius: 16px; box-shadow: 0 6px 18px rgba(20,20,50,.035); }
+.client-groups-card-banner { position: relative; height: 92px; }
+.client-groups-card-banner::after { content: ""; position: absolute; right: -8%; bottom: -1px; left: -8%; height: 21px; border-radius: 55% 45% 0 0; background: #fff; opacity: .87; }
+.client-groups-card > div:nth-child(2) { top: 14px; opacity: 1; }
+.client-groups-card > div:nth-child(2) button { border-radius: 50%; background: #fff; }
+.client-groups-card > div:last-child { padding-top: 26px; }
+.client-groups-card > div:last-child > div:first-child > div:first-child { border: 1px solid #f0eef7; background: #fff !important; box-shadow: 0 4px 10px rgba(20,20,50,.08); }
+.client-groups-card > div:last-child > div:nth-child(3) > div { border-radius: 9px; }
+.client-groups-card > div:last-child > div:nth-child(3) > div:nth-child(1) { background: #f8f7ff; }
+.client-groups-card > div:last-child > div:nth-child(3) > div:nth-child(2) { background: #f4fbf7; }
+.client-groups-card > div:last-child > div:nth-child(3) > div:nth-child(3) { background: #fffbf5; }
+
+@media (max-width: 1280px) {
+  .client-groups-reference-page .client-groups-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 800px) {
+  .client-groups-reference-page { min-height: calc(100dvh - 56px); }
+  .client-groups-reference-page .crm-module-header {
+    position: relative;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    background: transparent;
+  }
+  .client-groups-reference-page .crm-module-header > div {
+    padding: 12px 14px 8px;
+  }
+  .client-groups-reference-page .crm-module-header h1 {
+    font-size: 20px !important;
+    line-height: 1.2;
+    letter-spacing: -.02em;
+    color: #1e1e3f !important;
+  }
+  .client-groups-reference-page .crm-module-header p {
+    margin-top: 3px;
+    font-size: 12px;
+    color: #777 !important;
+  }
+  .client-groups-reference-page .client-groups-stats {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px !important;
+    margin-top: 10px;
+    margin-bottom: 12px;
+  }
+  .client-groups-stat-card {
+    min-width: 0 !important;
+    max-width: none !important;
+    flex-shrink: unset !important;
+    padding: 12px !important;
+    border-radius: 16px !important;
+    border: 1px solid #ececf4 !important;
+    box-shadow: 0 2px 8px rgba(30, 30, 63, 0.03) !important;
+    background: #fff !important;
+    min-height: auto !important;
+  }
+  .mobile-group-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .client-groups-mobile-card {
+    border-radius: 14px !important;
+    padding: 11px !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  }
+}
+
+@media (max-width: 440px) {
+  .client-groups-reference-page .crm-module-header h1 {
+    font-size: 18px !important;
+  }
+  .client-groups-reference-page .crm-module-header p {
+    font-size: 11.5px !important;
+  }
+  .client-groups-reference-page .client-groups-stats {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+  .client-groups-stat-card {
+    padding: 10px 10px 8px !important;
+    border-radius: 14px !important;
+  }
+  .mobile-group-grid {
+    gap: 8px !important;
+  }
+  .client-groups-mobile-card {
+    padding: 10px 8px !important;
+    border-radius: 12px !important;
+  }
+}
+
+/* Switch & toggle fixes scoped to this page (global selector removed to avoid app-wide leakage) */
+.client-groups-reference-page button[role="switch"] {
+  min-height: 24px !important;
+  max-height: 24px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  height: 24px !important;
+  width: 44px !important;
+  border-radius: 9999px !important;
+  padding: 2px !important;
+  flex-shrink: 0 !important;
+}
+
+.client-groups-reference-page button[role="switch"] > span {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  min-height: 20px !important;
+  border-radius: 50% !important;
+}

@@ -1,0 +1,850 @@
+/* =============================================================================
+   ZODO App Shell — Reference v2 design (Unit 1)
+   Ported from the YOUR-SOFT-DIGITAL-CRM-UI-REFERENCE project:
+     - index.css               (reference sidebar shell + mobile navbar)
+     - crm-reference-system.css (workspace command bar system)
+   Loaded AFTER index.css so these reference values win over the legacy theme.
+   Design-only: no selectors here touch page content below the shell.
+   ============================================================================= */
+
+/* ── Reference sidebar shell ─────────────────────────────────────────────── */
+.zodo-reference-sidebar {
+  border-right-color: rgba(255, 255, 255, 0.08) !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.zodo-reference-sidebar-dark {
+  background: #1e1e3f !important;
+}
+
+.zodo-reference-sidebar-light {
+  background: #fff !important;
+  border-right-color: #e4e4ee !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-brand {
+  border-bottom: 0 !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-logo-mark {
+  flex: 0 0 36px;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-logo-custom {
+  flex-basis: 64px;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-brand-name {
+  color: #fff !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-brand-sub {
+  color: #8888aa !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-collapse {
+  color: #77799c !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-collapse:hover {
+  color: #fff !important;
+  background: rgba(255,255,255,.08) !important;
+}
+
+.zodo-reference-sidebar .zodo-sidebar-apps {
+  width: 38px;
+  height: 38px;
+  margin: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #6c5ce7;
+  border-radius: 10px;
+  box-shadow: 0 7px 16px rgba(108,92,231,.24);
+}
+
+.zodo-reference-sidebar .zodo-sidebar-apps:hover {
+  background: #7d6ef0 !important;
+}
+
+/* The light reference shell places the app switcher in the command bar. */
+.zodo-reference-sidebar-light .zodo-sidebar-apps {
+  display: none;
+}
+
+.zodo-reference-sidebar nav > div > p {
+  padding-inline: 8px;
+  color: #6666aa;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.zodo-reference-sidebar nav > a,
+.zodo-reference-sidebar nav > button,
+.zodo-reference-sidebar nav > div > a,
+.zodo-reference-sidebar nav > div > button {
+  min-height: 40px;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.zodo-reference-sidebar-dark > div:first-of-type {
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.zodo-reference-sidebar-dark nav p {
+  color: #777998 !important;
+}
+
+.zodo-reference-sidebar-dark nav a,
+.zodo-reference-sidebar-dark nav button {
+  color: #b8bad0 !important;
+}
+
+.zodo-reference-sidebar-dark nav a:hover,
+.zodo-reference-sidebar-dark nav button:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #ffffff !important;
+}
+
+.zodo-reference-sidebar-dark nav [aria-current="page"] {
+  background: #373363 !important;
+  color: #ffffff !important;
+}
+
+.zodo-reference-sidebar-dark nav [aria-current="page"] svg {
+  color: #ffffff !important;
+}
+
+.zodo-reference-sidebar-dark > div:nth-last-of-type(-n + 2) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.zodo-reference-sidebar-dark > div:nth-last-of-type(-n + 2) button,
+.zodo-reference-sidebar-dark > div:last-of-type > div {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.zodo-reference-sidebar-dark > div:nth-last-of-type(-n + 2) p,
+.zodo-reference-sidebar-dark > div:nth-last-of-type(-n + 2) span {
+  color: #c6c7d8 !important;
+}
+
+.zodo-reference-sidebar-light .zodo-sidebar-brand-name {
+  color: #1a1a2e !important;
+}
+
+.zodo-reference-sidebar-light .zodo-sidebar-brand-sub,
+.zodo-reference-sidebar-light nav p {
+  color: #62627a !important;
+}
+
+.zodo-reference-sidebar-light nav a,
+.zodo-reference-sidebar-light nav button {
+  color: #4a4a68 !important;
+}
+
+.zodo-reference-sidebar-light nav a:hover,
+.zodo-reference-sidebar-light nav button:hover {
+  color: #6c5ce7 !important;
+  background: #f6f5ff !important;
+}
+
+.zodo-reference-sidebar-light nav [aria-current="page"] {
+  color: #5546c7 !important;
+  background: #f1efff !important;
+}
+
+.zodo-reference-sidebar-light nav [aria-current="page"] svg {
+  color: #5546c7 !important;
+}
+
+.zodo-reference-sidebar-light > div:nth-last-of-type(-n + 2) {
+  border-color: #ececf4 !important;
+}
+
+.zodo-reference-sidebar-light > div:nth-last-of-type(-n + 2) button,
+.zodo-reference-sidebar-light > div:last-of-type > div {
+  color: #4a4a68 !important;
+  background: #fff !important;
+  border-color: #ececf4 !important;
+}
+
+.zodo-reference-sidebar-light > div:nth-last-of-type(-n + 2) p,
+.zodo-reference-sidebar-light > div:nth-last-of-type(-n + 2) span {
+  color: #4a4a68 !important;
+}
+
+/* ── Mobile navbar (reference values override the legacy token theme) ────── */
+.mobile-navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+.mobile-navbar button {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+html.dark .crm-module-header,
+html.dark .mobile-navbar {
+  background: rgba(15, 23, 42, 0.86) !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+  backdrop-filter: blur(16px);
+}
+
+/* ── Mobile content area offset (reference index.css) ── */
+@media (max-width: 767px) {
+  .main-content {
+    padding-top: 56px;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px) + var(--mobile-browser-bottom-offset, 0px));
+    /* mobile navbar height */
+    margin-left: 0 !important;
+  }
+
+  .mobile-create-fab {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--mobile-browser-bottom-offset, 0px) + 176px) !important;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .main-content {
+    margin-left: 0;
+    /* The flex sibling already reserves the collapsed sidebar width. */
+  }
+}
+
+/* Sidebar X button — match reference (no border) */
+.zodo-sidebar-collapse {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* ── Workspace command bar ───────────────────────────────────────────────── */
+.workspace-command-bar {
+  position: sticky;
+  top: 0;
+  z-index: 42;
+  min-height: 64px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 28px;
+  border-bottom: 1px solid #e8e8f0;
+  background: #fff;
+  color: #333;
+}
+
+.workspace-command-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e8e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #555;
+}
+
+.workspace-command-icon:hover {
+  border-color: #6c5ce7;
+  color: #6c5ce7;
+}
+
+.workspace-command-breadcrumb {
+  min-width: 176px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #8a8aa0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.workspace-command-breadcrumb strong {
+  color: #333348;
+  font-weight: 600;
+}
+
+.workspace-command-headline {
+  width: 225px;
+  flex: 0 0 225px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.workspace-command-headline strong {
+  color: #141428;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.workspace-command-headline span {
+  margin-top: 3px;
+  color: #8a8aa8;
+  font-size: 10px;
+}
+
+.workspace-command-search {
+  min-width: 220px;
+  max-width: none;
+  height: 40px;
+  flex: 1 1 460px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 1px solid #ececf4;
+  border-radius: 10px;
+  background: #f5f5fa;
+  color: #999;
+  text-align: left;
+}
+
+.workspace-command-search > span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #aaa;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-command-search kbd {
+  padding: 2px 8px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+  color: #888;
+  font-family: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.workspace-command-priority {
+  height: 38px;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid #e0e0ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #6c5ce7;
+}
+
+.workspace-command-priority select {
+  min-width: 104px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #555;
+  font-size: 13px;
+  box-shadow: none;
+  appearance: none;
+}
+
+.workspace-command-priority select:focus {
+  box-shadow: none;
+}
+
+.workspace-command-create {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: #6c5ce7;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(108, 92, 231, 0.24);
+  flex-shrink: 0;
+}
+
+.workspace-command-create:hover {
+  background: #5a4bd1;
+}
+
+.workspace-command-secondary {
+  min-height: 40px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid #e0dcf3;
+  border-radius: 10px;
+  background: #fff;
+  color: #3d4761;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.workspace-command-secondary:hover {
+  border-color: #6c5ce7;
+  color: #6c5ce7;
+}
+
+.workspace-command-bar[data-command-context] .workspace-command-search {
+  max-width: 486px;
+}
+
+.workspace-command-bar[data-command-headline="true"] .workspace-command-search {
+  max-width: 340px;
+}
+
+.workspace-command-bar[data-command-headline="true"] .workspace-command-create {
+  margin-left: auto;
+}
+
+.workspace-command-bar[data-command-headline="true"] .workspace-command-secondary {
+  margin-left: auto;
+}
+
+.workspace-command-bar[data-command-headline="true"] .workspace-command-secondary + .workspace-command-create {
+  margin-left: 0;
+}
+
+.workspace-command-bar[data-command-context] .workspace-command-create {
+  margin-left: auto;
+  border: 1px solid #e0e0ea;
+  background: #fff;
+  color: #3f3f52;
+  box-shadow: none;
+}
+
+.workspace-command-bar[data-command-context] .workspace-command-create:hover {
+  border-color: #d7d1f7;
+  background: #faf9ff;
+  color: #6c5ce7;
+}
+
+.workspace-command-bar[data-command-no-search="true"] .workspace-command-breadcrumb {
+  min-width: 0;
+}
+
+.workspace-command-bar[data-command-no-search="true"] .workspace-command-notification {
+  margin-left: auto;
+}
+
+.workspace-command-notification {
+  position: relative;
+  width: 36px;
+  height: 38px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #555;
+}
+
+.workspace-theme-toggle {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e0e0ea;
+  border-radius: 9px;
+  background: #fff;
+  color: #5f5f74;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.workspace-theme-toggle:hover {
+  border-color: #6c5ce7;
+  background: #f6f4ff;
+  color: #6c5ce7;
+}
+
+.workspace-theme-toggle:focus-visible {
+  outline: 3px solid rgba(108, 92, 231, 0.22);
+  outline-offset: 2px;
+}
+
+html.dark .workspace-command-bar {
+  border-bottom-color: #282e46;
+  background: #11162a;
+  color: #e8eaf2;
+}
+
+html.dark .workspace-command-icon,
+html.dark .workspace-command-priority,
+html.dark .workspace-command-secondary,
+html.dark .workspace-command-bar[data-command-context] .workspace-command-create,
+html.dark .workspace-theme-toggle {
+  border-color: #30364f;
+  background: #171d33;
+  color: #d8dbea;
+}
+
+html.dark .workspace-command-search {
+  border-color: #2b3149;
+  background: #0c1122;
+  color: #a8aec4;
+}
+
+html.dark .workspace-command-search > span,
+html.dark .workspace-command-headline span,
+html.dark .workspace-command-breadcrumb {
+  color: #9da3bb;
+}
+
+html.dark .workspace-command-search kbd {
+  border-color: #343a53;
+  background: #171d33;
+  color: #b9bed0;
+}
+
+html.dark .workspace-command-headline strong,
+html.dark .workspace-command-breadcrumb strong,
+html.dark .workspace-command-user-copy strong {
+  color: #f1f2f8;
+}
+
+html.dark .workspace-command-priority select,
+html.dark .workspace-command-notification,
+html.dark .workspace-command-user-copy small {
+  color: #b9bed0;
+}
+
+html.dark .workspace-theme-toggle:hover {
+  border-color: #7869ee;
+  background: #26204a;
+  color: #fff;
+}
+
+.workspace-command-notification > span {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: #ea5455;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+
+.workspace-command-user {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  color: #333;
+}
+
+.workspace-command-user-copy {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  line-height: 1.3;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.workspace-command-user-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.workspace-command-user-copy small {
+  color: #999;
+  font-size: 10px;
+}
+
+.workspace-command-avatar {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #ede9fe;
+  color: #6c5ce7;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.workspace-command-avatar .online-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #28c76f;
+}
+
+/* ── Command bar responsive (tablet) ─────────────────────────────────────── */
+@media (max-width: 1023px) {
+  .workspace-command-bar {
+    gap: 10px;
+    padding-inline: 18px;
+    overflow: hidden;
+  }
+
+  .workspace-command-search {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
+
+  .workspace-command-search kbd,
+  .workspace-command-priority,
+  .workspace-command-user {
+    display: none;
+  }
+
+  .workspace-command-create span {
+    display: none;
+  }
+
+  .workspace-command-create,
+  .workspace-command-secondary {
+    width: 40px;
+    padding-inline: 10px;
+    justify-content: center;
+  }
+
+  .workspace-command-create > svg:last-child,
+  .workspace-command-secondary span {
+    display: none;
+  }
+
+  .workspace-command-headline {
+    width: min(180px, 28vw);
+    flex-basis: min(180px, 28vw);
+    overflow: hidden;
+  }
+
+  .workspace-command-headline strong,
+  .workspace-command-headline span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .workspace-command-breadcrumb {
+    min-width: 0;
+    max-width: 170px;
+    overflow: hidden;
+  }
+}
+
+/* ── Keep the shared command controls in the same slots on every CRM route ── */
+@media (min-width: 768px) {
+  .main-content[data-crm-route] .workspace-command-bar {
+    display: grid;
+    grid-template-columns: 38px minmax(160px, 1fr) 150px 196px 80px 38px 36px 120px;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    padding: 10px 18px;
+    overflow: visible;
+  }
+
+  .main-content[data-crm-route] .workspace-command-search {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    flex: none;
+  }
+
+  .workspace-command-priority {
+    width: 150px;
+    margin: 0;
+  }
+
+  .workspace-command-priority select {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .workspace-command-actions {
+    width: 196px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .workspace-command-actions .workspace-command-create {
+    min-width: 0;
+    max-width: 196px;
+    margin: 0;
+    padding-inline: 12px;
+    overflow: hidden;
+  }
+
+  .workspace-command-actions .workspace-command-create span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .workspace-command-actions .workspace-command-secondary {
+    width: 36px;
+    min-width: 36px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .workspace-command-actions .workspace-command-secondary span {
+    display: none;
+  }
+
+  .workspace-command-date {
+    width: 80px;
+    color: #55556d;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .workspace-command-user {
+    width: 120px;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  .workspace-command-user-copy {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .workspace-command-user-copy strong,
+  .workspace-command-user-copy small {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1163px) {
+  .main-content[data-crm-route] .workspace-command-bar {
+    grid-template-columns: 38px minmax(130px, 1fr) 150px 42px 38px 36px;
+  }
+
+  .workspace-command-date,
+  .workspace-command-user {
+    display: none;
+  }
+
+  .workspace-command-actions,
+  .workspace-command-actions .workspace-command-create {
+    width: 42px;
+    max-width: 42px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .workspace-command-actions .workspace-command-secondary,
+  .workspace-command-actions .workspace-command-create span,
+  .workspace-command-actions .workspace-command-create > svg:last-child {
+    display: none;
+  }
+
+  .workspace-command-priority {
+    display: flex;
+    width: 150px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 899px) {
+  .main-content[data-crm-route] .workspace-command-bar {
+    grid-template-columns: 38px minmax(110px, 1fr) 42px 38px 36px;
+  }
+
+  .workspace-command-priority {
+    display: none;
+  }
+}
+
+html.dark .workspace-command-date { color: #b9bed0; }
+
+/* ── Single-row command bar hardening ─────────────────────────────────────
+   The workspace header must stay ONE row holding every control. The search
+   field may grow to fill spare space but never unbounded, and the trailing
+   controls (priority, create, date, theme, bell, user) never shrink, wrap,
+   or get pushed off the right edge. */
+.workspace-command-bar {
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.workspace-command-search {
+  max-width: 720px;
+}
+
+.workspace-command-priority,
+.workspace-command-actions,
+.workspace-command-date,
+.workspace-command-notification,
+.workspace-command-user {
+  flex-shrink: 0;
+}
+
+/* ── Desktop header guarantee ──────────────────────────────────────────────
+   At desktop widths the command bar MUST be one row holding every control
+   (icon, search, priority, page action, date, theme, bell, user). Force the
+   8-track grid and force every direct child visible so no legacy, scoped or
+   responsive rule can drop or clip a control. */
+@media (min-width: 1164px) {
+  .workspace-command-bar {
+    display: grid !important;
+    grid-template-columns: 38px minmax(160px, 1fr) repeat(6, auto) !important;
+    align-items: center;
+    gap: 10px;
+    overflow: visible !important;
+  }
+
+  .workspace-command-bar > * {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    min-width: 0;
+  }
+
+  .workspace-command-search {
+    max-width: 720px;
+  }
+}

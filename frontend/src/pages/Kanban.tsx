@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence, Reorder } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { Button } from "@/components/ui/button";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +76,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
 import { formatKanbanAssignee } from "./kanban-assignee";
+import "./kanban-reference.css";
 
 // ============================================
 // TYPES
@@ -232,7 +232,7 @@ const TaskCard = ({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         className={cn(
-          "group bg-card rounded-card border border-border p-4",
+          "kanban-reference-card group bg-card rounded-card border border-border p-4",
           canMove && "cursor-grab active:cursor-grabbing",
           "hover:border-primary/30 hover:shadow-lg  transition-all",
           isDragging && "shadow-lg rotate-2"
@@ -1291,7 +1291,7 @@ const KanbanPage: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="kanban-reference-page flex min-h-full flex-col">
 
       <main
         className={cn(
@@ -1395,40 +1395,47 @@ const KanbanPage: React.FC = () => {
         {/* MAIN CONTENT */}
         {/* ============================================ */}
         <div className="page-shell flex-1">
-          {/* Page Header */}
+          {/* Reference hero */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="crm-page-header"
+            className="kanban-reference-hero relative overflow-hidden rounded-3xl bg-[#F1F5F9] p-8"
           >
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <CrmPageHeaderMeta
-                page="/pipeline"
-                description={`Organize follow-ups and team work by status. You have ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} across all columns.`}
-              />
-
-              {/* Stats */}
-              <div className={cn("flex gap-4", isMobile && "overflow-x-auto pb-2")}>
-                {columns.slice(0, 2).map((col) => (
-                  <motion.div
-                    key={col.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3 }}
-                    className="bg-white/10 backdrop-blur-sm border border-border rounded-md p-4 min-w-[120px]"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <col.icon size={14} className="text-primary" />
-                      <span className="text-xs text-muted-foreground">{col.title}</span>
-                    </div>
-                    <span className="text-xl sm:text-2xl font-bold text-foreground">
-                      {col.tasks.length}
-                    </span>
-                  </motion.div>
-                ))}
+            <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/10 rounded-full blur-3xl" />
+            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl" />
+            <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+              <div>
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.2 }}
+                  className="kanban-reference-eyebrow flex items-center gap-2 mb-3"
+                >
+                  <Sparkles size={20} className="text-violet-600" />
+                  <span className="text-violet-600 text-sm font-medium">
+                    Project Management
+                  </span>
+                </motion.div>
+                <div className="kanban-reference-title-row">
+                  <h1 className="text-3xl lg:text-4xl font-bold text-[#0F172A] mb-2">
+                    <span className="text-violet-600">Kanban</span> Board
+                  </h1>
+                </div>
+                <p className="text-[#475569] text-lg max-w-xl">Visualize, manage and move tasks effortlessly across your workflow. You have {totalTasks} {totalTasks === 1 ? "task" : "tasks"} across all columns.</p>
               </div>
             </div>
           </motion.div>
+
+          {/* Reference stat grid */}
+          <div className="kb-stat-grid kanban-reference-stats grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {[{ id: "total", title: "Total Tasks", tasks: columns.flatMap((column) => column.tasks), color: "purple", icon: Sparkles }, ...columns].map((item, index) => {
+              const Icon = item.icon;
+              const count = item.tasks.length;
+              return <motion.div key={item.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .04 }} className="kanban-reference-stat-card rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
+                <div className="flex items-center justify-between gap-3"><div><p className="text-xs text-[#85859e]">{item.title}</p><strong className="mt-1 block text-2xl text-[#1a1a2e]">{count}</strong><span className="text-[10px] text-[#aaaabd]">{item.id === "total" ? "Across all columns" : `${totalTasks ? Math.round(count / totalTasks * 100) : 0}% of total`}</span></div><div className={cn("grid h-10 w-10 place-items-center rounded-full", columnColors[item.color as keyof typeof columnColors]?.bg || "bg-[#f1efff]")}><Icon size={17} className={columnColors[item.color as keyof typeof columnColors]?.text || "text-[#6c5ce7]"}/></div></div>
+              </motion.div>;
+            })}
+          </div>
 
           {/* Kanban Columns — viewport-height constrained so all columns are equal */}
           {isMobile ? (

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
 import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import "./client-contacts-reference.css";
 import {
   Drawer,
   DrawerContent,
@@ -2269,7 +2270,7 @@ const ClientContactListPage = () => {
         </header>
 
         {/* Main Content */}
-        <div className="page-shell">
+        <div className="page-shell client-contacts-reference-page">
           {/* Page Header */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -2319,7 +2320,7 @@ const ClientContactListPage = () => {
           </motion.div>
 
           {/* Stats */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+          <div className="contact-reference-stats grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
             <StatCard
               title="Total Contacts"
               value={stats.total}
@@ -2353,6 +2354,44 @@ const ClientContactListPage = () => {
               delay={0.3}
             />
           </div>
+
+          <section className="contact-type-summary" aria-label="Contacts by type">
+            <h2>Contacts by Type</h2>
+            {(() => {
+              const primary = contacts.filter((c) => c.isPrimary).length;
+              const prospect = contacts.filter((c) => !c.isPrimary && c.type === "Prospect").length;
+              const other = Math.max(contacts.length - primary - prospect, 0);
+              const total = contacts.length;
+              const primaryEnd = total ? (primary / total) * 100 : 0;
+              const leadEnd = total ? ((primary + prospect) / total) * 100 : 0;
+              const segments = [
+                { label: "Primary", count: primary, color: "#6b59de" },
+                { label: "Prospect", count: prospect, color: "#f1a348" },
+                { label: "Client", count: other, color: "#45aeea" },
+              ];
+              return (
+                <div className="contact-type-summary-body">
+                  <div
+                    className="contact-type-donut"
+                    role="img"
+                    aria-label={segments.map((segment) => `${segment.label}: ${segment.count}`).join(", ")}
+                    style={{ background: total ? `conic-gradient(#6b59de 0 ${primaryEnd}%, #f1a348 ${primaryEnd}% ${leadEnd}%, #45aeea ${leadEnd}% 100%)` : "#edf0f6" }}
+                  >
+                    <span><strong>{total}</strong><small>Total</small></span>
+                  </div>
+                  <div className="contact-type-legend">
+                    {segments.map((segment) => (
+                      <div key={segment.label}>
+                        <i style={{ background: segment.color }} />
+                        <span>{segment.label}</span>
+                        <strong>{segment.count} ({total ? Math.round((segment.count / total) * 100) : 0}%)</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
 
           {/* Toolbar */}
           <motion.div

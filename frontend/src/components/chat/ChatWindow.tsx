@@ -109,7 +109,7 @@ export function ChatWindow({
   const otherParticipant = getOtherParticipant(conversation, currentUser.id);
 
   return (
-    <div className="flex-1 flex flex-col bg-subtle">
+    <div className="chat-reference-window flex-1 flex flex-col bg-subtle">
       {/* Header */}
       <ChatHeader
         conversation={conversation}

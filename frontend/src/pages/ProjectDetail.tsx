@@ -3,7 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
+  Banknote,
   CalendarClock,
+  Calculator,
   CheckSquare,
   Download,
   FileText,
@@ -11,7 +13,9 @@ import {
   Loader2,
   MapPin,
   Pencil,
+  Percent,
   Plus,
+  Receipt,
   ShieldCheck,
   ShieldEllipsis,
   Sparkles,
@@ -33,6 +37,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getFiles, type FileResponse } from "@/features/files/services/files-service";
 import { getProjectById, updateProject, type ProjectEntity } from "@/features/projects/services/projects-service";
+import { RoofingStageRail } from "@/features/projects/components/RoofingStageRail";
 import {
   ROOFING_TASK_SUGGESTIONS,
   buildRoofingFileBuckets,
@@ -129,11 +134,13 @@ function StatCard({
   value,
   supporting,
   accent,
+  icon,
 }: {
   label: string;
   value: string;
   supporting?: string;
   accent?: boolean;
+  icon?: ReactNode;
 }) {
   return (
     <div
@@ -142,9 +149,23 @@ function StatCard({
         accent ? "border-success/10 bg-success/10" : "border-border bg-background",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
-      <p className={cn("mt-2 text-2xl font-semibold", accent ? "text-success" : "text-foreground")}>{value}</p>
-      {supporting ? <p className="mt-1 text-xs text-muted-foreground">{supporting}</p> : null}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
+          <p className={cn("mt-2 text-2xl font-semibold", accent ? "text-success" : "text-foreground")}>{value}</p>
+          {supporting ? <p className="mt-1 text-xs text-muted-foreground">{supporting}</p> : null}
+        </div>
+        {icon ? (
+          <div
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-md border",
+              accent ? "border-success/10 bg-success/10 text-success" : "border-border bg-card text-primary",
+            )}
+          >
+            {icon}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -618,6 +639,13 @@ export default function ProjectDetailPage() {
                     ))}
                   </div>
                 </div>
+
+                <div className="mt-5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Roofing Stage</p>
+                  <div className="mt-2">
+                    <RoofingStageRail currentStage={stageKey} compact={isMobile} />
+                  </div>
+                </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 xl:w-[440px]">
@@ -736,15 +764,16 @@ export default function ProjectDetailPage() {
             </p>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            <StatCard label="Deal Value" value={formatCurrency(contractValue, currencyCode)} supporting="Expected or booked revenue" />
+            <StatCard label="Deal Value" value={formatCurrency(contractValue, currencyCode)} supporting="Expected or booked revenue" icon={<Receipt className="h-5 w-5" />} />
             <StatCard
               label="Estimated Cost"
               value={formatCurrency(toNumber(project.estimatedCost), currencyCode)}
               supporting="Expected delivery cost"
+              icon={<Calculator className="h-5 w-5" />}
             />
-            <StatCard label="Actual Cost" value={formatCurrency(actualCost, currencyCode)} supporting="Costs attached to this deal" />
-            <StatCard label="Gross Profit" value={formatCurrency(grossProfit, currencyCode)} supporting="Revenue minus actual cost" accent={grossProfit >= 0} />
-            <StatCard label="Profit Margin" value={`${profitMargin.toFixed(1)}%`} supporting="Margin on contract value" accent={profitMargin >= 20} />
+            <StatCard label="Actual Cost" value={formatCurrency(actualCost, currencyCode)} supporting="Costs attached to this deal" icon={<Banknote className="h-5 w-5" />} />
+            <StatCard label="Gross Profit" value={formatCurrency(grossProfit, currencyCode)} supporting="Revenue minus actual cost" accent={grossProfit >= 0} icon={<TrendingUp className="h-5 w-5" />} />
+            <StatCard label="Profit Margin" value={`${profitMargin.toFixed(1)}%`} supporting="Margin on contract value" accent={profitMargin >= 20} icon={<Percent className="h-5 w-5" />} />
 
             <div className="rounded-md border border-border bg-background p-4 shadow-sm md:col-span-2 xl:col-span-5">
               <div className="grid gap-3 md:grid-cols-3">

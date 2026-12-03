@@ -1,6 +1,7 @@
 // src/pages/FileManager.tsx
 
 import React, { useRef, useState, useCallback, useMemo, useEffect } from "react";
+import "./file-manager-reference.css";
 import { useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
@@ -594,6 +595,38 @@ const getRelativeTime = (date: Date): string => {
 };
 
 // ============================================
+// FOLDER ARTWORK (portable inline SVG — reference design)
+// ============================================
+
+const FolderArtwork = ({ name }: { name: string }) => {
+  const lowerName = name.toLowerCase();
+  const isProjectFolder = lowerName.includes("project") || lowerName.includes("design") || lowerName.includes("marketing");
+
+  return (
+    <svg viewBox="0 0 160 112" aria-hidden="true">
+      <defs>
+        <linearGradient id="zodo-folder-artwork-gradient" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#c4b5fd" />
+          <stop offset="100%" stopColor="#8b5cf6" />
+        </linearGradient>
+      </defs>
+      <path d="M18 36c0-9 7-16 16-16h28l12 12h60c9 0 16 7 16 16v34c0 15-12 27-27 27H45c-15 0-27-12-27-27V36Z" fill="#e9e3ff" />
+      <path d="M18 42h128c10 0 18 8 18 18v28c0 14-11 25-25 25H38c-14 0-25-11-25-25V60c0-10 8-18 18-18Z" fill="url(#zodo-folder-artwork-gradient)" opacity="0.95" />
+      <rect x="48" y="56" width="58" height="32" rx="6" fill="rgba(255,255,255,0.92)" />
+      <rect x="62" y="66" width="30" height="4" rx="2" fill="#ddd6fe" />
+      <rect x="62" y="75" width="22" height="4" rx="2" fill="#e9d5ff" />
+      {isProjectFolder && (
+        <g transform="translate(102 54)">
+          <circle cx="18" cy="18" r="12" fill="rgba(255,255,255,0.18)" />
+          <path d="M12 20h12l-2 12H14l-2-12Z" fill="#f6c344" opacity="0.92" />
+          <path d="M14 12l4-6 4 6" fill="none" stroke="#f6c344" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+    </svg>
+  );
+};
+
+// ============================================
 // STAT CARD COMPONENT
 // ============================================
 
@@ -624,6 +657,14 @@ const StatCard = ({
   };
 
   const colors = colorClasses[color];
+  const sparkColor = {
+    teal: "hsl(var(--primary))",
+    gold: "hsl(var(--warning))",
+    navy: "hsl(var(--muted-foreground))",
+    purple: "hsl(var(--primary))",
+    green: "hsl(var(--success))",
+    blue: "hsl(var(--info))",
+  }[color];
 
   return (
     <motion.div
@@ -633,6 +674,7 @@ const StatCard = ({
       whileHover={{ y: -4 }}
       className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
     >
+      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
 
       <div className="relative flex items-start justify-between">
         <div>
@@ -655,6 +697,13 @@ const StatCard = ({
           <Icon size={18} className={colors.text} />
         </div>
       </div>
+      <svg className="file-manager-stat-sparkline" viewBox="0 0 160 36" preserveAspectRatio="none" aria-hidden="true" style={{ color: sparkColor }}>
+        <path d="M0 25 23 21 46 26 69 17 92 23 115 13 138 19 160 10" />
+        <circle cx="23" cy="21" r="2.4" />
+        <circle cx="69" cy="17" r="2.4" />
+        <circle cx="115" cy="13" r="2.4" />
+        <circle cx="160" cy="10" r="2.4" />
+      </svg>
     </motion.div>
   );
 };
@@ -852,29 +901,9 @@ const FolderCard = ({
         </DropdownMenu>
       </div>
 
-      {/* Folder Icon */}
-      <div className="flex items-center justify-between mb-4">
-        <div
-          className="w-14 h-14 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${folder.color}15` }}
-        >
-          <Folder size={28} style={{ color: folder.color }} />
-        </div>
-        {!inTrash ? (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onStar();
-            }}
-            className="p-2 rounded-md hover:bg-brand-hover transition-colors"
-          >
-            {folder.starred ? (
-              <Star size={18} className="text-warning fill-warning" />
-            ) : (
-              <Star size={18} className="text-muted-foreground group-hover:text-muted-foreground" />
-            )}
-          </button>
-        ) : null}
+      {/* Folder artwork */}
+      <div className="file-manager-folder-artwork">
+        <FolderArtwork name={folder.name} />
       </div>
 
       {/* Folder Info */}
@@ -891,6 +920,18 @@ const FolderCard = ({
                 <Users size={12} className="text-info" />
               </span>
             )}
+            {!inTrash ? (
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onStar();
+                }}
+                className="p-1 rounded-md hover:bg-accent transition-colors"
+                aria-label={`${folder.starred ? "Unstar" : "Star"} ${folder.name}`}
+              >
+                <Star size={15} className={folder.starred ? "text-warning fill-warning" : "text-muted-foreground"} />
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -2361,7 +2402,7 @@ const FileManagerPage = () => {
           : "Trash";
 
   return (
-    <div className="min-h-full">
+    <div className="file-manager-page min-h-full">
 
       <main
         className={cn(
@@ -2477,9 +2518,9 @@ const FileManagerPage = () => {
           </div>
         </header>
 
-        <div className="flex h-[calc(100vh-65px)] sm:h-[calc(100vh-81px)]">
+        <div className="file-manager-body flex h-[calc(100vh-65px)] sm:h-[calc(100vh-81px)]">
           {/* Left Sidebar — hidden on mobile */}
-          <aside className="hidden md:flex w-72 border-r border-border bg-card p-5 flex-col">
+          <aside className="file-manager-control-panel hidden md:flex w-72 border-r border-border bg-card p-5 flex-col">
             {/* Upload Button */}
             <Button
               onClick={handleUploadClick}
@@ -2607,7 +2648,7 @@ const FileManagerPage = () => {
           </aside>
 
           {/* Main Content */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="file-manager-main flex-1 flex flex-col overflow-hidden">
             {/* Mobile-only nav tabs + upload */}
             <div className="flex md:hidden items-center gap-2 px-3 py-2 bg-card border-b border-border overflow-x-auto">
               <Button
@@ -2652,7 +2693,7 @@ const FileManagerPage = () => {
             </div>
 
             {/* Toolbar */}
-            <div className="px-3 py-2 sm:px-6 sm:py-4 bg-card border-b border-border">
+            <div className="file-manager-toolbar px-3 py-2 sm:px-6 sm:py-4 bg-card border-b border-border">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                 {/* Search */}
                 <div className="relative flex-1 sm:max-w-md">
@@ -2814,9 +2855,9 @@ const FileManagerPage = () => {
             </div>
 
             {/* File Content Area */}
-            <div className="flex-1 overflow-y-auto p-3 sm:p-6">
+            <div className="file-manager-content flex-1 overflow-y-auto p-3 sm:p-6">
               {/* Stats Cards */}
-              <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-8">
+              <div className="file-manager-stat-grid grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-8">
                 <StatCard
                   title="Total Files"
                   value={stats.totalFiles}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { PieChart } from "lucide-react";
 import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,12 +44,43 @@ export default function AIDealInsightsPage() {
 
   return (
     <div className="page-shell">
-      <div className="mx-auto max-w-4xl space-y-5">
+      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-5 md:px-6">
         <header className="crm-page-header">
           <CrmPageHeaderMeta page="/ai/deal-insights" />
         </header>
-        <section className="rounded-card border border-border bg-card p-5"><div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={setDealId} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} /><Button onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>Analyze Deal</Button></div>{contextMessage ? <p role="status" className={`mt-3 text-sm ${dealId ? "text-brand-active" : "text-destructive"}`}>{contextMessage}</p> : null}</section>
-        {result ? <section className="grid gap-4 rounded-card border border-border bg-card p-5 md:grid-cols-2"><div><p className="text-sm text-muted-foreground">Risk Level</p><p className="text-2xl font-semibold text-foreground">{result.riskLevel}</p><p className="mt-4 text-sm font-semibold text-foreground">Stuck Reason</p><p className="text-sm text-muted-foreground">{result.stuckReason}</p><p className="mt-4 text-sm font-semibold text-foreground">Next Best Action</p><p className="text-sm text-muted-foreground">{result.nextBestAction}</p></div><div><p className="text-sm font-semibold text-foreground">Suggested Email</p><Textarea className="mt-2 min-h-[260px]" value={result.suggestedEmail || ""} readOnly /></div></section> : null}
+        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><PieChart size={18} /></div>
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Deal Intelligence</h2>
+              <p className="text-[11px] text-muted-foreground">Risk signals, next-best actions and a drafted follow-up email per deal.</p>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={setDealId} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} /><Button onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>Analyze Deal</Button></div>
+          {contextMessage ? <p role="status" className={`mt-3 text-sm ${dealId ? "text-brand-active" : "text-destructive"}`}>{contextMessage}</p> : null}
+        </section>
+        {result ? (
+          <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft md:grid-cols-2">
+            <div className="space-y-3">
+              <div className="rounded-xl border border-border bg-background p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Risk Level</p>
+                <p className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-foreground">{result.riskLevel}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Stuck Reason</p>
+                <p className="mt-1 text-sm text-muted-foreground">{result.stuckReason}</p>
+              </div>
+              <div className="rounded-xl border border-border bg-background p-4">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Next Best Action</p>
+                <p className="mt-1 text-sm text-muted-foreground">{result.nextBestAction}</p>
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Suggested Email</p>
+              <Textarea className="min-h-[260px]" value={result.suggestedEmail || ""} readOnly />
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   );

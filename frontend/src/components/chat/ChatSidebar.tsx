@@ -93,11 +93,11 @@ export function ChatSidebar({
     });
 
   return (
-    <div className={cn("w-80 bg-card border-r border-border flex flex-col", className)}>
+    <div className={cn("chat-reference-sidebar w-80 bg-card border-r border-border flex flex-col", className)}>
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-xl font-bold text-foreground">Messages</h1>
+          <div className="chat-reference-sidebar-title"><MessageSquare size={18} /><div><h1 className="text-xl font-bold text-foreground">Chats</h1><p>Stay connected with your team &amp; clients</p></div></div>
           <div className="flex items-center gap-2">
             {canCreate && (
               <Tooltip>

@@ -9,6 +9,7 @@ import { GlobalCommandPalette } from "@/components/GlobalCommandPalette";
 import { GlobalFloatingCalculator } from "@/features/calculator/GlobalFloatingCalculator";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { WorkspaceCommandBar } from "@/components/WorkspaceCommandBar";
 import { SessionTakeoverGuard } from "@/components/SessionTakeoverGuard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -49,6 +50,9 @@ import {
   syncLegacyThemeStorage,
   WORKSPACE_THEME_STORAGE_KEY,
 } from "@/lib/workspace-theme";
+
+// Reference v2 design - scoped under .zodo-crm-v2 so it never leaks to non-redesigned pages. The wrapper class is applied per redesigned subtree (app shell + each ported page root), never app-wide, so untouched pages (Dashboard) stay pixel-identical.
+import "@/styles/zodo-reference-scoped.css";
 
 // Layout
 import Layout from "./components/Layout";
@@ -1290,28 +1294,29 @@ const AppRoutes = () => {
       {showPersistentSidebar ? (
         <div className="flex min-h-screen overflow-x-hidden bg-background">
           {/* Mobile top navbar */}
-          <div className="mobile-navbar md:hidden">
+          <div className="zodo-crm-v2 mobile-navbar md:hidden">
             <button
               onClick={() => setMobileOpen(true)}
-              className="touch-exempt rounded-lg p-2 text-foreground transition-colors hover:bg-brand-hover"
+              className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt"
               aria-label="Open menu"
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
             </button>
-            <div className="flex min-w-0 items-center">
+            <div className="flex min-w-0 items-center gap-2">
               {companyLogoUrl ? (
-                <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-lg object-contain" />
+                <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-md object-contain" />
               ) : (
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-surface text-[11px] font-bold uppercase text-brand-active">
+                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#F0EEFF] text-[11px] font-bold uppercase text-[#6637F4]">
                   {companyName.slice(0, 2).toUpperCase()}
                 </div>
               )}
+              <span className="max-w-[180px] truncate text-sm font-bold text-[#0F172A] tracking-tight">{companyName}</span>
             </div>
             <div className="flex items-center gap-2">
-              <button onClick={() => setCommandPaletteOpen(true)} className="touch-exempt rounded-lg p-2 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground" aria-label="Search">
+              <button onClick={() => setCommandPaletteOpen(true)} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Search">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
               </button>
-              <button onClick={() => openCalculator()} className="touch-exempt rounded-lg p-2 text-muted-foreground transition-colors hover:bg-brand-hover hover:text-foreground" aria-label="Open calculator">
+              <button onClick={() => openCalculator()} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Open calculator">
                 <Calculator size={18} />
               </button>
             </div>
@@ -1324,7 +1329,17 @@ const AppRoutes = () => {
             mobileOpen={mobileOpen}
             setMobileOpen={setMobileOpen}
           />
-          <div className="main-content min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-14 md:max-h-screen md:pt-0">
+          <div
+            className="main-content min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-14 md:max-h-screen md:pt-0"
+            data-crm-route={location.pathname}
+            data-testid="crm-reference-workspace"
+          >
+            <WorkspaceCommandBar
+              onOpenSearch={() => setCommandPaletteOpen(true)}
+              onCreate={() => void handleCreateShortcut()}
+              onSave={() => void handleSaveShortcut()}
+              onExport={() => void handleExportShortcut()}
+            />
             {routesContent}
           </div>
           <MobileBottomNav />

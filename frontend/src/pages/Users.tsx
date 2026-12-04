@@ -119,6 +119,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { cn } from "@/lib/utils";
 import {
   createDepartment,
@@ -2535,6 +2536,13 @@ export default function UsersPage() {
     setShowUserForm(true);
   };
 
+  // Top header "Add User" / "Invite Users" dispatch these events; the in-page
+  // buttons stay as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:users-create", handleCreateUser);
+  usePageCreateEvent("zodo:users-invite", () => {
+    if (canInviteUsers) setShowInviteDialog(true);
+  });
+
   const handleEditUser = (user: UserRecord) => {
     if (!canUpdateUsers) {
       return;
@@ -2943,12 +2951,12 @@ export default function UsersPage() {
                     <Button
                       variant="outline"
                       onClick={() => setShowInviteDialog(true)}
-                      className="crm-toolbar-button crm-toolbar-button-secondary"
+                      className="crm-toolbar-button crm-toolbar-button-secondary md:hidden"
                     >
                       <MailPlus size={16} className="mr-2" />
                       Invite Users
                     </Button>
-                    <Button onClick={handleCreateUser} className="crm-toolbar-button crm-toolbar-button-primary">
+                    <Button onClick={handleCreateUser} className="crm-toolbar-button crm-toolbar-button-primary md:hidden">
                       <UserPlus size={16} className="mr-2" />
                       Add User
                     </Button>
@@ -3242,7 +3250,7 @@ export default function UsersPage() {
                     {searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
                   </p>
                   {canInviteUsers && (
-                    <Button onClick={handleCreateUser} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
+                    <Button onClick={handleCreateUser} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active md:hidden">
                       <UserPlus size={16} className="mr-2" />
                       Add User
                     </Button>

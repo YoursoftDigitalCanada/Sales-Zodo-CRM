@@ -31,6 +31,7 @@ import {
   type BillingRecord,
 } from "@/features/billing/services/billing-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -549,6 +550,12 @@ export default function PaymentsPage() {
     setEditorMode("create");
   };
 
+  // Top header "Record Payment" dispatches this event; the in-page button
+  // stays as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:payments-create", () => {
+    if (canCreate) openCreate();
+  });
+
   const openEdit = (payment: BillingRecord) => {
     setEditingPayment(payment);
     setForm({
@@ -587,7 +594,7 @@ export default function PaymentsPage() {
                 {canCreate ? (
                   <Button
                     onClick={openCreate}
-                    className="crm-toolbar-button gap-2"
+                    className="crm-toolbar-button gap-2 md:hidden"
                     size="sm"
                     style={{
                       background: "hsl(var(--brand-active))",

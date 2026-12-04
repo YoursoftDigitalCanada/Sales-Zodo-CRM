@@ -20,6 +20,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/components/ui/use-toast";
 import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { cn } from "@/lib/utils";
 import type { FolderResponse } from "@/features/files/services/files-service";
 import {
@@ -412,6 +413,12 @@ export default function DocumentsPage() {
   const IconFor = (doc: BusinessDocument) => typeIcons[doc.type] || typeIcons.other;
   const styleFor = (doc: BusinessDocument) => typeStyles[doc.type] || typeStyles.other;
 
+  // Top header "Upload Document" dispatches this event; the in-page buttons
+  // stay as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:documents-create", () => {
+    if (canCreate) openUploadDialog();
+  });
+
   return (
     <div className="page-shell">
       <div className="space-y-6">
@@ -428,7 +435,7 @@ export default function DocumentsPage() {
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => invalidate()}><RefreshCw size={16} className="mr-2" />Refresh</Button>
             {canCreate && <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />New Folder</Button>}
-            {canCreate && <Button className="bg-primary text-primary-foreground hover:bg-brand-active" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>}
+            {canCreate && <Button className="bg-primary text-primary-foreground hover:bg-brand-active md:hidden" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>}
           </div>
         </header>
 
@@ -534,7 +541,7 @@ export default function DocumentsPage() {
             <p className="mt-1 text-sm text-muted-foreground">{currentFolder ? "Upload a document here or create a subfolder." : "Upload a contract, proposal, invoice, report, or client file."}</p>
             {canCreate && <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Button variant="outline" onClick={openFolderDialog}><FolderPlus size={16} className="mr-2" />Create Folder</Button>
-              <Button className="bg-primary text-primary-foreground hover:bg-brand-active" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>
+              <Button className="bg-primary text-primary-foreground hover:bg-brand-active md:hidden" onClick={openUploadDialog}><Upload size={16} className="mr-2" />Upload Document</Button>
             </div>}
           </div>
         ) : viewMode === "list" ? (

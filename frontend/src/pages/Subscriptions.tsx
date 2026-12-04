@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { cancelSubscription, createRenewalReminders, createSubscription, getPricingPlans, getSubscription, getSubscriptions, pauseSubscription, reactivateSubscription, updateSubscription } from "@/features/billing/services/billing-service";
 import { getClients } from "@/features/clients/services/clients-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { AlertCircle, CalendarDays, CreditCard, DollarSign, Eye, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Search, XCircle } from "lucide-react";
 
 const money = (value: unknown, currency = "CAD") =>
@@ -108,6 +109,18 @@ export default function SubscriptionsPage() {
     setCreateOpen(true);
   };
 
+  const openCreate = () => {
+    setEditingId(null);
+    setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" });
+    setCreateOpen(true);
+  };
+
+  // Top header "New Subscription" dispatches this event; the in-page button
+  // stays as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:subscriptions-create", () => {
+    if (canCreate && canViewPlans && canViewAccounts) openCreate();
+  });
+
   const prepareRenewals = () => {
     if (!canUpdate) {
       toast({ title: "Permission required", description: "You cannot prepare renewal reminders.", variant: "destructive" });
@@ -126,7 +139,7 @@ export default function SubscriptionsPage() {
       <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <CrmPageHeaderMeta page="/subscriptions" />
-          <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (
+          <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={openCreate} className="gap-2 bg-brand-active hover:bg-success md:hidden"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (
             <Button onClick={prepareRenewals} disabled={renewalMutation.isPending} className="gap-2 bg-brand-active hover:bg-success">
               <RefreshCw size={16} className={renewalMutation.isPending ? "animate-spin" : ""} />Prepare Renewals
             </Button>

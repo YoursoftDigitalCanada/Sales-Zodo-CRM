@@ -17,6 +17,7 @@ import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { getDealById, getDeals } from "@/features/projects/services/projects-service";
 import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { CalendarClock, Pencil, Phone, PhoneIncoming, PhoneOutgoing, Plus, Trash2 } from "lucide-react";
 
 const outcomes = ["Connected", "No Answer", "Voicemail", "Wrong Number", "Interested", "Not Interested", "Callback Requested"];
@@ -240,10 +241,16 @@ export default function CallsPage() {
     toast,
   ]);
 
+  // Top header "New Call" dispatches this event; the in-page button stays as
+  // the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:calls-create", () => {
+    if (canCreateCalls) openCreate();
+  });
+
   return (
     <div className="min-h-full">
       <main className="page-shell">
-        <CrmPageHeader page="/calls" actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Log Call</Button> : undefined} />
+        <CrmPageHeader page="/calls" actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active md:hidden"><Plus size={16} />Log Call</Button> : undefined} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Calls" value={calls.length} icon={Phone} />
           <WorkspaceMetric title="Outbound" value={calls.filter((call) => call.direction === "Outbound").length} icon={PhoneOutgoing} tone="blue" delay={0.04} />

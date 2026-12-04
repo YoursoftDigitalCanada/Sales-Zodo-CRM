@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import {
   archiveForm,
   createForm,
@@ -336,6 +337,12 @@ export default function FormBuilderPage() {
     toast({ title: "Copied" });
   }
 
+  // Top header "Create Form" dispatches this event; the in-page button stays
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:forms-create", () => {
+    if (!id && !isNew && canCreate) navigate("/leads/sources/forms/new");
+  });
+
   if (loading) return <div className="p-6 text-sm text-muted-foreground">Loading forms...</div>;
 
   if (!id && !isNew) {
@@ -345,7 +352,7 @@ export default function FormBuilderPage() {
           page="/leads/sources/forms"
           title="Form Builder"
           actions={canCreate && (
-            <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
+            <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active md:hidden">
               <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
             </Button>
           )}

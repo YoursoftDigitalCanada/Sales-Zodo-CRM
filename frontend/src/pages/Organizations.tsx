@@ -24,6 +24,7 @@ import {
 } from "@/features/clients";
 import { getEmployees } from "@/features/users";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 
 type Organization = ClientEntity & {
   id: string;
@@ -436,10 +437,16 @@ export default function OrganizationsPage() {
     }
   }
 
+  // Top header "Add Organization" dispatches this event; the in-page button
+  // stays as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:organizations-create", () => {
+    if (canCreate) openCreate();
+  });
+
   return (
     <main className="page-shell">
       <div className="space-y-5">
-        <CrmPageHeader page="/organizations" actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
+        <CrmPageHeader page="/organizations" actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active md:hidden"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[

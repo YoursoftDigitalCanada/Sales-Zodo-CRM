@@ -59,6 +59,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import {
   getServicesPage,
   getServiceSummary,
@@ -1038,6 +1039,12 @@ export default function ServicesPage() {
   // RENDER
   // ============================================
 
+  // Top header "Add Service" dispatches this event; the in-page button stays
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:services-create", () => {
+    if (canCreate) setShowCreateDialog(true);
+  });
+
   return (
     <div className="min-h-screen bg-background">
       <main className="flex-1">
@@ -1052,7 +1059,7 @@ export default function ServicesPage() {
               </Button>
               {canCreate && (
                 <Button
-                  className="bg-primary hover:bg-primary/90 text-white rounded-md"
+                  className="bg-primary hover:bg-primary/90 text-white rounded-md md:hidden"
                   onClick={() => setShowCreateDialog(true)}
                 >
                   <Plus size={16} className="mr-2" /> Add Service

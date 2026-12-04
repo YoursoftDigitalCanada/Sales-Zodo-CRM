@@ -1128,7 +1128,7 @@ export default function DealsPage() {
       <main className="page-shell">
         <CrmPageHeader
           page="/deals"
-          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Create Deal</Button> : undefined}
+          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-primary hover:bg-brand-active md:hidden"><Plus size={16} />Create Deal</Button> : undefined}
         />
         {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">You do not have permission to create deals.</div> : null}
         {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}

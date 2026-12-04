@@ -4,6 +4,7 @@ import api from "@/lib/axios";
 import { Button } from "@/components/ui/button";
 import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { getEmployees } from "@/features/users";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadImportDialog } from "@/pages/Leads/LeadImportDialog";
@@ -50,13 +51,17 @@ export default function DataImportPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Top header "Import Data" dispatches this event; the in-page button stays
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:data-import-create", () => setOpen(true));
+
   return <main className="page-shell">
     <CrmPageHeader
       page="/data-import"
       actions={
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={downloadTemplate}><Download className="h-4 w-4 mr-2" />Download template</Button>
-          <Button onClick={() => setOpen(true)}><Upload className="h-4 w-4 mr-2" />Import leads</Button>
+          <Button onClick={() => setOpen(true)} className="md:hidden"><Upload className="h-4 w-4 mr-2" />Import leads</Button>
         </div>
       }
     />

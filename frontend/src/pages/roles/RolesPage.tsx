@@ -8,6 +8,7 @@ import {
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useToast } from "@/hooks/use-toast";
 import { useCanPerformAction, useHasPermission, usePermissionSnapshot } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { getStoredEmployee } from "@/features/auth/lib/auth-storage";
 import { isPermissionModuleVisible } from "./permission-module-visibility";
 import {
@@ -725,6 +726,13 @@ export default function RolesPage() {
     // RENDER
     // ============================================
 
+    // Top header "New Role" / "Export" dispatch these events; the in-page
+    // buttons stay as the mobile-only fallback (command bar is hidden below md).
+    usePageCreateEvent("zodo:roles-create", () => {
+        if (canCreateRoles) navigateMatrix({ tab: "roles", roleId: matrixRole, openRoleForm: true });
+    });
+    usePageCreateEvent("zodo:roles-export", handleExportRoles);
+
     if (loading) {
         return (
             <div className="flex min-h-full items-center justify-center">
@@ -759,14 +767,14 @@ export default function RolesPage() {
                     <div className="crm-toolbar-row">
                         <CrmPageHeaderMeta page="/roles" />
                         <div className="crm-toolbar-actions">
-                            <button onClick={handleExportRoles} className="crm-toolbar-button crm-toolbar-button-secondary" title="Download the current roles and permission catalog as CSV">
+                            <button onClick={handleExportRoles} className="crm-toolbar-button crm-toolbar-button-secondary md:hidden" title="Download the current roles and permission catalog as CSV">
                                 <Download size={14} /> Export
                             </button>
                             <button
                                 onClick={() => navigateMatrix({ tab: "roles", roleId: matrixRole, openRoleForm: true })}
                                 disabled={!canCreateRoles}
                                 title={canCreateRoles ? "Create a custom role" : "Requires roles.create permission"}
-                                className="crm-toolbar-button crm-toolbar-button-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                className="crm-toolbar-button crm-toolbar-button-primary disabled:cursor-not-allowed disabled:opacity-50 md:hidden"
                             >
                                 <Plus size={14} /> New Role
                             </button>

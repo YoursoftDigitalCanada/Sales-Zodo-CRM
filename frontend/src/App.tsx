@@ -10,6 +10,7 @@ import { GlobalFloatingCalculator } from "@/features/calculator/GlobalFloatingCa
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 import { WorkspaceCommandBar } from "@/components/WorkspaceCommandBar";
+import { PageCanvasArt } from "@/components/crm/PageArt";
 import { SessionTakeoverGuard } from "@/components/SessionTakeoverGuard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -1334,6 +1335,7 @@ const AppRoutes = () => {
             data-crm-route={location.pathname}
             data-testid="crm-reference-workspace"
           >
+            <PageCanvasArt />
             <WorkspaceCommandBar
               onOpenSearch={() => setCommandPaletteOpen(true)}
               onCreate={() => void handleCreateShortcut()}

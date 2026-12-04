@@ -24,6 +24,15 @@ const colorMap = {
   purple: { icon: "hsl(var(--primary))", bg: "rgba(102,55,244,0.06)" },
 };
 
+/* Token-driven artwork tints so the KPI illustration never hardcodes a colour. */
+const glowMap: Record<NonNullable<StatCardProps["color"]>, string> = {
+  cyan: "hsl(var(--primary) / 0.18)",
+  green: "hsl(var(--success) / 0.18)",
+  orange: "hsl(var(--accent) / 0.18)",
+  yellow: "hsl(var(--warning) / 0.18)",
+  purple: "hsl(var(--primary) / 0.18)",
+};
+
 export function StatCard({
   title,
   value,
@@ -41,7 +50,19 @@ export function StatCard({
   const cm = colorMap[color];
 
   return (
-    <div className="flex h-full flex-col rounded-2xl bg-card p-4 card-interactive shadow-card">
+    <div className="relative flex h-full flex-col overflow-hidden rounded-2xl bg-card p-4 card-interactive shadow-card">
+      {/* Decorative KPI artwork: brand glow, sparkline and mini bars */}
+      <div className="stat-card-glow" style={{ backgroundColor: glowMap[color] }} aria-hidden="true" />
+      <div className="stat-card-art" aria-hidden="true">
+        <svg viewBox="0 0 118 64" fill="none">
+          <path d="M2 46 C18 40 28 52 42 38 C54 26 66 44 82 24 C94 10 104 20 116 8" stroke={cm.icon} strokeOpacity="0.5" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M2 58 C22 54 34 60 52 52 C72 43 86 52 116 34" stroke={cm.icon} strokeOpacity="0.2" strokeWidth="2" strokeLinecap="round" />
+          <rect x="6" y="30" width="7" height="18" rx="3" fill={cm.icon} fillOpacity="0.16" />
+          <rect x="18" y="22" width="7" height="26" rx="3" fill={cm.icon} fillOpacity="0.22" />
+          <rect x="30" y="34" width="7" height="14" rx="3" fill={cm.icon} fillOpacity="0.14" />
+          <circle cx="116" cy="8" r="3.5" fill={cm.icon} fillOpacity="0.6" />
+        </svg>
+      </div>
       {/* Header: Title + Trend */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2.5">

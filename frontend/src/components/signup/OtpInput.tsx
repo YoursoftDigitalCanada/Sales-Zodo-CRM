@@ -5,7 +5,7 @@ interface OtpInputProps {
   onChange: (value: string) => void;
   length?: number;
   /** Visual variant for theme differentiation */
-  variant?: "minimal" | "friendly" | "enterprise";
+  variant?: "minimal" | "friendly" | "enterprise" | "zodo";
   disabled?: boolean;
 }
 
@@ -24,6 +24,11 @@ const VARIANT_STYLES: Record<string, { box: string; active: string; filled: stri
     box: "w-11 h-12 border border-border rounded-md bg-card text-center text-lg font-mono font-semibold text-foreground transition-all duration-150 outline-none",
     active: "border-primary border-b-2 ring-1 ring-primary/8",
     filled: "border-muted-foreground bg-subtle",
+  },
+  zodo: {
+    box: "w-10 h-12 sm:w-11 border border-[#E2E8F0] rounded-[9px] bg-[#F1F5F9] text-center text-lg font-bold text-[#111827] transition-all duration-200 outline-none",
+    active: "border-[#2563EB] bg-white ring-2 ring-[#2563EB]/15",
+    filled: "border-[#2563EB]/50 bg-white",
   },
 };
 

@@ -44,6 +44,7 @@ import {
 } from '@/features/clients/components/responsive-helpers';
 import { getDepartments, getEmployees } from '@/features/users';
 import { useHasPermission, usePermissionSnapshot } from '@/hooks/usePermissionAccess';
+import { usePageCreateEvent } from '@/hooks/usePageCreateEvent';
 import api from '@/lib/axios';
 import { API_ORIGIN } from '@/services/api/config';
 import {
@@ -655,6 +656,12 @@ const AllEmployeesPage: React.FC = () => {
     }
   };
 
+  // Top header "Add Employee" dispatches this event; the in-page buttons stay
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent('zodo:employees-create', () => {
+    if (canInviteEmployees) setIsAddDialogOpen(true);
+  });
+
   const handleExport = () => {
     const dataToExport = selectedIds.length > 0
       ? employees.filter((employee) => selectedIds.includes(employee.id))
@@ -723,7 +730,7 @@ const AllEmployeesPage: React.FC = () => {
           {canInviteEmployees ? (
             <Button
               onClick={() => setIsAddDialogOpen(true)}
-              className="crm-toolbar-button crm-toolbar-button-primary gap-2"
+              className="crm-toolbar-button crm-toolbar-button-primary gap-2 md:hidden"
             >
               <Plus className="w-4 h-4" />
               Add Employee
@@ -870,7 +877,7 @@ const AllEmployeesPage: React.FC = () => {
           && canInviteEmployees && (
             <Button
               onClick={() => setIsAddDialogOpen(true)}
-              className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground"
+              className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground md:hidden"
             >
               <UserPlus className="w-4 h-4" />
               Add Your First Employee

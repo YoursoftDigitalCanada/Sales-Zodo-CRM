@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { createPricingPlan, getPricingPlans, updatePricingPlan } from "@/features/billing/services/billing-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { AlertCircle, CheckCircle2, Loader2, Pencil, Plus, Tags } from "lucide-react";
 
 const money = (value: unknown) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
@@ -77,12 +78,18 @@ export default function PricingPlansPage() {
     if (!open) setForm(emptyPlan);
   }, [open]);
 
+  // Top header "New Plan" dispatches this event; the in-page buttons stay as
+  // the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:pricing-plans-create", () => {
+    if (canCreate) edit();
+  });
+
   return (
     <div className="min-h-screen bg-background">
       <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <CrmPageHeaderMeta page="/pricing-plans" />
-          {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Plan</Button> : null}
+          {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success md:hidden"><Plus size={16} />New Plan</Button> : null}
         </div>
       </div>
       <main className="grid grid-cols-2 gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
@@ -91,7 +98,7 @@ export default function PricingPlansPage() {
         ) : plansQuery.isError ? (
           <div className="col-span-full rounded-lg border border-red-200 bg-card p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-foreground">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-muted-foreground">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
         ) : (plansQuery.data || []).length === 0 ? (
-          <div className="col-span-full rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
+          <div className="col-span-full rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4 md:hidden" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
         ) : (plansQuery.data || []).map((plan) => (
           <div key={plan.id} className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-start justify-between"><div><h2 className="text-lg font-semibold text-foreground">{plan.planName}</h2><Badge variant="outline" className={plan.isActive ? "mt-2 border-emerald-200 bg-emerald-50 text-emerald-700" : "mt-2"}>{plan.isActive ? "Active" : "Inactive"}</Badge></div>{canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}><Pencil size={16} /></Button> : null}</div>

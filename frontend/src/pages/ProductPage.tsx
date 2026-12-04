@@ -91,26 +91,24 @@ export default function ProductPage() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.06 }}
-            className="rounded-[2rem] bg-section-dark p-5 shadow-[0_24px_60px_rgba(15,23,42,0.18)] md:p-7"
+            className="overflow-hidden rounded-[2rem] bg-section-dark p-3 shadow-[0_24px_60px_rgba(15,23,42,0.18)] md:p-4"
           >
-            <div className="grid gap-4 sm:grid-cols-2">
-              {visibleProductCards.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.title}
-                    to={item.to}
-                    className="rounded-[1.5rem] border border-white/10 bg-white/6 p-5 text-section-dark-foreground transition hover:bg-white/10"
-                  >
-                    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10">
-                      <Icon className="h-5 w-5 text-brand-cyan" />
-                    </div>
-                    <h2 className="mt-4 text-xl font-semibold tracking-tight text-white">{item.title}</h2>
-                    <p className="mt-2 text-sm leading-7 text-section-dark-foreground/70">{item.description}</p>
-                  </Link>
-                );
-              })}
+            <div className="flex items-center gap-2 px-3 pb-3 pt-1">
+              <span className="h-3 w-3 rounded-full bg-brand-orange/70" />
+              <span className="h-3 w-3 rounded-full bg-brand-cyan/70" />
+              <span className="h-3 w-3 rounded-full bg-brand-green/70" />
+              <p className="ml-2 text-xs font-semibold uppercase tracking-[0.2em] text-section-dark-foreground/60">
+                Zodo Sales Dashboard
+              </p>
             </div>
+            <img
+              src="/assets/sales-dashboard.jpg"
+              alt="Zodo Sales CRM dashboard showing leads, deals, and revenue insights"
+              className="w-full rounded-[1.4rem] object-cover"
+              loading="eager"
+              width={1875}
+              height={839}
+            />
           </motion.div>
         </SectionShell>
       </section>

@@ -16,6 +16,7 @@ import { getProjectById, getProjects } from "@/features/projects/services/projec
 import api from "@/lib/axios";
 import { extractApiArray } from "@/types/api";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { AlertCircle, CheckCircle2, GitBranch, Layers3, Pause, Play, Plus, TimerReset } from "lucide-react";
 
 const emptySequence = { sequenceName: "", targetType: "Lead", status: "DRAFT", stopCondition: "manual", steps: [{ type: "task", title: "First follow-up", delayDays: 0 }] };
@@ -148,10 +149,16 @@ export default function SequencesPage() {
     setTargetContext({ type: requestedTargetType, id: requestedTargetId, label: targetLabel(record, requestedTargetType) });
   }, [contextKey, requestedTargetId, requestedTargetType, searchParams, setSearchParams, targetRecordsQuery.data, targetRecordsQuery.isError, targetRecordsQuery.isLoading, toast]);
 
+  // Top header "New Sequence" dispatches this event; the in-page button stays
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:sequences-create", () => {
+    if (canCreateSequences) setOpen(true);
+  });
+
   return (
     <div className="min-h-screen bg-background">
       <main className="space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <CrmPageHeader page="/sequences" actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Sequence</Button> : undefined} />
+        <CrmPageHeader page="/sequences" actions={canCreateSequences ? <Button onClick={() => setOpen(true)} className="gap-2 bg-primary hover:bg-brand-active md:hidden"><Plus size={16} />New Sequence</Button> : undefined} />
         {targetContext ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#A5F3FC] bg-brand-hover px-4 py-3 text-sm text-[#155E75]"><span>Starting a sequence for <strong>{targetContext.label}</strong> ({targetContext.type}).</span><Button variant="outline" size="sm" onClick={() => { setTargetContext(null); const next = new URLSearchParams(searchParams); ["targetType", "targetId", "contactId"].forEach((key) => next.delete(key)); setSearchParams(next, { replace: true }); }}>Clear context</Button></div> : null}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <WorkspaceMetric title="Total Sequences" value={sequences.length} icon={GitBranch} />

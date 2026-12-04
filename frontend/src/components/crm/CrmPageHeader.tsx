@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { resolveCrmPage, type CrmPageMeta } from "@/config/crm-pages";
 import { cn } from "@/lib/utils";
+import { PageHeaderArt } from "./PageArt";
 
 type CrmPageHeaderMetaProps = {
   /** Route path or registry key. Defaults to the current location. */
@@ -106,6 +107,7 @@ export function CrmPageHeader({
           icon={icon}
           hideBreadcrumb={hideBreadcrumb}
         />
+        <PageHeaderArt route={page} />
         {actions ? <div className="crm-page-header-actions">{actions}</div> : null}
       </div>
       {children ? <div className="crm-page-header-extra">{children}</div> : null}

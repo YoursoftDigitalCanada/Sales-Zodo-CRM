@@ -73,6 +73,7 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import {
   CheckSquare,
   Square,
@@ -2458,6 +2459,15 @@ const TasksPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedContactId = searchParams.get("contactId")?.trim() || "";
   const canCreateTasks = useCanPerformAction("tasks", "create");
+
+  // Top header "Add Task" dispatches this event; the in-page button stays as
+  // the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:tasks-create", () => {
+    if (canCreateTasks) {
+      setCurrentTask(null);
+      setIsFormOpen(true);
+    }
+  });
   const canUpdateTasks = useCanPerformAction("tasks", "update");
   const canDeleteTasks = useCanPerformAction("tasks", "delete");
   const canAssignTasks = useCanPerformAction("tasks", "assign");

@@ -12,6 +12,7 @@ import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
 import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { createEmailTemplate, getEmailTemplates, updateEmailTemplate } from "@/features/engagement/services/engagement-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { AlertCircle, CheckCircle2, Copy, LayoutTemplate, Loader2, Mail, Pencil, Plus, Tags } from "lucide-react";
 
 const categories = ["Cold Outreach", "Demo Follow-up", "Proposal Follow-up", "Renewal", "Re-engagement"];
@@ -63,12 +64,17 @@ export default function EmailTemplatesPage() {
     setForm(template || emptyTemplate);
     setOpen(true);
   };
+  // Top header "New Template" dispatches this event; the in-page button stays
+  // as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:email-templates-create", () => {
+    if (canCreateTemplates) edit();
+  });
   const templates = templatesQuery.data || [];
 
   return (
     <div className="min-h-full">
       <main className="page-shell">
-        <CrmPageHeader page="/email-templates" actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Template</Button> : undefined} />
+        <CrmPageHeader page="/email-templates" actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active md:hidden"><Plus size={16} />New Template</Button> : undefined} />
         {templatesQuery.isError && <div role="alert" className="rounded-md border border-destructive bg-card p-4 text-sm text-destructive"><AlertCircle className="mr-2 inline" size={16} />Templates could not be loaded. <Button variant="link" onClick={() => templatesQuery.refetch()}>Try again</Button></div>}
         {templatesQuery.isLoading && <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" size={22} />Loading templates...</div>}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">

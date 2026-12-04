@@ -20,6 +20,7 @@ import { AiAccountantChat } from "@/components/bookkeeping/AiAccountantChat";
 import { DecisionTimelineDialog } from "@/components/bookkeeping/DecisionTimelineDialog";
 import { StatementImportPanel } from "@/components/bookkeeping/StatementImportPanel";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import {
   BookkeepingRecord,
   attachReceipt,
@@ -296,7 +297,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!tx && <DialogTrigger asChild><Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground"><Plus className="mr-2 h-4 w-4" />Add Transaction</Button></DialogTrigger>}
+      {!tx && <DialogTrigger asChild><Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground md:hidden"><Plus className="mr-2 h-4 w-4" />Add Transaction</Button></DialogTrigger>}
       <DialogContent className="max-w-2xl rounded-2xl">
         <DialogHeader>
           <DialogTitle className="text-foreground">{tx ? "Edit Transaction" : "Manual Transaction"}</DialogTitle>
@@ -378,6 +379,13 @@ function SimpleCreateDialog({ title, fields, onSubmit, trigger }: { title: strin
 export default function BookkeepingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const canCreate = useCanPerformAction("bookkeeping", "create");
+  const [createOpen, setCreateOpen] = useState(false);
+
+  // Top header "Add Transaction" dispatches this event; the in-page buttons
+  // stay as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:bookkeeping-create", () => {
+    if (canCreate) setCreateOpen(true);
+  });
   const canUpdate = useCanPerformAction("bookkeeping", "update");
   const canDelete = useCanPerformAction("bookkeeping", "delete");
   const canReconcile = useHasPermission("bookkeeping.reconcile");
@@ -751,7 +759,7 @@ export default function BookkeepingPage() {
           <div className="flex flex-wrap gap-3">
             {canCreate && <Button variant="outline" onClick={setup} className="rounded-xl"><WalletCards className="mr-2 h-4 w-4" />Setup</Button>}
             {canCreate && <Button variant="outline" onClick={sync} className="rounded-xl"><RefreshCw className="mr-2 h-4 w-4" />Sync Finance</Button>}
-            {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} />}
+            {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} open={createOpen} onOpenChange={setCreateOpen} />}
           </div>
         </div>
 

@@ -92,6 +92,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
@@ -3972,6 +3973,31 @@ const mapApiLead = (apiLead: any): Lead => ({
   qualificationCallNotes: apiLead.qualificationCallNotes || "",
 });
 
+function LeadsHeroArt() {
+  return (
+    <svg viewBox="0 0 240 120" fill="none" aria-hidden="true" className="h-24 w-auto">
+      <defs>
+        <linearGradient id="leadsRadar" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0.2" />
+        </linearGradient>
+      </defs>
+      <circle cx="120" cy="60" r="52" fill="url(#leadsRadar)" opacity="0.12" />
+      <circle cx="120" cy="60" r="52" stroke="hsl(var(--primary))" strokeOpacity="0.35" strokeWidth="1.5" strokeDasharray="5 5" />
+      <circle cx="120" cy="60" r="34" stroke="hsl(var(--primary))" strokeOpacity="0.45" strokeWidth="1.5" />
+      <circle cx="120" cy="60" r="16" stroke="hsl(var(--primary))" strokeOpacity="0.6" strokeWidth="1.5" />
+      <circle cx="120" cy="60" r="5" fill="hsl(var(--primary))" />
+      <path d="M76 34 L120 60 M168 42 L120 60 M150 94 L120 60" stroke="hsl(var(--primary))" strokeOpacity="0.3" strokeWidth="1.5" />
+      <circle cx="76" cy="34" r="5" fill="hsl(var(--warning))" />
+      <circle cx="168" cy="42" r="5" fill="hsl(var(--success))" />
+      <circle cx="150" cy="94" r="5" fill="hsl(var(--info))" />
+      <circle cx="60" cy="82" r="5" fill="hsl(var(--destructive))" />
+      <path d="M204 16 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3 z" fill="hsl(var(--primary))" opacity="0.7" />
+      <path d="M28 52 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z" fill="hsl(var(--success))" opacity="0.7" />
+    </svg>
+  );
+}
+
 const AllLeads = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -4156,6 +4182,15 @@ const AllLeads = () => {
       window.removeEventListener("offline", handleOffline);
     };
   }, []);
+
+  // Top header "Add Lead" dispatches this event; the in-page toolbar button
+  // stays as the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:leads-create", () => {
+    if (canCreateLeads) {
+      setCurrentLead(null);
+      setIsFormOpen(true);
+    }
+  });
 
   const { handlers, pullDistance, isRefreshing } = usePullToRefresh({
     enabled: isMobile,
@@ -5325,6 +5360,19 @@ const AllLeads = () => {
         </header>
 
         <div className="all-leads-content p-4 sm:p-6 lg:p-8">
+          {/* Leads hero illustration band */}
+          <section className="mb-4 flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-primary/10 via-card to-card px-5 py-4 shadow-soft">
+            <div className="flex items-center gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Target size={20} /></div>
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-brand-active"><Sparkles size={11} /> Leads Command Center</span>
+                <p className="mt-1 text-base font-bold text-foreground">Turn every lead into pipeline momentum</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{totalLeadsCount} leads tracked · <span className="font-semibold text-destructive">{hotCount} hot</span> · {openCount} open · {wonRate}% won</p>
+              </div>
+            </div>
+            <div className="ml-auto hidden md:block" aria-hidden="true"><LeadsHeroArt /></div>
+          </section>
+
           {isOffline && (
             <div className="mb-4 rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning">
               You’re offline. Showing the latest cached leads until the connection comes back.

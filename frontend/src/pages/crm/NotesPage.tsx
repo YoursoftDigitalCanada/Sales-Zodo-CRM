@@ -22,6 +22,7 @@ import {
   type ProjectNoteEntity,
 } from "@/features/projects/services/projects-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 
 function readError(error: unknown, fallback: string) {
   const candidate = error as { response?: { data?: { message?: string } }; message?: string };
@@ -177,11 +178,17 @@ export default function NotesPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Top header "New Note" dispatches this event; the in-page button stays as
+  // the mobile-only fallback (command bar is hidden below md).
+  usePageCreateEvent("zodo:notes-create", () => {
+    if (canUpdateNotes && projectId && !isLoading && !projectsLoading && !notesError && !projectsError) openEditor();
+  });
+
   return <div className="min-h-full">
     <header className="crm-page-header mx-4 mt-4 md:mx-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <CrmPageHeaderMeta page="/notes" />
-        <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-primary hover:bg-brand-active" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Plus size={16} />New Note</Button>}</div>
+        <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-primary hover:bg-brand-active md:hidden" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Plus size={16} />New Note</Button>}</div>
       </div>
     </header>
     <main className="page-shell">

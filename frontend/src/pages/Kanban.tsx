@@ -74,6 +74,7 @@ import {
 import { MobileCreateFab } from "@/features/clients/components/responsive-helpers";
 import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { usePageCreateEvent } from "@/hooks/usePageCreateEvent";
 import { getEmployees } from "@/features/users";
 import { formatKanbanAssignee } from "./kanban-assignee";
 import "./kanban-reference.css";
@@ -1234,6 +1235,10 @@ const KanbanPage: React.FC = () => {
     setIsDialogOpen(true);
   };
 
+  // Top header "Add Task" dispatches this event; mobile keeps the floating
+  // create FAB, so desktop gets a single create action in the header.
+  usePageCreateEvent("zodo:pipeline-create", () => openAddDialog());
+
   const openEditDialog = (task: KanbanTask) => {
     if (!canUpdateTasks) {
       toast({
@@ -1355,19 +1360,6 @@ const KanbanPage: React.FC = () => {
 
             {/* Right Section */}
             <div className="crm-toolbar-actions">
-              {canCreateTasks && <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => openAddDialog()}
-                className={cn(
-                  "crm-toolbar-button crm-toolbar-button-primary",
-                  isMobile && "hidden"
-                )}
-              >
-                <Plus size={16} />
-                <span>Add Task</span>
-              </motion.button>}
-
               <NotificationBell
                 buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
                 iconSize={18}

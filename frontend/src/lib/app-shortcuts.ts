@@ -53,7 +53,14 @@ function getElementLabel(element: HTMLElement): string {
 function findInteractiveElements(root: ParentNode = document): HTMLElement[] {
   return Array.from(
     root.querySelectorAll<HTMLElement>("button, a, [role='button'], [role='menuitem'], label")
-  ).filter((element) => isVisible(element) && !isDisabled(element));
+  ).filter(
+    (element) =>
+      isVisible(element) &&
+      !isDisabled(element) &&
+      // Command-bar buttons tag themselves so the fallback scanner never
+      // clicks the button that invoked it (which would re-enter forever).
+      !element.closest("[data-shortcut-ignore='true']")
+  );
 }
 
 function findClickableByPatterns(patterns: string[], root: ParentNode = document): HTMLElement | null {

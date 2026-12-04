@@ -1676,16 +1676,14 @@ const QuotesPage = () => {
                   <Filter size={16} />
                 </Button>
               ) : (
-                <>
-                  <Button variant="outline" size="sm" className="rounded-md border-border" onClick={handleExport}>
-                    <Download size={16} className="mr-2" />Export
-                  </Button>
-                  {canCreateQuotes && (
-                    <Button size="sm" className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md" onClick={openCreateQuote}>
-                      <Plus size={16} className="mr-2" />New Proposal
-                    </Button>
-                  )}
-                </>
+                <Button variant="outline" size="sm" className="rounded-md border-border" onClick={handleExport}>
+                  <Download size={16} className="mr-2" />Export
+                </Button>
+              )}
+              {canCreateQuotes && (
+                <Button size="sm" className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md md:hidden" onClick={openCreateQuote}>
+                  <Plus size={16} className="mr-2" />New Proposal
+                </Button>
               )}
             </>
             } />

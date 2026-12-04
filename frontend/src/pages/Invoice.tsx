@@ -2519,18 +2519,18 @@ const InvoicePage = () => {
                       <Download size={18} />
                       <span className="font-medium">Export</span>
                     </motion.button>
-
-                    {canCreateInvoices ? (
-                      <Button
-                        onClick={() => navigate("/invoice/create")}
-                        className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
-                      >
-                        <Plus size={18} className="mr-2" />
-                        New Invoice
-                      </Button>
-                    ) : null}
                   </>
                 )}
+
+                {canCreateInvoices ? (
+                  <Button
+                    onClick={() => navigate("/invoice/create")}
+                    className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5 md:hidden"
+                  >
+                    <Plus size={18} className="mr-2" />
+                    New Invoice
+                  </Button>
+                ) : null}
               </div>
             }
           />

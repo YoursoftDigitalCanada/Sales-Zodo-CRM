@@ -1800,3 +1800,95 @@ html.dark .calendar-reference-summary {
   .calendar-reference-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .calendar-reference-analytics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Create and edit use the same live form and backend flow. Keep its controls in
+   the calendar design instead of the former narrow, generic stacked dialog. */
+.calendar-create-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(980px, calc(100vw - 32px));
+  max-width: 980px;
+  max-height: min(840px, calc(100dvh - 32px));
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(30, 30, 63, .22);
+}
+.calendar-create-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  padding: 22px 60px 20px 28px;
+  border-bottom: 1px solid #e8e8f0;
+  background: #fff;
+}
+.calendar-create-header-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #6c5ce7;
+  background: #f3f0ff;
+}
+.calendar-create-title { color: #1e1e3f; font-size: 21px; font-weight: 700; }
+.calendar-create-subtitle { color: #6b7280; font-size: 13px; }
+.calendar-create-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  min-height: 0;
+  padding: 24px 28px 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.calendar-create-form > div { min-width: 0; }
+.calendar-create-form .calendar-create-span,
+.calendar-create-form > .calendar-create-footer { grid-column: 1 / -1; }
+.calendar-create-form input,
+.calendar-create-form textarea,
+.calendar-create-form button[role="combobox"] {
+  border-color: #e0e0ea;
+  border-radius: 10px;
+  background: #fff;
+}
+.calendar-create-form input:focus-visible,
+.calendar-create-form textarea:focus-visible,
+.calendar-create-form button[role="combobox"]:focus-visible {
+  border-color: #6c5ce7;
+  box-shadow: 0 0 0 3px rgba(108, 92, 231, .12);
+}
+.calendar-create-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 4px -28px 0;
+  padding: 18px 28px;
+  border-top: 1px solid #e8e8f0;
+  background: #fff;
+}
+.calendar-create-cancel { border-color: #e0e0ea; border-radius: 10px; color: #1e1e3f; }
+.calendar-create-submit,
+.calendar-create-submit:hover {
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(135deg, #4413f6, #8b7cf7);
+}
+@media (max-width: 700px) {
+  .calendar-create-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); border-radius: 14px; }
+  .calendar-create-header { gap: 10px; padding: 18px 44px 16px 18px; }
+  .calendar-create-form { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 18px 18px 0; }
+  .calendar-create-form .calendar-create-span,
+  .calendar-create-form > .calendar-create-footer { grid-column: 1; }
+  .calendar-create-footer { margin-right: -18px; margin-left: -18px; padding: 14px 18px; }
+}
+html.dark .calendar-create-dialog,
+html.dark .calendar-create-header,
+html.dark .calendar-create-footer { background: #1e1e3f; border-color: #3a3a5a; }
+html.dark .calendar-create-title { color: #f4f4fb; }
+html.dark .calendar-create-subtitle { color: #a0a0c0; }

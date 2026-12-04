@@ -1447,13 +1447,14 @@ const EventFormDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
+      <DialogContent className="calendar-create-dialog p-0 overflow-hidden">
+        <div className="calendar-create-header">
+          <span className="calendar-create-header-icon" aria-hidden="true"><CalendarDays size={22} /></span>
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground">
+            <DialogTitle className="calendar-create-title">
               {event ? `Edit ${meetingOnly ? "Meeting" : "Event"}` : `Create ${meetingOnly ? "Meeting" : "Event"}`}
             </DialogTitle>
-            <DialogDescription className="text-muted-foreground">
+            <DialogDescription className="calendar-create-subtitle">
               {event
                 ? `Update ${meetingOnly ? "meeting" : "event"} details`
                 : `Add a new ${meetingOnly ? "meeting" : "event"} to your schedule`}
@@ -1461,7 +1462,7 @@ const EventFormDialog = ({
           </DialogHeader>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="calendar-create-form">
           {/* Title */}
           <div className="space-y-2">
             <Label className="text-sm font-medium text-muted-foreground">
@@ -1733,7 +1734,7 @@ const EventFormDialog = ({
           </div>
 
           {/* Attendees */}
-          <div className="space-y-2">
+          <div className="space-y-2 calendar-create-span">
             <Label className="text-sm font-medium text-muted-foreground">Team attendees</Label>
             <p className="text-xs text-muted-foreground">Confirmation emails go to you, selected teammates, and linked leads or customers.</p>
             <div className="border border-border rounded-md p-3">
@@ -1832,14 +1833,14 @@ const EventFormDialog = ({
             />
           </div>
 
-          <DialogFooter className="pt-4 gap-3">
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
+          <DialogFooter className="calendar-create-footer">
+            <Button type="button" variant="outline" onClick={onClose} className="calendar-create-cancel">
               Cancel
             </Button>
             <Button
               type="submit"
               disabled={!formData.title}
-              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
+              className="calendar-create-submit"
             >
               {event ? (
                 <>

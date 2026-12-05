@@ -3275,7 +3275,7 @@ const LetterBoxPage = () => {
               <button type="button" className="btn ghost" onClick={() => setDisconnectConfirmation(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn soft danger-txt" onClick={() => void handleDisconnectMailAccount()}>
+              <button type="button" className="btn danger" onClick={() => void handleDisconnectMailAccount()}>
                 <Icon name="logout" size={16} /> Disconnect
               </button>
             </>
@@ -3299,7 +3299,7 @@ const LetterBoxPage = () => {
               <button type="button" className="btn ghost" onClick={() => setDeleteConfirmation(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn soft danger-txt" onClick={() => void confirmDeleteEmails()}>
+              <button type="button" className="btn danger" onClick={() => void confirmDeleteEmails()}>
                 <Icon name="trash" size={16} /> Yes, Delete
               </button>
             </>

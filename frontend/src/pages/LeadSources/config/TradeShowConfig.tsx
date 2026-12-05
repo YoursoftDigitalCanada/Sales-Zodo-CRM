@@ -103,7 +103,7 @@ const TradeShowConfig = ({ formData, setFormData }: SourceConfigProps) => {
                             className={cn(
                                 "flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition-all",
                                 cfg.collection_method === opt.value
-                                    ? "bg-info border-info"
+                                    ? "bg-info/10 border-info"
                                     : "border-border hover:bg-background"
                             )}
                         >

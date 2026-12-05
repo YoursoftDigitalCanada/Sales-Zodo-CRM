@@ -24,6 +24,7 @@ import { Avatar as TAvatar, Card, CardHead, Chip, Empty, Field, PageHead, Progre
 import { Donut } from "@/components/planora/tpl/Charts";
 import { hueOf } from "@/components/planora/tpl/format";
 import { KpiRow, SRC_COLORS, TplLoading, TplPage } from "../Leads/tpl-kit";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -337,7 +338,7 @@ export default function FormBuilderPage() {
 
   async function removeSubmission(submissionId: string) {
     if (!form?.id || !canDelete) return;
-    if (!window.confirm("Delete this form submission? The linked lead will not be deleted.")) return;
+    if (!await confirmDialog("Delete this form submission? The linked lead will not be deleted.")) return;
     try {
       await deleteFormSubmission(form.id, submissionId);
       setSelectedSubmission((current: any) => current?.id === submissionId ? null : current);

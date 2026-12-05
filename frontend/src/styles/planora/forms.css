@@ -1,0 +1,174 @@
+/* ============================================================
+   Template form system (Dashboard 26 ui.css › .form / .field / .input)
+   applied to every CRM create/edit form: dialogs, sheets and in-page
+   forms. Older forms layer their own borders, radii and backgrounds on
+   the shared inputs; these rules put every control back on the
+   template's soft-filled field, label and spacing.
+   ============================================================ */
+
+/* ---------- controls ---------- */
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], [type="submit"], [type="button"]),
+    textarea,
+    select,
+    button[role="combobox"]
+  ):not(.input, .pl-bare, [data-pl-bare], .sr-only) {
+  border: 1.5px solid transparent !important;
+  border-radius: var(--pl-rz-btn) !important;
+  background-color: var(--pl-soft) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--pl-ink) !important;
+  font-size: var(--pl-fs) !important;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    box-shadow 0.2s !important;
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], [type="submit"], [type="button"]),
+    select,
+    button[role="combobox"]
+  ):not(.input, .pl-bare, [data-pl-bare], .sr-only) {
+  min-height: var(--pl-h-field);
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form) textarea:not(.input, .pl-bare, [data-pl-bare]) {
+  min-height: calc(96px * var(--pl-z));
+  padding-top: calc(12px * var(--pl-z)) !important;
+  padding-bottom: calc(12px * var(--pl-z)) !important;
+  line-height: 1.5;
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  :is(input, textarea, select, button[role="combobox"]):not(.input, .pl-bare, [data-pl-bare]):hover:not(:focus, :disabled) {
+  background-color: var(--pl-soft-2) !important;
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"], .input, .pl-bare, [data-pl-bare]):focus,
+:is(.pl-dialog, .pl-sheet, .pl-main form) button[role="combobox"]:not(.pl-bare):is(:focus-visible, [data-state="open"]) {
+  border-color: var(--pl-accent) !important;
+  background-color: var(--pl-card) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pl-accent) 14%, transparent) !important;
+  outline: none !important;
+}
+
+/* invalid: native :user-invalid after interaction, or aria-invalid */
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  :is(input, textarea, select, button[role="combobox"]):not(.pl-bare):is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--pl-red) !important;
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form) :is(input, textarea)::placeholder {
+  color: var(--pl-muted) !important;
+  opacity: 1;
+}
+
+:is(.pl-dialog, .pl-sheet, .pl-main form) :is(input, textarea, select):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* icons drawn inside a field stay muted, light up with the field */
+:is(.pl-dialog, .pl-sheet, .pl-main form) .relative:has(> input, > textarea) > svg {
+  color: var(--pl-muted);
+}
+:is(.pl-dialog, .pl-sheet, .pl-main form) .relative:has(> input, > textarea):focus-within > svg {
+  color: var(--pl-accent);
+}
+
+/* ---------- labels (.field-label) ---------- */
+:is(.pl-dialog, .pl-sheet, .pl-main form)
+  label:not(:has(input[type="checkbox"], input[type="radio"], button[role="checkbox"], button[role="switch"], button[role="radio"]), .pl-bare, [data-pl-bare]) {
+  font-size: var(--pl-fs-sm) !important;
+  font-weight: 650 !important;
+  color: var(--pl-ink-2) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+/* the template marks nothing in red but the asterisk */
+:is(.pl-dialog, .pl-sheet, .pl-main form) label :is(.text-destructive, .text-red-500, .text-red-600) {
+  color: var(--pl-red) !important;
+}
+
+/* ---------- field spacing (.field: label 7px above control) ---------- */
+:is(.pl-dialog, .pl-sheet, .pl-main form) :is(.space-y-1, .space-y-1\.5, .space-y-2):has(> label) > * + * {
+  margin-top: calc(7px * var(--pl-z)) !important;
+}
+
+/* ---------- section headings inside long forms ---------- */
+:is(.pl-dialog, .pl-sheet) :is(h3, h4):not([class*="sr-only"]) {
+  color: var(--pl-ink);
+}
+
+/* ---------- checkboxes / switches / radios ---------- */
+:is(.pl-dialog, .pl-sheet, .pl-main form) input[type="checkbox"],
+:is(.pl-dialog, .pl-sheet, .pl-main form) input[type="radio"] {
+  accent-color: var(--pl-accent);
+}
+
+/* ---------- shake on an invalid submit (template Forms.jsx › shake) ---------- */
+@keyframes pl-form-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: -8px 0;
+  }
+  50% {
+    translate: 7px 0;
+  }
+  75% {
+    translate: -4px 0;
+  }
+}
+.pl-shake {
+  animation: pl-form-shake 0.36s ease-out;
+}
+
+/* ---------- form sections (FormSection) ---------- */
+.pl-form-section + .pl-form-section {
+  margin-top: calc(22px * var(--pl-z));
+  padding-top: calc(20px * var(--pl-z));
+  border-top: 1px solid var(--pl-line);
+}
+.pl-form-section-head {
+  margin-bottom: calc(14px * var(--pl-z));
+}
+.pl-form-section-head h3 {
+  font-size: calc(11.5px * var(--pl-z));
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pl-muted) !important;
+}
+.pl-form-section-head p {
+  margin-top: 3px;
+  font-size: var(--pl-fs-sm);
+  color: var(--pl-muted);
+}
+
+/* full-width popover triggers (date pickers) read as fields too */
+:is(.pl-dialog, .pl-sheet, .pl-main form) button[aria-haspopup="dialog"].w-full:not(.pl-bare) {
+  min-height: var(--pl-h-field);
+  border: 1.5px solid transparent !important;
+  border-radius: var(--pl-rz-btn) !important;
+  background-color: var(--pl-soft) !important;
+  box-shadow: none !important;
+  color: var(--pl-ink) !important;
+  font-weight: 500;
+  transform: none !important;
+}
+:is(.pl-dialog, .pl-sheet, .pl-main form) button[aria-haspopup="dialog"].w-full:not(.pl-bare):hover {
+  background-color: var(--pl-soft-2) !important;
+}
+:is(.pl-dialog, .pl-sheet, .pl-main form) button[aria-haspopup="dialog"].w-full:not(.pl-bare)[data-state="open"] {
+  border-color: var(--pl-accent) !important;
+  background-color: var(--pl-card) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pl-accent) 14%, transparent) !important;
+}

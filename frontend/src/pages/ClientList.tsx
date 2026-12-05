@@ -1435,7 +1435,7 @@ const ClientListPage = () => {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <div className="w-12 h-12 rounded-md bg-destructive flex items-center justify-center mb-4">
+            <div className="w-12 h-12 rounded-md bg-destructive/10 flex items-center justify-center mb-4">
               <Trash2 className="w-6 h-6 text-destructive" />
             </div>
             <AlertDialogTitle className="text-xl font-bold text-foreground">
@@ -1484,7 +1484,7 @@ const ClientListPage = () => {
       <AlertDialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
-            <div className="w-12 h-12 rounded-md bg-destructive flex items-center justify-center mb-4">
+            <div className="w-12 h-12 rounded-md bg-destructive/10 flex items-center justify-center mb-4">
               <Trash2 className="w-6 h-6 text-destructive" />
             </div>
             <AlertDialogTitle className="text-xl font-bold text-foreground">
@@ -1626,7 +1626,7 @@ const ClientListPage = () => {
 
                 {/* Financial Stats */}
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="p-4 bg-success rounded-md">
+                  <div className="p-4 bg-success/10 rounded-md">
                     <p className="text-xs text-success uppercase tracking-wider mb-1">
                       Total Revenue
                     </p>

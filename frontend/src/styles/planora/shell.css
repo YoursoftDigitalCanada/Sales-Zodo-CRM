@@ -1131,3 +1131,7 @@ a.outline:not(:focus-visible) { outline-style: none; }
 .pl-dialog.p-0 > * { flex-shrink: 0; }
 .pl-dialog.p-0 > [class*="overflow-y-auto"],
 .pl-dialog.p-0 > [class*="overflow-auto"] { flex-shrink: 1; min-height: 0; }
+
+/* Dialogs that draw their own close button keep only that one
+   (the built-in corner close would sit on top of it). */
+.pl-dialog:has(button[aria-label^="Close" i]:not(.pl-dialog-x)) > .pl-dialog-x { display: none; }

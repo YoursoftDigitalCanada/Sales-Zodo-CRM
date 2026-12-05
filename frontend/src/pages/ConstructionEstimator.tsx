@@ -22,6 +22,7 @@ import {
 import {
   autocompleteAddress, getPlaceDetails,
 } from "@/features/roof-estimator/services/roof-estimator-service";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 /* ── constants ── */
 const STEPS = [
@@ -355,7 +356,7 @@ export default function ConstructionEstimator() {
 
   /* ── list actions ── */
   const removeEstimate = async (e: ConstructionEstimate) => {
-    if (!window.confirm(`Delete estimate "${e.projectName}"?`)) return;
+    if (!await confirmDialog(`Delete estimate "${e.projectName}"?`)) return;
     try {
       await deleteEstimate(e.id);
       setEstimates(prev => prev.filter(x => x.id !== e.id));

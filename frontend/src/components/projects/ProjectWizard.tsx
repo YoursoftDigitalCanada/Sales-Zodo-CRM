@@ -186,7 +186,7 @@ export function ProjectWizard({ editId }: { editId?: string }) {
                     className={cn(
                       "rounded-md border px-2 py-2 text-left transition-colors",
                       isActive && "border-primary bg-primary/5",
-                      isCompleted && "border-success bg-success",
+                      isCompleted && "border-success bg-success/10",
                       !isActive && !isCompleted && "border-border bg-card hover:bg-subtle",
                     )}
                   >

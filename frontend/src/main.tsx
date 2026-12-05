@@ -6,6 +6,7 @@ import "./styles/planora/tokens.css";
 import "./styles/planora/shell.css";
 import "./styles/planora/blocks.css";
 import "./styles/planora/tpl/index.css";
+import "./styles/planora/forms.css";
 import { initializeUserLocalization } from "@/lib/user-localization";
 import { applyAppearancePrefs } from "@/lib/appearance-prefs";
 

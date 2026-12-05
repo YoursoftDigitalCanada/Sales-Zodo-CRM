@@ -202,6 +202,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ============================================
 // TYPES
@@ -2885,7 +2886,7 @@ const LeadDetailsDialog = ({
                 href={`mailto:${lead.email}`}
                 className="flex items-center gap-3 p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
               >
-                <div className="w-10 h-10 rounded-md bg-info flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-info/10 flex items-center justify-center">
                   <Mail size={18} className="text-primary" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -2897,7 +2898,7 @@ const LeadDetailsDialog = ({
                 href={`tel:${lead.phone}`}
                 className="flex items-center gap-3 p-3 bg-background rounded-md hover:bg-brand-hover transition-colors"
               >
-                <div className="w-10 h-10 rounded-md bg-success flex items-center justify-center">
+                <div className="w-10 h-10 rounded-md bg-success/10 flex items-center justify-center">
                   <Phone size={18} className="text-success" />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -3095,7 +3096,7 @@ const LeadDetailsDialog = ({
               </div>
               {lead.lastContact && (
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-info flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-info/10 flex items-center justify-center flex-shrink-0">
                     <MessageSquare size={14} className="text-primary" />
                   </div>
                   <div>
@@ -4834,7 +4835,7 @@ const AllLeads = () => {
       return;
     }
 
-    if (!window.confirm(`Delete ${leadIds.length} selected lead(s)? This cannot be undone.`)) {
+    if (!await confirmDialog(`Delete ${leadIds.length} selected lead(s)? This cannot be undone.`)) {
       return;
     }
 

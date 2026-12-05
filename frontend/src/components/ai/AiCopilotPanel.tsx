@@ -377,7 +377,7 @@ export function AiCopilotPanel({ isOpen, onClose }: AiCopilotPanelProps) {
                                                 msg.role === "user"
                                                     ? "bg-primary text-primary-foreground"
                                                     : msg.isError
-                                                        ? "bg-destructive border border-destructive"
+                                                        ? "bg-destructive/10 border border-destructive"
                                                         : "bg-background border border-border"
                                             )}
                                         >

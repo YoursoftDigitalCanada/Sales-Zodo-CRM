@@ -27,6 +27,8 @@ import {
 } from "@/features/clients";
 import { getEmployees } from "@/features/users";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { FormSection } from "@/components/ui/form-section";
 
 type Organization = ClientEntity & {
   id: string;
@@ -444,7 +446,7 @@ export default function OrganizationsPage() {
   }
 
   async function removeOrganization(org: Organization) {
-    if (!confirm(`Delete ${org.clientName}?`)) return;
+    if (!(await confirmDialog(`Delete ${org.clientName}? This cannot be undone.`))) return;
     try {
       await deleteClient(org.id);
       setOrganizations((prev) => prev.filter((item) => item.id !== org.id));
@@ -715,115 +717,128 @@ export default function OrganizationsPage() {
 
       <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={setModalOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[760px]">
-          <DialogHeader className="border-b border-border bg-brand-hover p-5">
+          <DialogHeader className="p-5 pb-0">
             <DialogTitle>{editing ? "Edit Organization" : "New Organization"}</DialogTitle>
+            <DialogDescription>{editing ? "Update this account's details." : "Add a company account to the CRM."}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 p-5 md:grid-cols-2">
-            <Field label="Organization Name" required value={form.clientName} onChange={(value) => setForm({ ...form, clientName: value })} />
-            <Field label="Organization Logo URL" value={form.clientLogo} onChange={(value) => setForm({ ...form, clientLogo: value })} />
-            <Field label="Website" value={form.website} onChange={(value) => setForm({ ...form, website: value })} />
-            <Field label="Annual Revenue" type="number" value={form.annualRevenue} onChange={(value) => setForm({ ...form, annualRevenue: value })} />
-            <div className="space-y-2">
-              <Label>No. of Employees</Label>
-              <Select value={form.noOfEmployees} onValueChange={(value) => setForm({ ...form, noOfEmployees: value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
-                <SelectContent>{employeeRanges.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Industry</Label>
-              <Select value={form.industry} onValueChange={(value) => setForm({ ...form, industry: value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select industry" /></SelectTrigger>
-                <SelectContent>{industries.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Territory</Label>
-              <Select value={form.territory} onValueChange={(value) => setForm({ ...form, territory: value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select territory" /></SelectTrigger>
-                <SelectContent>{territories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <Field label="Currency" value={form.currency} onChange={(value) => setForm({ ...form, currency: value })} />
-            <Field label="Exchange Rate" type="number" value={form.exchangeRate} onChange={(value) => setForm({ ...form, exchangeRate: value })} />
-            <Field label="Primary Email" required value={form.primaryEmail} onChange={(value) => setForm({ ...form, primaryEmail: value })} />
-            <Field label="Primary Phone" required value={form.primaryPhone} onChange={(value) => setForm({ ...form, primaryPhone: value })} />
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={form.status} onValueChange={(value) => setForm({ ...form, status: value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="PROSPECT">Prospect</SelectItem><SelectItem value="ACTIVE">Active</SelectItem><SelectItem value="INACTIVE">Inactive</SelectItem><SelectItem value="CHURNED">Churned</SelectItem></SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Lifecycle</Label>
-              <Select value={form.lifecycleStage} onValueChange={(value) => setForm({ ...form, lifecycleStage: value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PROSPECT">Prospect</SelectItem>
-                  <SelectItem value="NEW_CUSTOMER">New Customer</SelectItem>
-                  <SelectItem value="ONBOARDING">Onboarding</SelectItem>
-                  <SelectItem value="ACTIVE">Customer</SelectItem>
-                  <SelectItem value="AT_RISK">At Risk</SelectItem>
-                  <SelectItem value="CHURNED">Inactive</SelectItem>
-                  <SelectItem value="VIP">VIP</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Account Manager</Label>
-              <Select value={form.assignedOwner || "unassigned"} onValueChange={(value) => setForm({ ...form, assignedOwner: value === "unassigned" ? "" : value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Unassigned" /></SelectTrigger>
-                <SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{employeeOptions.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <Field label="Source" value={form.leadSource} onChange={(value) => setForm({ ...form, leadSource: value })} />
-            <Field label="Category" value={form.clientCategory} onChange={(value) => setForm({ ...form, clientCategory: value })} />
-            <Field label="Tags" value={form.tags} onChange={(value) => setForm({ ...form, tags: value })} />
-            <div className="space-y-2">
-              <Label>Preferred Contact</Label>
-              <Select value={form.preferredContactMethod || "none"} onValueChange={(value) => setForm({ ...form, preferredContactMethod: value === "none" ? "" : value })}>
-                <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
-                <SelectContent><SelectItem value="none">Not set</SelectItem><SelectItem value="Phone Call">Phone Call</SelectItem><SelectItem value="Email">Email</SelectItem><SelectItem value="Text">Text</SelectItem></SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>Address</Label>
-              <AddressAutocompleteInput
-                value={form.streetAddress}
-                onValueChange={(value) => setForm((current) => {
-                  const next = { ...current, streetAddress: value };
-                  return { ...next, organizationAddress: formattedOrganizationAddress(next) };
-                })}
-                onSelectAddress={(details) => setForm((current) => {
-                  const next = {
-                    ...current,
-                    streetAddress: details.addressLine1 || current.streetAddress,
-                    city: details.city || current.city,
-                    province: details.state || current.province,
-                    postalCode: details.postalCode || current.postalCode,
-                    country: details.country || current.country || "Canada",
-                  };
-                  return {
-                    ...next,
-                    organizationAddress: details.formattedAddress || formattedOrganizationAddress(next),
-                  };
-                })}
-                className="h-11 rounded-md border-border focus-visible:ring-primary/20"
-                iconClassName="text-muted-foreground"
-                placeholder="Start typing an address..."
-              />
-            </div>
-            <Field label="City" value={form.city} onChange={(value) => setForm((current) => ({ ...current, city: value }))} />
-            <Field label="State / Province" value={form.province} onChange={(value) => setForm((current) => ({ ...current, province: value }))} />
-            <Field label="Postal Code" value={form.postalCode} onChange={(value) => setForm((current) => ({ ...current, postalCode: value }))} />
-            <Field label="Country" value={form.country} onChange={(value) => setForm((current) => ({ ...current, country: value }))} />
-            <div className="space-y-2 md:col-span-2">
-              <Label>Notes</Label>
-              <Textarea value={form.internalNotes} onChange={(event) => setForm({ ...form, internalNotes: event.target.value })} className="min-h-[90px] rounded-md" />
-            </div>
+          <div className="px-5 py-4">
+            <FormSection title="Company">
+              <Field label="Organization Name" required placeholder="e.g. Northwind Roofing" value={form.clientName} onChange={(value) => setForm((current) => ({ ...current, clientName: value }))} />
+              <Field label="Website" placeholder="northwind.com" value={form.website} onChange={(value) => setForm((current) => ({ ...current, website: value }))} />
+              <div className="space-y-2">
+                <Label>Industry</Label>
+                <Select value={form.industry} onValueChange={(value) => setForm({ ...form, industry: value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select industry" /></SelectTrigger>
+                  <SelectContent>{industries.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>No. of Employees</Label>
+                <Select value={form.noOfEmployees} onValueChange={(value) => setForm({ ...form, noOfEmployees: value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
+                  <SelectContent>{employeeRanges.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Field label="Annual Revenue" type="number" placeholder="0" value={form.annualRevenue} onChange={(value) => setForm((current) => ({ ...current, annualRevenue: value }))} />
+              <Field label="Logo URL" placeholder="https://…/logo.png" value={form.clientLogo} onChange={(value) => setForm((current) => ({ ...current, clientLogo: value }))} />
+            </FormSection>
+            <FormSection title="Contact & address">
+              <Field label="Primary Email" type="email" required placeholder="hello@company.com" value={form.primaryEmail} onChange={(value) => setForm((current) => ({ ...current, primaryEmail: value }))} />
+              <Field label="Primary Phone" type="tel" required placeholder="(416) 555-0123" value={form.primaryPhone} onChange={(value) => setForm((current) => ({ ...current, primaryPhone: value }))} />
+              <div className="space-y-2 md:col-span-2">
+                <Label>Preferred Contact</Label>
+                <Select value={form.preferredContactMethod || "none"} onValueChange={(value) => setForm({ ...form, preferredContactMethod: value === "none" ? "" : value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent><SelectItem value="none">Not set</SelectItem><SelectItem value="Phone Call">Phone Call</SelectItem><SelectItem value="Email">Email</SelectItem><SelectItem value="Text">Text</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label>Address</Label>
+                <AddressAutocompleteInput
+                  value={form.streetAddress}
+                  onValueChange={(value) => setForm((current) => {
+                    const next = { ...current, streetAddress: value };
+                    return { ...next, organizationAddress: formattedOrganizationAddress(next) };
+                  })}
+                  onSelectAddress={(details) => setForm((current) => {
+                    const next = {
+                      ...current,
+                      streetAddress: details.addressLine1 || current.streetAddress,
+                      city: details.city || current.city,
+                      province: details.state || current.province,
+                      postalCode: details.postalCode || current.postalCode,
+                      country: details.country || current.country || "Canada",
+                    };
+                    return {
+                      ...next,
+                      organizationAddress: details.formattedAddress || formattedOrganizationAddress(next),
+                    };
+                  })}
+                  className="h-11 rounded-md border-border focus-visible:ring-primary/20"
+                  iconClassName="text-muted-foreground"
+                  placeholder="Start typing an address..."
+                />
+              </div>
+              <Field label="City" value={form.city} onChange={(value) => setForm((current) => ({ ...current, city: value }))} />
+              <Field label="State / Province" value={form.province} onChange={(value) => setForm((current) => ({ ...current, province: value }))} />
+              <Field label="Postal Code" value={form.postalCode} onChange={(value) => setForm((current) => ({ ...current, postalCode: value }))} />
+              <Field label="Country" value={form.country} onChange={(value) => setForm((current) => ({ ...current, country: value }))} />
+            </FormSection>
+            <FormSection title="Pipeline & ownership">
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <Select value={form.status} onValueChange={(value) => setForm({ ...form, status: value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="PROSPECT">Prospect</SelectItem><SelectItem value="ACTIVE">Active</SelectItem><SelectItem value="INACTIVE">Inactive</SelectItem><SelectItem value="CHURNED">Churned</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Lifecycle</Label>
+                <Select value={form.lifecycleStage} onValueChange={(value) => setForm({ ...form, lifecycleStage: value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="PROSPECT">Prospect</SelectItem>
+                    <SelectItem value="NEW_CUSTOMER">New Customer</SelectItem>
+                    <SelectItem value="ONBOARDING">Onboarding</SelectItem>
+                    <SelectItem value="ACTIVE">Customer</SelectItem>
+                    <SelectItem value="AT_RISK">At Risk</SelectItem>
+                    <SelectItem value="CHURNED">Inactive</SelectItem>
+                    <SelectItem value="VIP">VIP</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Account Manager</Label>
+                <Select value={form.assignedOwner || "unassigned"} onValueChange={(value) => setForm({ ...form, assignedOwner: value === "unassigned" ? "" : value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                  <SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{employeeOptions.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Territory</Label>
+                <Select value={form.territory} onValueChange={(value) => setForm({ ...form, territory: value })}>
+                  <SelectTrigger className="h-11 rounded-md"><SelectValue placeholder="Select territory" /></SelectTrigger>
+                  <SelectContent>{territories.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <Field label="Source" placeholder="e.g. Referral" value={form.leadSource} onChange={(value) => setForm((current) => ({ ...current, leadSource: value }))} />
+              <Field label="Category" value={form.clientCategory} onChange={(value) => setForm((current) => ({ ...current, clientCategory: value }))} />
+              <div className="md:col-span-2">
+  <Field label="Tags" placeholder="Comma separated, e.g. vip, renewal" value={form.tags} onChange={(value) => setForm((current) => ({ ...current, tags: value }))} />
+              </div>
+            </FormSection>
+            <FormSection title="Billing">
+              <Field label="Currency" placeholder="CAD" value={form.currency} onChange={(value) => setForm((current) => ({ ...current, currency: value }))} />
+              <Field label="Exchange Rate" type="number" placeholder="1" value={form.exchangeRate} onChange={(value) => setForm((current) => ({ ...current, exchangeRate: value }))} />
+            </FormSection>
+            <FormSection title="Notes" columns={1}>
+              <div className="space-y-2">
+                <Label className="sr-only">Notes</Label>
+                <Textarea value={form.internalNotes} onChange={(event) => setForm({ ...form, internalNotes: event.target.value })} className="min-h-[90px] rounded-md" />
+              </div>
+            </FormSection>
           </div>
-          <div className="flex justify-end gap-3 border-t border-border p-5">
+          <div className="pl-modal-foot flex justify-end gap-3 px-5 pb-5 pt-2">
             <Button variant="outline" onClick={() => setModalOpen(false)} className="rounded-md">Cancel</Button>
             <Button onClick={saveOrganization} disabled={saving} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
               {saving ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
@@ -926,11 +941,12 @@ export default function OrganizationsPage() {
   );
 }
 
-function Field({ label, value, onChange, type = "text", required = false }: { label: string; value: string; type?: string; required?: boolean; onChange: (value: string) => void }) {
+function Field({ label, value, onChange, type = "text", required = false, placeholder }: { label: string; value: string; type?: string; required?: boolean; placeholder?: string; onChange: (value: string) => void }) {
+  const id = `org-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <div className="space-y-2">
-      <Label>{label} {required ? <span className="text-destructive">*</span> : null}</Label>
-      <Input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="h-11 rounded-xl border-border focus-visible:ring-primary/20" />
+      <Label htmlFor={id}>{label} {required ? <span className="text-destructive">*</span> : null}</Label>
+      <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </div>
   );
 }

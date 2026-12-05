@@ -1020,7 +1020,7 @@ const GroupDetailsDialog = ({
               <p className="text-xl sm:text-2xl font-bold text-foreground">{group.memberCount}</p>
               <p className="text-sm text-muted-foreground">Total Members</p>
             </div>
-            <div className="p-4 bg-success rounded-md text-center">
+            <div className="p-4 bg-success/10 rounded-md text-center">
               <p className="text-xl sm:text-2xl font-bold text-success">{activeMembers}</p>
               <p className="text-sm text-muted-foreground">Active</p>
             </div>
@@ -1045,7 +1045,7 @@ const GroupDetailsDialog = ({
                 {group.rules.map((rule) => (
                   <div
                     key={rule.id}
-                    className="flex items-center gap-3 p-3 bg-warning border border-warning rounded-md text-sm"
+                    className="flex items-center gap-3 p-3 bg-warning/10 border border-warning rounded-md text-sm"
                   >
                     <span className="font-medium text-border capitalize">{rule.field}</span>
                     <span className="text-muted-foreground">{rule.operator.replace(/([A-Z])/g, ' $1').toLowerCase()}</span>

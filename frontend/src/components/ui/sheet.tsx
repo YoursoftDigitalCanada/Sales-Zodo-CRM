@@ -55,11 +55,20 @@ interface SheetContentProps
   showCloseButton?: boolean;
 }
 
+/* template Forms.jsx: an invalid submit shakes the panel */
+function shakeOnInvalid(event: React.FormEvent<HTMLElement>) {
+  const el = event.currentTarget;
+  el.classList.remove("pl-shake");
+  void el.offsetWidth;
+  el.classList.add("pl-shake");
+  window.setTimeout(() => el.classList.remove("pl-shake"), 400);
+}
+
 const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
   ({ side = "right", className, children, showCloseButton = true, ...props }, ref) => (
     <SheetPortal>
       <SheetOverlay />
-      <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
+      <SheetPrimitive.Content ref={ref} className={cn("pl-sheet", sheetVariants({ side }), className)} onInvalidCapture={shakeOnInvalid} {...props}>
         {children}
         {showCloseButton ? (
           <SheetPrimitive.Close className={PL_CLOSE_BTN}>

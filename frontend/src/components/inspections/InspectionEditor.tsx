@@ -967,7 +967,7 @@ const InspectionEditor = ({
                                 onClick={() => setField("sourceType", id)}
                                 className={`rounded-xl border px-4 py-3 text-left transition-colors ${
                                     sourceType === id
-                                        ? "border-info bg-info text-info"
+                                        ? "border-info bg-info/10 text-info"
                                         : "border-border bg-card text-muted-foreground hover:border-info"
                                 }`}
                             >
@@ -1006,7 +1006,7 @@ const InspectionEditor = ({
                                     onClick={() => setField("leadId", lead.id)}
                                     className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${
                                         form.leadId === lead.id
-                                            ? "border-info bg-info"
+                                            ? "border-info bg-info/10"
                                             : "border-border bg-card hover:border-info"
                                     }`}
                                 >
@@ -1037,7 +1037,7 @@ const InspectionEditor = ({
                                     onClick={() => setField("clientId", client.id)}
                                     className={`w-full rounded-xl border px-3 py-3 text-left transition-colors ${
                                         form.clientId === client.id
-                                            ? "border-info bg-info"
+                                            ? "border-info bg-info/10"
                                             : "border-border bg-card hover:border-info"
                                     }`}
                                 >

@@ -690,7 +690,7 @@ function SendContractDialog({
           {contract?.status === "SENT" && contract.signingEmailSentAt && (
             <p className="text-xs text-muted-foreground">Last sent {new Date(contract.signingEmailSentAt).toLocaleString()}</p>
           )}
-          <div className="flex items-start gap-3 p-3 bg-info rounded-md">
+          <div className="flex items-start gap-3 p-3 bg-info/10 rounded-md">
             <AlertCircle size={18} className="text-info mt-0.5" />
             <p className="text-xs text-info">
               The contractor receives the PDF and a 14-day signing link. The Owner receives a separate link only after the contractor signs.

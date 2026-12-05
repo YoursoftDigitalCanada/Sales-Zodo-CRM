@@ -289,13 +289,13 @@ const STRUCTURED_NOTE_REGEX = /^\[(.+?) \| (.+?)\]\n([\s\S]+)$/;
 // ── Helpers ─────────────────────────────────────────────────────────────
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-    NEW: { label: "New", color: "text-info", bg: "bg-info border-info" },
-    CONTACTED: { label: "Contacted", color: "text-info", bg: "bg-info border-info" },
+    NEW: { label: "New", color: "text-info", bg: "bg-info/10 border-info" },
+    CONTACTED: { label: "Contacted", color: "text-info", bg: "bg-info/10 border-info" },
     QUALIFIED: { label: "Qualified", color: "text-primary", bg: "bg-primary border-primary" },
-    PROPOSAL: { label: "Proposal", color: "text-warning", bg: "bg-warning border-warning" },
-    NEGOTIATION: { label: "Negotiation", color: "text-warning", bg: "bg-warning border-warning" },
-    WON: { label: "Won", color: "text-success", bg: "bg-success border-success" },
-    LOST: { label: "Lost", color: "text-destructive", bg: "bg-destructive border-destructive" },
+    PROPOSAL: { label: "Proposal", color: "text-warning", bg: "bg-warning/10 border-warning" },
+    NEGOTIATION: { label: "Negotiation", color: "text-warning", bg: "bg-warning/10 border-warning" },
+    WON: { label: "Won", color: "text-success", bg: "bg-success/10 border-success" },
+    LOST: { label: "Lost", color: "text-destructive", bg: "bg-destructive/10 border-destructive" },
 };
 
 const MANUAL_STAGE_OPTIONS = [

@@ -1668,7 +1668,7 @@ const AttendancePage: React.FC = () => {
               </div>
 
               {isLeaveAttendanceRecord(resolvedDetailsRecord) ? (
-                <div className="rounded-md border border-info bg-info p-4">
+                <div className="rounded-md border border-info bg-info/10 p-4">
                   <p className="text-sm font-medium text-foreground">Approved leave day</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     This calendar entry was created automatically from an approved leave request, so there is no check-in or work location for this day.

@@ -32,7 +32,7 @@ const EmailCampaignConfig = ({ formData, setFormData }: SourceConfigProps) => {
                 </div>
             </div>
 
-            <div className="p-4 bg-info border border-info rounded-xl space-y-2">
+            <div className="p-4 bg-info/10 border border-info rounded-xl space-y-2">
                 <div className="flex items-center gap-2">
                     <Webhook size={16} className="text-info" />
                     <h4 className="font-semibold text-sm text-info">Webhook lead capture</h4>

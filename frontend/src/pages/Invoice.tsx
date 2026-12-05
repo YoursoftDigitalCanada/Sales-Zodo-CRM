@@ -101,6 +101,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ============================================
 // TYPES
@@ -1285,7 +1286,7 @@ const SendInvoiceDialog = ({
           </div>
 
           {/* Info */}
-          <div className="flex items-start gap-3 p-3 bg-info rounded-md">
+          <div className="flex items-start gap-3 p-3 bg-info/10 rounded-md">
             <AlertCircle size={18} className="text-info mt-0.5" />
             <p className="text-xs text-info">
               A PDF copy of the invoice will be attached to the email automatically.
@@ -2023,7 +2024,7 @@ const InvoicePage = () => {
 
     if (selectedInvoices.length === 0) return;
     const ids = [...selectedInvoices];
-    if (!window.confirm(`Delete ${ids.length} selected invoice${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    if (!await confirmDialog(`Delete ${ids.length} selected invoice${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
     const results = await Promise.allSettled(ids.map((id) => deleteInvoice(id)));
     const deletedIds = ids.filter((_, index) => results[index].status === "fulfilled");
     const failed = ids.length - deletedIds.length;
@@ -2896,7 +2897,7 @@ const InvoicePage = () => {
         <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+              <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
                 <Trash2 size={24} className="text-destructive" />
               </div>
               <AlertDialogTitle className="text-center text-foreground">

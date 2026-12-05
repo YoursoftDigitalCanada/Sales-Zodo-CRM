@@ -11,6 +11,7 @@ import {
 import { Avatar } from "@/components/planora/tpl/ui";
 import { Button, FinCard, FinChip, FinEmpty, FinHead, FinLoading, FinPage, Icon, statusTone } from "@/pages/finance-tpl/kit";
 import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 interface Invoice {
   id: string; // This is the GUID from backend
@@ -100,7 +101,7 @@ export default function InvoiceList() {
   };
 
   const handleDelete = async (invoice: Invoice) => {
-    if (!window.confirm(`Delete invoice ${invoice.invoiceNumber}? This cannot be undone.`)) return;
+    if (!await confirmDialog(`Delete invoice ${invoice.invoiceNumber}? This cannot be undone.`)) return;
 
     try {
       await deleteInvoice(invoice.id);

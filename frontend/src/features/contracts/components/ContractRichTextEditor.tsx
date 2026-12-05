@@ -26,7 +26,7 @@ function ToolbarButton({ label, active = false, disabled = false, onClick, child
 }) {
   return <Button type="button" variant="ghost" size="icon" aria-label={label} title={label} aria-pressed={active} disabled={disabled}
     onMouseDown={(event) => event.preventDefault()} onClick={onClick}
-    className={`h-8 w-8 shrink-0 rounded ${active ? "bg-success text-success" : "text-body-text"}`}>{children}</Button>;
+    className={`h-8 w-8 shrink-0 rounded ${active ? "bg-success/10 text-success" : "text-body-text"}`}>{children}</Button>;
 }
 
 export function ContractRichTextEditor({ id, value, plainText, onChange, onFocus, onEditorReady }: {

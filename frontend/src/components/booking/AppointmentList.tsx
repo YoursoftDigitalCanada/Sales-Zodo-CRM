@@ -198,8 +198,8 @@ export default function AppointmentList({ api }: { api: string }) {
                     className={`px-3 py-1 rounded text-sm ${b.status === "Upcoming"
                         ? "bg-primary/10 text-primary"
                         : b.status === "Completed"
-                          ? "bg-success text-success"
-                          : "bg-destructive text-destructive"
+                          ? "bg-success/10 text-success"
+                          : "bg-destructive/10 text-destructive"
                       }`}
                   >
                     {b.status}

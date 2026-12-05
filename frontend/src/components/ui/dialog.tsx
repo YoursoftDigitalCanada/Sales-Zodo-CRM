@@ -28,6 +28,19 @@ const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+/* template Forms.jsx: an invalid submit shakes the modal (once per submit) */
+let lastShake = 0;
+function shakeOnInvalid(event: React.FormEvent<HTMLElement>) {
+  const now = Date.now();
+  if (now - lastShake < 300) return;
+  lastShake = now;
+  const el = event.currentTarget;
+  el.classList.remove("pl-shake");
+  void el.offsetWidth;
+  el.classList.add("pl-shake");
+  window.setTimeout(() => el.classList.remove("pl-shake"), 400);
+}
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -41,10 +54,14 @@ const DialogContent = React.forwardRef<
         "pl-dialog fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))]",
         className,
       )}
+      onInvalidCapture={(event) => {
+        shakeOnInvalid(event);
+        props.onInvalidCapture?.(event);
+      }}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className={PL_CLOSE_BTN}>
+      <DialogPrimitive.Close className={cn(PL_CLOSE_BTN, "pl-dialog-x")}>
         <X />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>

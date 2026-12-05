@@ -3923,7 +3923,7 @@ const ApplicationDetailsSheet = ({
                       animate={{ opacity: 1, y: 0 }}
                       className={cn(
                         "p-4 rounded-md border",
-                        note.isPinned ? "bg-warning border-warning" : "bg-card border-border"
+                        note.isPinned ? "bg-warning/10 border-warning" : "bg-card border-border"
                       )}
                     >
                       <div className="flex items-start justify-between mb-3">

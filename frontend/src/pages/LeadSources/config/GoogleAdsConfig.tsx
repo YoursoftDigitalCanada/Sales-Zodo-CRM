@@ -31,7 +31,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
           <label
             className={cn(
               "block p-4 rounded-xl border-2 cursor-pointer transition-all",
-              method === "api" ? "border-info bg-info" : "border-border hover:border-border"
+              method === "api" ? "border-info bg-info/10" : "border-border hover:border-border"
             )}
           >
             <div className="flex items-start gap-3">
@@ -60,7 +60,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
           <label
             className={cn(
               "block p-4 rounded-xl border-2 cursor-pointer transition-all",
-              method === "webhook" ? "border-info bg-info" : "border-border hover:border-border"
+              method === "webhook" ? "border-info bg-info/10" : "border-border hover:border-border"
             )}
           >
             <div className="flex items-start gap-3">

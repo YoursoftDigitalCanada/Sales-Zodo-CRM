@@ -30,6 +30,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { FormSection } from "@/components/ui/form-section";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -562,409 +563,429 @@ const TaskFormDialog = ({
           </DialogHeader>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {/* Title */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">
-              Task Title <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="Enter task title"
-              required
-              className="h-11 rounded-md"
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="p-6">
+          <FormSection title="Details" columns={1}>
+            <div className="space-y-[calc(16px*var(--pl-z))]">
+              {/* Title */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">
+                  Task Title <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  placeholder="Enter task title"
+                  required
+                  className="h-11 rounded-md"
+                />
+              </div>
 
-          {/* Description */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
-            <Textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Add task description..."
-              rows={3}
-              className="rounded-md resize-none"
-            />
-          </div>
+              {/* Description */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Description</Label>
+                <Textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Add task description..."
+                  rows={3}
+                  className="rounded-md resize-none"
+                />
+              </div>
 
-          {/* Status & Priority */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Status</Label>
-              <Select
-                value={formData.status}
-                onValueChange={(val) => setFormData({ ...formData, status: val as Task["status"] })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  {taskStatuses.map((status) => (
-                    <SelectItem key={status.id} value={status.id} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <status.icon size={14} style={{ color: status.color }} />
-                        {status.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
-              <Select
-                value={formData.priority}
-                onValueChange={(val) => setFormData({ ...formData, priority: val as Task["priority"] })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  {taskPriorities.map((priority) => (
-                    <SelectItem key={priority.id} value={priority.id} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <Flag size={14} style={{ color: priority.color }} />
-                        {priority.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          </FormSection>
 
-          {/* Deal & Category */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Deal</Label>
-              <Select
-                value={formData.project}
-                onValueChange={(val) => setFormData({ ...formData, project: val })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue placeholder="Select deal" />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  <SelectItem value="none" className="rounded-md">No Deal</SelectItem>
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: project.color }}
-                        />
-                        {project.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Category</Label>
-              <Select
-                value={formData.category}
-                onValueChange={(val) => setFormData({ ...formData, category: val })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  {taskCategories.map((category) => (
-                    <SelectItem key={category.id} value={category.id} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <category.icon size={14} style={{ color: category.color }} />
-                        {category.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* CRM Reference */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
-              <Select
-                value={formData.referenceDoctype || "none"}
-                onValueChange={(val) => setFormData({ ...formData, referenceDoctype: val === "none" ? "" : val as Task["referenceDoctype"] })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue placeholder="Select reference" />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  <SelectItem value="none" className="rounded-md">No Reference</SelectItem>
-                  <SelectItem value="Lead" className="rounded-md">Lead</SelectItem>
-                  <SelectItem value="Deal" className="rounded-md">Deal</SelectItem>
-                  <SelectItem value="Organization" className="rounded-md">Organization</SelectItem>
-                  <SelectItem value="Contact" className="rounded-md">Contact</SelectItem>
-                  <SelectItem value="Proposal" className="rounded-md">Proposal</SelectItem>
-                  <SelectItem value="Contract" className="rounded-md">Contract</SelectItem>
-                  <SelectItem value="Invoice" className="rounded-md">Invoice</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Reference ID</Label>
-              <Input
-                value={formData.referenceDocname}
-                onChange={(e) => setFormData({ ...formData, referenceDocname: e.target.value })}
-                placeholder="Linked record ID"
-                className="h-11 rounded-md"
-              />
-            </div>
-          </div>
-
-          {/* Due Date & Estimated Time */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "h-11 w-full justify-start text-left font-normal rounded-md",
-                      !formData.dueDate && "text-muted-foreground"
-                    )}
+          <FormSection title="Planning" columns={1}>
+            <div className="space-y-[calc(16px*var(--pl-z))]">
+              {/* Status & Priority */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Status</Label>
+                  <Select
+                    value={formData.status}
+                    onValueChange={(val) => setFormData({ ...formData, status: val as Task["status"] })}
                   >
-                    <CalendarIcon size={16} className="mr-2" />
-                    {formData.dueDate ? format(formData.dueDate, "PPP") : "Select date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0 rounded-md" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={formData.dueDate}
-                    onSelect={(date) => setFormData({ ...formData, dueDate: date })}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Estimated Time (minutes)</Label>
-              <div className="relative">
-                <Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  type="number"
-                  value={formData.estimatedTime}
-                  onChange={(e) => setFormData({ ...formData, estimatedTime: e.target.value })}
-                  placeholder="e.g., 120"
-                  className="h-11 pl-10 rounded-md"
-                />
+                    <SelectTrigger className="h-11 rounded-md">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      {taskStatuses.map((status) => (
+                        <SelectItem key={status.id} value={status.id} className="rounded-md">
+                          <div className="flex items-center gap-2">
+                            <status.icon size={14} style={{ color: status.color }} />
+                            {status.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
+                  <Select
+                    value={formData.priority}
+                    onValueChange={(val) => setFormData({ ...formData, priority: val as Task["priority"] })}
+                  >
+                    <SelectTrigger className="h-11 rounded-md">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      {taskPriorities.map((priority) => (
+                        <SelectItem key={priority.id} value={priority.id} className="rounded-md">
+                          <div className="flex items-center gap-2">
+                            <Flag size={14} style={{ color: priority.color }} />
+                            {priority.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Assignees */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Assignees</Label>
-            <div className="border border-border rounded-md p-3">
-              {/* Selected Assignees */}
-              {selectedAssignees.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {selectedAssignees.map((assignee) => (
-                    <div
-                      key={assignee.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-md"
-                    >
-                      <Avatar className="h-5 w-5">
-                        <AvatarImage src={assignee.avatar} />
-                        <AvatarFallback className="text-xs">
-                          {getInitials(assignee.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm text-foreground">{assignee.name}</span>
-                      {canAssign ? (
-                        <button
-                          type="button"
-                          onClick={() => toggleAssignee(assignee)}
-                          className="text-muted-foreground hover:text-destructive"
-                        >
-                          <X size={14} />
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
+              {/* Due Date & Estimated Time */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          "h-11 w-full justify-start text-left font-normal rounded-md",
+                          !formData.dueDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon size={16} className="mr-2" />
+                        {formData.dueDate ? format(formData.dueDate, "PPP") : "Select date"}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 rounded-md" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={formData.dueDate}
+                        onSelect={(date) => setFormData({ ...formData, dueDate: date })}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
-              )}
-
-              {canAssign ? <>
-                {/* Search input */}
-                <div className="relative mb-2">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={assigneeSearch}
-                    onChange={(e) => setAssigneeSearch(e.target.value)}
-                    placeholder="Search team members..."
-                    className="w-full h-8 pl-8 pr-3 rounded-md bg-background border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors"
-                  />
-                </div>
-
-                {/* Available Members List */}
-                <div className="max-h-[160px] overflow-y-auto space-y-0.5">
-                {loadingUsers ? (
-                  <div className="flex items-center justify-center py-4">
-                    <RefreshCw size={14} className="animate-spin text-muted-foreground mr-2" />
-                    <span className="text-xs text-muted-foreground">Loading team members...</span>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Estimated Time (minutes)</Label>
+                  <div className="relative">
+                    <Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      type="number"
+                      value={formData.estimatedTime}
+                      onChange={(e) => setFormData({ ...formData, estimatedTime: e.target.value })}
+                      placeholder="e.g., 120"
+                      className="h-11 pl-10 rounded-md"
+                    />
                   </div>
-                ) : (() => {
-                  const filtered = availableUsers.filter(
-                    (u) =>
-                      u.name.toLowerCase().includes(assigneeSearch.toLowerCase()) ||
-                      u.email.toLowerCase().includes(assigneeSearch.toLowerCase())
-                  );
-                  if (filtered.length === 0) {
-                    return (
-                      <div className="text-xs text-muted-foreground py-3 text-center">
-                        {availableUsers.length === 0 ? "No team members found" : "No matching members"}
-                      </div>
-                    );
-                  }
-                  return filtered.map((user) => {
-                    const isSelected = selectedAssignees.some((a) => a.id === user.id);
-                    return (
-                      <button
-                        key={user.id}
-                        type="button"
-                        onClick={() => toggleAssignee(user)}
-                        className={cn(
-                          "flex items-center gap-3 w-full px-2.5 py-2 rounded-md text-left transition-colors",
-                          isSelected
-                            ? "bg-primary/8 border border-primary/20"
-                            : "hover:bg-background border border-transparent"
-                        )}
-                      >
-                        <Avatar className="h-7 w-7">
-                          <AvatarImage src={user.avatar} />
-                          <AvatarFallback className="text-[10px] bg-sunken">
-                            {getInitials(user.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{user.name}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">{user.email}</p>
-                        </div>
-                        {isSelected && (
-                          <CheckCircle2 size={16} className="text-primary flex-shrink-0" />
-                        )}
-                      </button>
-                    );
-                  });
-                })()}
                 </div>
-              </> : (
-                <p className="text-xs text-muted-foreground">You can keep the existing assignee, but changing assignment requires task assignment permission.</p>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* Subtasks */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Subtasks</Label>
-            <div className="border border-border rounded-md p-3">
-              {/* Existing Subtasks */}
-              {subtasks.length > 0 && (
-                <div className="space-y-2 mb-3">
-                  {subtasks.map((subtask) => (
-                    <div
-                      key={subtask.id}
-                      className="flex items-center gap-3 p-2 bg-background rounded-md"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleSubtask(subtask.id)}
-                        className={cn(
-                          "w-4 h-4 rounded border flex items-center justify-center transition-all",
-                          subtask.completed
-                            ? "bg-success border-success text-foreground"
-                            : "border-border"
-                        )}
-                      >
-                        {subtask.completed && <Check size={10} />}
-                      </button>
-                      <span
-                        className={cn(
-                          "flex-1 text-sm",
-                          subtask.completed && "line-through text-muted-foreground"
-                        )}
-                      >
-                        {subtask.title}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeSubtask(subtask.id)}
-                        className="text-muted-foreground hover:text-destructive"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
+              {/* Recurring Toggle */}
+              <div className="flex items-center justify-between p-3 bg-background rounded-md">
+                <div className="flex items-center gap-3">
+                  <Repeat size={18} className="text-muted-foreground" />
+                  <div>
+                    <span className="font-medium text-foreground">Recurring Task</span>
+                    <p className="text-xs text-muted-foreground">This task repeats on a schedule</p>
+                  </div>
                 </div>
-              )}
-
-              {/* Add New Subtask */}
-              <div className="flex items-center gap-2">
-                <Input
-                  value={newSubtask}
-                  onChange={(e) => setNewSubtask(e.target.value)}
-                  placeholder="Add a subtask..."
-                  className="h-9 rounded-md"
-                  onKeyPress={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addSubtask();
-                    }
-                  }}
+                <Switch
+                  checked={formData.isRecurring}
+                  onCheckedChange={(checked) => setFormData({ ...formData, isRecurring: checked })}
+                  className="data-[state=checked]:bg-primary"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addSubtask}
-                  className="rounded-md"
-                >
-                  <Plus size={14} />
-                </Button>
               </div>
-            </div>
-          </div>
 
-          {/* Tags */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Tags</Label>
-            <div className="relative">
-              <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={formData.tags}
-                onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-                placeholder="Enter tags separated by commas"
-                className="h-11 pl-10 rounded-md"
-              />
             </div>
-          </div>
+          </FormSection>
 
-          {/* Recurring Toggle */}
-          <div className="flex items-center justify-between p-3 bg-background rounded-md">
-            <div className="flex items-center gap-3">
-              <Repeat size={18} className="text-muted-foreground" />
-              <div>
-                <span className="font-medium text-foreground">Recurring Task</span>
-                <p className="text-xs text-muted-foreground">This task repeats on a schedule</p>
+          <FormSection title="Context" columns={1}>
+            <div className="space-y-[calc(16px*var(--pl-z))]">
+              {/* Deal & Category */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Deal</Label>
+                  <Select
+                    value={formData.project}
+                    onValueChange={(val) => setFormData({ ...formData, project: val })}
+                  >
+                    <SelectTrigger className="h-11 rounded-md">
+                      <SelectValue placeholder="Select deal" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      <SelectItem value="none" className="rounded-md">No Deal</SelectItem>
+                      {projects.map((project) => (
+                        <SelectItem key={project.id} value={project.id} className="rounded-md">
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: project.color }}
+                            />
+                            {project.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Category</Label>
+                  <Select
+                    value={formData.category}
+                    onValueChange={(val) => setFormData({ ...formData, category: val })}
+                  >
+                    <SelectTrigger className="h-11 rounded-md">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      {taskCategories.map((category) => (
+                        <SelectItem key={category.id} value={category.id} className="rounded-md">
+                          <div className="flex items-center gap-2">
+                            <category.icon size={14} style={{ color: category.color }} />
+                            {category.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+
+              {/* CRM Reference */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
+                  <Select
+                    value={formData.referenceDoctype || "none"}
+                    onValueChange={(val) => setFormData({ ...formData, referenceDoctype: val === "none" ? "" : val as Task["referenceDoctype"] })}
+                  >
+                    <SelectTrigger className="h-11 rounded-md">
+                      <SelectValue placeholder="Select reference" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-md">
+                      <SelectItem value="none" className="rounded-md">No Reference</SelectItem>
+                      <SelectItem value="Lead" className="rounded-md">Lead</SelectItem>
+                      <SelectItem value="Deal" className="rounded-md">Deal</SelectItem>
+                      <SelectItem value="Organization" className="rounded-md">Organization</SelectItem>
+                      <SelectItem value="Contact" className="rounded-md">Contact</SelectItem>
+                      <SelectItem value="Proposal" className="rounded-md">Proposal</SelectItem>
+                      <SelectItem value="Contract" className="rounded-md">Contract</SelectItem>
+                      <SelectItem value="Invoice" className="rounded-md">Invoice</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium text-muted-foreground">Reference ID</Label>
+                  <Input
+                    value={formData.referenceDocname}
+                    onChange={(e) => setFormData({ ...formData, referenceDocname: e.target.value })}
+                    placeholder="Linked record ID"
+                    className="h-11 rounded-md"
+                  />
+                </div>
+              </div>
+
+              {/* Tags */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Tags</Label>
+                <div className="relative">
+                  <Tag size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={formData.tags}
+                    onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
+                    placeholder="Enter tags separated by commas"
+                    className="h-11 pl-10 rounded-md"
+                  />
+                </div>
+              </div>
+
             </div>
-            <Switch
-              checked={formData.isRecurring}
-              onCheckedChange={(checked) => setFormData({ ...formData, isRecurring: checked })}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
+          </FormSection>
+
+          <FormSection title="People & checklist" columns={1}>
+            <div className="space-y-[calc(16px*var(--pl-z))]">
+              {/* Assignees */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Assignees</Label>
+                <div className="border border-border rounded-md p-3">
+                  {/* Selected Assignees */}
+                  {selectedAssignees.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {selectedAssignees.map((assignee) => (
+                        <div
+                          key={assignee.id}
+                          className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-md"
+                        >
+                          <Avatar className="h-5 w-5">
+                            <AvatarImage src={assignee.avatar} />
+                            <AvatarFallback className="text-xs">
+                              {getInitials(assignee.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm text-foreground">{assignee.name}</span>
+                          {canAssign ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleAssignee(assignee)}
+                              className="text-muted-foreground hover:text-destructive"
+                            >
+                              <X size={14} />
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {canAssign ? <>
+                    {/* Search input */}
+                    <div className="relative mb-2">
+                      <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                      <input
+                        type="text"
+                        value={assigneeSearch}
+                        onChange={(e) => setAssigneeSearch(e.target.value)}
+                        placeholder="Search team members..."
+                        className="w-full h-8 pl-8 pr-3 rounded-md bg-background border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors"
+                      />
+                    </div>
+
+                    {/* Available Members List */}
+                    <div className="max-h-[160px] overflow-y-auto space-y-0.5">
+                    {loadingUsers ? (
+                      <div className="flex items-center justify-center py-4">
+                        <RefreshCw size={14} className="animate-spin text-muted-foreground mr-2" />
+                        <span className="text-xs text-muted-foreground">Loading team members...</span>
+                      </div>
+                    ) : (() => {
+                      const filtered = availableUsers.filter(
+                        (u) =>
+                          u.name.toLowerCase().includes(assigneeSearch.toLowerCase()) ||
+                          u.email.toLowerCase().includes(assigneeSearch.toLowerCase())
+                      );
+                      if (filtered.length === 0) {
+                        return (
+                          <div className="text-xs text-muted-foreground py-3 text-center">
+                            {availableUsers.length === 0 ? "No team members found" : "No matching members"}
+                          </div>
+                        );
+                      }
+                      return filtered.map((user) => {
+                        const isSelected = selectedAssignees.some((a) => a.id === user.id);
+                        return (
+                          <button
+                            key={user.id}
+                            type="button"
+                            onClick={() => toggleAssignee(user)}
+                            className={cn(
+                              "flex items-center gap-3 w-full px-2.5 py-2 rounded-md text-left transition-colors",
+                              isSelected
+                                ? "bg-primary/8 border border-primary/20"
+                                : "hover:bg-background border border-transparent"
+                            )}
+                          >
+                            <Avatar className="h-7 w-7">
+                              <AvatarImage src={user.avatar} />
+                              <AvatarFallback className="text-[10px] bg-sunken">
+                                {getInitials(user.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-foreground truncate">{user.name}</p>
+                              <p className="text-[10px] text-muted-foreground truncate">{user.email}</p>
+                            </div>
+                            {isSelected && (
+                              <CheckCircle2 size={16} className="text-primary flex-shrink-0" />
+                            )}
+                          </button>
+                        );
+                      });
+                    })()}
+                    </div>
+                  </> : (
+                    <p className="text-xs text-muted-foreground">You can keep the existing assignee, but changing assignment requires task assignment permission.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Subtasks */}
+              <div className="space-y-2">
+                <Label className="text-sm font-medium text-muted-foreground">Subtasks</Label>
+                <div className="border border-border rounded-md p-3">
+                  {/* Existing Subtasks */}
+                  {subtasks.length > 0 && (
+                    <div className="space-y-2 mb-3">
+                      {subtasks.map((subtask) => (
+                        <div
+                          key={subtask.id}
+                          className="flex items-center gap-3 p-2 bg-background rounded-md"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleSubtask(subtask.id)}
+                            className={cn(
+                              "w-4 h-4 rounded border flex items-center justify-center transition-all",
+                              subtask.completed
+                                ? "bg-success border-success text-foreground"
+                                : "border-border"
+                            )}
+                          >
+                            {subtask.completed && <Check size={10} />}
+                          </button>
+                          <span
+                            className={cn(
+                              "flex-1 text-sm",
+                              subtask.completed && "line-through text-muted-foreground"
+                            )}
+                          >
+                            {subtask.title}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeSubtask(subtask.id)}
+                            className="text-muted-foreground hover:text-destructive"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Add New Subtask */}
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={newSubtask}
+                      onChange={(e) => setNewSubtask(e.target.value)}
+                      placeholder="Add a subtask..."
+                      className="h-9 rounded-md"
+                      onKeyPress={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addSubtask();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addSubtask}
+                      className="rounded-md"
+                    >
+                      <Plus size={14} />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </FormSection>
 
           <DialogFooter className="pt-4 gap-3">
             <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
@@ -1082,8 +1103,10 @@ const TaskDetailsDialog = ({
             </div>
             {canUpdate ? (
               <button
+                type="button"
                 onClick={onToggleStar}
-                className="p-2 rounded-md hover:bg-brand-hover transition-colors"
+                aria-label={task.isStarred ? "Unstar task" : "Star task"}
+                className="mr-[calc(40px*var(--pl-z))] shrink-0 rounded-md p-2 transition-colors hover:bg-brand-hover"
               >
                 {task.isStarred ? (
                   <Star size={20} className="text-warning fill-warning" />
@@ -1134,7 +1157,7 @@ const TaskDetailsDialog = ({
               <div
                 className={cn(
                   "p-4 rounded-md",
-                  overdue ? "bg-destructive border border-destructive" : "bg-background"
+                  overdue ? "bg-destructive/10 border border-destructive" : "bg-background"
                 )}
               >
                 <p className={cn("text-xs mb-1", overdue ? "text-destructive" : "text-muted-foreground")}>

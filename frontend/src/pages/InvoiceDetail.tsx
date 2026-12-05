@@ -56,6 +56,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ============================================
 // TYPES
@@ -315,7 +316,7 @@ const InvoiceDetailPage = () => {
         return;
       }
     }
-    const confirmed = window.confirm(`Mark this payment as ${status.replaceAll("_", " ").toLowerCase()}?`);
+    const confirmed = await confirmDialog(`Mark this payment as ${status.replaceAll("_", " ").toLowerCase()}?`);
     if (!confirmed) return;
     setActionLoading(`payment-${paymentId}`);
     try {

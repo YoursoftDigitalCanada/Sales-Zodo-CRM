@@ -697,7 +697,7 @@ const FolderCard = ({
             </h3>
             {folder.starred && <Star size={14} className="text-warning fill-warning" />}
             {folder.shared && (
-              <span className="px-2 py-0.5 rounded-md bg-info text-primary text-xs">Shared</span>
+              <span className="px-2 py-0.5 rounded-md bg-info/10 text-primary text-xs">Shared</span>
             )}
           </div>
           <p className="text-sm text-muted-foreground">{folder.filesCount} files • {folder.sizeFormatted}</p>
@@ -840,7 +840,7 @@ const FolderCard = ({
           <span className="text-xs text-muted-foreground">{folder.sizeFormatted}</span>
           <div className="flex items-center gap-1">
             {folder.shared && (
-              <span className="p-1 rounded bg-info">
+              <span className="p-1 rounded bg-info/10">
                 <Users size={12} className="text-info" />
               </span>
             )}

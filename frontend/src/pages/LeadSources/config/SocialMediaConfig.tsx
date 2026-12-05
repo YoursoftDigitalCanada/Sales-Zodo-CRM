@@ -39,7 +39,7 @@ const SocialMediaConfig = ({ formData, setFormData }: SourceConfigProps) => {
           <label
             className={cn(
               "block p-4 rounded-xl border-2 cursor-pointer transition-all",
-              method === "api" ? "border-info bg-info" : "border-border hover:border-border"
+              method === "api" ? "border-info bg-info/10" : "border-border hover:border-border"
             )}
           >
             <div className="flex items-start gap-3">
@@ -68,7 +68,7 @@ const SocialMediaConfig = ({ formData, setFormData }: SourceConfigProps) => {
           <label
             className={cn(
               "block p-4 rounded-xl border-2 cursor-pointer transition-all",
-              method === "webhook" ? "border-info bg-info" : "border-border hover:border-border"
+              method === "webhook" ? "border-info bg-info/10" : "border-border hover:border-border"
             )}
           >
             <div className="flex items-start gap-3">
@@ -169,7 +169,7 @@ const SocialMediaConfig = ({ formData, setFormData }: SourceConfigProps) => {
                 key={platform.value}
                 className={cn(
                   "flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer text-sm transition-all",
-                  checked ? "bg-info border-info" : "border-border hover:bg-background"
+                  checked ? "bg-info/10 border-info" : "border-border hover:bg-background"
                 )}
               >
                 <Checkbox

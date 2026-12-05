@@ -597,7 +597,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                         <span className="font-medium text-foreground">{fmtCurrency(laborResult.laborCost)}</span>
                                     </div>
                                     {laborResult.tearOff && (
-                                        <div className="flex justify-between bg-warning rounded-md p-2.5">
+                                        <div className="flex justify-between bg-warning/10 rounded-md p-2.5">
                                             <span className="text-warning">Tear-off + disposal</span>
                                             <span className="font-medium text-warning">{fmtCurrency(laborResult.tearOff.total)}</span>
                                         </div>

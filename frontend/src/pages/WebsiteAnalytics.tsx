@@ -108,6 +108,7 @@ import { getWebsiteAnalyticsActionDateRange } from "@/features/website-analytics
 import { toast } from "@/hooks/use-toast";
 import { downloadCsv } from "@/components/planora/tpl/files";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 type WebsiteAnalyticsWriteAction = "create" | "update" | "delete";
 type PrivacyInputKey = "dataRetentionDays" | "recordingRetentionDays" | "maskSelectors" | "blockSelectors" | "allowedDomains" | "blockedCountries";
@@ -1290,7 +1291,7 @@ export default function WebsiteAnalyticsPage() {
           </div>
           <div className="mt-6 flex flex-wrap gap-3 pt-4 border-t border-border">
             {filters.segmentId && canUpdateWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border" disabled={defaultSegmentMutation.isPending} onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
-            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={() => { if (window.confirm("Delete this saved segment? This cannot be undone.")) deleteSegmentMutation.mutate(filters.segmentId); }}>Delete Segment</Button> : null}
+            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={async () => { if (await confirmDialog("Delete this saved segment? This cannot be undone.")) deleteSegmentMutation.mutate(filters.segmentId); }}>Delete Segment</Button> : null}
             <Button variant="outline" className="rounded-xl border-border" onClick={clearAdvancedFilters}>Clear advanced filters</Button>
           </div>
           </div> : null}
@@ -1456,7 +1457,7 @@ export default function WebsiteAnalyticsPage() {
                 <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" />
                 <Input value={privacyTool.externalUserId} onChange={(event) => setPrivacyTool((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="External user ID" />
                 <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorExportMutation.isPending} onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
-                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorDeleteMutation.isPending} onClick={() => { if (window.confirm("Permanently delete this visitor's tracked data?")) visitorDeleteMutation.mutate(privacyTool); }}>Delete</Button>
+                <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorDeleteMutation.isPending} onClick={async () => { if (await confirmDialog("Permanently delete this visitor's tracked data?")) visitorDeleteMutation.mutate(privacyTool); }}>Delete</Button>
               </div>
               {privacyExport ? <pre className="mt-4 max-h-80 overflow-auto rounded-md bg-background p-3 text-xs text-muted-foreground">{JSON.stringify(privacyExport, null, 2)}</pre> : null}
             </section>
@@ -2168,7 +2169,7 @@ export default function WebsiteAnalyticsPage() {
                       </button>
                       <div className="flex gap-2">
                         {canUpdateWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border" disabled={testIntegrationMutation.isPending} onClick={() => testIntegrationMutation.mutate(integration.id)}>Test</Button> : null}
-                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={() => { if (window.confirm(`Delete the "${integration.name || integration.provider}" integration? Webhook deliveries will stop.`)) deleteIntegrationMutation.mutate(integration.id); }}>Delete</Button> : null}
+                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={async () => { if (await confirmDialog(`Delete the "${integration.name || integration.provider}" integration? Webhook deliveries will stop.`)) deleteIntegrationMutation.mutate(integration.id); }}>Delete</Button> : null}
                       </div>
                     </div>
                   ))}
@@ -2248,7 +2249,7 @@ export default function WebsiteAnalyticsPage() {
                 <h2 className="text-base font-semibold text-foreground">Retention Preview</h2>
                 <QueryState label="retention preview" query={retentionPreviewQuery} />
                 {!retentionPreviewQuery.isPending && !retentionPreviewQuery.isError ? <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-background p-4 text-xs text-muted-foreground border border-border scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data, null, 2)}</pre> : null}
-                <Button className="mt-5 h-10 w-full rounded-xl bg-primary hover:bg-brand-active text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={() => { if (window.confirm("Run retention cleanup now? Sessions, events and recordings older than this site's retention settings will be permanently deleted.")) retentionCleanupMutation.mutate(); }}>Run Cleanup</Button>
+                <Button className="mt-5 h-10 w-full rounded-xl bg-primary hover:bg-brand-active text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={async () => { if (await confirmDialog("Run retention cleanup now? Sessions, events and recordings older than this site's retention settings will be permanently deleted.")) retentionCleanupMutation.mutate(); }}>Run Cleanup</Button>
               </div>
             </section>
           </TabsContent>

@@ -464,7 +464,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                       <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
                         Emergency Contact
                       </h3>
-                      <div className="bg-destructive rounded-md p-4 border border-destructive">
+                      <div className="bg-destructive/10 rounded-md p-4 border border-destructive">
                         <div className="flex items-center gap-2 mb-2">
                           <Shield className="w-4 h-4 text-destructive" />
                           <span className="font-medium text-foreground">

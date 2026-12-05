@@ -80,6 +80,7 @@ import TplIcon from "@/components/planora/tpl/Icon";
 import { Avatar as TAvatar, Card, Chip, Menu, PageHead, Progress as TProgress, SearchInput, Select as TSelect } from "@/components/planora/tpl/ui";
 import { hueOf } from "@/components/planora/tpl/format";
 import { KpiRow, TplLoading, TplPage } from "./Leads/tpl-kit";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ============================================
 // TYPES
@@ -954,7 +955,7 @@ const KanbanPage: React.FC = () => {
       });
       return;
     }
-    if (!window.confirm("Delete this task? This cannot be undone.")) return;
+    if (!await confirmDialog("Delete this task? This cannot be undone.")) return;
 
     try {
       await deleteKanbanTask(taskId);

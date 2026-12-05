@@ -33,6 +33,7 @@ import {
 import { getProjects, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { getTasks, type TaskEntity } from "@/features/tasks/services/tasks-service";
 import { canPerformAction } from "@/lib/access-control";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 const PROJECT_COLORS = ["hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--info))", "hsl(var(--warning))", "hsl(var(--success))", "hsl(var(--info))"];
 const UNASSIGNED_PROJECT_ID = "unassigned";
@@ -113,7 +114,7 @@ export function TimeEntriesCalendar({ entries, onEdit, canEdit }: { entries: Tim
           const date = new Date(year, month, day);
           const dayEntries = entriesByDay[localDateKey(date)] || [];
           const seconds = dayEntries.reduce((total, entry) => total + entry.duration, 0);
-          return <button key={day} type="button" onClick={() => setSelectedDay(day)} aria-label={date.toLocaleDateString("en-CA", { dateStyle: "full" })} aria-pressed={selectedDay === day} className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-md border p-1 text-sm sm:min-h-20 ${selectedDay === day ? "border-primary bg-info" : "border-border hover:bg-background"}`}>
+          return <button key={day} type="button" onClick={() => setSelectedDay(day)} aria-label={date.toLocaleDateString("en-CA", { dateStyle: "full" })} aria-pressed={selectedDay === day} className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-md border p-1 text-sm sm:min-h-20 ${selectedDay === day ? "border-primary bg-info/10" : "border-border hover:bg-background"}`}>
             <span className="font-semibold">{day}</span>
             {dayEntries.length > 0 && <span className="text-[10px] text-muted-foreground sm:text-xs">{dayEntries.length} {dayEntries.length === 1 ? "entry" : "entries"}</span>}
             {seconds > 0 && <span className="hidden text-xs text-primary sm:block">{Math.round(seconds / 60)}m</span>}
@@ -339,7 +340,7 @@ export default function TimeTrackingPage() {
   };
 
   const handleDeleteEntry = async (entryId: string) => {
-    if (!window.confirm("Delete this time entry? This cannot be undone.")) return;
+    if (!await confirmDialog("Delete this time entry? This cannot be undone.")) return;
     try {
       await deleteTimeEntry(entryId);
       setApiEntries((entries) => entries.filter((entry) => entry.id !== entryId));

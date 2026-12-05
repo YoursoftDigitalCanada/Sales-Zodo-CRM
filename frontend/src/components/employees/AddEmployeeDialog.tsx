@@ -727,7 +727,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
               </TabsContent>
 
               <TabsContent value="emergency" className="space-y-4 mt-4">
-                <div className="bg-warning border border-warning rounded-md p-4 mb-4">
+                <div className="bg-warning/10 border border-warning rounded-md p-4 mb-4">
                   <p className="text-sm text-warning">
                     Emergency contact information is important for workplace safety.
                     Please provide accurate details.
@@ -782,7 +782,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
               {!editingEmployee ? (
                 <TabsContent value="portal" className="space-y-4 mt-4">
-                  <div className="bg-info border border-info rounded-md p-4 mb-4">
+                  <div className="bg-info/10 border border-info rounded-md p-4 mb-4">
                     <div className="flex items-center gap-2 mb-1">
                       <Globe className="w-4 h-4 text-info" />
                       <p className="text-sm font-semibold text-info">CRM Access</p>
@@ -819,7 +819,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     )}
                   />
 
-                  <div className="bg-info border border-info rounded-md p-4">
+                  <div className="bg-info/10 border border-info rounded-md p-4">
                     <p className="text-xs text-info">
                       The invitation link lets the employee choose a private password. Access remains limited by the role and permissions configured for this tenant.
                     </p>

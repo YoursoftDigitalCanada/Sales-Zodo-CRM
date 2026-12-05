@@ -1138,7 +1138,7 @@ const CreateBookingWizard = ({
                   {/* Date & Time */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-info flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-md bg-info/10 flex items-center justify-center">
                         <CalendarDays size={14} className="text-primary" />
                       </div>
                       <span className="text-sm text-muted-foreground">Date & Time</span>
@@ -1162,7 +1162,7 @@ const CreateBookingWizard = ({
                   {/* Meeting Type */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-success flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-md bg-success/10 flex items-center justify-center">
                         {isOnline ? <Video size={14} className="text-success" /> : <MapPin size={14} className="text-success" />}
                       </div>
                       <span className="text-sm text-muted-foreground">Location</span>
@@ -2273,7 +2273,7 @@ const BookingsPage = () => {
         <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
-              <div className="w-12 h-12 rounded-full bg-destructive flex items-center justify-center mx-auto mb-4">
+              <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
                 <XCircle size={24} className="text-destructive" />
               </div>
               <AlertDialogTitle className="text-center text-foreground">

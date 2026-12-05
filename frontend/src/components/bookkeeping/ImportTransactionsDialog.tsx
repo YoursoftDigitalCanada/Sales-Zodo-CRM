@@ -408,7 +408,7 @@ export function ImportTransactionsDialog({
                   {previewData.transactions.map((tx: any, i: number) => (
                     <div key={i} className="flex justify-between items-center py-2 border-b border-subtle last:border-0">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${tx.type === "EXPENSE" ? "bg-destructive text-destructive" : "bg-success text-success"}`}>{tx.type}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${tx.type === "EXPENSE" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}>{tx.type}</span>
                         <span className="text-muted-foreground w-20 flex-shrink-0">{tx.transactionDate.slice(0, 10)}</span>
                         <span className="text-foreground truncate">{tx.description}</span>
                       </div>
@@ -422,7 +422,7 @@ export function ImportTransactionsDialog({
             )}
 
             {previewData.duplicates.length > 0 && (
-              <div className="bg-warning rounded-xl p-4 border border-warning">
+              <div className="bg-warning/10 rounded-xl p-4 border border-warning">
                 <div className="flex items-start">
                   <AlertTriangle className="h-5 w-5 text-warning mt-0.5 mr-3 flex-shrink-0" />
                   <div>
@@ -467,7 +467,7 @@ export function ImportTransactionsDialog({
 
         {step === "SUCCESS" && importResult && (
           <div className="flex flex-col items-center justify-center p-6">
-            <div className="h-16 w-16 bg-success rounded-full flex items-center justify-center mb-4">
+            <div className="h-16 w-16 bg-success/10 rounded-full flex items-center justify-center mb-4">
               <CheckCircle className="h-8 w-8 text-success" />
             </div>
             <h3 className="text-xl font-semibold text-foreground mb-4">Import Successful</h3>

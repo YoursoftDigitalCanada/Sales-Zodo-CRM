@@ -41,6 +41,7 @@ import {
   normalizeEmailAddress,
   normalizeWhitespace,
 } from '@contracts/contact';
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 interface FilterState {
   departments: string[];
@@ -834,7 +835,7 @@ const AllEmployeesPage: React.FC = () => {
       return;
     }
 
-    if (!window.confirm(
+    if (!await confirmDialog(
       `Invite ${validInvites.length} employee${validInvites.length !== 1 ? 's' : ''} to the CRM? Each will receive a set-password invitation email.`
       + (skipped ? ` ${skipped} row${skipped !== 1 ? 's' : ''} without a name or email will be skipped.` : ''),
     )) {

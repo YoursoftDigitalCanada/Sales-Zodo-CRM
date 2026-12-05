@@ -1728,7 +1728,7 @@ export default function ChatPage() {
               </button>
               <button
                 type="button"
-                className="btn soft danger-txt"
+                className="btn danger"
                 onClick={() => {
                   const id = confirmDelete.id;
                   setConfirmDelete(null);

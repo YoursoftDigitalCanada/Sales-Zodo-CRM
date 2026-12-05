@@ -286,7 +286,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
             </div>
 
             {isCheckedIn && (
-              <div className="rounded-md border border-success bg-success px-4 py-3">
+              <div className="rounded-md border border-success bg-success/10 px-4 py-3">
                 <div className="flex items-center gap-2 text-success">
                   <ShieldCheck className="h-4 w-4" />
                   <p className="text-sm font-medium">

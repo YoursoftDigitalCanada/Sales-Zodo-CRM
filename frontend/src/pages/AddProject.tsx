@@ -153,7 +153,7 @@ const statusOptions = [
 
 const priorityOptions = [
   { value: "LOW", label: "Low", color: "bg-subtle text-muted-foreground border-border" },
-  { value: "NORMAL", label: "Normal", color: "bg-info text-primary border-info" },
+  { value: "NORMAL", label: "Normal", color: "bg-info/10 text-primary border-info" },
   { value: "HIGH", label: "High", color: "bg-warning/10 text-warning border-warning/30" },
   { value: "URGENT", label: "Urgent", color: "bg-destructive/10 text-destructive border-destructive/30" },
   { value: "EMERGENCY", label: "Emergency", color: "bg-destructive/10 text-destructive border-destructive/30" },

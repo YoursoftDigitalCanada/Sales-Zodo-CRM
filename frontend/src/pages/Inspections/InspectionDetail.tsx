@@ -61,7 +61,7 @@ const RadioGroup = ({
             <label
                 key={opt.value}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-all border ${value === opt.value
-                    ? "border-info bg-info text-info"
+                    ? "border-info bg-info/10 text-info"
                     : "border-border bg-card text-body-text hover:border-border"
                     }`}
             >
@@ -1280,7 +1280,7 @@ const InspectionDetail = () => {
                                 <label
                                     key={opt.value}
                                     className={`flex-1 min-w-[140px] px-4 py-3 rounded-xl text-sm font-medium text-center cursor-pointer transition-all border-2 ${recommendation === opt.value
-                                        ? "border-info bg-info text-info"
+                                        ? "border-info bg-info/10 text-info"
                                         : "border-border bg-card text-body-text hover:border-border"
                                         }`}
                                 >

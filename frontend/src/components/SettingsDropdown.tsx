@@ -138,7 +138,7 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
             className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-subtle transition-colors"
             onClick={() => navigate("/profile")}
           >
-            <div className="w-10 h-10 bg-info rounded-md flex items-center justify-center">
+            <div className="w-10 h-10 bg-info/10 rounded-md flex items-center justify-center">
               <User size={18} className="text-info" />
             </div>
             <span className="text-xs text-muted-foreground">Profile</span>
@@ -153,7 +153,7 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
             <span className="text-xs text-muted-foreground">Notifications</span>
           </button>
           <button className="flex flex-col items-center gap-1 p-3 rounded-md hover:bg-subtle transition-colors">
-            <div className="w-10 h-10 bg-warning rounded-md flex items-center justify-center">
+            <div className="w-10 h-10 bg-warning/10 rounded-md flex items-center justify-center">
               <Sun size={18} className="text-warning" />
             </div>
             <span className="text-xs text-muted-foreground">Theme</span>

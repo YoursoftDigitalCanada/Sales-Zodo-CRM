@@ -20,6 +20,7 @@ import {
   type ProjectNoteEntity,
 } from "@/features/projects/services/projects-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 function readError(error: unknown, fallback: string) {
   const candidate = error as { response?: { data?: { message?: string } }; message?: string };
@@ -178,7 +179,7 @@ export default function NotesPage() {
       toast({ title: "Permission required", description: "You cannot delete deal notes.", variant: "destructive" });
       return;
     }
-    if (!window.confirm("Delete this note? This cannot be undone.")) return;
+    if (!await confirmDialog("Delete this note? This cannot be undone.")) return;
     try {
       await deleteProjectNote(projectId, note.id);
       setNotes((records) => records.filter((record) => record.id !== note.id));

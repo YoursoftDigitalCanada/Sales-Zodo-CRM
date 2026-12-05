@@ -41,7 +41,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                 key={opt.value}
                                 className={cn(
                                     "flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all",
-                                    checked ? "bg-success border-success" : "border-border hover:bg-background"
+                                    checked ? "bg-success/10 border-success" : "border-border hover:bg-background"
                                 )}
                             >
                                 <Checkbox

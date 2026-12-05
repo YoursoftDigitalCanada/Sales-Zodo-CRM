@@ -2223,7 +2223,7 @@ export default function DealsPage() {
               </button>
               <button
                 type="button"
-                className="btn soft danger-txt"
+                className="btn danger"
                 disabled={deleteMutation.isPending}
                 onClick={() => {
                   if (deleteConfirm && canDeleteDeals) deleteMutation.mutate(deleteConfirm.map((deal) => String(deal.id)));

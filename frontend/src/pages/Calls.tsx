@@ -16,6 +16,7 @@ import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { getDealById, getDeals } from "@/features/projects/services/projects-service";
 import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 const outcomeTone = (outcome?: string) =>
   outcome === "Connected" || outcome === "Interested" ? "green"
@@ -190,8 +191,8 @@ export default function CallsPage() {
     return () => window.removeEventListener("zodo:calls-create", onCreate);
   });
 
-  const removeCall = (call: any) => {
-    if (!window.confirm("Delete this call log? This cannot be undone.")) return;
+  const removeCall = async (call: any) => {
+    if (!await confirmDialog("Delete this call log? This cannot be undone.")) return;
     deleteMutation.mutate(String(call.id));
   };
 

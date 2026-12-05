@@ -266,7 +266,7 @@ const WorkspaceBookingCard = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg transition-all"
+      className="bg-card rounded-card border border-border overflow-hidden hover:border-primary hover:shadow-lg transition-all"
     >
       {/* Header with gradient */}
       <div className="relative h-24 bg-subtle p-5">
@@ -418,7 +418,7 @@ const UserBookingCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="bg-card rounded-card border border-border p-5 hover:border-primary/30 hover:shadow-lg transition-all group"
+      className="bg-card rounded-card border border-border p-5 hover:border-primary hover:shadow-lg transition-all group"
     >
       <div className="flex items-start gap-4">
         {/* Avatar */}
@@ -822,7 +822,7 @@ const ShareDialog = ({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={option.action}
-                  className="flex flex-col items-center gap-2 p-4 rounded-md border border-border hover:border-primary/30 hover:bg-primary/5 transition-all"
+                  className="flex flex-col items-center gap-2 p-4 rounded-md border border-border hover:border-primary hover:bg-primary/5 transition-all"
                 >
                   <option.icon size={20} className="text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">{option.name}</span>
@@ -1357,8 +1357,8 @@ const BookingPagesPage = () => {
                         <span className={cn(
                           "px-2 py-0.5 rounded-full text-[10px] font-semibold",
                           booking.status === "confirmed"
-                            ? "bg-success text-success"
-                            : "bg-warning text-warning"
+                            ? "bg-success/10 text-success"
+                            : "bg-warning/10 text-warning"
                         )}>
                           {booking.status}
                         </span>

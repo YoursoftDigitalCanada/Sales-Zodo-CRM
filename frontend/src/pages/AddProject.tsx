@@ -154,9 +154,9 @@ const statusOptions = [
 const priorityOptions = [
   { value: "LOW", label: "Low", color: "bg-subtle text-muted-foreground border-border" },
   { value: "NORMAL", label: "Normal", color: "bg-info text-primary border-info" },
-  { value: "HIGH", label: "High", color: "bg-warning text-warning border-warning" },
-  { value: "URGENT", label: "Urgent", color: "bg-destructive text-destructive border-destructive" },
-  { value: "EMERGENCY", label: "Emergency", color: "bg-destructive text-destructive border-destructive" },
+  { value: "HIGH", label: "High", color: "bg-warning/10 text-warning border-warning/30" },
+  { value: "URGENT", label: "Urgent", color: "bg-destructive/10 text-destructive border-destructive/30" },
+  { value: "EMERGENCY", label: "Emergency", color: "bg-destructive/10 text-destructive border-destructive/30" },
 ];
 
 const categoryOptions = [
@@ -230,7 +230,7 @@ const SectionCard = ({
       animate={{ opacity: 1, y: 0 }}
       className={cn(
         "bg-card rounded-card border border-border overflow-hidden",
-        "hover:border-primary/30 hover:shadow-lg  transition-all",
+        "hover:border-primary hover:shadow-lg  transition-all",
         className
       )}
     >
@@ -394,7 +394,7 @@ const MilestoneEditor = ({
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               onClick={() => onRemove(milestone.id)}
-              className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive opacity-0 group-hover:opacity-100 transition-all"
+              className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/15 opacity-0 group-hover:opacity-100 transition-all"
             >
               <X size={16} />
             </motion.button>
@@ -583,7 +583,7 @@ const FileUploadZone = ({
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={() => onRemove(index)}
-                  className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive opacity-0 group-hover:opacity-100 transition-all"
+                  className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/15 opacity-0 group-hover:opacity-100 transition-all"
                 >
                   <X size={16} />
                 </motion.button>

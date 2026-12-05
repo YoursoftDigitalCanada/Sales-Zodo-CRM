@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import {
@@ -83,6 +84,18 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   const [meetingLocation, setMeetingLocation] = useState('');
   const [meetingLink, setMeetingLink] = useState('');
   const [meetingNotes, setMeetingNotes] = useState('');
+  // Escape closes the panel (unless a dialog opened from it is handling the key).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!employee) return null;
 
   const statusConfig = getEmployeeStatusConfig(employee.status);
@@ -203,7 +216,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
     window.open(fileUrl, '_blank', 'noopener,noreferrer');
   };
 
-  return (
+  // Portalled to <body>: the page stage animates with transforms, which would
+  // otherwise trap this fixed panel underneath the page's own cards.
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
@@ -212,7 +227,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-foreground/20 z-40"
+            className="fixed inset-0 z-40 bg-[rgba(16,18,44,0.34)] backdrop-blur-[6px]"
             onClick={onClose}
           />
 
@@ -222,7 +237,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed right-0 top-0 h-full w-full max-w-lg bg-card shadow-card z-50 overflow-hidden"
+            className="fixed bottom-3 right-3 top-3 z-50 w-[calc(100%-24px)] max-w-lg overflow-hidden rounded-[28px] bg-pl-card shadow-[var(--pl-shadow-pop)]"
           >
             <div className="flex flex-col h-full">
               {/* Header */}
@@ -230,13 +245,13 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                 <div 
                   className="h-32"
                   style={{ 
-                    background: `linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--foreground)) 100%)` 
+                    background: 'linear-gradient(135deg, var(--pl-accent) 0%, var(--pl-accent-deep) 100%)' 
                   }}
                 />
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="absolute top-4 right-4 text-foreground hover:bg-white/20"
+                  className="absolute right-4 top-4 rounded-full text-white hover:bg-white/20 hover:text-white"
                   onClick={onClose}
                 >
                   <X className="w-5 h-5" />
@@ -317,12 +332,12 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                         </div>
                         <div className="flex items-center gap-3 text-muted-foreground">
                           <Phone className="w-4 h-4 text-muted-foreground" />
-                          <span>{employee.phone}</span>
+                          <span>{employee.phone || 'No phone on file'}</span>
                         </div>
                         <div className="flex items-center gap-3 text-muted-foreground">
                           <MapPin className="w-4 h-4 text-muted-foreground" />
                           <span>
-                            {employee.address.city}, {employee.address.state}
+                            {[employee.address.city, employee.address.state].filter(Boolean).join(', ') || 'No location on file'}
                           </span>
                         </div>
                       </div>
@@ -757,6 +772,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
           ) : null}
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };

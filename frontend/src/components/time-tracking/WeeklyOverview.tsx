@@ -22,14 +22,14 @@ export function WeeklyOverview({ data, targetHours = 8 }: WeeklyOverviewProps) {
       animate={{ opacity: 1, y: 0 }}
       className="bg-card rounded-card border border-border p-6"
     >
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">Weekly Overview</h3>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h3 className="whitespace-nowrap text-lg font-semibold text-foreground">Weekly Overview</h3>
           <p className="text-sm text-muted-foreground">
             {totalHours.toFixed(1)}h total • {totalBillable.toFixed(1)}h billable
           </p>
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-4 whitespace-nowrap text-sm">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded-full bg-primary" />
             <span className="text-muted-foreground">Billable</span>

@@ -268,7 +268,7 @@ export function Step6Review({
             </div>
           </div>
 
-          <div className="mt-4 rounded-md border border-success bg-success p-3 text-sm text-success">
+          <div className="mt-4 rounded-md border border-success/30 bg-success/10 p-3 text-sm text-success">
             <span className="inline-flex items-center gap-1 font-medium">
               <CheckCircle2 className="h-4 w-4" />
               Ready to Create
@@ -278,9 +278,9 @@ export function Step6Review({
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {values.isInsuranceJob || values.projectType === "INSURANCE_CLAIM" ? (
-                <Badge className="bg-primary text-primary">Insurance Workflow Enabled</Badge>
+                <Badge className="bg-primary/10 text-primary">Insurance Workflow Enabled</Badge>
               ) : null}
-              {values.permitRequired ? <Badge className="bg-warning text-warning">Permit Required</Badge> : null}
+              {values.permitRequired ? <Badge className="bg-warning/10 text-warning">Permit Required</Badge> : null}
               {values.assignCrewLater ? <Badge className="bg-sunken text-body-text">Crew Assignment Pending</Badge> : null}
             </div>
           </div>

@@ -572,7 +572,7 @@ const ConvertLeadDialog = ({ open, onClose, lead, onSuccess }: ConvertDialogProp
                     </div>
 
                     {error && (
-                        <div className="p-3 rounded-lg bg-destructive border border-destructive text-sm text-destructive">{error}</div>
+                        <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-sm text-destructive">{error}</div>
                     )}
                 </div>
 

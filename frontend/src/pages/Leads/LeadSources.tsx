@@ -290,7 +290,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary hover:shadow-lg transition-all overflow-hidden group"
     >
 
       <div className="relative flex items-start justify-between">
@@ -362,7 +362,7 @@ const SourceCard = ({
       className={cn(
         "relative bg-card rounded-md border overflow-hidden transition-all group cursor-pointer",
         source.isActive
-          ? "border-border hover:border-primary/30 hover:shadow-lg "
+          ? "border-border hover:border-primary hover:shadow-lg "
           : "border-border opacity-60"
       )}
       onClick={onView}
@@ -373,7 +373,7 @@ const SourceCard = ({
           className={cn(
             "px-2 py-1 rounded-md text-xs font-medium",
             source.isActive
-              ? "bg-success text-success"
+              ? "bg-success/10 text-success"
               : "bg-subtle text-muted-foreground"
           )}
         >

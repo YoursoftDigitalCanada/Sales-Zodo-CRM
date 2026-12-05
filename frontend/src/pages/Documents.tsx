@@ -657,7 +657,7 @@ export default function DocumentsPage() {
         <DialogContent className="sm:max-w-xl">
           <DialogHeader><DialogTitle>Upload Document</DialogTitle><DialogDescription>Upload into the existing CRM file storage and add business metadata.</DialogDescription></DialogHeader>
           <div className="space-y-4">
-            {uploadForm.linkedEntityType && uploadForm.linkedEntityId ? <p className="rounded-md border border-info bg-info px-3 py-2 text-sm text-info">Link to {uploadForm.linkedEntityType}: {uploadForm.linkedEntityId}</p> : null}
+            {uploadForm.linkedEntityType && uploadForm.linkedEntityId ? <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info">Link to {uploadForm.linkedEntityType}: {uploadForm.linkedEntityId}</p> : null}
             <Input
               type="file"
               onChange={(event) => {

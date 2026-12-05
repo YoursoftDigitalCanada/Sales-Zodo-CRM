@@ -848,7 +848,7 @@ const SupportPage = () => {
                           <p className="text-xs font-medium text-foreground truncate">{file.name}</p>
                           <p className="text-[10px] text-muted-foreground">{sizeStr}</p>
                         </div>
-                        <button onClick={() => setSelectedFiles(prev => prev.filter((_, i) => i !== idx))} className="p-1 rounded hover:bg-destructive text-muted-foreground hover:text-destructive transition-colors"><X size={14} /></button>
+                        <button onClick={() => setSelectedFiles(prev => prev.filter((_, i) => i !== idx))} className="p-1 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-colors"><X size={14} /></button>
                       </div>
                     );
                   })}
@@ -950,7 +950,7 @@ const SupportPage = () => {
                                 toast({ title: "Unable to open attachment", description: "Please try again.", variant: "destructive" });
                               }
                             }}
-                            className="flex items-center gap-3 rounded-card border border-border bg-subtle p-3 hover:border-primary/30 hover:bg-card transition-colors"
+                            className="flex items-center gap-3 rounded-card border border-border bg-subtle p-3 hover:border-primary hover:bg-card transition-colors"
                           >
                             <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
                               <Paperclip size={16} className="text-primary" />
@@ -1014,7 +1014,7 @@ const SupportPage = () => {
                       ) : null}
                       <div className="flex justify-between gap-3">
                         {canDeleteTickets ? (
-                          <Button variant="outline" onClick={() => { setDeleteId(currentTicket.id); setIsDetailOpen(false); }} className="rounded-md text-destructive border-destructive hover:bg-destructive" size="sm">
+                          <Button variant="outline" onClick={() => { setDeleteId(currentTicket.id); setIsDetailOpen(false); }} className="rounded-md text-destructive border-destructive/30 hover:bg-destructive/15" size="sm">
                             <Trash2 size={14} className="mr-1" />Delete
                           </Button>
                         ) : <div />}

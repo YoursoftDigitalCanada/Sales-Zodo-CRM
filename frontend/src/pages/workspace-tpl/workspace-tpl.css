@@ -621,3 +621,10 @@
 .pl-tpl .wtp-tabs-seg .wtp-tab-trigger:disabled { opacity: 0.45; }
 .pl-tpl .wtp-trend { margin-left: 8px; vertical-align: middle; font-size: 11px; }
 .pl-tpl .wtp-users-bar { justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0; }
+
+/* An icon leading a muted line stays on the line's first row. */
+.pl-tpl .wtp-muted > svg:first-child {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 4px;
+}

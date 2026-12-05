@@ -995,7 +995,7 @@ const GroupDetailsDialog = ({
                     </span>
                   )}
                   {group.isAutomatic && (
-                    <span className="px-2 py-0.5 bg-warning text-warning text-xs font-medium rounded flex items-center gap-1">
+                    <span className="px-2 py-0.5 bg-warning/10 text-warning text-xs font-medium rounded flex items-center gap-1">
                       <Zap size={10} /> Auto
                     </span>
                   )}
@@ -1109,9 +1109,9 @@ const GroupDetailsDialog = ({
                         <span
                           className={cn(
                             "px-2 py-1 rounded-full text-xs font-medium capitalize",
-                            member.status === "active" && "bg-success text-success",
+                            member.status === "active" && "bg-success/10 text-success",
                             member.status === "inactive" && "bg-subtle text-muted-foreground",
-                            member.status === "pending" && "bg-warning text-warning"
+                            member.status === "pending" && "bg-warning/10 text-warning"
                           )}
                         >
                           {member.status}

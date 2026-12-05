@@ -278,7 +278,7 @@ function getStatusColor(status: UserStatus) {
 function PresenceBadge({ user }: { user: UserRecord }) {
   return <span className={cn(
     "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium",
-    user.isOnline ? "bg-success text-success" : "bg-sunken text-body-text",
+    user.isOnline ? "bg-success/10 text-success" : "bg-sunken text-body-text",
   )}>
     <span className={cn("h-1.5 w-1.5 rounded-full", user.isOnline ? "bg-success" : "bg-muted-foreground")} />
     {user.isOnline ? "Online" : "Offline"}

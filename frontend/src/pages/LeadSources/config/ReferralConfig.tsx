@@ -90,7 +90,7 @@ const ReferralConfig = ({ formData, setFormData }: SourceConfigProps) => {
                                         className={cn(
                                             "flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer text-sm transition-all",
                                             cfg.reward_type === opt.value
-                                                ? "bg-warning border-warning text-warning"
+                                                ? "bg-warning/10 border-warning/30 text-warning"
                                                 : "border-border hover:bg-background"
                                         )}
                                     >

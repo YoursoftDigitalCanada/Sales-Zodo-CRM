@@ -117,13 +117,13 @@ const TradeShowConfig = ({ formData, setFormData }: SourceConfigProps) => {
                 </div>
 
                 {cfg.collection_method === "qr_code" && (
-                    <div className="mt-3 p-3 bg-info rounded-xl text-xs text-info space-y-1">
+                    <div className="mt-3 p-3 bg-info/10 rounded-xl text-xs text-info space-y-1">
                         <p className="font-medium">A QR code and form URL will be generated after creation.</p>
                         <p>You'll be able to download the QR code and share the form link.</p>
                     </div>
                 )}
                 {cfg.collection_method === "badge_scanner" && (
-                    <div className="mt-3 p-3 bg-info rounded-xl text-xs text-info space-y-1">
+                    <div className="mt-3 p-3 bg-info/10 rounded-xl text-xs text-info space-y-1">
                         <p className="font-medium">After the event, import your badge scan CSV file.</p>
                         <p>Go to Import → Upload CSV to add leads in bulk.</p>
                     </div>

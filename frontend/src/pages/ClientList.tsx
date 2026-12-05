@@ -1328,12 +1328,6 @@ const ClientListPage = () => {
           </Card>
         </div>
 
-        <p className="lp-muted" style={{ textAlign: "center" }}>
-          © {new Date().getFullYear()} Yoursoft Digital · All rights reserved ·{" "}
-          <a href="/privacy-policy" className="lp-link">Privacy</a> ·{" "}
-          <a href="/terms-of-service" className="lp-link">Terms</a> ·{" "}
-          <a href="/help" className="lp-link">Support</a>
-        </p>
         {isMobile ? (
           <>
             {canCreateClients ? (

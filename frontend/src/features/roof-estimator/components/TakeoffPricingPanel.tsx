@@ -72,10 +72,10 @@ interface TakeoffPanelProps {
 // ── Constants ────────────────────────────────────────────────────────────
 
 const MATERIAL_TYPES = [
-    { value: "asphalt", label: "Asphalt Shingles", icon: "🏠", color: "bg-warning text-warning" },
+    { value: "asphalt", label: "Asphalt Shingles", icon: "🏠", color: "bg-warning/10 text-warning" },
     { value: "metal", label: "Standing Seam Metal", icon: "🔩", color: "bg-subtle text-body-text" },
-    { value: "tile", label: "Concrete / Clay Tile", icon: "🧱", color: "bg-warning text-warning" },
-    { value: "tpo", label: "TPO Membrane (Flat)", icon: "📋", color: "bg-info text-info" },
+    { value: "tile", label: "Concrete / Clay Tile", icon: "🧱", color: "bg-warning/10 text-warning" },
+    { value: "tpo", label: "TPO Membrane (Flat)", icon: "📋", color: "bg-info/10 text-info" },
 ];
 
 const PITCH_OPTIONS = [
@@ -705,7 +705,7 @@ const TakeoffPricingPanel: React.FC<TakeoffPanelProps> = ({ estimate, onUpdate }
                                                 <div className="flex items-center gap-2">
                                                     <h4 className="text-sm font-bold text-foreground">{s.scenarioName}</h4>
                                                     {isLowest && (
-                                                        <Badge className="bg-success text-success text-[10px]">Best Value</Badge>
+                                                        <Badge className="bg-success/10 text-success text-[10px]">Best Value</Badge>
                                                     )}
                                                 </div>
                                                 <span className="text-lg font-bold text-primary">{fmtCurrency(s.totalPrice)}</span>

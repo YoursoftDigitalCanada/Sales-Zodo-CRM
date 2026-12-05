@@ -763,7 +763,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                           <button
                             type="button"
                             onClick={() => removeItem(idx)}
-                            className="rounded p-1 text-muted-foreground hover:bg-destructive hover:text-destructive"
+                            className="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                           >
                             <X size={14} />
                           </button>
@@ -833,7 +833,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                           <td className="px-3 py-2 text-right font-medium text-foreground whitespace-nowrap tabular-nums">{formatCurrency(item.amount)}</td>
                           <td className="px-2 py-2">
                             {formData.items.length > 1 && (
-                              <button type="button" onClick={() => removeItem(idx)} className="p-1 rounded hover:bg-destructive text-muted-foreground hover:text-destructive"><X size={14} /></button>
+                              <button type="button" onClick={() => removeItem(idx)} className="p-1 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive"><X size={14} /></button>
                             )}
                           </td>
                         </tr>
@@ -927,7 +927,7 @@ const QuoteDetailDialog = ({
                 <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold", statusConfig.bg, statusConfig.text)}>
                   <StatusIcon size={12} />{quote.status.charAt(0).toUpperCase() + quote.status.slice(1)}
                 </span>
-                {quote.priority === "high" && <span className="px-2 py-0.5 bg-destructive text-destructive rounded-full text-xs font-semibold">High Priority</span>}
+                {quote.priority === "high" && <span className="px-2 py-0.5 bg-destructive/10 text-destructive rounded-full text-xs font-semibold">High Priority</span>}
               </div>
               {quote.title && quote.title !== quote.quoteNumber && <p className="text-sm text-muted-foreground">{quote.title}</p>}
             </div>
@@ -1010,7 +1010,7 @@ const QuoteDetailDialog = ({
         </div>
         <DialogFooter className="p-6 pt-0 gap-2 border-t border-border flex-wrap">
           {permissions.delete && (
-            <Button variant="outline" onClick={onDelete} className="rounded-md text-destructive border-destructive hover:bg-destructive">
+            <Button variant="outline" onClick={onDelete} className="rounded-md text-destructive border-destructive/30 hover:bg-destructive/15">
               <Trash2 size={16} className="mr-2" />Delete
             </Button>
           )}

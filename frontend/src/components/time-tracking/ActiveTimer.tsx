@@ -91,10 +91,9 @@ export function ActiveTimer({
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "bg-card rounded-md border-2 p-6 transition-all",
-        timerState.isRunning
-          ? "border-primary "
-          : "border-border"
+        // Sits inside a template card: no second frame; a soft accent wash while running.
+        "rounded-[var(--pl-rz-tile)] transition-colors",
+        timerState.isRunning && "bg-pl-accent-soft p-[calc(14px*var(--pl-z))]"
       )}
     >
       <div className="flex flex-col lg:flex-row lg:items-center gap-4">
@@ -106,7 +105,7 @@ export function ActiveTimer({
             value={timerState.description}
             onChange={(e) => onUpdateTimer({ description: e.target.value })}
             disabled={timerState.isRunning}
-            className="text-lg border-0 shadow-none focus-visible:ring-0 px-0 placeholder:text-muted-foreground"
+            className="text-[length:var(--pl-fs-md)] placeholder:text-pl-muted"
           />
         </div>
 
@@ -182,7 +181,7 @@ export function ActiveTimer({
         )}
 
         {/* Billable Toggle */}
-        <div className="flex items-center gap-2 rounded-md bg-background px-3 py-2">
+        <div className="flex h-[var(--pl-h-field)] items-center gap-2 rounded-[var(--pl-rz-btn)] bg-pl-soft px-3">
           <DollarSign
             size={16}
             className={timerState.isBillable ? "text-primary" : "text-muted-foreground"}

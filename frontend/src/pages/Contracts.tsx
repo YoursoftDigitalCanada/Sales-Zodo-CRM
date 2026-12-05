@@ -545,7 +545,7 @@ function ContractDetailDialog({
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => onDownload(contract)}><Download className="mr-2 h-4 w-4" />{contract.signedFileId ? "Download signed PDF" : contract.status === "CANCELLED" && contract.customerSignedAt ? "Download customer-signed PDF" : "Download PDF"}</Button>
           {contract.signedFileId ? <span className="flex min-h-9 items-center text-sm text-muted-foreground">Signed copy saved to Documents</span> : canUpdate && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onAction("Contract saved to Documents", () => saveContractDocument(contract.id, "sent"))}><Save className="mr-2 h-4 w-4" />Save to Documents</Button>}
           {canCreateInvoice && contract.kind !== "CONTRACTOR" && contract.showValue !== false && <Button className="w-full sm:w-auto" variant="outline" onClick={() => onCreateInvoice(contract)}><FileText className="mr-2 h-4 w-4" />Create Invoice</Button>}
-          {canDelete && contract.status === "DRAFT" && <Button variant="outline" className="w-full border-destructive text-destructive hover:bg-destructive hover:text-destructive sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
+          {canDelete && contract.status === "DRAFT" && <Button variant="outline" className="w-full border-destructive/30 text-destructive hover:bg-destructive/15 hover:text-destructive sm:w-auto" onClick={() => onDelete(contract)}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
           {canDelete && contract.status !== "DRAFT" && <span className="flex min-h-9 items-center text-sm text-muted-foreground">Sent and signed contracts are retained</span>}
         </DialogFooter>
       </DialogContent>
@@ -1351,7 +1351,7 @@ export default function ContractsPage() {
                                   {canCreateInvoice && contract.kind !== "CONTRACTOR" && contract.showValue !== false && <DropdownMenuItem onClick={() => createInvoice(contract)} className="rounded-md">
                                     <FileText size={14} className="mr-2" /> Create Invoice
                                   </DropdownMenuItem>}
-                                  {canDelete && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-destructive focus:text-destructive focus:bg-destructive">
+                                  {canDelete && contract.status === "DRAFT" && <DropdownMenuItem onClick={() => setContractToDelete(contract)} className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10">
                                     <Trash2 size={14} className="mr-2" /> Delete Contract
                                   </DropdownMenuItem>}
                                 </DropdownMenuContent>

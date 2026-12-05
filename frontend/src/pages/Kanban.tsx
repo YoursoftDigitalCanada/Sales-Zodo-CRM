@@ -76,7 +76,6 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
 import { formatKanbanAssignee } from "./kanban-assignee";
-import { getStoredTenant } from "@/features/auth/lib/auth-storage";
 import TplIcon from "@/components/planora/tpl/Icon";
 import { Avatar as TAvatar, Card, Chip, Menu, PageHead, Progress as TProgress, SearchInput, Select as TSelect } from "@/components/planora/tpl/ui";
 import { hueOf } from "@/components/planora/tpl/format";
@@ -1197,12 +1196,6 @@ const KanbanPage: React.FC = () => {
           ))}
         </div>
 
-        <p className="lp-muted" style={{ textAlign: "center" }}>
-          © {new Date().getFullYear()} {getStoredTenant()?.name?.trim() || "Zodo"} · All rights reserved ·{" "}
-          <a href="/privacy-policy" className="lp-link">Privacy</a> ·{" "}
-          <a href="/terms-of-service" className="lp-link">Terms</a> ·{" "}
-          <a href="/help" className="lp-link">Support</a>
-        </p>
 
       {isMobile && canCreateTasks && (
         <MobileCreateFab

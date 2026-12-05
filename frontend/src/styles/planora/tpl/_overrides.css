@@ -39,3 +39,15 @@
 /* Template class names that Tailwind also generates as utilities: `.ring`
    (a 3px focus ring) would draw a blue square around every progress ring. */
 .pl-tpl .ring { box-shadow: none; --tw-ring-shadow: 0 0 #0000; }
+
+/* More template class names that the CRM's global CSS also defines:
+   - `.outline` is Tailwind's outline-style utility, which drew a dark 3px
+     border on every outline button (keyboard focus keeps its outline);
+   - `.chip` is an older global pill with a 1px border and tight line-height. */
+.pl-tpl .outline:not(:focus-visible) { outline-style: none; }
+.pl-tpl .chip { border: 0; line-height: inherit; }
+
+/* text-valued stat strips (employee cards): 2×2, values truncate instead of overlapping */
+.pl-tpl .co-stats.co-stats-2{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
+.pl-tpl .co-stats dd{overflow:hidden;text-overflow:ellipsis}
+.pl-tpl .co-stats.co-stats-3{grid-template-columns:repeat(3,minmax(0,1fr))}

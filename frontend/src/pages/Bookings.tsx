@@ -422,7 +422,7 @@ const BookingRow = ({
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onMarkComplete}
-                className="p-2 rounded-md hover:bg-success text-success transition-colors"
+                className="p-2 rounded-md hover:bg-success/15 text-success transition-colors"
                 title="Mark Complete"
               >
                 <CheckCircle2 size={16} />
@@ -472,7 +472,7 @@ const BookingRow = ({
               <DropdownMenuSeparator />
               {booking.status !== "Cancelled" && (
                 <DropdownMenuItem
-                  className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
+                  className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10"
                   onClick={onCancel}
                 >
                   <XCircle size={14} className="mr-2" />
@@ -518,7 +518,7 @@ const BookingCard = ({
       whileHover={{ y: -4 }}
       className={cn(
         "bg-card rounded-card border border-border overflow-hidden cursor-pointer group",
-        "hover:border-primary/30 hover:shadow-lg  transition-all",
+        "hover:border-primary hover:shadow-lg  transition-all",
         isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
@@ -922,7 +922,7 @@ const CreateBookingWizard = ({
                           )}
                         </div>
                         {provider.available && (
-                          <span className="px-2 py-0.5 rounded-full bg-success text-success text-xs font-medium">
+                          <span className="px-2 py-0.5 rounded-full bg-success/10 text-success text-xs font-medium">
                             Available
                           </span>
                         )}
@@ -1791,7 +1791,7 @@ const BookingsPage = () => {
                             size="sm"
                             variant="outline"
                             onClick={handleBulkCancel}
-                            className="h-9 rounded-md border-destructive text-destructive hover:bg-destructive"
+                            className="h-9 rounded-md border-destructive/30 text-destructive hover:bg-destructive/15"
                           >
                             <XCircle size={14} className="mr-1" />
                             Cancel

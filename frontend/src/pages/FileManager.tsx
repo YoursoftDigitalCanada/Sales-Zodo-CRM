@@ -671,7 +671,7 @@ const FolderCard = ({
           "flex items-center gap-4 p-4 rounded-md border transition-all cursor-pointer group",
           isSelected
             ? "bg-primary/5 border-primary"
-            : "bg-card border-border hover:border-primary/30 hover:shadow-lg "
+            : "bg-card border-border hover:border-primary hover:shadow-lg "
         )}
         onClick={inTrash ? undefined : onOpen}
       >
@@ -766,7 +766,7 @@ const FolderCard = ({
         "relative bg-card rounded-md p-5 border transition-all cursor-pointer group",
         isSelected
           ? "border-primary ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg "
+          : "border-border hover:border-primary hover:shadow-lg "
       )}
       onClick={inTrash ? undefined : onOpen}
     >
@@ -927,7 +927,7 @@ const FileCard = ({
           "flex items-center gap-4 p-4 rounded-md border transition-all cursor-pointer group",
           isSelected
             ? "bg-primary/5 border-primary"
-            : "bg-card border-border hover:border-primary/30 hover:shadow-lg "
+            : "bg-card border-border hover:border-primary hover:shadow-lg "
         )}
         onClick={onOpen}
       >
@@ -1037,7 +1037,7 @@ const FileCard = ({
         "relative bg-card rounded-md border overflow-hidden transition-all cursor-pointer group",
         isSelected
           ? "border-primary ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg "
+          : "border-border hover:border-primary hover:shadow-lg "
       )}
       onClick={onOpen}
     >
@@ -2632,7 +2632,7 @@ const FileManagerPage = () => {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 rounded-md text-destructive hover:text-destructive hover:bg-destructive"
+                        className="h-8 rounded-md text-destructive hover:text-destructive hover:bg-destructive/15"
                         onClick={handleBulkDelete}
                       >
                         <Trash2 size={14} className="mr-1" />

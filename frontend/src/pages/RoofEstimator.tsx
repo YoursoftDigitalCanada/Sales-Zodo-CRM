@@ -117,7 +117,7 @@ const getEstimatePartyName = (estimate: RoofEstimate) => {
 function StatusBadge({ status }: { status: string }) {
   const classes =
     status === "completed"
-      ? "bg-success text-success"
+      ? "bg-success/10 text-success"
       : status === "sent"
       ? "bg-primary/10 text-primary"
       : "bg-warning/10 text-warning";
@@ -277,7 +277,7 @@ function EstimateCard({
       whileHover={{ y: -4 }}
       className={cn(
         "bg-card rounded-card border border-border p-5 cursor-pointer group",
-        "hover:border-primary/30 hover:shadow-lg transition-all",
+        "hover:border-primary hover:shadow-lg transition-all",
         isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
@@ -830,7 +830,7 @@ export default function RoofEstimator() {
                       <span className="text-xs text-muted-foreground">{fmtDate(tx.createdAt)}</span>
                       <span className={cn(
                         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize",
-                        tx.type === "credit" ? "bg-success text-success" : "bg-destructive text-destructive"
+                        tx.type === "credit" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                       )}>
                         <span className={cn("h-1.5 w-1.5 rounded-full", tx.type === "credit" ? "bg-success" : "bg-destructive")} />
                         {tx.type}
@@ -863,7 +863,7 @@ export default function RoofEstimator() {
                         <td className="py-3 px-4">
                           <span className={cn(
                             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold capitalize",
-                            tx.type === "credit" ? "bg-success text-success" : "bg-destructive text-destructive"
+                            tx.type === "credit" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                           )}>
                             <span className={cn("w-1.5 h-1.5 rounded-full", tx.type === "credit" ? "bg-success" : "bg-destructive")} />
                             {tx.type}
@@ -943,7 +943,7 @@ export default function RoofEstimator() {
                     "px-4 py-1.5 rounded-md border text-sm font-semibold transition-all",
                     fundAmount === String(amt)
                       ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-card text-muted-foreground border-border hover:border-primary/30"
+                      : "bg-card text-muted-foreground border-border hover:border-primary"
                   )}
                 >
                   ${amt}

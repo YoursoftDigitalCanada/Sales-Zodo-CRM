@@ -1169,7 +1169,7 @@ const StatCard = ({
         "relative bg-card rounded-md p-5 border transition-all overflow-hidden group cursor-pointer",
         isActive
           ? "border-primary  ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg "
+          : "border-border hover:border-primary hover:shadow-lg "
       )}
     >
       <div className="relative flex items-start justify-between">
@@ -2068,7 +2068,7 @@ const ApplicationCard = ({
         "relative bg-card rounded-md border overflow-hidden transition-all group",
         isSelected
           ? "border-primary  ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg "
+          : "border-border hover:border-primary hover:shadow-lg "
       )}
     >
       {/* Selection checkbox */}
@@ -2214,7 +2214,7 @@ const ApplicationCard = ({
             </div>
           )}
           {hasPendingTasks && (
-            <div className="flex items-center gap-1 px-2 py-1 bg-warning text-warning text-xs rounded-md">
+            <div className="flex items-center gap-1 px-2 py-1 bg-warning/10 text-warning text-xs rounded-md">
               <Clock size={12} />
               Tasks pending
             </div>
@@ -2655,7 +2655,7 @@ const KanbanCard = ({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95 }}
       whileHover={{ scale: 1.02 }}
-      className="bg-card rounded-card border border-border p-4 cursor-grab active:cursor-grabbing hover:shadow-lg hover:border-primary/30 transition-all"
+      className="bg-card rounded-card border border-border p-4 cursor-grab active:cursor-grabbing hover:shadow-lg hover:border-primary transition-all"
       onClick={onView}
     >
       <div className="flex items-start justify-between mb-3">
@@ -3302,9 +3302,9 @@ const ApplicationDetailsSheet = ({
                                   skill.level === "expert"
                                     ? "bg-primary/20 text-primary"
                                     : skill.level === "advanced"
-                                      ? "bg-info text-info"
+                                      ? "bg-info/10 text-info"
                                       : skill.level === "intermediate"
-                                        ? "bg-warning text-warning"
+                                        ? "bg-warning/10 text-warning"
                                         : "bg-subtle text-muted-foreground"
                                 )}
                               >
@@ -3637,9 +3637,9 @@ const ApplicationDetailsSheet = ({
                               interview.status === "scheduled" || interview.status === "confirmed"
                                 ? "bg-primary/10 text-primary"
                                 : interview.status === "completed"
-                                  ? "bg-success text-success"
+                                  ? "bg-success/10 text-success"
                                   : interview.status === "cancelled"
-                                    ? "bg-destructive text-destructive"
+                                    ? "bg-destructive/10 text-destructive"
                                     : "bg-subtle text-muted-foreground"
                             )}
                           >
@@ -3688,12 +3688,12 @@ const ApplicationDetailsSheet = ({
                                       className={cn(
                                         "px-2 py-0.5 rounded text-xs font-medium capitalize",
                                         fb.recommendation === "strong_yes"
-                                          ? "bg-success text-success"
+                                          ? "bg-success/10 text-success"
                                           : fb.recommendation === "yes"
                                             ? "bg-primary/10 text-primary"
                                             : fb.recommendation === "neutral"
-                                              ? "bg-warning text-warning"
-                                              : "bg-destructive text-destructive"
+                                              ? "bg-warning/10 text-warning"
+                                              : "bg-destructive/10 text-destructive"
                                       )}
                                     >
                                       {fb.recommendation.replace("_", " ")}
@@ -3797,12 +3797,12 @@ const ApplicationDetailsSheet = ({
                             className={cn(
                               "px-2 py-1 rounded-md text-xs font-medium capitalize",
                               assessment.status === "completed"
-                                ? "bg-success text-success"
+                                ? "bg-success/10 text-success"
                                 : assessment.status === "in_progress"
-                                  ? "bg-info text-info"
+                                  ? "bg-info/10 text-info"
                                   : assessment.status === "pending"
-                                    ? "bg-warning text-warning"
-                                    : "bg-destructive text-destructive"
+                                    ? "bg-warning/10 text-warning"
+                                    : "bg-destructive/10 text-destructive"
                             )}
                           >
                             {assessment.status.replace("_", " ")}
@@ -4088,7 +4088,7 @@ const ApplicationDetailsSheet = ({
                     <Card
                       key={thread.id}
                       className={cn(
-                        "rounded-md border-border cursor-pointer hover:border-primary/30 transition-colors",
+                        "rounded-md border-border cursor-pointer hover:border-primary transition-colors",
                         !thread.isRead && "border-l-4 border-l-primary"
                       )}
                     >
@@ -5288,7 +5288,7 @@ const Applications = () => {
               variant="outline"
               className={cn(
                 "rounded-md gap-2",
-                activeFilterCount > 0 && "border-primary text-primary"
+                activeFilterCount > 0 && "border-primary/30 text-primary"
               )}
               onClick={() => setIsFilterPanelOpen(true)}
             >

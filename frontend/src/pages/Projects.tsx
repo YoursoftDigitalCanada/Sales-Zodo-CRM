@@ -150,7 +150,7 @@ const StatCard = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
+      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary hover:shadow-lg transition-all overflow-hidden group"
     >
 
       <div className="relative flex items-start justify-between">
@@ -284,7 +284,7 @@ const ProjectRow = ({
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
           priorityLabel === "High"
-            ? "bg-destructive text-destructive"
+            ? "bg-destructive/10 text-destructive"
             : priorityLabel === "Medium"
             ? "bg-warning/10 text-warning"
             : "bg-subtle text-muted-foreground"
@@ -375,7 +375,7 @@ const ProjectRow = ({
               {canDelete ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive focus:bg-destructive" onClick={onDelete}>
+                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10" onClick={onDelete}>
                     <Trash2 size={14} className="mr-2" /> Archive
                   </DropdownMenuItem>
                 </>
@@ -432,7 +432,7 @@ const ProjectCard = ({
       whileHover={{ y: -4 }}
       className={cn(
         "bg-card rounded-card border border-border p-5 cursor-pointer group",
-        "hover:border-primary/30 hover:shadow-lg transition-all",
+        "hover:border-primary hover:shadow-lg transition-all",
         isSelected && "border-primary bg-primary/5"
       )}
       onClick={onView}
@@ -519,7 +519,7 @@ const ProjectCard = ({
         <span className={cn(
           "px-2 py-0.5 rounded-full text-[10px] font-medium",
           priorityLabel === "High"
-            ? "bg-destructive text-destructive"
+            ? "bg-destructive/10 text-destructive"
             : priorityLabel === "Medium"
             ? "bg-warning/10 text-warning"
             : "bg-subtle text-muted-foreground"
@@ -1082,7 +1082,7 @@ export default function ProjectsPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="rounded-md text-destructive border-destructive hover:bg-destructive"
+                    className="rounded-md text-destructive border-destructive/30 hover:bg-destructive/15"
                     onClick={() => {
                       // Could add bulk delete
                       setSelectedProjects(new Set());

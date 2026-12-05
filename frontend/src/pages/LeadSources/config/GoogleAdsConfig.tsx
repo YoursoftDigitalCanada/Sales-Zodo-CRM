@@ -46,7 +46,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
                 <div className="flex items-center gap-2">
                   <Chrome size={18} className="text-[#4285F4]" />
                   <span className="font-semibold text-sm text-foreground">Direct API Sync</span>
-                  <span className="text-[10px] px-2 py-0.5 bg-info text-info rounded-full font-medium">
+                  <span className="text-[10px] px-2 py-0.5 bg-info/10 text-info rounded-full font-medium">
                     Advanced
                   </span>
                 </div>
@@ -75,7 +75,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
                 <div className="flex items-center gap-2">
                   <Webhook size={18} className="text-primary" />
                   <span className="font-semibold text-sm text-foreground">Use Webhook URL</span>
-                  <span className="text-[10px] px-2 py-0.5 bg-info text-info rounded-full font-medium">
+                  <span className="text-[10px] px-2 py-0.5 bg-info/10 text-info rounded-full font-medium">
                     Recommended
                   </span>
                 </div>
@@ -136,7 +136,7 @@ const GoogleAdsConfig = ({ formData, setFormData }: SourceConfigProps) => {
             <li>POST the lead payload to the CRM webhook URL with the `X-Webhook-Secret` header.</li>
             <li>Map common fields like `full_name`, `email`, `phone_number`, and `campaign_name`.</li>
           </ol>
-          <p className="text-[10px] text-info bg-info p-2 rounded-lg">
+          <p className="text-[10px] text-info bg-info/10 p-2 rounded-lg">
             Your webhook URL and secret will be available on the source detail page right after creation.
           </p>
         </div>

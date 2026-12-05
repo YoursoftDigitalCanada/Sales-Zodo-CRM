@@ -1104,5 +1104,30 @@
 .pl-dialog > :first-child:has(> .pl-modal-head),
 .pl-dialog > :first-child:has(> * > .pl-modal-head) {
   background-color: var(--pl-card) !important;
+  background-image: none !important;
   border-bottom-width: 0 !important;
+  color: var(--pl-ink) !important;
 }
+/* Head text follows the template (ink title, muted line) even where an old
+   gradient band had made it white; an icon inside the title would repeat the
+   tile, so it is hidden. */
+.pl-dialog .pl-modal-head h2 { color: var(--pl-ink) !important; }
+.pl-dialog .pl-modal-head p { color: var(--pl-muted) !important; }
+.pl-dialog .pl-modal-head p span { color: var(--pl-ink-2) !important; }
+.pl-dialog .pl-modal-ic + div > h2 > svg:first-child { display: none; }
+/* Template .modal-foot: buttons on the right, no divider above them. */
+.pl-dialog .pl-modal-foot { border-top-width: 0 !important; }
+
+/* Buttons that carry the template's `outline` look class also get Tailwind's
+   `.outline` (outline-style: solid) — a dark 3px frame. Keyboard focus keeps
+   its outline. */
+button.outline:not(:focus-visible),
+a.outline:not(:focus-visible) { outline-style: none; }
+
+/* Older "band header + scrolling body" dialogs (p-0) size their body with a
+   hard-coded header height; the template head is taller, which clipped the
+   footer. Lay them out as a column and let the scrolling part absorb it. */
+.pl-dialog.p-0 { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.pl-dialog.p-0 > * { flex-shrink: 0; }
+.pl-dialog.p-0 > [class*="overflow-y-auto"],
+.pl-dialog.p-0 > [class*="overflow-auto"] { flex-shrink: 1; min-height: 0; }

@@ -52,7 +52,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({ employee, onView, on
         <Chip tone={tone} dot>{statusConfig.label}</Chip>
         <Chip tone="muted">{employmentConfig.label}</Chip>
       </div>
-      <dl className="co-stats rv" style={{ '--i': 2 }}>
+      <dl className="co-stats co-stats-2 rv" style={{ '--i': 2 }}>
         <div>
           <dt>Department</dt>
           <dd>{employee.departmentName || '—'}</dd>

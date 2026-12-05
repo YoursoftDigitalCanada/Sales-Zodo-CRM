@@ -5580,7 +5580,7 @@ const AllLeads = () => {
                         {match.leadNumber && <p className="text-xs text-muted-foreground">{match.leadNumber}</p>}
                         <div className="flex flex-wrap gap-1 mt-1">
                           {match.matchedFields?.map((f: string) => (
-                            <span key={f} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-warning text-warning">
+                            <span key={f} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-warning/10 text-warning">
                               {f}
                             </span>
                           ))}

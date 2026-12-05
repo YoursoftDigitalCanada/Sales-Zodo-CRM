@@ -995,7 +995,7 @@ const InspectionDetail = () => {
                                     <p className="text-xs text-muted-foreground mb-1">Inspector</p>
                                     <div className="flex items-center gap-2">
                                         <Avatar className="h-6 w-6">
-                                            <AvatarFallback className="bg-info text-info text-xs font-medium">
+                                            <AvatarFallback className="bg-info/10 text-info text-xs font-medium">
                                                 {getInitials(inspDetails.inspector)}
                                             </AvatarFallback>
                                         </Avatar>
@@ -1183,7 +1183,7 @@ const InspectionDetail = () => {
                             <div className="space-y-3">
                                 <div>
                                     <Label className="text-xs text-muted-foreground mb-1">Decking Condition</Label>
-                                    <Badge className="bg-success text-success hover:bg-success rounded-lg">{decking.condition}</Badge>
+                                    <Badge className="bg-success/10 text-success hover:bg-success/15 rounded-lg">{decking.condition}</Badge>
                                 </div>
                                 <div>
                                     <Label className="text-xs text-muted-foreground mb-1">Soft Spots</Label>

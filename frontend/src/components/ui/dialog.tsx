@@ -107,7 +107,7 @@ const DialogHeader = ({
 DialogHeader.displayName = "DialogHeader";
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col-reverse gap-[calc(10px*var(--pl-z))] pt-[calc(4px*var(--pl-z))] sm:flex-row sm:justify-end", className)} {...props} />
+  <div className={cn("pl-modal-foot flex flex-col-reverse gap-[calc(10px*var(--pl-z))] pt-[calc(4px*var(--pl-z))] sm:flex-row sm:justify-end", className)} {...props} />
 );
 DialogFooter.displayName = "DialogFooter";
 

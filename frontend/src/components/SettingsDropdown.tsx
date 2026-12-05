@@ -208,7 +208,7 @@ export const SettingsDropdown: React.FC<SettingsDropdownProps> = ({
 
         {/* Logout */}
         <DropdownMenuItem
-          className="rounded-md p-3 cursor-pointer text-destructive focus:text-destructive focus:bg-destructive"
+          className="rounded-md p-3 cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10"
           onClick={async () => {
             try { await logoutCurrentSession(); } catch { /* Local session is cleared even if the request fails. */ }
             navigate("/login", { replace: true });

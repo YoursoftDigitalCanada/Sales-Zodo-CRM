@@ -19,7 +19,7 @@ const FieldErrorMessage = React.forwardRef<HTMLDivElement, FieldErrorMessageProp
         ref={ref}
         role="alert"
         className={cn(
-          "mt-1.5 flex items-start gap-2 rounded-md border border-destructive bg-destructive px-2.5 py-2 text-xs font-medium text-destructive",
+          "mt-1.5 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs font-medium text-destructive",
           className,
         )}
         {...props}
@@ -31,7 +31,7 @@ const FieldErrorMessage = React.forwardRef<HTMLDivElement, FieldErrorMessageProp
             type="button"
             aria-label="Dismiss error"
             onClick={onDismiss}
-            className="shrink-0 rounded-sm p-0.5 text-destructive transition-colors hover:bg-destructive hover:text-destructive"
+            className="shrink-0 rounded-sm p-0.5 text-destructive transition-colors hover:bg-destructive/15 hover:text-destructive"
           >
             <X className="h-3.5 w-3.5" />
           </button>

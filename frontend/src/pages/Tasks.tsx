@@ -1293,7 +1293,7 @@ const TaskDetailsDialog = ({
             <Button
               variant="outline"
               onClick={onDelete}
-              className="rounded-md text-destructive border-destructive hover:bg-destructive"
+              className="rounded-md text-destructive border-destructive/30 hover:bg-destructive/15"
             >
               <Trash2 size={16} className="mr-2" />
               Delete

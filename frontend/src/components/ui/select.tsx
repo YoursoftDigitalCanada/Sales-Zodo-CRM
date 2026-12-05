@@ -5,7 +5,22 @@ import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PL_MENU_ITEM, PL_MENU_LABEL, PL_MENU_SEPARATOR, PL_POPOVER_SURFACE, PL_POP_MOTION } from "./planora";
 
-const Select = SelectPrimitive.Root;
+/**
+ * Radix echoes `onValueChange("")` from its hidden native <select> when the
+ * controlled value's item hasn't registered yet (e.g. a disabled or filtered
+ * option), which silently wipes form state. Items can never have the value "",
+ * so that call is never a user choice: drop it.
+ */
+function Select({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  const handleChange = React.useCallback(
+    (value: string) => {
+      if (value === "") return;
+      onValueChange?.(value);
+    },
+    [onValueChange],
+  );
+  return <SelectPrimitive.Root {...props} onValueChange={onValueChange ? handleChange : undefined} />;
+}
 
 const SelectGroup = SelectPrimitive.Group;
 

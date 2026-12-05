@@ -947,11 +947,11 @@ const InspectionEditor = ({
                 </div>
 
                 {lockedLeadId ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         This inspection is locked to the current lead and will be saved into the global inspections module automatically.
                     </div>
                 ) : lockedClientId ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         This inspection is locked to the current client and will be saved into the global inspections module automatically.
                     </div>
                 ) : (
@@ -1079,22 +1079,22 @@ const InspectionEditor = ({
                 ) : null}
 
                 {lockedLeadId && selectedLead ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         {selectedLead.name} {selectedLead.address ? `- ${selectedLead.address}` : ""}
                     </div>
                 ) : null}
                 {lockedClientId && selectedClient ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         {selectedClient.name} {selectedClient.address ? `- ${selectedClient.address}` : ""}
                     </div>
                 ) : null}
                 {!lockedLeadId && sourceType === "lead" && selectedLead ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         {selectedLead.name} {selectedLead.address ? `- ${selectedLead.address}` : ""}
                     </div>
                 ) : null}
                 {!lockedClientId && sourceType === "client" && selectedClient ? (
-                    <div className="rounded-lg border border-info bg-info px-3 py-3 text-sm text-info">
+                    <div className="rounded-lg border border-info/30 bg-info/10 px-3 py-3 text-sm text-info">
                         {selectedClient.name} {selectedClient.address ? `- ${selectedClient.address}` : ""}
                     </div>
                 ) : null}

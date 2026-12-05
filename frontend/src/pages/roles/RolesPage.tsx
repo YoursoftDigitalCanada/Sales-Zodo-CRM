@@ -866,10 +866,10 @@ export default function RolesPage() {
                                                     {role.isDefault && <Chip tone="muted">Default</Chip>}
                                                     {role.isSystemRole && <span className="wtp-muted"><Icon name="lock" size={12} /> Built-in role; permissions and deletion are read-only.</span>}
                                                 </div>
-                                                <dl className="co-stats rv" style={{ "--i": 2 }}>
-                                                    <div><dt>Catalog assignments</dt><dd>{permCount}/{maxPerms}</dd></div>
-                                                    <div><dt>Users</dt><dd>{usersCount} user{usersCount !== 1 ? "s" : ""} assigned</dd></div>
-                                                    <div><dt>Created</dt><dd>{new Date(role.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</dd></div>
+                                                <dl className="co-stats co-stats-3 rv" style={{ "--i": 2 }}>
+                                                    <div title={`${permCount} of ${maxPerms} permissions in the current catalog`}><dt>Access</dt><dd>{maxPerms > 0 ? Math.round((permCount / maxPerms) * 100) : 0}%</dd></div>
+                                                    <div title={`${usersCount} user${usersCount !== 1 ? "s" : ""} assigned`}><dt>Users</dt><dd>{usersCount}</dd></div>
+                                                    <div><dt>Created</dt><dd>{new Date(role.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</dd></div>
                                                 </dl>
                                                 {outsideCatalogCount > 0 && <p className="wtp-muted rv" style={{ "--i": 3, margin: 0 }}>{outsideCatalogCount} assignments outside the current catalog</p>}
                                                 <div className="co-foot rv wtp-row" style={{ "--i": 4 }}>
@@ -886,11 +886,8 @@ export default function RolesPage() {
                                                         <Icon name="copy" size={13} /> Duplicate
                                                     </button>
                                                     <span className="grow" />
-                                                    {role.isSystemRole ? (
-                                                        <span title="System roles cannot be deleted" className="wtp-muted">
-                                                            <Icon name="lock" size={12} /> Protected
-                                                        </span>
-                                                    ) : (
+                                                    {/* System roles say they are read-only above; only custom roles get Delete. */}
+                                                    {role.isSystemRole ? null : (
                                                         <button
                                                             type="button"
                                                             onClick={() => setRoleToDelete(role)}

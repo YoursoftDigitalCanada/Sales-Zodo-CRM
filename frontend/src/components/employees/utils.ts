@@ -12,10 +12,10 @@ import {
 
 export const getEmployeeStatusConfig = (status: EmployeeStatus) => {
   const configs = {
-    active: { label: 'Active', color: 'bg-success text-success', dot: 'bg-success' },
+    active: { label: 'Active', color: 'bg-success/15 text-success', dot: 'bg-success' },
     inactive: { label: 'Inactive', color: 'bg-sunken text-body-text', dot: 'bg-muted-foreground' },
-    'on-leave': { label: 'On Leave', color: 'bg-warning text-warning', dot: 'bg-warning' },
-    probation: { label: 'Probation', color: 'bg-info text-info', dot: 'bg-info' },
+    'on-leave': { label: 'On Leave', color: 'bg-warning/15 text-warning', dot: 'bg-warning' },
+    probation: { label: 'Probation', color: 'bg-info/15 text-info', dot: 'bg-info' },
   };
   return configs[status];
 };
@@ -23,21 +23,21 @@ export const getEmployeeStatusConfig = (status: EmployeeStatus) => {
 export const getEmploymentTypeConfig = (type: EmploymentType) => {
   const configs = {
     'full-time': { label: 'Full Time', color: 'bg-[#23D3EE]/10 text-[#23D3EE]' },
-    'part-time': { label: 'Part Time', color: 'bg-primary text-primary' },
-    contract: { label: 'Contract', color: 'bg-warning text-warning' },
-    intern: { label: 'Intern', color: 'bg-primary text-primary' },
+    'part-time': { label: 'Part Time', color: 'bg-primary/10 text-primary' },
+    contract: { label: 'Contract', color: 'bg-warning/15 text-warning' },
+    intern: { label: 'Intern', color: 'bg-primary/10 text-primary' },
   };
   return configs[type];
 };
 
 export const getAttendanceStatusConfig = (status: AttendanceStatus) => {
   const configs = {
-    present: { label: 'Present', color: 'bg-success text-success', icon: '✓' },
-    absent: { label: 'Absent', color: 'bg-destructive text-destructive', icon: '✗' },
-    late: { label: 'Late', color: 'bg-warning text-warning', icon: '!' },
-    'half-day': { label: 'Half Day', color: 'bg-warning text-warning', icon: '½' },
-    'on-leave': { label: 'On Leave', color: 'bg-info text-info', icon: '☾' },
-    holiday: { label: 'Holiday', color: 'bg-info text-info', icon: '★' },
+    present: { label: 'Present', color: 'bg-success/15 text-success', icon: '✓' },
+    absent: { label: 'Absent', color: 'bg-destructive/15 text-destructive', icon: '✗' },
+    late: { label: 'Late', color: 'bg-warning/15 text-warning', icon: '!' },
+    'half-day': { label: 'Half Day', color: 'bg-warning/15 text-warning', icon: '½' },
+    'on-leave': { label: 'On Leave', color: 'bg-info/15 text-info', icon: '☾' },
+    holiday: { label: 'Holiday', color: 'bg-info/15 text-info', icon: '★' },
     weekend: { label: 'Weekend', color: 'bg-sunken text-body-text', icon: '—' },
   };
   return configs[status];
@@ -46,10 +46,10 @@ export const getAttendanceStatusConfig = (status: AttendanceStatus) => {
 export const getLeaveTypeConfig = (type: LeaveType) => {
   const configs = {
     annual: { label: 'Annual Leave', color: 'bg-[#23D3EE]/10 text-[#23D3EE]', icon: '🌴' },
-    sick: { label: 'Sick Leave', color: 'bg-destructive text-destructive', icon: '🏥' },
-    personal: { label: 'Personal Leave', color: 'bg-primary text-primary', icon: '👤' },
-    maternity: { label: 'Maternity Leave', color: 'bg-primary text-primary', icon: '👶' },
-    paternity: { label: 'Paternity Leave', color: 'bg-info text-info', icon: '👨‍👧' },
+    sick: { label: 'Sick Leave', color: 'bg-destructive/15 text-destructive', icon: '🏥' },
+    personal: { label: 'Personal Leave', color: 'bg-primary/15 text-primary', icon: '👤' },
+    maternity: { label: 'Maternity Leave', color: 'bg-primary/15 text-primary', icon: '👶' },
+    paternity: { label: 'Paternity Leave', color: 'bg-info/15 text-info', icon: '👨‍👧' },
     unpaid: { label: 'Unpaid Leave', color: 'bg-sunken text-body-text', icon: '📝' },
     bereavement: { label: 'Bereavement', color: 'bg-sunken text-body-text', icon: '🕯️' },
   };
@@ -58,9 +58,9 @@ export const getLeaveTypeConfig = (type: LeaveType) => {
 
 export const getLeaveStatusConfig = (status: LeaveStatus) => {
   const configs = {
-    pending: { label: 'Pending', color: 'bg-warning text-warning' },
-    approved: { label: 'Approved', color: 'bg-success text-success' },
-    rejected: { label: 'Rejected', color: 'bg-destructive text-destructive' },
+    pending: { label: 'Pending', color: 'bg-warning/15 text-warning' },
+    approved: { label: 'Approved', color: 'bg-success/15 text-success' },
+    rejected: { label: 'Rejected', color: 'bg-destructive/15 text-destructive' },
     cancelled: { label: 'Cancelled', color: 'bg-sunken text-body-text' },
   };
   return configs[status];

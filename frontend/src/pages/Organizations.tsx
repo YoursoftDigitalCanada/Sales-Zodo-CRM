@@ -155,7 +155,7 @@ function OrganizationStatCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       whileHover={{ y: -4 }}
-      className="group rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-md"
+      className="group rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary hover:shadow-md"
     >
       <div className="flex items-start justify-between">
         <div>
@@ -946,7 +946,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 
 function LinkedTable({ loading, error, onRetry, resource, rows, columns, empty }: { loading: boolean; error?: string; onRetry: () => void; resource?: OrganizationLink; rows: any[]; columns: string[]; empty: string }) {
   if (loading) return <div className="py-8 text-center text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" />Loading...</div>;
-  if (error) return <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-4 text-sm text-destructive"><p>{error}</p><Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Retry</Button></div>;
+  if (error) return <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-4 text-sm text-destructive"><p>{error}</p><Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>Retry</Button></div>;
   if (!rows.length) return <div className="rounded-md border border-dashed border-border py-8 text-center text-muted-foreground">{empty}</div>;
   return (
     <div className="overflow-x-auto rounded-xl border border-border">

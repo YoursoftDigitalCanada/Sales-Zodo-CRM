@@ -49,9 +49,9 @@ const transactionTypeOf = (row: BookkeepingRecord) => {
 };
 
 const statusTone: Record<string, string> = {
-  FINALIZED: "bg-success text-success",
-  CATEGORIZED: "bg-info text-info",
-  NEEDS_REVIEW: "bg-warning text-warning",
+  FINALIZED: "bg-success/10 text-success",
+  CATEGORIZED: "bg-info/10 text-info",
+  NEEDS_REVIEW: "bg-warning/10 text-warning",
   SKIPPED: "bg-sunken text-body-text",
   PENDING: "bg-sunken text-body-text",
 };
@@ -393,8 +393,8 @@ export function StatementImportPanel({
         </div>
         <div className="flex flex-1 flex-wrap gap-2">
           <Badge variant="outline">{hasFilters ? `${filteredRows.length} of ${rows.length} rows` : `${rows.length} rows`}</Badge>
-          <Badge className="bg-info text-info hover:bg-info">{readyCount} ready</Badge>
-          <Badge className="bg-warning text-warning hover:bg-warning">{reviewCount} review</Badge>
+          <Badge className="bg-info/10 text-info hover:bg-info/15">{readyCount} ready</Badge>
+          <Badge className="bg-warning/10 text-warning hover:bg-warning/15">{reviewCount} review</Badge>
           <Badge className="bg-sunken text-body-text hover:bg-sunken">{duplicateCount} duplicates</Badge>
           {session?.status ? <Badge variant="outline">Session: {session.status}</Badge> : null}
         </div>

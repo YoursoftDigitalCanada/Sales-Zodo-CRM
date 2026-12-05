@@ -44,7 +44,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-[calc(16px*var(--pl-z))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pl-accent focus-visible:ring-offset-2",
+      "mt-[calc(16px*var(--pl-z))] focus-visible:outline-none",
       className,
     )}
     {...props}

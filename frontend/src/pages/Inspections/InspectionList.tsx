@@ -551,7 +551,7 @@ const InspectionList = () => {
                             variant="ghost"
                             size="icon"
                             className={cn(
-                                "rounded-lg hover:bg-info hover:text-info",
+                                "rounded-lg hover:bg-info/15 hover:text-info",
                                 compact ? "h-8 w-8" : "h-7 w-7"
                             )}
                             onClick={() => void handlePreviewReport(inspection)}
@@ -574,7 +574,7 @@ const InspectionList = () => {
                             variant="ghost"
                             size="icon"
                             className={cn(
-                                "rounded-lg hover:bg-info hover:text-info",
+                                "rounded-lg hover:bg-info/15 hover:text-info",
                                 compact ? "h-8 w-8" : "h-7 w-7"
                             )}
                             onClick={() => navigate(`/inspections/${inspection.id}`)}
@@ -769,7 +769,7 @@ const InspectionList = () => {
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center gap-3">
                                                                 <Avatar className="h-10 w-10">
-                                                                    <AvatarFallback className="bg-info text-info font-medium text-xs">
+                                                                    <AvatarFallback className="bg-info/10 text-info font-medium text-xs">
                                                                         {getInitials(inspection.customerName)}
                                                                     </AvatarFallback>
                                                                 </Avatar>
@@ -816,12 +816,12 @@ const InspectionList = () => {
                                                             {inspection.inspectionType}
                                                         </Badge>
                                                         {inspection.stormDamage && (
-                                                            <Badge variant="secondary" className="rounded-lg bg-destructive text-destructive hover:bg-destructive">
+                                                            <Badge variant="secondary" className="rounded-lg bg-destructive/10 text-destructive hover:bg-destructive/15">
                                                                 Storm Damage
                                                             </Badge>
                                                         )}
                                                         {inspection.insuranceCompany && (
-                                                            <Badge variant="secondary" className="rounded-lg bg-warning text-warning hover:bg-warning">
+                                                            <Badge variant="secondary" className="rounded-lg bg-warning/10 text-warning hover:bg-warning/15">
                                                                 Insurance
                                                             </Badge>
                                                         )}

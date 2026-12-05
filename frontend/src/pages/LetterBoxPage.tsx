@@ -2790,6 +2790,8 @@ const LetterBoxPage = () => {
   // setup prompt in the reader, so the page looks the same before and after setup.
   const noMailbox = !accountsLoading && mailAccounts.length === 0;
   const composeOrConnect = noMailbox ? handleAddMailAccount : handleOpenCompose;
+  // The top bar's Compose follows the same rule.
+  openComposeRef.current = composeOrConnect;
 
   const counts = Object.fromEntries(folderCounts.map((folder) => [folder.id, folder.count])) as Record<string, number>;
   const inboxTotal = emails.filter((email) => email.folder === "inbox" && !isEmailSnoozed(email)).length;

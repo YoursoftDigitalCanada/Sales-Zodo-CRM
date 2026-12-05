@@ -92,7 +92,7 @@ const getLocationSummary = (locationState?: LocationState) => {
     return {
       title: locationState.errorMessage || 'Location is unavailable',
       tone: 'text-warning',
-      badge: <Badge className="border-0 bg-warning text-warning">Needs Attention</Badge>,
+      badge: <Badge className="border-0 bg-warning/10 text-warning">Needs Attention</Badge>,
     };
   }
 
@@ -101,8 +101,8 @@ const getLocationSummary = (locationState?: LocationState) => {
       title: locationState.isAccurate ? 'Precise location ready' : 'Location found, but accuracy is weak',
       tone: locationState.isAccurate ? 'text-success' : 'text-warning',
       badge: locationState.isAccurate
-        ? <Badge className="border-0 bg-success text-success">Verified</Badge>
-        : <Badge className="border-0 bg-warning text-warning">Low Precision</Badge>,
+        ? <Badge className="border-0 bg-success/10 text-success">Verified</Badge>
+        : <Badge className="border-0 bg-warning/10 text-warning">Low Precision</Badge>,
     };
   }
 
@@ -198,7 +198,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
           </div>
           <Badge className={`border-0 ${
             isCheckedIn
-              ? (isOnBreak ? 'bg-warning text-warning' : 'bg-success text-success')
+              ? (isOnBreak ? 'bg-warning/15 text-warning' : 'bg-success/15 text-success')
               : 'bg-sunken text-body-text'
           }`}>
             {isCheckedIn ? (isOnBreak ? 'On Break' : 'Live') : 'Offline'}
@@ -315,7 +315,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
                 className={`rounded-md border px-4 py-4 text-left transition-all ${
                   !isRemote
                     ? 'border-primary bg-primary/5 text-info shadow-sm'
-                    : 'border-border bg-card text-muted-foreground hover:border-primary/30'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary'
                 }`}
               >
                 <Building2 className="mb-3 h-5 w-5" />
@@ -328,7 +328,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
                 className={`rounded-md border px-4 py-4 text-left transition-all ${
                   isRemote
                     ? 'border-primary bg-primary/5 text-info shadow-sm'
-                    : 'border-border bg-card text-muted-foreground hover:border-primary/30'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary'
                 }`}
               >
                 <Home className="mb-3 h-5 w-5" />
@@ -347,7 +347,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
             </Button>
 
             <div className={`rounded-md px-4 py-3 text-sm ${
-              canCheckIn ? 'bg-success text-success' : 'bg-warning text-warning'
+              canCheckIn ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'
             }`}>
               <div className="flex items-start gap-2">
                 {canCheckIn ? <ShieldCheck className="mt-0.5 h-4 w-4" /> : <AlertTriangle className="mt-0.5 h-4 w-4" />}
@@ -380,7 +380,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
               onClick={isOnBreak ? onBreakEnd : onBreakStart}
               disabled={isLoading}
               className={`h-12 w-full rounded-md ${
-                isOnBreak ? 'border-warning bg-warning text-warning hover:bg-warning' : 'bg-card'
+                isOnBreak ? 'border-warning bg-warning/10 text-warning hover:bg-warning' : 'bg-card'
               }`}
             >
               {isOnBreak ? (

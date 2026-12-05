@@ -824,7 +824,7 @@ export default function PaymentsPage() {
                                     {canDelete && status !== "VOIDED" ? (
                                       <DropdownMenuItem
                                         onClick={() => setVoidTarget(payment)}
-                                        className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
+                                        className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10"
                                       >
                                         <Trash2 size={14} className="mr-2" />Void Payment
                                       </DropdownMenuItem>
@@ -870,7 +870,7 @@ export default function PaymentsPage() {
               </Select>
               {editorMode === "create" && invoicesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading open invoices...</p> : null}
               {editorMode === "create" && invoicesQuery.isError ? (
-                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive bg-destructive px-3 py-2 text-sm text-destructive">
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                   <span>Could not load open invoices.</span>
                   <Button variant="outline" size="sm" onClick={() => void invoicesQuery.refetch()}>Retry invoices</Button>
                 </div>
@@ -907,7 +907,7 @@ export default function PaymentsPage() {
           </DialogHeader>
           {paymentDetailQuery.isLoading ? <p className="py-8 text-center text-sm text-muted-foreground">Loading payment...</p> : null}
           {paymentDetailQuery.isError ? (
-            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive bg-destructive px-3 py-2 text-sm text-destructive">
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               <span>Could not load payment details.</span>
               <Button variant="outline" size="sm" onClick={() => void paymentDetailQuery.refetch()}>Retry payment details</Button>
             </div>

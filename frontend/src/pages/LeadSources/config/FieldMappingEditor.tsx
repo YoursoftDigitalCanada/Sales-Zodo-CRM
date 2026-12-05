@@ -104,7 +104,7 @@ const FieldMappingEditor = ({
             <button
               type="button"
               onClick={() => removeRow(index)}
-              className="p-1.5 rounded-lg hover:bg-destructive text-muted-foreground hover:text-destructive transition-colors"
+              className="p-1.5 rounded-lg hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-colors"
             >
               <Trash2 size={12} />
             </button>

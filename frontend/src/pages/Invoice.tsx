@@ -711,7 +711,7 @@ const InvoiceRow = ({
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
+                    className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10"
                     onClick={onDelete}
                   >
                     <Trash2 size={14} className="mr-2" />
@@ -1434,7 +1434,7 @@ function InvoiceImportDialog({
           </div>
 
           {importIssues.length ? (
-            <div className="max-h-44 overflow-auto rounded-xl border border-warning bg-warning p-4 text-xs text-warning">
+            <div className="max-h-44 overflow-auto rounded-xl border border-warning/30 bg-warning/10 p-4 text-xs text-warning">
               <div className="mb-2 font-semibold">Rows needing review</div>
               <div className="space-y-1">
                 {importIssues.slice(0, 12).map((issue, index) => (

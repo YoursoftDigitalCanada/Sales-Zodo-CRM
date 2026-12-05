@@ -8,8 +8,8 @@ import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
 import { getEmailConfigStatus, sendEmail as apiSendEmail } from "@/features/emails/services/emails-service";
-import { generateEmail } from "@/features/sales-ai";
-import { AlertTriangle, Bold, Italic, Link2, List, ListOrdered, Loader2, Mail, Paperclip, Send, Settings, Smile, Sparkles, Underline, X } from "lucide-react";
+import { HelpMeWrite, HelpMeWriteTrigger } from "./HelpMeWrite";
+import { AlertTriangle, Bold, Italic, Link2, List, ListOrdered, Loader2, Mail, Paperclip, Send, Settings, Smile, Underline, X } from "lucide-react";
 
 function plainTextToHtml(value: string) {
   return value
@@ -73,8 +73,7 @@ export function ComposeEmailSheet({
   const [showCc, setShowCc] = useState(false);
   const [showBcc, setShowBcc] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generationGoal, setGenerationGoal] = useState("");
+  const [helpOpen, setHelpOpen] = useState(true);
   const [isEditorFocused, setIsEditorFocused] = useState(false);
   const [mailboxStatus, setMailboxStatus] = useState<{
     smtpConfigured: boolean;
@@ -97,7 +96,7 @@ export function ComposeEmailSheet({
     setBcc("");
     setSubject(defaultSubject || (defaultRecipientName ? `Regarding ${defaultRecipientName}` : ""));
     setBodyHtml("");
-    setGenerationGoal("");
+    setHelpOpen(true);
     setAttachments(initialAttachments || []);
     setShowCc(false);
     setShowBcc(false);
@@ -154,38 +153,6 @@ export function ComposeEmailSheet({
     document.execCommand(command, false, value);
     syncEditorState();
   }, [syncEditorState]);
-
-  const handleGenerateEmail = async () => {
-    setIsGenerating(true);
-    try {
-      const generated = await generateEmail({
-        leadId: leadId != null ? String(leadId) : undefined,
-        clientId: clientId != null ? String(clientId) : undefined,
-        templateType: "sales follow-up",
-        tone: "Professional",
-        goal: generationGoal.trim() || "Write a personalized follow-up based on the current CRM record and move the conversation to the best next step.",
-      });
-      const nextSubject = String(generated?.subject || "").trim();
-      const nextBody = String(generated?.body || "").trim();
-      const nextBodyHtml = plainTextToHtml(nextBody);
-
-      setSubject(nextSubject);
-      setBodyHtml(nextBodyHtml);
-      if (editorRef.current) editorRef.current.innerHTML = nextBodyHtml;
-      toast({
-        title: "Email generated",
-        description: "Subject and message are ready. You can edit them before sending.",
-      });
-    } catch (err: any) {
-      toast({
-        title: "Could not generate email",
-        description: err?.response?.data?.message || err?.message || "Please try again.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsGenerating(false);
-    }
-  };
 
   const handleSend = async () => {
     if (mailboxStatus && !mailboxStatus.smtpConfigured) {
@@ -434,41 +401,12 @@ export function ComposeEmailSheet({
             />
           </div>
 
-          <div className="rounded-xl border border-success/10 bg-success/10 p-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="flex-1">
-                <Label htmlFor="email-generation-goal" className="text-sm text-brand-active">What do you need?</Label>
-                <Input
-                  id="email-generation-goal"
-                  value={generationGoal}
-                  onChange={(event) => setGenerationGoal(event.target.value)}
-                  placeholder="Example: follow up after our call and ask for a meeting"
-                  className="mt-1.5 h-10 border-success/30 bg-card"
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !isGenerating) void handleGenerateEmail();
-                  }}
-                />
-              </div>
-              <Button
-                type="button"
-                onClick={() => void handleGenerateEmail()}
-                disabled={isGenerating}
-                className="gap-2 bg-brand-active text-primary-foreground hover:bg-success sm:self-end"
-              >
-                {isGenerating ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                {isGenerating ? "Generating..." : "Generate Email"}
-              </Button>
-            </div>
-            <p className="mt-2 text-xs text-brand-active">
-              Uses the linked CRM record to write the subject, greeting, and message automatically.
-            </p>
-          </div>
-
           <div className="space-y-3 pt-1">
             <div className="flex items-center justify-between">
               <Label className="text-sm text-muted-foreground">Message</Label>
               <TooltipProvider>
                 <div className="flex items-center gap-1">
+                  {!helpOpen ? <HelpMeWriteTrigger onClick={() => setHelpOpen(true)} /> : null}
                   {[
                     { icon: Bold, label: "Bold", command: "bold" },
                     { icon: Italic, label: "Italic", command: "italic" },
@@ -527,6 +465,24 @@ export function ComposeEmailSheet({
                 </div>
               </TooltipProvider>
             </div>
+
+            <HelpMeWrite
+              open={helpOpen}
+              onClose={() => setHelpOpen(false)}
+              context={{
+                to,
+                leadId: leadId != null ? String(leadId) : undefined,
+                clientId: clientId != null ? String(clientId) : undefined,
+              }}
+              subject={subject}
+              setSubject={setSubject}
+              replaceableSubject={defaultSubject ? "" : defaultRecipientName ? `Regarding ${defaultRecipientName}` : ""}
+              getBodyHtml={() => editorRef.current?.innerHTML || bodyHtml}
+              setBodyHtml={(html) => {
+                setBodyHtml(html);
+                if (editorRef.current) editorRef.current.innerHTML = html;
+              }}
+            />
 
             <div className="relative rounded-card border border-border bg-card min-h-[320px] p-4">
               {!isEditorFocused && !htmlToPlainText(bodyHtml).trim() && (
@@ -606,7 +562,6 @@ export function ComposeEmailSheet({
               onClick={handleSend}
               disabled={
                 isSending ||
-                isGenerating ||
                 prefillInProgress ||
                 (!isCheckingMailbox && Boolean(mailboxStatus) && !mailboxStatus.smtpConfigured)
               }

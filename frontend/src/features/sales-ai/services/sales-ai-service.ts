@@ -35,3 +35,28 @@ export async function getAIContacts(): Promise<Array<Record<string, unknown>>> {
   const response = await api.get("/contacts", { params: { limit: 100 } });
   return extractApiArray<Record<string, unknown>>(response.data);
 }
+
+export type WriteEmailRefine = "shorter" | "longer" | "formal" | "friendly" | "polish";
+
+export interface WriteEmailPayload {
+  instruction?: string;
+  refine?: WriteEmailRefine;
+  current?: { subject?: string; body?: string };
+  to?: string;
+  leadId?: string;
+  clientId?: string;
+  contactId?: string;
+  replyTo?: { from?: string; subject?: string; date?: string; text?: string };
+}
+
+export interface WrittenEmail {
+  subject: string;
+  bodyText: string;
+  bodyHtml: string;
+  recipient: { type: "lead" | "contact" | "client"; id: string; name: string } | null;
+}
+
+/** "Help me write": the subject and body from the rep's instruction and CRM facts. */
+export async function writeEmail(payload: WriteEmailPayload): Promise<WrittenEmail> {
+  return unwrap(await api.post("/ai/write-email", payload));
+}

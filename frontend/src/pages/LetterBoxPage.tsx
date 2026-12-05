@@ -60,6 +60,8 @@ import { sanitizeEmailHtmlForDisplay } from "@/features/emails/utils/email-html-
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { isEditableElement } from "@/lib/app-shortcuts";
 import { onLiveChange } from "@/lib/live-events";
+import { HelpMeWrite, HelpMeWriteTrigger } from "@/features/emails/components/HelpMeWrite";
+import { editorHtmlToText } from "@/features/emails/utils/editor-text";
 import "./LetterBoxPage.css";
 
 // ============================================
@@ -424,6 +426,7 @@ const ComposeEmailDialog = ({
   const [tried, setTried] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
   const closeSchedule = useCallback(() => setScheduleOpen(false), []);
 
   useEffect(() => {
@@ -441,6 +444,7 @@ const ComposeEmailDialog = ({
     setIsMinimized(false);
     setTried(false);
     setScheduleOpen(false);
+    setHelpOpen(false);
 
     requestAnimationFrame(() => {
       if (editorRef.current) {
@@ -698,6 +702,30 @@ const ComposeEmailDialog = ({
             aria-label="Subject"
           />
         </Field>
+        <HelpMeWrite
+          open={helpOpen}
+          onClose={() => setHelpOpen(false)}
+          context={{
+            to,
+            replyTo: replyTo
+              ? {
+                  from: replyTo.from.name ? `${replyTo.from.name} <${replyTo.from.email}>` : replyTo.from.email,
+                  subject: replyTo.subject,
+                  date: replyTo.date,
+                  text: editorHtmlToText(replyTo.body || "") || replyTo.preview,
+                }
+              : undefined,
+          }}
+          subject={subject}
+          setSubject={setSubject}
+          keepSubject={Boolean(replyTo)}
+          quotedHtml={forwardEmail ? getInitialComposeValues(undefined, forwardEmail).bodyHtml : ""}
+          getBodyHtml={() => editorRef.current?.innerHTML || bodyHtml}
+          setBodyHtml={(html) => {
+            setBodyHtml(html);
+            if (editorRef.current) editorRef.current.innerHTML = html;
+          }}
+        />
         <div className="field">
           <span className="field-label">Message</span>
           <div className="ib-editor-wrap">
@@ -739,6 +767,8 @@ const ComposeEmailDialog = ({
               <button type="button" className="icon-btn sm" onClick={() => applyEditorCommand("insertText", "🙂")} aria-label="Insert emoji" data-tip="Emoji">
                 <Icon name="smile" size={16} />
               </button>
+              <span className="ib-foot-grow" />
+              {!helpOpen ? <HelpMeWriteTrigger onClick={() => setHelpOpen(true)} /> : null}
             </div>
             <div
               ref={editorRef}

@@ -95,3 +95,11 @@
 @media (max-width:760px){
   .pl-tpl :is(.contacts,.activity) .page-actions .btn{flex:1 1 auto}
 }
+
+/* Text fields already show focus with their own accent border and glow (or
+   their box's :focus-within ring); the template's global :focus-visible
+   outline drew a second, offset ring around them. Buttons, links and other
+   controls keep the outline for keyboard users. */
+.pl-tpl :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable]):focus-visible {
+  outline: none;
+}

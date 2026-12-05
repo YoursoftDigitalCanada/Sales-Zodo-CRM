@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { sendSuccess } from '../../common/utils/responseFormatter';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
 import { salesAIService } from './sales-ai.service';
+import { writeEmailService } from './write-email.service';
 
 function requestPermissions(req: Request): string[] | undefined {
   const role = req.employee?.role;
@@ -24,6 +25,9 @@ export class SalesAIController {
   }
   generateEmail(req: Request, res: Response, next: NextFunction) {
     salesAIService.generateEmail(req.context.tenantId, sanitizeBody(req.body), actorUserId(req)).then((data) => sendSuccess(res, data, 'Email generated')).catch(next);
+  }
+  writeEmail(req: Request, res: Response, next: NextFunction) {
+    writeEmailService.write(req.context.tenantId, actorUserId(req), requestPermissions(req), req.body).then((data) => sendSuccess(res, data, 'Email written')).catch(next);
   }
   dealInsights(req: Request, res: Response, next: NextFunction) {
     salesAIService.dealInsights(req.context.tenantId, sanitizeBody(req.body), actorUserId(req)).then((data) => sendSuccess(res, data, 'Deal insight generated')).catch(next);

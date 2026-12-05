@@ -4,7 +4,7 @@ jest.mock('../../src/modules/sales-ai/sales-ai.controller', () => ({
   salesAIController: {
     salesChat: jest.fn(), scoreLead: jest.fn(), generateEmail: jest.fn(),
     dealInsights: jest.fn(), summarizeActivity: jest.fn(),
-    followUpSuggestions: jest.fn(), queryCRM: jest.fn(),
+    followUpSuggestions: jest.fn(), queryCRM: jest.fn(), writeEmail: jest.fn(),
   },
 }));
 

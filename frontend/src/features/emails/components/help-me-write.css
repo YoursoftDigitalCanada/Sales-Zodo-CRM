@@ -1,0 +1,224 @@
+/* "Help me write" box in the compose windows (Zodo Mail modal and the record compose sheet). */
+.hmw-trigger[type] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--pl-accent, #5b5bd6) 28%, transparent);
+  border-radius: 999px;
+  background: var(--pl-accent-soft, #eef0ff);
+  color: var(--pl-accent-deep, var(--pl-accent, #4747c2));
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.hmw-trigger[type]:hover,
+.hmw-trigger[type].on {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-accent, #5b5bd6) 14%, transparent);
+}
+
+.hmw {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--pl-accent, #5b5bd6) 22%, var(--pl-line, #e5e7eb));
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--pl-accent, #5b5bd6) 7%, transparent), transparent 60%),
+    var(--pl-card, #fff);
+  color: var(--pl-ink, #111827);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hmw-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hmw-head strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hmw-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--pl-accent, #5b5bd6);
+  color: #fff;
+  flex: none;
+}
+.hmw-sub {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pl-muted, #6b7280);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hmw-x[type] {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pl-muted, #6b7280);
+  cursor: pointer;
+}
+.hmw-x[type]:hover {
+  background: var(--pl-soft, #f3f4f6);
+}
+
+.hmw-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--pl-line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--pl-card, #fff);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.hmw-box:focus-within {
+  border-color: var(--pl-accent, #5b5bd6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-accent, #5b5bd6) 14%, transparent);
+}
+.hmw-box.busy {
+  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pl-accent, #5b5bd6) 9%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: hmw-shimmer 1.4s linear infinite;
+}
+textarea.hmw-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 140px;
+  padding: 2px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  resize: none;
+  box-shadow: none;
+}
+textarea.hmw-input::placeholder {
+  color: var(--pl-faint, #9ca3af);
+}
+.hmw-go[type] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pl-accent, #5b5bd6);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  flex: none;
+}
+.hmw-go[type]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hmw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.hmw-chip[type] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--pl-line, #e5e7eb);
+  border-radius: 999px;
+  background: var(--pl-card, #fff);
+  color: var(--pl-ink-2, #374151);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hmw-chip[type]:hover:not(:disabled) {
+  border-color: var(--pl-accent, #5b5bd6);
+  color: var(--pl-accent-deep, var(--pl-accent, #4747c2));
+}
+.hmw-chip[type]:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.hmw-chip[type].ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--pl-muted, #6b7280);
+}
+.hmw-grow {
+  flex: 1;
+}
+.hmw-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pl-ink-2, #374151);
+}
+.hmw-note.muted {
+  color: var(--pl-faint, #9ca3af);
+}
+.hmw-note em {
+  font-style: normal;
+  font-weight: 650;
+}
+.hmw-link[type] {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pl-accent, #5b5bd6);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hmw-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--pl-red-bg, #fef2f2);
+  color: var(--pl-red, #b91c1c);
+  font-size: 12.5px;
+}
+.hmw .spin {
+  animation: hmw-spin 0.9s linear infinite;
+}
+@keyframes hmw-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes hmw-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (max-width: 560px) {
+  .hmw-sub { display: none; }
+  .hmw-box { flex-wrap: wrap; }
+  .hmw-go { width: 100%; justify-content: center; }
+}
+/* The box shows focus; the field itself needs no second ring. */
+.hmw .hmw-box textarea.hmw-input:focus,
+.hmw .hmw-box textarea.hmw-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}

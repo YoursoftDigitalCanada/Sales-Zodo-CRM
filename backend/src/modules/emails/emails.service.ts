@@ -569,6 +569,14 @@ export class EmailsService {
                     await emailsRepository.markDraftFailed(draft.id, workerId, 'Scheduled email has no mail account');
                     continue;
                 }
+
+                // AI follow-up steps stop when the lead replied or is on the do-not-email list.
+                const { outreachService } = await import('../ai-agent/outreach.service');
+                const holdReason = await outreachService.holdReasonForScheduledDraft(draft);
+                if (holdReason) {
+                    await emailsRepository.markDraftFailed(draft.id, workerId, holdReason);
+                    continue;
+                }
                 const mailboxConfig = await mailAccountsRepository.runtime(mailboxOwnerUserId, draft.mailAccountId);
                 if (mailboxConfig.tenantId !== draft.tenantId) {
                     await emailsRepository.markDraftFailed(draft.id, workerId, 'Mailbox does not belong to the scheduled email workspace');

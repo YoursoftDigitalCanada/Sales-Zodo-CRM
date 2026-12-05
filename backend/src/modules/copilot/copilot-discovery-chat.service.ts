@@ -6,7 +6,7 @@ import { CopilotResponse } from './copilot-intelligence.service';
 import { CopilotAccess } from './copilot-permission.guard';
 import { parseDiscoveryIntent, DiscoveryQuery, DiscoveryResult } from './discovery-candidates';
 import { discoveryPolicy, discoveryTenantEnabled } from './discovery-policy';
-import { GoogleMapsDiscoverySource } from './discovery-google-maps.source';
+import { GooglePlacesDiscoverySource } from './discovery-google-places.source';
 import { BbbDiscoverySource } from './discovery-bbb.source';
 import { discoveryMatchingService } from './discovery-matching.service';
 import { discoverySnapshotService, DiscoverySnapshot } from './discovery-snapshot.service';
@@ -15,7 +15,7 @@ import { leadsManager } from '../leads/leads.manager';
 import { DuplicateLeadError } from '../leads/leads.service';
 
 const reply = (answer: string): CopilotResponse => ({ answer, suggestedActions: [], suggestedFollowUps: [] });
-const sources = [new BbbDiscoverySource(), new GoogleMapsDiscoverySource()];
+const sources = [new BbbDiscoverySource(), new GooglePlacesDiscoverySource()];
 const enabled = (tenant: string) => discoveryTenantEnabled(tenant, process.env.COPILOT_DISCOVERY_TENANTS || '');
 const cancel = /^(cancel|stop|no)$/i;
 const confirm = /^(yes|confirm|create)$/i;
@@ -86,7 +86,7 @@ export class CopilotDiscoveryChatService {
     const requested = /google\s*maps?/i.test(message) ? 'google_maps' : /\bBBB\b/i.test(message) ? 'bbb' : null;
     const choices = sources.filter(s => allowed.includes(s.id) && (!requested || requested === s.id));
     if (!choices.length) return reply('Business discovery is disabled for this workspace or requested source. No external search was run.');
-    if (!requested && process.env.COPILOT_GOOGLE_MAPS_BROWSER_PATH) choices.sort((a, b) => Number(b.id === 'google_maps') - Number(a.id === 'google_maps'));
+    if (!requested && process.env.GOOGLE_MAPS_API_KEY) choices.sort((a, b) => Number(b.id === 'google_maps') - Number(a.id === 'google_maps'));
     const found: DiscoveryResult[] = [];
     const failures: string[] = [];
     let searchedAtLeastOneSource = false;

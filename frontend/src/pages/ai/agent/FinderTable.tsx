@@ -1,0 +1,96 @@
+import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Chip } from "@/components/planora/tpl/ui";
+import Icon from "@/components/planora/tpl/Icon";
+import { agentApi, type FinderSearch } from "@/features/ai-agent";
+
+const VERDICT: Record<string, { tone: string; label: string }> = {
+  valid: { tone: "green", label: "Verified" },
+  risky: { tone: "amber", label: "Catch-all" },
+  invalid: { tone: "red", label: "Bad email" },
+  unknown: { tone: "muted", label: "Not checked" },
+};
+
+/** Review table for found businesses: the user ticks which to import. */
+export function FinderTable({ search, onImported }: { search: FinderSearch; onImported: (text: string) => void }) {
+  const importable = useMemo(() => search.candidates.filter((c) => !c.duplicateLeadIds.length), [search]);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [assignToMe, setAssignToMe] = useState(true);
+  const [result, setResult] = useState<string>("");
+  const ids = Object.keys(picked).filter((id) => picked[id]);
+  const mutation = useMutation({
+    mutationFn: () => agentApi.importFound({ searchId: search.id, ids, assignToMe }),
+    onSuccess: (data) => {
+      const text = `Imported ${data.created.length} lead${data.created.length === 1 ? "" : "s"}${data.skipped.length ? `; skipped ${data.skipped.length} (${data.skipped.slice(0, 3).map((s) => `${s.name}: ${s.reason}`).join("; ")})` : ""}.`;
+      setResult(text);
+      setPicked({});
+      onImported(text);
+    },
+    onError: (error: any) => setResult(error?.response?.data?.message || error?.message || "Import failed."),
+  });
+
+  return (
+    <div className="agx-finder">
+      <p className="wtp-ai-p">
+        <strong>{search.candidates.length}</strong> businesses for “{search.query}” in {search.location}.
+        {" "}Tick the ones to add as leads. Emails come from each business's own website.
+      </p>
+      <div className="table-wrap">
+        <table className="table wtp-ai-table agx-table">
+          <thead>
+            <tr>
+              <th>
+                <input type="checkbox" aria-label="Select all new businesses"
+                  checked={importable.length > 0 && importable.every((c) => picked[c.id])}
+                  onChange={(e) => setPicked(Object.fromEntries(importable.map((c) => [c.id, e.target.checked])))} />
+              </th>
+              <th>Business</th><th>Email</th><th>Phone</th><th>Website</th><th>Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {search.candidates.map((c) => {
+              const dup = c.duplicateLeadIds.length > 0;
+              const verdict = c.emailCheck ? VERDICT[c.emailCheck.verdict] : null;
+              return (
+                <tr key={c.id} className={dup ? "agx-dup" : undefined}>
+                  <td>
+                    <input type="checkbox" aria-label={`Select ${c.name}`} disabled={dup}
+                      checked={Boolean(picked[c.id])} onChange={(e) => setPicked((p) => ({ ...p, [c.id]: e.target.checked }))} />
+                  </td>
+                  <td>
+                    <strong>{c.name}</strong>
+                    <small className="agx-sub">{[c.category, c.city, c.rating ? `★ ${c.rating} (${c.reviewCount || 0})` : ""].filter(Boolean).join(" · ")}</small>
+                    {dup ? <Chip tone="amber" className="agx-chip">In CRM</Chip> : null}
+                    {c.notes.filter((n) => !n.startsWith("Personal")).slice(0, 1).map((n) => <small key={n} className="agx-sub muted">{n}</small>)}
+                  </td>
+                  <td>
+                    {c.email ? (
+                      <>
+                        <span className="agx-mail">{c.email}</span>
+                        {verdict ? <Chip tone={verdict.tone} className="agx-chip" title={c.emailCheck?.reason}>{verdict.label}</Chip> : null}
+                        {c.personalEmail ? <Chip tone="amber" className="agx-chip" title="No cold sequences to personal addresses">Personal</Chip> : null}
+                        {c.suppressed ? <Chip tone="red" className="agx-chip">Do not email</Chip> : null}
+                      </>
+                    ) : "—"}
+                  </td>
+                  <td>{c.phone || "—"}</td>
+                  <td>{c.website ? <a href={c.website} target="_blank" rel="noopener noreferrer nofollow">{c.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 32)}</a> : "—"}</td>
+                  <td><span className="agx-score" style={{ "--s": c.score } as React.CSSProperties}>{c.score}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="agx-decide">
+        <button type="button" className="btn accent sm" disabled={!ids.length || mutation.isPending} onClick={() => mutation.mutate()}>
+          <Icon name="userPlus" size={14} /> {mutation.isPending ? "Importing…" : `Import ${ids.length || ""} as leads`}
+        </button>
+        <label className="agx-inline">
+          <input type="checkbox" checked={assignToMe} onChange={(e) => setAssignToMe(e.target.checked)} /> Assign to me
+        </label>
+        {result ? <span className="agx-result">{result}</span> : null}
+      </div>
+    </div>
+  );
+}

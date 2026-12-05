@@ -97,6 +97,7 @@ export const ROUTE_MODULE_MAP: Record<string, readonly string[]> = {
     'construction-estimator': ['roof-estimator'],
     'copilot': ['ai-assistant'],
     'ai': ['ai-assistant'],
+    'ai-agent': ['ai-assistant'],
     'eagleview': ['roof-estimator'],
     'roofing-automation': ['roofing-automation'],
 

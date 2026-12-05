@@ -10,6 +10,7 @@ import { salesAIService } from './modules/sales-ai/sales-ai.service';
 import { lifecycleCronService } from './common/services/lifecycle-cron.service';
 import { domainEventOutbox } from './common/events/domain-event-outbox.service';
 import { contractsService } from './modules/contracts/contracts.service';
+import { briefingNotifier } from './modules/ai-agent/briefing-notifier';
 
 /**
  * BACKGROUND_JOBS=all  (default) — this process also runs the pollers and schedulers,
@@ -48,6 +49,7 @@ export function startBackgroundJobs(): void {
     // Check for incoming emails every 2 minutes.
     imapPoller.start(2 * 60 * 1000);
     emailScheduler.start(60 * 1000);
+    briefingNotifier.start();
     // SalesAutomation owns invoice reminder scheduling and atomic delivery.
     // Keep the legacy polling engine opt-in for older deployments only.
     if (process.env.ENABLE_LEGACY_INVOICE_REMINDERS === 'true') {
@@ -58,6 +60,7 @@ export function startBackgroundJobs(): void {
 export function stopBackgroundJobs(): void {
     imapPoller.stop();
     emailScheduler.stop();
+    briefingNotifier.stop();
     invoiceReminderService.stop();
     lifecycleCronService.stop();
     leadSourceSyncScheduler.stop();

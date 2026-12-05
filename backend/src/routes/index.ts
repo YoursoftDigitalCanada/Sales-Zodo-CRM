@@ -87,6 +87,8 @@ import permissionsRoutes from '../modules/permissions/permissions.routes';
 // AI modules
 import roofEstimatorRoutes from '../modules/roof-estimator/roof-estimator.routes';
 import copilotRoutes from '../modules/copilot/copilot.routes';
+import aiAgentRoutes from '../modules/ai-agent/agent.routes';
+import { unsubscribePublicRoutes } from '../modules/ai-agent/unsubscribe.public-routes';
 import salesAIRoutes from '../modules/sales-ai/sales-ai.routes';
 import eagleViewRoutes from '../modules/eagleview/eagleview.routes';
 import { eagleViewWebhookRouter } from '../modules/eagleview/eagleview.routes';
@@ -135,6 +137,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.use('/public', quotesPublicRoutes);
   apiRouter.use('/public', proposalsPublicRoutes);
   apiRouter.use('/public', emailOpenTrackingRoutes);
+  apiRouter.use('/public', unsubscribePublicRoutes);
   apiRouter.use('/public', contractsPublicRoutes);
   apiRouter.use('/public/forms', formsPublicRoutes);
   apiRouter.use('/public/website-analytics', websiteAnalyticsPublicRoutes);
@@ -244,6 +247,7 @@ export function registerRoutes(app: Application): void {
   // AI Modules
   protectedRouter.use('/roof-estimator', roofEstimatorRoutes);
   protectedRouter.use('/copilot', copilotRoutes);
+  protectedRouter.use('/ai-agent', aiAgentRoutes);
   protectedRouter.use('/ai', salesAIRoutes);
   protectedRouter.use('/eagleview', eagleViewRoutes);
   protectedRouter.use('/construction-estimator', constructionEstimatorRoutes);

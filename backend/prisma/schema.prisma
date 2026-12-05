@@ -7318,3 +7318,56 @@ model DomainEventOutbox {
   @@index([status, nextAttemptAt])
   @@index([status, processingStartedAt])
 }
+
+// ============================================================================
+// AI AGENT — follow-up sequences and the do-not-email list
+// ============================================================================
+
+/// A follow-up sequence the AI agent set up for one lead. Each step is a
+/// scheduled email draft; the sender checks the sequence before every step and
+/// stops it when the lead replied, unsubscribed or was suppressed.
+model AiFollowUpSequence {
+  id                 String    @id @default(uuid())
+  tenantId           String
+  leadId             String
+  recipientEmail     String
+  createdByEmployeeId String?
+  mailboxOwnerUserId String
+  status             String    @default("ACTIVE") // ACTIVE | STOPPED | COMPLETED
+  stopReason         String?
+  startedAt          DateTime  @default(now())
+  stoppedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  steps AiFollowUpStep[]
+
+  @@index([tenantId, status], map: "ai_followup_seq_tenant_status_idx")
+  @@index([tenantId, leadId], map: "ai_followup_seq_tenant_lead_idx")
+  @@index([tenantId, recipientEmail], map: "ai_followup_seq_tenant_email_idx")
+}
+
+model AiFollowUpStep {
+  id           String   @id @default(uuid())
+  sequenceId   String
+  sequence     AiFollowUpSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  stepNumber   Int
+  emailId      String   @unique
+  scheduledFor DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([sequenceId], map: "ai_followup_step_sequence_idx")
+}
+
+/// Addresses that must not get outreach email (unsubscribed, bounced, asked
+/// to stop, or added by a user). Checked before every AI-sent email (CASL).
+model EmailSuppression {
+  id        String   @id @default(uuid())
+  tenantId  String
+  email     String
+  reason    String   // UNSUBSCRIBED | REPLIED_STOP | BOUNCED | MANUAL
+  source    String?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, email], map: "email_suppression_tenant_email_key")
+}

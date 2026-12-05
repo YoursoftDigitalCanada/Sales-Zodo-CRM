@@ -68,7 +68,7 @@ export type TplTile = {
 /** The template's KPI strip (Contacts `.ct-kpis`). */
 export function TplKpis({ tiles, cols }: { tiles: TplTile[]; cols?: number }) {
   return (
-    <div className="ct-kpis" style={cols ? ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` } as CSSProperties) : undefined}>
+    <div className={cols ? "ct-kpis tpl-cols" : "ct-kpis"} style={cols ? ({ "--tpl-cols": cols } as CSSProperties) : undefined}>
       {tiles.map((t, i) => {
         const tone = t.tone ?? "var(--accent)";
         const body = (

@@ -47,6 +47,8 @@
 
 .pl-content {
   --pl-pad-r: clamp(18px, 2.4vw, 40px);
+  /* template pages bleed to the screen edge by the gutter (dashboard boards) */
+  --pad-r: var(--pl-pad-r);
   min-width: 0;
   padding: 28px var(--pl-pad-r) 40px clamp(10px, 1.6vw, 26px);
 }

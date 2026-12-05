@@ -72,6 +72,16 @@
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
+  min-width: 0;
+}
+/* phones: the row wraps (template settings.css at 560px), so the chips
+   drop under the text, lined up with it */
+@media (max-width: 560px) {
+  .pl-tpl .st-row > .st-chips {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 52px;
+  }
 }
 
 /* Email signature images. */

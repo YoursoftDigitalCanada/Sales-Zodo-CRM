@@ -922,7 +922,7 @@ function Preview({ form }: { form: FormBuilderForm }) {
       <div className="lp-quote" style={{ maxWidth: 680, margin: "0 auto", background: "var(--soft)" }}>
         <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{form.name}</h3>
         {form.description && <p className="lp-muted">{form.description}</p>}
-        <div className="form" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+        <div className="form" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 12 }}>
           {form.fields.map((field) => <PreviewField key={field.id} field={field} />)}
         </div>
         <button type="button" className="btn accent" style={{ marginTop: 16 }} title="Preview only. Visitors submit from the hosted form." aria-disabled="true">

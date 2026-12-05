@@ -25,12 +25,18 @@
 /* Sales pipeline: the template Deals page lanes, under a dashboard card head. */
 .pl-tpl .dash-pipe {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
 .pl-tpl .dash-pipe > .card-head {
+  flex-wrap: wrap;
+  row-gap: 10px;
   margin-bottom: 0;
   padding: 0 4px;
+}
+.pl-tpl .dash-pipe > .card-head > div:first-child {
+  min-width: 0;
 }
 .pl-tpl .dash-pipe .lanes {
   grid-auto-columns: minmax(220px, 1fr);
@@ -57,4 +63,26 @@
 }
 .pl-tpl .dash-list-card .as-sum {
   margin: 0 0 12px;
+}
+
+/* Phone and tablet widths: like the template, every row's single track is
+   capped at the page width so a wide card (pipeline lanes, task tables)
+   scrolls inside itself instead of widening the whole page. */
+.pl-tpl .dash {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pl-tpl .dash > *,
+.pl-tpl .dash-row > *,
+.pl-tpl .side-stack > * {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .pl-tpl .dash-row,
+  .pl-tpl .dash-row.n1,
+  .pl-tpl .dash-row.n2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-tpl .dash-pipe .lanes {
+    grid-auto-columns: minmax(220px, 78%);
+  }
 }

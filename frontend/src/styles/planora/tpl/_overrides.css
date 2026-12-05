@@ -51,3 +51,47 @@
 .pl-tpl .co-stats.co-stats-2{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
 .pl-tpl .co-stats dd{overflow:hidden;text-overflow:ellipsis}
 .pl-tpl .co-stats.co-stats-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* phones: card/toolbar action rows wrap, and a segmented control wider than
+   the screen scrolls inside itself instead of widening the page
+   (template calendar.css › .cl-bar .seg at 760px) */
+@media (max-width:760px){
+  .pl-tpl .card-actions{flex-wrap:wrap;min-width:0;max-width:100%}
+  .pl-tpl :is(.toolbar,.card-actions,.page-head,.cl-bar) .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .pl-tpl :is(.toolbar,.card-actions,.page-head,.cl-bar) .seg::-webkit-scrollbar{display:none}
+  .pl-tpl :is(.toolbar,.card-actions,.page-head,.cl-bar) .seg button{flex:0 0 auto}
+  .pl-tpl .cl-bar .card-actions{width:100%}
+  .pl-tpl .cl-bar .card-actions .seg{width:100%}
+  .pl-tpl .cl-bar .card-actions .seg button{flex:1 0 auto}
+}
+@media (max-width:560px){
+  .pl-tpl .cl-bar .seg button{flex:1 1 0;min-width:0;padding-inline:8px}
+  .pl-tpl .cl-bar .seg button svg{display:none}
+}
+
+/* hover tooltips: an invisible tip beside the screen edge still widens the
+   page (Deals view switch, Integrations cards), so a tip only takes up space
+   while it shows; @starting-style keeps the template's fade-in. On phones
+   tips wrap instead of running off the screen. */
+.pl-tpl [data-tip]:not(:hover,:focus-visible)::after{display:none}
+.pl-tpl [data-tip]:is(:hover,:focus-visible)::after{opacity:1;transform:translate(-50%,0);transition-delay:.25s}
+@starting-style{
+  .pl-tpl [data-tip]:is(:hover,:focus-visible)::after{opacity:0;transform:translate(-50%,4px)}
+}
+@media (max-width:760px){
+  .pl-tpl [data-tip]::after{max-width:min(240px,calc(100vw - 32px));width:max-content;white-space:normal;text-align:center}
+}
+
+/* phones: a card head whose actions don't fit beside the title (long status
+   chips, segmented controls) drops them onto their own line */
+@media (max-width:560px){
+  .pl-tpl .card-head{flex-wrap:wrap;row-gap:10px}
+  .pl-tpl .card-head > div:first-child{flex:1 1 180px;min-width:0}
+  .pl-tpl .card-actions .chip{max-width:100%;white-space:normal}
+}
+
+/* phones: full-width page action buttons size from their label, so three of
+   them wrap onto a second line instead of squeezing their text past the edge */
+@media (max-width:760px){
+  .pl-tpl :is(.contacts,.activity) .page-actions .btn{flex:1 1 auto}
+}

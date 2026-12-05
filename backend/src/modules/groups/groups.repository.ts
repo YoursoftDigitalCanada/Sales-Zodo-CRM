@@ -1,7 +1,7 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CreateGroupDto, UpdateGroupDto, GroupQueryDto } from './groups.dto';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 const groupInclude = {
     _count: { select: { members: true } },
     members: { include: { client: { select: { id: true, clientName: true } } } },

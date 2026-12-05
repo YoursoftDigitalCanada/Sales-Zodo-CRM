@@ -60,10 +60,22 @@ export function GlobalAiFloatingButton() {
 
     useEffect(() => {
         const syncDialogState = () => setHasOpenDialog(Boolean(document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')));
-        const observer = new MutationObserver(syncDialogState);
+        // DOM changes come in bursts (menus, tooltips, lists); re-check at most once per frame.
+        let frame = 0;
+        const scheduleSync = () => {
+            if (frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                syncDialogState();
+            });
+        };
+        const observer = new MutationObserver(scheduleSync);
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state", "role"] });
         syncDialogState();
-        return () => observer.disconnect();
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+        };
     }, []);
 
     if (isHiddenRoute) return null;

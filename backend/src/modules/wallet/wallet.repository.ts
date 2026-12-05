@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
 import { AddFundsDto, WalletTransactionQueryDto } from './wallet.dto';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 
 export class WalletRepository {
     /**

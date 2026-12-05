@@ -16,6 +16,9 @@ export interface SendEmailPayload {
 
 export interface EmailResponse {
     id: string;
+    /** Plain-text start of the body; list rows fetched with view=summary carry this instead of the bodies. */
+    preview?: string;
+    bodyOmitted?: boolean;
     mailAccountId?: string | null;
     subject: string;
     bodyHtml?: string;
@@ -116,6 +119,18 @@ export async function getEmails(params?: Record<string, unknown>): Promise<Email
     const response = await api.get("/emails", { params });
     const raw = response.data;
     return raw?.data || raw || [];
+}
+
+export type BulkEmailAction = "read" | "unread" | "star" | "unstar" | "important" | "unimportant" | "move" | "delete";
+
+/** One request for a whole selection (backend: POST /emails/bulk). */
+export async function bulkEmailAction(
+    ids: string[],
+    action: BulkEmailAction,
+    folder?: "INBOX" | "SENT" | "DRAFTS" | "TRASH" | "SPAM" | "ARCHIVE",
+): Promise<{ updated: number }> {
+    const response = await api.post("/emails/bulk", { ids, action, ...(folder ? { folder } : {}) });
+    return response.data?.data || response.data;
 }
 
 export async function getEmailById(id: string): Promise<EmailResponse> {

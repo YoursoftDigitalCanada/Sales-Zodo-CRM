@@ -1,14 +1,14 @@
 import { ImapFlow } from 'imapflow';
 const { simpleParser } = require('mailparser');
-import { EmailFolder, PrismaClient } from '@prisma/client';
+import { EmailFolder } from '@prisma/client';
 import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { config } from '../../config';
 import { notificationsService } from '../../modules/notifications/notifications.service';
 import { sanitizeIncomingEmailHtml } from '../utils/email-html-sanitizer';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 const INITIAL_SYNC_MAX_MESSAGES = Number(process.env.IMAP_INITIAL_SYNC_MAX_MESSAGES || 5000);
 const INCREMENTAL_UNSEEN_LOOKBACK_DAYS = 7;
 const INCREMENTAL_SEEN_LOOKBACK_DAYS = 3;
@@ -198,6 +198,57 @@ class ImapService {
         return targets;
     }
 
+    /**
+     * Download and store only the messages in `range` that are not stored yet.
+     * A header-only pass (envelope + UID, no body) is checked against the
+     * database in one query; full sources are fetched just for the new ones,
+     * instead of re-downloading and parsing days of mail on every poll.
+     */
+    private async _syncNewMessages(
+        client: ImapFlow,
+        range: any,
+        rangeOptions: { uid?: boolean } | undefined,
+        tenantId: string,
+        mailboxOwnerUserId: string,
+        mailAccountId: string,
+        folder: EmailFolder,
+        options: { notifyIncoming?: boolean; label: string },
+    ): Promise<number> {
+        const candidates: Array<{ uid: number; messageId?: string }> = [];
+        for await (const msg of client.fetch(range, { envelope: true, uid: true }, rangeOptions)) {
+            candidates.push({ uid: msg.uid, messageId: msg.envelope?.messageId || undefined });
+        }
+        if (candidates.length === 0) return 0;
+
+        const messageIds = candidates.map((candidate) => candidate.messageId).filter((id): id is string => Boolean(id));
+        const stored = messageIds.length > 0
+            ? await prisma.email.findMany({
+                where: { tenantId, mailAccountId, messageId: { in: messageIds } },
+                select: { messageId: true },
+            })
+            : [];
+        const storedIds = new Set(stored.map((row) => row.messageId));
+        const missingUids = candidates
+            .filter((candidate) => !candidate.messageId || !storedIds.has(candidate.messageId))
+            .map((candidate) => candidate.uid);
+        if (missingUids.length === 0) return 0;
+
+        let fetched = 0;
+        for await (const msg of client.fetch(missingUids, { source: true, envelope: true, uid: true, flags: true, internalDate: true }, { uid: true })) {
+            try {
+                const parsed = await simpleParser(msg.source);
+                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
+                    fallbackDate: msg.envelope?.date || msg.internalDate,
+                    isRead: this.isSeenMessage(msg.flags),
+                    ...(options.notifyIncoming === false ? { notifyIncoming: false } : {}),
+                });
+            } catch (parseErr: any) {
+                console.error(`⚠️ Failed to parse ${options.label} email UID ${msg.uid}:`, parseErr.message);
+            }
+        }
+        return fetched;
+    }
+
     private async _backfillInitialHistory(
         client: ImapFlow,
         tenantId: string,
@@ -215,22 +266,11 @@ class ImapService {
         const latestUids = INITIAL_SYNC_MAX_MESSAGES > 0
             ? sortedUids.slice(-INITIAL_SYNC_MAX_MESSAGES)
             : sortedUids;
-        let fetched = 0;
 
-        for await (const msg of client.fetch(latestUids, { source: true, envelope: true, uid: true, flags: true, internalDate: true }, { uid: true })) {
-            try {
-                const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
-                    fallbackDate: msg.envelope?.date || msg.internalDate,
-                    isRead: this.isSeenMessage(msg.flags),
-                    notifyIncoming: false,
-                });
-            } catch (parseErr: any) {
-                console.error(`⚠️ Failed to parse initial-sync email UID ${msg.uid}:`, parseErr.message);
-            }
-        }
-
-        return fetched;
+        return this._syncNewMessages(client, latestUids, { uid: true }, tenantId, mailboxOwnerUserId, mailAccountId, folder, {
+            notifyIncoming: false,
+            label: 'initial-sync',
+        });
     }
 
     private async _fetchIncrementalHistory(
@@ -240,71 +280,22 @@ class ImapService {
         mailAccountId: string,
         folder: EmailFolder,
     ): Promise<number> {
-        let fetched = 0;
+        const sync = (since: Date, extra: Record<string, unknown>, label: string) =>
+            this._syncNewMessages(client, { since, ...extra }, undefined, tenantId, mailboxOwnerUserId, mailAccountId, folder, { label });
 
         if (folder === 'SENT') {
             const sentSince = new Date();
             sentSince.setDate(sentSince.getDate() - INCREMENTAL_SENT_LOOKBACK_DAYS);
-
-            const sentMessages = client.fetch(
-                { since: sentSince },
-                { source: true, envelope: true, uid: true, flags: true, internalDate: true },
-            );
-
-            for await (const msg of sentMessages) {
-                try {
-                    const parsed = await simpleParser(msg.source);
-                    fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
-                        fallbackDate: msg.envelope?.date || msg.internalDate,
-                        isRead: this.isSeenMessage(msg.flags),
-                    });
-                } catch (parseErr: any) {
-                    console.error(`⚠️ Failed to parse sent email UID ${msg.uid}:`, parseErr.message);
-                }
-            }
-
-            return fetched;
+            return sync(sentSince, {}, 'sent');
         }
 
         const unseenSince = new Date();
         unseenSince.setDate(unseenSince.getDate() - INCREMENTAL_UNSEEN_LOOKBACK_DAYS);
-
-        const unseenMessages = client.fetch(
-            { since: unseenSince, seen: false },
-            { source: true, envelope: true, uid: true, flags: true, internalDate: true }
-        );
-
-        for await (const msg of unseenMessages) {
-            try {
-                const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
-                    fallbackDate: msg.envelope?.date || msg.internalDate,
-                    isRead: this.isSeenMessage(msg.flags),
-                });
-            } catch (parseErr: any) {
-                console.error(`⚠️ Failed to parse email UID ${msg.uid}:`, parseErr.message);
-            }
-        }
+        let fetched = await sync(unseenSince, { seen: false }, 'unseen');
 
         const seenSince = new Date();
         seenSince.setDate(seenSince.getDate() - INCREMENTAL_SEEN_LOOKBACK_DAYS);
-
-        const seenMessages = client.fetch(
-            { since: seenSince, seen: true },
-            { source: true, envelope: true, uid: true, flags: true, internalDate: true }
-        );
-
-        for await (const msg of seenMessages) {
-            try {
-                const parsed = await simpleParser(msg.source);
-                fetched += await this._storeEmail(tenantId, mailboxOwnerUserId, mailAccountId, parsed, folder, {
-                    fallbackDate: msg.envelope?.date || msg.internalDate,
-                    isRead: this.isSeenMessage(msg.flags),
-                });
-            } catch (parseErr: any) {
-                console.error(`⚠️ Failed to parse seen email UID ${msg.uid}:`, parseErr.message);
-            }
-        }
+        fetched += await sync(seenSince, { seen: true }, 'seen');
 
         return fetched;
     }

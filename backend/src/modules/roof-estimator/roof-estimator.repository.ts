@@ -1,12 +1,12 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
     CreateEstimateDto, UpdateEstimateDto, EstimateQueryDto, UpdateSettingsDto,
     CreateMaterialDto, UpdateMaterialDto,
     CreateLaborRateDto, UpdateLaborRateDto,
 } from './roof-estimator.dto';
 import { planAreaToTrueArea, pitchToDegrees, estimateRidgeLength, estimateHipLength, estimateValleyLength, estimateEaveLength, estimateRakeLength } from './roof-calculator.utils';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 
 const estimateInclude = {
     client: {

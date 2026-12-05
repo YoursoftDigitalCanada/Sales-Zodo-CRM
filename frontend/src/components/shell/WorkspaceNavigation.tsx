@@ -3,13 +3,11 @@
 // sidebar showed), so the rail and the top-bar tabs read the same data.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { getTasks, type TaskEntity } from "@/features/tasks/services/tasks-service";
-import { getNotificationCounts } from "@/features/notifications";
-import { getEmails } from "@/features/emails/services/emails-service";
-import { getTicketStats } from "@/services/supportTicketsService";
-import { getLeaveRequests, getMyLeaveRequests } from "@/features/users/services/users-service";
-import { getLeads, type LeadEntity } from "@/features/leads/services/leads-service";
-import { getConversations } from "@/features/chat";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { getNavBadges, type NavBadges, type NavBadgeSource } from "@/services/navBadgesService";
+import { sharedKeys } from "@/lib/query-client";
+import { getAccessToken } from "@/features/auth/lib/auth-storage";
+import { isLiveConnected, restartLiveEvents, startLiveEvents } from "@/lib/live-events";
 import { getStoredPermissions } from "@/lib/access-control";
 import { getEnabledFeatures, subscribeEnabledFeatures, type FeatureId } from "@/lib/enabled-features";
 import {
@@ -34,20 +32,19 @@ import { isLiveDataOn } from "@/lib/appearance-prefs";
 /** True while the workspace shell is on screen; pages that still render their own chrome check it. */
 export const SidebarSuppressionContext = createContext<boolean>(false);
 
-const RECENT_LEAD_WINDOW_MS = 1000 * 60 * 60 * 24 * 3;
 const META_REFRESH_MS = 60_000;
+const META_FALLBACK_MS = 5 * 60_000;
+const BADGES_STORAGE_PREFIX = "zodo.shell.badges:";
+
+function readStoredBadges(key: string): NavBadges | undefined {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as NavBadges) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const LAST_PATH_STORAGE_KEY = "zodo.shell.lastPathByGroup";
-
-function isPendingTask(task: TaskEntity): boolean {
-  const status = String(task.status || "").toUpperCase();
-  return status !== "DONE" && status !== "COMPLETED" && status !== "CANCELLED";
-}
-
-function isRecentLead(lead: LeadEntity): boolean {
-  const createdAt = new Date(String(lead.createdAt || ""));
-  if (Number.isNaN(createdAt.getTime())) return false;
-  return Date.now() - createdAt.getTime() <= RECENT_LEAD_WINDOW_MS;
-}
 
 function readLastPaths(): Partial<Record<NavGroupId, string>> {
   try {
@@ -79,12 +76,32 @@ export function WorkspaceNavigationProvider({ children }: { children: ReactNode 
 
   useEffect(() => subscribeEnabledFeatures(() => setEnabledFeatures(getEnabledFeatures())), []);
 
+  // One live change stream for the signed-in shell; restarted when the sign-in changes.
   useEffect(() => {
+    const stop = startLiveEvents();
+    let token = getAccessToken();
+    const onAccess = () => {
+      const next = getAccessToken();
+      if (next === token) return;
+      token = next;
+      restartLiveEvents();
+    };
+    window.addEventListener(AUTH_ACCESS_UPDATED_EVENT, onAccess);
+    return () => {
+      window.removeEventListener(AUTH_ACCESS_UPDATED_EVENT, onAccess);
+      stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    // Keep the previous array/object when the stored value is unchanged, so a
+    // no-op access refresh doesn't re-render the shell or refetch badges.
+    const keepIfSame = <T,>(next: T) => (prev: T) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
     const loadAccess = () => {
       try {
-        setUserPermissions(getStoredPermissions());
+        setUserPermissions(keepIfSame(getStoredPermissions()));
         setIsOwnerOrAdmin(isStoredEmployeeAdmin(getStoredEmployee()));
-        setEnabledTenantModules(getStoredTenant()?.enabledModules);
+        setEnabledTenantModules(keepIfSame(getStoredTenant()?.enabledModules));
       } catch {
         console.error("Failed to parse permissions");
       }
@@ -105,104 +122,69 @@ export function WorkspaceNavigationProvider({ children }: { children: ReactNode 
     [enabledFeatureSet, enabledTenantModules, isOwnerOrAdmin, runtimeMeta, userPermissions],
   );
 
-  // Live badge counts — same sources, rules and refresh cadence as the old sidebar.
-  useEffect(() => {
+  // Live badge counts: one request for all of them, cached and shared, refreshed
+  // every minute while the tab is visible (not on every route change).
+  const badgeSources = useMemo(() => {
     const canAccess = (featureId?: FeatureId, permissionModule?: string) =>
       hasFeatureAccess(featureId, enabledFeatureSet)
       && hasNavigationAccess({ permissionModule }, userPermissions, isOwnerOrAdmin, enabledTenantModules);
+    const sources: NavBadgeSource[] = [];
+    if (canAccess("tasks", "tasks")) sources.push("tasks");
+    if (canAccess("leads", "leads")) sources.push("leads");
+    if (canAccess("letterbox", "emails")) sources.push("emails");
+    if (canAccess("chat", "chat")) sources.push("chat");
+    if (canAccess("support", "support")) sources.push("support");
+    if (canAccess(undefined, "notifications")) sources.push("notifications");
+    if (canAccess("team", "employees")) sources.push("leave");
+    return sources;
+  }, [enabledFeatureSet, enabledTenantModules, isOwnerOrAdmin, userPermissions]);
 
-    let cancelled = false;
-    const loadMeta = async () => {
-      const requests: Array<Promise<NavRuntimeMeta>> = [];
-
-      if (canAccess("tasks", "tasks")) {
-        requests.push(
-          getTasks({ limit: 200 })
-            .then((tasks) => {
-              const pending = tasks.filter(isPendingTask).length;
-              return pending > 0 ? { [NAV_META_KEYS.tasks]: { badge: pending, badgeColor: "red" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
+  const badgesKey = `${BADGES_STORAGE_PREFIX}${getStoredTenant()?.id || ""}:${badgeSources.join(",")}`;
+  const badgesQuery = useQuery({
+    queryKey: [...sharedKeys.navBadges, badgeSources.join(",")],
+    queryFn: async () => {
+      const badges = await getNavBadges(badgeSources);
+      try {
+        sessionStorage.setItem(badgesKey, JSON.stringify(badges));
+      } catch {
+        /* storage full or blocked */
       }
+      return badges;
+    },
+    // Last counts from this browser session show instantly; the request refreshes them.
+    initialData: () => readStoredBadges(badgesKey),
+    initialDataUpdatedAt: 0,
+    enabled: badgeSources.length > 0,
+    staleTime: META_REFRESH_MS / 2,
+    // Settings › Appearance › Live data turns background refreshes off. With the
+    // live stream connected, changes arrive as signals and polling is only a safety net.
+    refetchInterval: () => (isLiveDataOn() ? (isLiveConnected() ? META_FALLBACK_MS : META_REFRESH_MS) : false),
+    placeholderData: keepPreviousData,
+  });
 
-      if (canAccess("leads", "leads")) {
-        requests.push(
-          getLeads({ limit: 20, sortBy: "createdAt", sortOrder: "desc" })
-            .then((leads) => ({ [NAV_META_KEYS.pipeline]: { isNew: leads.some(isRecentLead) } }))
-            .catch(() => ({})),
-        );
-      }
+  // Moving to another page refreshes counts that are more than 15s old (one light request).
+  const { dataUpdatedAt: badgesUpdatedAt, refetch: refetchBadges } = badgesQuery;
+  useEffect(() => {
+    if (badgesUpdatedAt && Date.now() - badgesUpdatedAt > 15_000) void refetchBadges();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
 
-      if (canAccess("letterbox", "emails")) {
-        requests.push(
-          getEmails({ folder: "INBOX", limit: 200 })
-            .then((emails) => {
-              const unread = emails.filter((email) => !email.isRead).length;
-              return unread > 0 ? { [NAV_META_KEYS.letterbox]: { badge: unread, badgeColor: "teal" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
-      }
-
-      if (canAccess("chat", "chat")) {
-        requests.push(
-          getConversations()
-            .then((conversations) => {
-              const unread = conversations.reduce((total, conversation) => total + Number(conversation.unreadCount || 0), 0);
-              return unread > 0 ? { [NAV_META_KEYS.chats]: { badge: unread, badgeColor: "teal" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
-      }
-
-      if (canAccess("support", "support")) {
-        requests.push(
-          getTicketStats()
-            .then((stats) => {
-              const active = Number(stats.open || 0) + Number(stats.inProgress || 0) + Number(stats.waiting || 0);
-              return active > 0 ? { [NAV_META_KEYS.tickets]: { badge: active, badgeColor: "red" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
-      }
-
-      if (canAccess(undefined, "notifications")) {
-        requests.push(
-          getNotificationCounts()
-            .then((counts) => {
-              const unread = Number(counts.unread || 0);
-              return unread > 0 ? { [NAV_META_KEYS.notifications]: { badge: unread, badgeColor: "red" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
-      }
-
-      if (canAccess("team", "employees")) {
-        requests.push(
-          (isOwnerOrAdmin ? getLeaveRequests() : getMyLeaveRequests())
-            .then((list) => {
-              const pending = list.filter((request) => request.status === "pending").length;
-              return pending > 0 ? { [NAV_META_KEYS.leaveRequests]: { badge: pending, badgeColor: "gold" as const } } : {};
-            })
-            .catch(() => ({})),
-        );
-      }
-
-      const results = await Promise.all(requests);
-      if (!cancelled) setRuntimeMeta(Object.assign({}, ...results));
+  useEffect(() => {
+    const badges = badgesQuery.data;
+    if (!badges) return;
+    const meta: NavRuntimeMeta = {};
+    const count = (value: number | undefined, key: string, badgeColor: "red" | "teal" | "gold") => {
+      if (value && value > 0) meta[key] = { badge: value, badgeColor };
     };
-
-    void loadMeta();
-    const intervalId = window.setInterval(() => {
-      // Settings › Appearance › Live data turns background refreshes off.
-      if (isLiveDataOn()) void loadMeta();
-    }, META_REFRESH_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-    };
-  }, [enabledFeatureSet, enabledTenantModules, isOwnerOrAdmin, location.pathname, userPermissions]);
+    count(badges.tasksPending, NAV_META_KEYS.tasks, "red");
+    if (badges.leadsRecent !== undefined) meta[NAV_META_KEYS.pipeline] = { isNew: badges.leadsRecent };
+    count(badges.emailsUnread, NAV_META_KEYS.letterbox, "teal");
+    count(badges.chatUnread, NAV_META_KEYS.chats, "teal");
+    count(badges.ticketsActive, NAV_META_KEYS.tickets, "red");
+    count(badges.notificationsUnread, NAV_META_KEYS.notifications, "red");
+    count(badges.leavePending, NAV_META_KEYS.leaveRequests, "gold");
+    setRuntimeMeta(meta);
+  }, [badgesQuery.data]);
 
   const active = useMemo(() => findActiveNav(location.pathname, groups), [groups, location.pathname]);
 

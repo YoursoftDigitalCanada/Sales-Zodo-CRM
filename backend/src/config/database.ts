@@ -2,12 +2,36 @@ import { PrismaClient } from '@prisma/client';
 import { config } from './index';
 import { logger } from '../common/utils/logger';
 
+/**
+ * Prisma's default pool is CPUs×2+1 connections (5 on a 2-CPU host), so a page
+ * that fires a dozen API calls queued behind it. Size it explicitly unless the
+ * DATABASE_URL already says otherwise (DB_CONNECTION_LIMIT / DB_POOL_TIMEOUT).
+ */
+function withPoolSettings(url: string | undefined): string | undefined {
+  if (!url) return url;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', process.env.DB_CONNECTION_LIMIT || '20');
+    }
+    if (!parsed.searchParams.has('pool_timeout')) {
+      parsed.searchParams.set('pool_timeout', process.env.DB_POOL_TIMEOUT || '20');
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 const prismaClientSingleton = () => {
+  const url = withPoolSettings(process.env.DATABASE_URL);
   return new PrismaClient({
-    log: config.app.isDevelopment 
+    // Logging every query is itself slow; opt in with PRISMA_LOG_QUERIES=1.
+    log: config.app.isDevelopment && process.env.PRISMA_LOG_QUERIES === '1'
       ? ['query', 'info', 'warn', 'error']
-      : ['error'],
-    errorFormat: 'pretty',
+      : ['warn', 'error'],
+    errorFormat: config.app.isDevelopment ? 'pretty' : 'minimal',
+    ...(url ? { datasources: { db: { url } } } : {}),
   });
 };
 

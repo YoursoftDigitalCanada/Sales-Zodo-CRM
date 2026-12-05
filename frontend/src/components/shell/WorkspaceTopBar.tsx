@@ -27,6 +27,7 @@ import { setDeviceFollowsSystemTheme, syncLegacyThemeStorage } from "@/lib/works
 import { routeCopy } from "./route-actions";
 import { useWorkspaceNavigation } from "./WorkspaceNavigation";
 import type { NavItem } from "./navigation";
+import { prefetchProps } from "@/lib/route-prefetch";
 
 interface WorkspaceTopBarProps {
   onOpenSearch: () => void;
@@ -95,6 +96,7 @@ function GroupTabs() {
           <Link
             key={item.path}
             to={item.path}
+            {...prefetchProps(item.path)}
             data-path={item.path}
             className={cn("pl-tab", isActive && "is-active")}
             aria-current={isActive ? "page" : undefined}

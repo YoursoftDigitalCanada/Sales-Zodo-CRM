@@ -129,6 +129,7 @@ export default function NotificationsPage() {
   const refreshAfterMutation = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     void queryClient.invalidateQueries({ queryKey: ["notification-counts"] });
+    void queryClient.invalidateQueries({ queryKey: ["nav-badges"] });
   }, [queryClient]);
 
   /* the top bar's "Refresh" action */

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -11,6 +12,7 @@ import {
   AUTH_ACCESS_UPDATED_EVENT,
   AUTH_STORAGE_KEYS,
   getAccessToken,
+  getStoredTenant,
 } from "@/features/auth/lib/auth-storage";
 import { getCompanyProfile, type CompanyProfile } from "@/features/settings/services/settings-service";
 import { API_ORIGIN } from "@/services/api/config";
@@ -166,13 +168,18 @@ export function clearWorkspaceBranding(): void {
 }
 
 export function WorkspaceBrandingProvider({ children }: { children: ReactNode }) {
-  const [branding, setBranding] = useState<CompanyProfile | null>(() => readStoredWorkspaceBranding() || getTenantBrandingFallback());
+  const [branding, setBrandingState] = useState<CompanyProfile | null>(() => readStoredWorkspaceBranding() || getTenantBrandingFallback());
+  // Identical data keeps the same object, so the whole app under this provider doesn't re-render.
+  const setBranding = useCallback((next: CompanyProfile | null) => {
+    setBrandingState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }, []);
+  const brandingTenantRef = useRef<string | null>(getStoredTenant()?.id ?? null);
 
   const updateBranding = useCallback((nextBranding: Partial<CompanyProfile> | CompanyProfile | null) => {
     const stored = pushWorkspaceBranding(nextBranding);
     setBranding(stored);
     return stored;
-  }, []);
+  }, [setBranding]);
 
   const refreshBranding = useCallback(async () => {
     if (!getAccessToken()) {
@@ -191,7 +198,7 @@ export function WorkspaceBrandingProvider({ children }: { children: ReactNode })
       setBranding(fallback);
       return fallback;
     }
-  }, []);
+  }, [setBranding]);
 
   useEffect(() => {
     const handleUpdate = (event: Event) => {
@@ -199,7 +206,11 @@ export function WorkspaceBrandingProvider({ children }: { children: ReactNode })
       setBranding(nextBranding);
     };
 
+    // Access refreshes happen often; branding only needs reloading when the workspace changes.
     const handleAccessUpdate = () => {
+      const tenantId = getStoredTenant()?.id ?? null;
+      if (tenantId === brandingTenantRef.current) return;
+      brandingTenantRef.current = tenantId;
       setBranding(readStoredWorkspaceBranding() || getTenantBrandingFallback());
       void refreshBranding();
     };
@@ -212,7 +223,7 @@ export function WorkspaceBrandingProvider({ children }: { children: ReactNode })
       window.removeEventListener(WORKSPACE_BRANDING_EVENT, handleUpdate as EventListener);
       window.removeEventListener(AUTH_ACCESS_UPDATED_EVENT, handleAccessUpdate);
     };
-  }, [refreshBranding]);
+  }, [refreshBranding, setBranding]);
 
   const value = useMemo<WorkspaceBrandingContextValue>(() => ({
     branding,

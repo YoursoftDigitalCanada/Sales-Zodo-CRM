@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -34,6 +33,8 @@ import {
 } from "@/features/settings/services/settings-service";
 import { cn } from "@/lib/utils";
 import { isLiveDataOn, isQuietHoursNow } from "@/lib/appearance-prefs";
+import { pageIsVisible, queryClient, sharedKeys } from "@/lib/query-client";
+import { onLiveChange } from "@/lib/live-events";
 
 interface NotificationBellProps {
   className?: string;
@@ -149,6 +150,13 @@ function normalizeNotification(notification: NotificationEntity): BellNotificati
   };
 }
 
+/** After a read change, other bells, the menu badge and the Notifications page refresh. */
+function invalidateNotificationCaches() {
+  void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  void queryClient.invalidateQueries({ queryKey: sharedKeys.notificationCounts });
+  void queryClient.invalidateQueries({ queryKey: sharedKeys.navBadges });
+}
+
 export function NotificationBell({
   className,
   buttonClassName,
@@ -246,12 +254,16 @@ export function NotificationBell({
     [navigate],
   );
 
+  // Read through a ref so a settings change doesn't rebuild the loader and refetch.
+  const desktopNotificationsRef = useRef(preferences.desktopNotifications);
+  desktopNotificationsRef.current = preferences.desktopNotifications;
+
   const maybeShowDesktopNotifications = useCallback((items: BellNotification[]) => {
     if (
       typeof window === "undefined"
       || !("Notification" in window)
       || Notification.permission !== "granted"
-      || !preferences.desktopNotifications
+      || !desktopNotificationsRef.current
     ) {
       return;
     }
@@ -280,7 +292,7 @@ export function NotificationBell({
         browserNotification.close();
       };
     }
-  }, [openTarget, preferences.desktopNotifications]);
+  }, [openTarget]);
 
   const loadNotifications = useCallback(
     async (silent = false) => {
@@ -289,9 +301,19 @@ export function NotificationBell({
       }
 
       try {
+        // Shared cache: other bells on the page and the Notifications screen reuse
+        // these answers instead of each sending their own request. Opening the
+        // dropdown (non-silent) always asks the server again.
+        const staleTime = silent ? 20_000 : 0;
         const [data, counts] = await Promise.all([
-          getNotifications({ limit: 10 }),
-          getNotificationCounts().catch(() => null),
+          queryClient.fetchQuery({
+            queryKey: sharedKeys.bellNotifications,
+            queryFn: () => getNotifications({ limit: 10 }),
+            staleTime,
+          }),
+          queryClient
+            .fetchQuery({ queryKey: sharedKeys.notificationCounts, queryFn: getNotificationCounts, staleTime })
+            .catch(() => null),
         ]);
         const nextNotifications = data.map(normalizeNotification);
         setNotifications(nextNotifications);
@@ -324,12 +346,18 @@ export function NotificationBell({
     void loadNotifications(true);
 
     const intervalId = window.setInterval(() => {
-      // Settings › Appearance › Live data turns background refreshes off.
-      if (!isLiveDataOn()) return;
+      // Settings › Appearance › Live data turns background refreshes off; hidden tabs don't poll.
+      if (!isLiveDataOn() || !pageIsVisible()) return;
       void loadNotifications(true);
     }, 60000);
 
-    return () => window.clearInterval(intervalId);
+    // A new notification arrives as a live signal (the shared cache is already invalidated).
+    const stopLive = onLiveChange(["notifications"], () => void loadNotifications(true));
+
+    return () => {
+      window.clearInterval(intervalId);
+      stopLive();
+    };
   }, [loadNotifications]);
 
   const handleNotificationClick = useCallback(
@@ -348,6 +376,7 @@ export function NotificationBell({
       try {
         if (!notification.read) {
           await markNotificationAsRead(notification.id);
+          invalidateNotificationCaches();
           setServerUnread((current) => (current === null ? current : Math.max(0, current - 1)));
         }
       } catch {
@@ -370,6 +399,7 @@ export function NotificationBell({
 
     try {
       await markAllNotificationsAsRead();
+      invalidateNotificationCaches();
       setServerUnread(0);
     } catch {
       toast({
@@ -413,14 +443,11 @@ export function NotificationBell({
         )}
       </button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.96 }}
-            transition={{ duration: 0.15 }}
+      {/* CSS entrance (same fade/scale/rise as before) keeps the animation library out of the first download. */}
+      {isOpen && (
+          <div
             className={cn(
+              "animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150",
               "absolute right-0 z-50 mt-2 w-[calc(100vw-2rem)] max-w-80 overflow-hidden rounded-card border border-border bg-card shadow-card sm:w-80",
               dropdownClassName,
             )}
@@ -506,9 +533,8 @@ export function NotificationBell({
                 View all notifications
               </button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+      )}
     </div>
   );
 }

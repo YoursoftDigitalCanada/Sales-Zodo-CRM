@@ -250,6 +250,22 @@ export class EmailsRepository {
         return prisma.email.update({ where: { id }, data: { folder }, include: emailInclude });
     }
 
+    /** One UPDATE for a whole selection, scoped to the caller's own mailbox. */
+    async bulkUpdate(ids: string[], tenantId: string, mailboxOwnerUserId: string, data: Prisma.EmailUpdateManyMutationInput) {
+        const result = await prisma.email.updateMany({
+            where: { id: { in: ids }, ...this.ownerWhere(tenantId, mailboxOwnerUserId) },
+            data,
+        });
+        return result.count;
+    }
+
+    async findSubjects(ids: string[], tenantId: string, mailboxOwnerUserId: string) {
+        return prisma.email.findMany({
+            where: { id: { in: ids }, ...this.ownerWhere(tenantId, mailboxOwnerUserId) },
+            select: { id: true, subject: true },
+        });
+    }
+
     async listLabels(tenantId: string) {
         await this.ensureDefaultLabels(tenantId);
         return prisma.emailLabel.findMany({

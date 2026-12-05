@@ -108,6 +108,8 @@ import crewRoutes from '../modules/crew/crew.routes';
 import supportTicketsRoutes from '../modules/support-tickets/support-tickets.routes';
 import automationRoutes from '../modules/automation/automation.routes';
 import demoLeadsIntegrationRoutes from '../modules/integrations/demo-leads.routes';
+import navRoutes from '../modules/nav/nav.routes';
+import liveRoutes from '../modules/live/live.routes';
 
 /**
  * Register all API routes
@@ -168,6 +170,8 @@ export function registerRoutes(app: Application): void {
   protectedRouter.use(trackCrmActivity);
 
   // CRM - Leads
+  protectedRouter.use('/nav', navRoutes);
+  protectedRouter.use('/live', liveRoutes);
   protectedRouter.use('/dashboard', dashboardRoutes);
   protectedRouter.use('/address', addressRoutes);
   protectedRouter.use('/leads', leadsRoutes);

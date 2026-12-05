@@ -9,6 +9,7 @@ import {
     UpdateMailboxSettingsDto,
     CreateEmailLabelDto,
     toEmailResponseDto,
+    toEmailSummaryDto,
 } from './emails.dto';
 import { BadRequestError, NotFoundError, ServiceUnavailableError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
@@ -139,7 +140,7 @@ export class EmailsService {
         const { data, total } = await emailsRepository.findMany(tenantId, mailboxOwnerUserId, { ...query, mailAccountId: account.id });
         const page = query.page || 1, limit = query.limit || 20;
         return {
-            data: data.map(toEmailResponseDto),
+            data: data.map(query.view === 'summary' ? toEmailSummaryDto : toEmailResponseDto),
             meta: { page, limit, total, totalPages: Math.ceil(total / limit), hasNextPage: page < Math.ceil(total / limit), hasPrevPage: page > 1 },
         };
     }
@@ -467,6 +468,40 @@ export class EmailsService {
         if (!existing) throw new NotFoundError('Email not found', ErrorCodes.RESOURCE_NOT_FOUND);
         const email = await emailsRepository.moveToFolder(id, tenantId, mailboxOwnerUserId, folder);
         return toEmailResponseDto(email);
+    }
+
+    /** Bulk read/star/important/move/delete in one request and one UPDATE. */
+    async bulkAction(
+        tenantId: string,
+        mailboxOwnerUserId: string,
+        ids: string[],
+        action: 'read' | 'unread' | 'star' | 'unstar' | 'important' | 'unimportant' | 'move' | 'delete',
+        folder?: EmailFolder,
+        actorUserId?: string,
+    ): Promise<{ updated: number }> {
+        const data = {
+            read: { isRead: true },
+            unread: { isRead: false },
+            star: { isStarred: true },
+            unstar: { isStarred: false },
+            important: { isImportant: true },
+            unimportant: { isImportant: false },
+            move: { folder },
+            delete: { deletedAt: new Date() },
+        }[action];
+
+        if (action === 'delete') {
+            const emails = await emailsRepository.findSubjects(ids, tenantId, mailboxOwnerUserId);
+            emails.forEach((email) => activityLogger.log({
+                tenantId, entityType: 'Email', entityId: email.id,
+                action: 'DELETE', module: 'emails',
+                description: `Deleted email "${email.subject || email.id}"`,
+                userId: actorUserId,
+            }));
+        }
+
+        const updated = await emailsRepository.bulkUpdate(ids, tenantId, mailboxOwnerUserId, data);
+        return { updated };
     }
 
     async deleteEmail(id: string, tenantId: string, mailboxOwnerUserId: string, actorUserId?: string) {

@@ -1,4 +1,6 @@
 import { chatRepository } from './chat.repository';
+import { prisma } from '../../config/database';
+import { publishLive } from '../../common/realtime/live-events';
 import {
     ConversationQueryDto,
     ConversationSettingsDto,
@@ -51,7 +53,24 @@ export class ChatService {
 
     async sendMessage(roomId: string, tenantId: string, senderId: string, data: SendMessageDto) {
         const message = await chatRepository.sendMessage(roomId, tenantId, senderId, data);
+        void this.signalParticipants(roomId, tenantId);
         return toMessageResponseDto(message);
+    }
+
+    /** Tell the room's members (their open tabs) that chat changed. */
+    private async signalParticipants(roomId: string, tenantId: string): Promise<void> {
+        try {
+            const participants = await prisma.chatParticipant.findMany({
+                where: { roomId, leftAt: null, room: { tenantId } },
+                select: { employee: { select: { userId: true } } },
+            });
+            const userIds = participants
+                .map((participant) => participant.employee?.userId)
+                .filter((id): id is string => Boolean(id));
+            if (userIds.length > 0) publishLive({ tenantId, topic: 'chat', userIds });
+        } catch {
+            /* best-effort signal */
+        }
     }
 
     async getMessages(roomId: string, tenantId: string, employeeId: string, query: MessageQueryDto) {

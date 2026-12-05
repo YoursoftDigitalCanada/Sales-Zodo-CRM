@@ -15,6 +15,7 @@ import { useWorkspaceBranding } from "@/features/settings/context/workspace-bran
 import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import { cn } from "@/lib/utils";
 import { useWorkspaceNavigation } from "./WorkspaceNavigation";
+import { prefetchProps } from "@/lib/route-prefetch";
 
 const DEFAULT_LOGO = "/landing/zodofavicon512by512.svg";
 
@@ -150,6 +151,7 @@ export function AppRail() {
               <Link
                 key={group.id}
                 to={groupEntryPath(group)}
+                {...prefetchProps(groupEntryPath(group))}
                 data-group={group.id}
                 className={cn("pl-band-item", isActive && "is-active")}
                 aria-label={group.title}

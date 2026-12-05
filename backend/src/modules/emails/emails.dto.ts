@@ -62,6 +62,7 @@ export interface EmailQueryDto {
     labelId?: string;
     sortBy?: 'receivedAt' | 'subject';
     sortOrder?: 'asc' | 'desc';
+    view?: 'full' | 'summary';
 }
 
 export interface EmailLabelResponseDto {
@@ -72,6 +73,10 @@ export interface EmailLabelResponseDto {
 
 export interface EmailResponseDto {
     id: string;
+    /** First ~160 characters of the body as plain text (list rows). */
+    preview?: string;
+    /** True when bodyText/bodyHtml were left out of a list response. */
+    bodyOmitted?: boolean;
     mailAccountId: string | null;
     subject: string;
     bodyText: string | null;
@@ -189,6 +194,34 @@ type EmailWithRelations = Email & {
     labels?: { id: string; label: { id: string; name: string; color: string | null } }[];
     attachments?: { id: string; filename: string; mimeType: string; size: bigint; path: string }[];
 };
+
+const PREVIEW_LENGTH = 160;
+
+function plainPreview(e: Pick<Email, 'bodyText' | 'bodyHtml'>): string {
+    const text = e.bodyText && e.bodyText.trim()
+        ? e.bodyText
+        : String(e.bodyHtml || '')
+            .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&amp;/gi, '&')
+            .replace(/&lt;/gi, '<')
+            .replace(/&gt;/gi, '>')
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;/gi, "'");
+    return text.replace(/\s+/g, ' ').trim().slice(0, PREVIEW_LENGTH);
+}
+
+/** List row: everything but the bodies, plus a short plain-text preview. */
+export function toEmailSummaryDto(e: EmailWithRelations): EmailResponseDto {
+    return {
+        ...toEmailResponseDto(e),
+        bodyText: null,
+        bodyHtml: null,
+        preview: plainPreview(e),
+        bodyOmitted: true,
+    };
+}
 
 export function toEmailResponseDto(e: EmailWithRelations): EmailResponseDto {
     return {

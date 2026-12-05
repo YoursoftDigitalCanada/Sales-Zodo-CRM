@@ -62,6 +62,21 @@ export const emailQuerySchema = z.object({
         labelId: z.string().uuid().optional(),
         sortBy: z.enum(['receivedAt', 'subject']).default('receivedAt'),
         sortOrder: z.enum(['asc', 'desc']).default('desc'),
+        // `summary` leaves out the bodies; the reader loads one with GET /emails/:id.
+        view: z.enum(['full', 'summary']).optional(),
+    }),
+});
+
+export const BULK_EMAIL_ACTIONS = ['read', 'unread', 'star', 'unstar', 'important', 'unimportant', 'move', 'delete'] as const;
+
+export const bulkEmailActionSchema = z.object({
+    body: z.object({
+        ids: z.array(z.string().uuid()).min(1).max(500),
+        action: z.enum(BULK_EMAIL_ACTIONS),
+        folder: z.enum(['INBOX', 'SENT', 'DRAFTS', 'TRASH', 'SPAM', 'ARCHIVE']).optional(),
+    }).refine((body) => body.action !== 'move' || Boolean(body.folder), {
+        message: 'folder is required for move',
+        path: ['folder'],
     }),
 });
 

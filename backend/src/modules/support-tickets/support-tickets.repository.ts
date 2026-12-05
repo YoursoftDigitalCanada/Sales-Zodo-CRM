@@ -464,17 +464,23 @@ export class SupportTicketsRepository {
   async getStatsForRequester(tenantId: string, requester: SupportTicketRequesterIdentity) {
     const scope = buildRequesterScope(tenantId, requester);
 
-    const [open, inProgress, waiting, resolved, total] = await Promise.all([
-      prisma.supportTicket.count({ where: { AND: [scope, { status: 'OPEN' }] } }),
-      prisma.supportTicket.count({ where: { AND: [scope, { status: 'IN_PROGRESS' }] } }),
-      prisma.supportTicket.count({ where: { AND: [scope, { status: 'WAITING' }] } }),
-      prisma.supportTicket.count({
-        where: { AND: [scope, { status: { in: ['RESOLVED', 'CLOSED'] } }] },
-      }),
-      prisma.supportTicket.count({ where: scope }),
-    ]);
+    // One grouped query instead of five counts (five pool connections) per call.
+    const groups = await prisma.supportTicket.groupBy({
+      by: ['status'],
+      where: scope,
+      _count: { _all: true },
+    });
+    const byStatus = new Map(groups.map((group) => [String(group.status), group._count._all]));
+    const count = (...statuses: string[]) => statuses.reduce((sum, status) => sum + (byStatus.get(status) || 0), 0);
+    const total = groups.reduce((sum, group) => sum + group._count._all, 0);
 
-    return { open, inProgress, waiting, resolved, total };
+    return {
+      open: count('OPEN'),
+      inProgress: count('IN_PROGRESS'),
+      waiting: count('WAITING'),
+      resolved: count('RESOLVED', 'CLOSED'),
+      total,
+    };
   }
 }
 

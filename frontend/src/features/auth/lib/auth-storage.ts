@@ -60,22 +60,25 @@ function dispatchAccessUpdated(): void {
   }
 }
 
-function writeStoredValue(key: string, value: unknown): void {
+/* Returns true when the stored value actually changed, so callers can skip
+   announcing a no-op update (every listener refetches on that event). */
+function writeStoredValue(key: string, value: unknown): boolean {
   if (value === undefined) {
-    return;
+    return false;
   }
 
+  const previous = localStorage.getItem(key);
   if (value === null) {
     localStorage.removeItem(key);
-    return;
+    return previous !== null;
   }
 
-  if (typeof value === "string") {
-    localStorage.setItem(key, value);
-    return;
+  const next = typeof value === "string" ? value : JSON.stringify(value);
+  if (previous === next) {
+    return false;
   }
-
-  localStorage.setItem(key, JSON.stringify(value));
+  localStorage.setItem(key, next);
+  return true;
 }
 
 export function getAccessToken(): string | null {
@@ -100,11 +103,15 @@ export function setAuthSession(session: AuthSessionInput): void {
 }
 
 export function updateStoredAccessContext(context: StoredAccessContext): void {
-  writeStoredValue(AUTH_STORAGE_KEYS.user, context.user);
-  writeStoredValue(AUTH_STORAGE_KEYS.employee, context.employee);
-  writeStoredValue(AUTH_STORAGE_KEYS.tenant, context.tenant);
-  writeStoredValue(AUTH_STORAGE_KEYS.permissions, context.permissions);
-  dispatchAccessUpdated();
+  const changed = [
+    writeStoredValue(AUTH_STORAGE_KEYS.user, context.user),
+    writeStoredValue(AUTH_STORAGE_KEYS.employee, context.employee),
+    writeStoredValue(AUTH_STORAGE_KEYS.tenant, context.tenant),
+    writeStoredValue(AUTH_STORAGE_KEYS.permissions, context.permissions),
+  ].some(Boolean);
+  if (changed) {
+    dispatchAccessUpdated();
+  }
 }
 
 export function clearAuthSession(): void {

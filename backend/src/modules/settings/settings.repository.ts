@@ -12,6 +12,7 @@ import {
   type UpdateSettingsDto,
   type WorkspaceSettingsRecord,
 } from './settings.dto';
+import { getCachedTenantSettings } from '../../common/cache/auth-cache';
 
 type JsonMap = Record<string, unknown>;
 
@@ -70,7 +71,12 @@ export class SettingsRepository {
     });
   }
 
+  /** Cached for a minute and dropped on any settings/tenant write (see common/cache/auth-cache). */
   async ensure(tenantId: string): Promise<WorkspaceSettingsRecord> {
+    return getCachedTenantSettings(tenantId, () => this.ensureUncached(tenantId));
+  }
+
+  private async ensureUncached(tenantId: string): Promise<WorkspaceSettingsRecord> {
     let settings = await this.findByTenantId(tenantId);
 
     if (!settings) {

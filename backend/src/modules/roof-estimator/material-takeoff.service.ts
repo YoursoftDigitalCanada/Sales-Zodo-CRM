@@ -8,7 +8,6 @@
  * roof area, pitch, edge lengths, and configurable waste factors.
  */
 
-import { PrismaClient } from '@prisma/client';
 import {
     pitchToMultiplier,
     planAreaToTrueArea,
@@ -23,8 +22,8 @@ import {
     calculateVentilationNeeds,
 } from './roof-calculator.utils';
 import { logger } from '../../common/utils/logger';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 
 // ── Default Material Specs (used when no supplier pricing exists) ─────────
 

@@ -9,7 +9,6 @@ import { domainEventOutbox } from '../../common/events/domain-event-outbox.servi
 import { buildGenericProposalScope, generateProposalPdfBuffer } from './proposal-pdf';
 import { documentsService } from '../documents/documents.service';
 import { filesService } from '../files/files.service';
-import { PrismaClient } from '@prisma/client';
 import crypto, { randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -26,8 +25,8 @@ import {
     PublicLinkClaims,
     verifyPublicLinkToken,
 } from '../../common/security/public-link-token';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 
 // ============================================================================
 // PROPOSALS SERVICE — Stage 3C

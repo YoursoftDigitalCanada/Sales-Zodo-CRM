@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../config/database';
+import { getCachedMembership } from '../cache/auth-cache';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../errors/HttpErrors';
 import { ErrorCodes } from '../errors/errorCodes';
 import { logger } from '../utils/logger';
@@ -72,17 +73,7 @@ export async function tenantContext(
     // ── Validate active Employee membership + load tenant in a single query ──
     // This prevents stale JWT abuse: if user is removed from a workspace,
     // access is blocked immediately even if the JWT hasn't expired.
-    const membership = await prisma.employee.findFirst({
-      where: {
-        userId: userId!,
-        tenantId,
-        isActive: true,
-      },
-      select: {
-        id: true,
-        tenant: true,
-      },
-    });
+    const membership = await getCachedMembership(userId!, tenantId);
 
     if (!membership) {
       logger.warn('Active membership not found — blocked stale JWT', {

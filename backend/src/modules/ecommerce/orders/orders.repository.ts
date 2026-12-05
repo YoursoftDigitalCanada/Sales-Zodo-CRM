@@ -1,7 +1,7 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CreateOrderDto, UpdateOrderDto, OrderQueryDto } from './orders.dto';
+import { prisma } from '../../../config/database';
 
-const prisma = new PrismaClient();
 const orderInclude = {
     items: true,
 };

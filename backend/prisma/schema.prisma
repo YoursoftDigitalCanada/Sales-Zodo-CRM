@@ -1497,6 +1497,7 @@ model Lead {
   @@index([serviceType])
   @@index([isInsuranceClaim])
   @@index([zipCode])
+  @@index([tenantId, createdAt], map: "Lead_tenantId_created_perf_idx")
 }
 
 model LeadContactedDetails {
@@ -2106,6 +2107,8 @@ model Task {
   @@index([leadId])
   @@index([referenceDoctype, referenceDocname])
   @@index([dueDate])
+  @@index([tenantId, status], map: "Task_tenantId_status_perf_idx")
+  @@index([tenantId, createdAt], map: "Task_tenantId_created_perf_idx")
 }
 
 model TaskTag {
@@ -2342,6 +2345,7 @@ model Project {
   @@index([projectManagerId])
   @@index([createdAt])
   @@index([deletedAt])
+  @@index([tenantId, status], map: "Project_tenantId_status_perf_idx")
 }
 
 model ProjectMember {
@@ -3278,6 +3282,8 @@ model LeaveRequest {
   @@index([employeeId])
   @@index([tenantId])
   @@index([status])
+  @@index([tenantId, createdAt], map: "LeaveRequest_tenantId_created_perf_idx")
+  @@index([tenantId, status], map: "LeaveRequest_tenantId_status_perf_idx")
 }
 
 model Availability {
@@ -5079,6 +5085,8 @@ model Email {
   @@index([leadId])
   @@index([quoteId])
   @@index([projectId])
+  @@index([mailAccountId, folder, deletedAt, receivedAt], map: "Email_account_folder_deleted_received_perf_idx")
+  @@index([tenantId, mailboxOwnerUserId, mailAccountId, folder, isRead], map: "Email_tenantId_owner_account_folder_isRead_perf_idx")
 }
 
 model EmailLabelAssignment {
@@ -5138,6 +5146,7 @@ model ChatRoom {
 
   @@index([tenantId])
   @@index([lastMessageAt])
+  @@index([tenantId, lastMessageAt], map: "ChatRoom_tenantId_lastMsg_perf_idx")
 }
 
 model ChatParticipant {
@@ -5166,6 +5175,7 @@ model ChatParticipant {
   @@unique([roomId, employeeId])
   @@index([roomId])
   @@index([employeeId])
+  @@index([employeeId, leftAt, isArchived], map: "ChatParticipant_employeeId_leftAt_archived_perf_idx")
 }
 
 model ChatMessage {
@@ -5195,6 +5205,7 @@ model ChatMessage {
   @@index([roomId])
   @@index([senderId])
   @@index([createdAt])
+  @@index([roomId, createdAt], map: "ChatMessage_roomId_created_perf_idx")
 }
 
 // ============================================================================
@@ -5237,6 +5248,8 @@ model Notification {
   @@index([isRead])
   @@index([createdAt])
   @@index([type])
+  @@index([tenantId, userId, isRead], map: "Notification_tenantId_userId_isRead_perf_idx")
+  @@index([tenantId, userId, createdAt], map: "Notification_tenantId_userId_created_perf_idx")
 }
 
 // ============================================================================
@@ -6511,6 +6524,7 @@ model SupportTicket {
   @@index([status])
   @@index([ticketNumber])
   @@index([requesterUserId])
+  @@index([tenantId, status], map: "SupportTicket_tenantId_status_perf_idx")
 }
 
 model TicketMessage {

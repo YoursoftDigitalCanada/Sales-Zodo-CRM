@@ -9,6 +9,49 @@ try {
     console.warn('⚠️ nodemailer not installed — emails will be skipped');
 }
 
+
+/*
+ * One pooled SMTP connection per mailbox, kept open for a few minutes, so
+ * consecutive sends (replies, bulk, scheduled) skip the TCP + TLS + AUTH
+ * handshake that used to run for every single message.
+ */
+const SMTP_POOL_IDLE_MS = 5 * 60 * 1000;
+const pooledTransports = new Map<string, { transport: any; timer: NodeJS.Timeout }>();
+
+function getPooledTransport(options: Record<string, any>): any {
+    const key = JSON.stringify([options.host, options.port, options.secure, options.requireTLS, options.ignoreTLS, options.auth?.user, options.auth?.pass]);
+    const existing = pooledTransports.get(key);
+    const release = () => {
+        const entry = pooledTransports.get(key);
+        if (!entry) return;
+        pooledTransports.delete(key);
+        try { entry.transport.close(); } catch { /* already closed */ }
+    };
+    if (existing) {
+        clearTimeout(existing.timer);
+        existing.timer = setTimeout(release, SMTP_POOL_IDLE_MS);
+        existing.timer.unref?.();
+        return existing.transport;
+    }
+    const transport = nodemailer.createTransport({ ...options, pool: true, maxConnections: 2, maxMessages: 100 });
+    // A broken pool (auth change, server drop) is rebuilt on the next send.
+    transport.on?.('error', release);
+    transport.__poolKey = key;
+    const timer = setTimeout(release, SMTP_POOL_IDLE_MS);
+    timer.unref?.();
+    pooledTransports.set(key, { transport, timer });
+    return transport;
+}
+
+function releasePooledTransport(transport: any): void {
+    const key = transport?.__poolKey;
+    const entry = key ? pooledTransports.get(key) : undefined;
+    if (!entry || entry.transport !== transport) return;
+    clearTimeout(entry.timer);
+    pooledTransports.delete(key);
+    try { transport.close(); } catch { /* already closed */ }
+}
+
 class MailerService {
     private transporter: any = null;
     private ready = false;
@@ -108,10 +151,11 @@ class MailerService {
         if (!smtpConfig.user) console.warn('⚠️ SMTP send attempt with empty username — possible decryption failure');
         if (!smtpConfig.pass) console.warn('⚠️ SMTP send attempt with empty password — possible decryption failure');
 
+        let pooled: any;
         try {
             const normalizedConfig = normalizeSmtpTransportConfig(smtpConfig);
             const encryption = normalizedConfig.encryption;
-            const transport = nodemailer.createTransport({
+            const transport = pooled = getPooledTransport({
                 host: normalizedConfig.host,
                 port: normalizedConfig.port || 587,
                 family: 4,
@@ -158,6 +202,8 @@ class MailerService {
                 messageId: typeof info?.messageId === 'string' ? info.messageId : undefined,
             };
         } catch (err: any) {
+            // Don't keep reusing a connection that just failed.
+            if (pooled) releasePooledTransport(pooled);
             const errorMessage = this.formatErrorMessage(err);
             const normalizedForGuidance = normalizeSmtpTransportConfig(smtpConfig);
             const guidance = getSmtpTransportGuidance(normalizedForGuidance.port || 587, normalizedForGuidance.host);

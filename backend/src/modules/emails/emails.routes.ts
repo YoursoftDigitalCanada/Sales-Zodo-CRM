@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { emailsController } from './emails.controller';
 import { authenticate, loadEmployee } from '../../common/middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../common/middleware/permission.middleware';
+import { requireAnyPermission, requirePermission, requirePermissionWhen } from '../../common/middleware/permission.middleware';
 import { validate } from '../../common/middleware/validate.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import {
@@ -20,6 +20,7 @@ import {
     mailAccountIdSchema,
     updateMailAccountSchema,
     fetchMailAccountSchema,
+    bulkEmailActionSchema,
 } from './emails.validators';
 import { uploadEmailAttachments } from './emails-upload.middleware';
 import { cleanupUploadedEmailFilesOnError, normalizeSendEmailBody } from './emails-send.middleware';
@@ -68,6 +69,13 @@ router.post(
     normalizeSendEmailBody,
     validate(saveDraftSchema),
     emailsController.saveDraft.bind(emailsController),
+);
+router.post(
+    '/bulk',
+    requirePermission(PERMISSIONS.EMAILS_VIEW),
+    requirePermissionWhen(PERMISSIONS.EMAILS_DELETE, (req) => req.body?.action === 'delete'),
+    validate(bulkEmailActionSchema),
+    emailsController.bulkAction.bind(emailsController),
 );
 router.post('/fetch-now', requirePermission(PERMISSIONS.EMAILS_VIEW), validate(fetchMailAccountSchema), emailsController.fetchNow.bind(emailsController));
 router.get(

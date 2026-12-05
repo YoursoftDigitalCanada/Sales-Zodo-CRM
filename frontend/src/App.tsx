@@ -1,15 +1,15 @@
 // src/App.tsx
 
-import { lazy, Suspense, type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { GlobalAiFloatingButton } from "@/components/ai/GlobalAiFloatingButton";
 import { GlobalCommandPalette } from "@/components/GlobalCommandPalette";
-import { GlobalFloatingCalculator } from "@/features/calculator/GlobalFloatingCalculator";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
 import { SessionTakeoverGuard } from "@/components/SessionTakeoverGuard";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/lib/query-client";
+import { onLiveChange } from "@/lib/live-events";
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ThemeProvider, useTheme } from "next-themes";
 import { CopilotContextProvider } from "@/contexts/CopilotContext";
@@ -166,8 +166,12 @@ const EmailTemplatesPage = lazy(() => import("./pages/EmailTemplates"));
 const SupportPage = lazy(() => import("./pages/Support"));
 const DocumentsPage = lazy(() => import("./pages/Documents"));
 const RolesPage = lazy(() => import("./pages/roles/RolesPage"));
+const GlobalAiFloatingButton = lazy(() => import("@/components/ai/GlobalAiFloatingButton").then((m) => ({ default: m.GlobalAiFloatingButton })));
+const GlobalFloatingCalculator = lazy(() => import("@/features/calculator/GlobalFloatingCalculator").then((m) => ({ default: m.GlobalFloatingCalculator })));
 
-const queryClient = new QueryClient();
+/** How often the signed-in user's role and permissions are re-checked with the server. */
+const ACCESS_SYNC_MS = 60_000;
+
 
 function readAuthCacheScope(): string {
   const tenantId = getStoredTenant()?.id || "";
@@ -483,10 +487,17 @@ const AppRoutes = () => {
     };
   }, []);
 
-  const syncAccessContext = useCallback(async () => {
+  const lastAccessSyncRef = useRef(0);
+  const syncAccessContext = useCallback(async (force = false) => {
     if (!getAccessToken()) {
       return;
     }
+    // Permissions rarely change; a route change or focus inside a minute reuses the last check.
+    const now = Date.now();
+    if (!force && now - lastAccessSyncRef.current < ACCESS_SYNC_MS) {
+      return;
+    }
+    lastAccessSyncRef.current = now;
 
     try {
       const currentAccessContext = await getCurrentAccessContext();
@@ -560,15 +571,18 @@ const AppRoutes = () => {
       if (document.visibilityState === "visible") {
         void syncAccessContext();
       }
-    }, 10000);
+    }, ACCESS_SYNC_MS);
 
     window.addEventListener("focus", handleVisibilityOrFocus);
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    // A role, membership or workspace change arrives as a live signal: re-check now.
+    const stopLive = onLiveChange(["access"], () => void syncAccessContext(true));
 
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      stopLive();
     };
   }, [syncAccessContext]);
 
@@ -1302,8 +1316,11 @@ const AppRoutes = () => {
             onOpenCalculator={() => openCalculator()}
           />
           <SessionTakeoverGuard />
-          <GlobalAiFloatingButton />
-          <GlobalFloatingCalculator />
+          {/* Loaded after the first paint: they pull in the animation and drag/resize libraries. */}
+          <Suspense fallback={null}>
+            <GlobalAiFloatingButton />
+            <GlobalFloatingCalculator />
+          </Suspense>
         </>
       ) : null}
     </>

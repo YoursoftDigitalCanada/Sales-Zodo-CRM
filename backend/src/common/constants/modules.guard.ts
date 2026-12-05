@@ -19,6 +19,8 @@ export const CORE_MODULES = [
     'address',
     'notifications',
     'tags',
+    'nav', // workspace-menu badge counts; each source re-checks its own module
+    'live', // change signals (topic only, no record data) for the signed-in workspace
 ] as const;
 
 /**

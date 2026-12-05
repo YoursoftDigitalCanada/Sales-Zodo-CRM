@@ -31,6 +31,8 @@ import {
   sendEmail as apiSendEmail,
   saveDraft as apiSaveDraft,
   getEmails as apiGetEmails,
+  getEmailById as apiGetEmailById,
+  bulkEmailAction as apiBulkEmailAction,
   fetchEmailsNow,
   toggleStar as apiToggleStar,
   toggleImportant as apiToggleImportant,
@@ -57,6 +59,7 @@ import { printEmailDocument } from "@/features/emails/utils/email-print";
 import { sanitizeEmailHtmlForDisplay } from "@/features/emails/utils/email-html-sanitizer";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { isEditableElement } from "@/lib/app-shortcuts";
+import { onLiveChange } from "@/lib/live-events";
 import "./LetterBoxPage.css";
 
 // ============================================
@@ -94,6 +97,8 @@ interface Email {
   important: boolean;
   hasAttachments: boolean;
   attachments?: Attachment[];
+  /** False for list rows: the body is loaded when the email is opened. */
+  bodyLoaded?: boolean;
   labels: string[];
   folder: string;
   snoozedUntil?: string | null;
@@ -241,7 +246,9 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
   const bccArr = Array.isArray(e.bccAddresses) ? e.bccAddresses : [];
   const created = e.sentAt || e.receivedAt || e.createdAt;
   const d = created ? new Date(created) : new Date();
-  const safeBodyHtml = sanitizeEmailHtmlForDisplay(e.bodyHtml || "");
+  const bodyOmitted = Boolean(e.bodyOmitted);
+  // Summary rows have no body to sanitize; that work now happens once, when an email is opened.
+  const safeBodyHtml = bodyOmitted ? "" : sanitizeEmailHtmlForDisplay(e.bodyHtml || "");
 
   return {
     id: e.id,
@@ -253,8 +260,11 @@ const mapEmailResponseToEmail = (e: EmailResponse): Email => {
     cc: ccArr.length > 0 ? ccArr.map((a: any) => ({ name: a.name || a.email || "", email: a.email || "" })) : undefined,
     bcc: bccArr.length > 0 ? bccArr.map((a: any) => ({ name: a.name || a.email || "", email: a.email || "" })) : undefined,
     subject: e.subject || "(No Subject)",
-    preview: e.bodyText ? e.bodyText.slice(0, 120) : htmlToPlainText(safeBodyHtml).slice(0, 120),
+    preview: typeof e.preview === "string"
+      ? e.preview.slice(0, 120)
+      : e.bodyText ? e.bodyText.slice(0, 120) : htmlToPlainText(safeBodyHtml).slice(0, 120),
     body: safeBodyHtml || plainTextToHtml(e.bodyText || "") || "",
+    bodyLoaded: !bodyOmitted,
     date: d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
     time: d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }),
     sortAt: d.getTime(),
@@ -1459,6 +1469,8 @@ const LetterBoxPage = () => {
   const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   const [activeEmail, setActiveEmail] = useState<Email | null>(null);
+  // Bodies loaded on open survive the 30s list refresh (which returns rows without bodies).
+  const emailBodyCacheRef = useRef(new Map<string, { body: string; attachments?: Attachment[] }>());
   const [searchTerm, setSearchTerm] = useState("");
   const [sortPreference, setSortPreference] = useState<"date" | "sender" | "subject">("date");
   const [unreadFirst, setUnreadFirst] = useState(false);
@@ -1505,9 +1517,11 @@ const LetterBoxPage = () => {
   useEffect(() => { void loadMailAccounts(); }, [loadMailAccounts]);
 
   useEffect(() => {
+    // Account status (sync errors, unread totals) changes slowly; check every minute while visible.
     const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       void getMailAccounts().then(setMailAccounts).catch(() => undefined);
-    }, 30000);
+    }, 60000);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -1625,17 +1639,22 @@ const LetterBoxPage = () => {
     try {
       if (!silent) setEmailsLoading(true);
       const selectedApiFolder = folderToApiFolder(selectedFolder);
+      // view=summary: rows without bodies (a fraction of the size); the open email loads its body.
       const [allEmailsData, selectedFolderData] = await Promise.all([
-        apiGetEmails({ mailAccountId: selectedMailAccountId, limit: 200 }),
+        apiGetEmails({ mailAccountId: selectedMailAccountId, limit: 200, view: "summary" }),
         selectedApiFolder
-          ? apiGetEmails({ mailAccountId: selectedMailAccountId, folder: selectedApiFolder, limit: 200 })
+          ? apiGetEmails({ mailAccountId: selectedMailAccountId, folder: selectedApiFolder, limit: 200, view: "summary" })
           : Promise.resolve([]),
       ]);
+      const withCachedBody = (email: Email): Email => {
+        const cached = emailBodyCacheRef.current.get(email.id);
+        return cached ? { ...email, body: cached.body, attachments: cached.attachments, bodyLoaded: true } : email;
+      };
       const mappedAll: Email[] = (Array.isArray(allEmailsData) ? allEmailsData : []).map((email) =>
-        mapEmailResponseToEmail(email as EmailResponse),
+        withCachedBody(mapEmailResponseToEmail(email as EmailResponse)),
       );
       const mappedSelected: Email[] = (Array.isArray(selectedFolderData) ? selectedFolderData : []).map((email) =>
-        mapEmailResponseToEmail(email as EmailResponse),
+        withCachedBody(mapEmailResponseToEmail(email as EmailResponse)),
       );
       if (requestId === mailLoadRef.current) setEmails(mergeEmailCollections(mappedAll, mappedSelected));
     } catch (err) {
@@ -1655,9 +1674,20 @@ const LetterBoxPage = () => {
     if (!canViewEmails) return;
 
     const interval = setInterval(() => {
-      void loadEmails(true);
+      if (document.visibilityState === "visible") void loadEmails(true);
     }, 30000);
-    return () => clearInterval(interval);
+    // Coming back to the tab catches up at once instead of waiting for the next tick.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void loadEmails(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    // New or changed mail in this mailbox arrives as a live signal.
+    const stopLive = onLiveChange(["emails"], () => void loadEmails(true));
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      stopLive();
+    };
   }, [canViewEmails, loadEmails]);
 
   // If IMAP is configured but we have no imported emails yet, try one silent sync.
@@ -2031,8 +2061,7 @@ const LetterBoxPage = () => {
       });
 
       try {
-        const updatedEmails = await Promise.all(ids.map((id) => apiMoveToFolder(id, "TRASH")));
-        updatedEmails.forEach(mergeEmailResponse);
+        await apiBulkEmailAction(ids, "move", "TRASH");
       } catch {
         setEmails(previousEmails);
         setActiveEmail(previousActiveEmail);
@@ -2072,15 +2101,13 @@ const LetterBoxPage = () => {
 
     // Persist to backend
     try {
-      await Promise.all(ids.map((id) => {
-        switch (action) {
-          case "archive": return apiMoveToFolder(id, 'ARCHIVE');
-          case "spam": return apiMoveToFolder(id, 'SPAM');
-          case "inbox": return apiMoveToFolder(id, 'INBOX');
-          case "read": return apiUpdateReadStatus(id, true);
-          case "unread": return apiUpdateReadStatus(id, false);
-        }
-      }));
+      switch (action) {
+        case "archive": await apiBulkEmailAction(ids, "move", "ARCHIVE"); break;
+        case "spam": await apiBulkEmailAction(ids, "move", "SPAM"); break;
+        case "inbox": await apiBulkEmailAction(ids, "move", "INBOX"); break;
+        case "read": await apiBulkEmailAction(ids, "read"); break;
+        case "unread": await apiBulkEmailAction(ids, "unread"); break;
+      }
     } catch {
       // If persisting fails, reload to get correct state
       void loadEmails(true);
@@ -2098,7 +2125,7 @@ const LetterBoxPage = () => {
     )));
 
     try {
-      await Promise.all(ids.map((id) => apiToggleStar(id, true)));
+      await apiBulkEmailAction(ids, "star");
       toast({ title: "Emails Starred", description: `${ids.length} email(s) starred.` });
     } catch {
       void loadEmails(true);
@@ -2117,7 +2144,7 @@ const LetterBoxPage = () => {
     )));
 
     try {
-      await Promise.all(ids.map((id) => apiToggleImportant(id, true)));
+      await apiBulkEmailAction(ids, "important");
       toast({ title: "Emails Updated", description: `${ids.length} email(s) marked as important.` });
     } catch {
       void loadEmails(true);
@@ -2129,6 +2156,23 @@ const LetterBoxPage = () => {
     if (!guardPermission(canViewEmails, "read emails")) return;
 
     setActiveEmail(email);
+    if (!email.bodyLoaded) {
+      void apiGetEmailById(email.id)
+        .then((detail) => {
+          const full = mapEmailResponseToEmail(detail);
+          emailBodyCacheRef.current.set(email.id, { body: full.body, attachments: full.attachments });
+          patchEmailInState(email.id, (current) => ({
+            ...current,
+            body: full.body,
+            attachments: full.attachments,
+            preview: current.preview || full.preview,
+            bodyLoaded: true,
+          }));
+        })
+        .catch(() => {
+          toast({ title: "Could not load this email", description: "Please try opening it again.", variant: "destructive" });
+        });
+    }
     if (!email.read) {
       patchEmailInState(email.id, (current) => ({ ...current, read: true }));
       try {
@@ -2138,7 +2182,7 @@ const LetterBoxPage = () => {
         patchEmailInState(email.id, (current) => ({ ...current, read: email.read }));
       }
     }
-  }, [canViewEmails, guardPermission, mergeEmailResponse, patchEmailInState]);
+  }, [canViewEmails, guardPermission, mergeEmailResponse, patchEmailInState, toast]);
 
   const handleReply = useCallback(() => {
     if (!guardPermission(canSendEmails, "reply to emails")) return;

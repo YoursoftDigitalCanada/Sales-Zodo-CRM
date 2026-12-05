@@ -384,9 +384,10 @@ const SupportPage = () => {
       },
     });
 
+    // The realtime stream delivers changes; this is only a safety net, and only while visible.
     const pollInterval = window.setInterval(() => {
-      loadTickets();
-    }, 30000);
+      if (document.visibilityState === "visible") loadTickets();
+    }, 60000);
 
     return () => {
       stopRealtime();

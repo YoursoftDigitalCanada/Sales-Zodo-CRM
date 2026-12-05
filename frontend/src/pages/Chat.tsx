@@ -52,6 +52,7 @@ import {
 import { addDays, ago, ampm, cx, hhmm, hueOf, isoDay, sameDay, weekdayDate } from "@/components/planora/tpl/format";
 import { useMedia, useNow } from "@/components/planora/tpl/hooks";
 import { copyText } from "@/components/planora/tpl/files";
+import { onLiveChange } from "@/lib/live-events";
 import "./Chat.css";
 
 const CONVERSATION_POLL_INTERVAL_MS = 8000;
@@ -407,6 +408,8 @@ export default function ChatPage() {
   const [directoryUsers, setDirectoryUsers] = useState<User[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(searchParams.get("conversationId"));
+  const selectedConversationIdRef = useRef(selectedConversationId);
+  selectedConversationIdRef.current = selectedConversationId;
   const [messages, setMessages] = useState<Message[]>([]);
   const [info, setInfo] = useState(true);
   const [showNewChatDialog, setShowNewChatDialog] = useState(false);
@@ -550,10 +553,25 @@ export default function ChatPage() {
     if (!canViewChat || !currentUser) return;
     fetchConversationsList().catch(() => toast.error("Failed to load conversations."));
     const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       fetchConversationsList().catch(() => undefined);
     }, CONVERSATION_POLL_INTERVAL_MS);
     return () => window.clearInterval(interval);
   }, [canViewChat, currentUser, fetchConversationsList]);
+
+  // A message in one of my rooms arrives as a live signal: refresh at once.
+  useEffect(() => {
+    if (!canViewChat || !currentUser) return undefined;
+    return onLiveChange(["chat"], () => {
+      fetchConversationsList().catch(() => undefined);
+      const roomId = selectedConversationIdRef.current;
+      if (roomId) fetchConversationMessages(roomId).catch(() => undefined);
+    });
+  }, [canViewChat, currentUser, fetchConversationMessages, fetchConversationsList]);
+
+  // Read through a ref: the 8s conversation refresh must not restart the message poll.
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
 
   useEffect(() => {
     if (!canCreateChat) setShowNewChatDialog(false);
@@ -568,7 +586,7 @@ export default function ChatPage() {
       setMessages([]);
       return;
     }
-    if (!conversations.some((conversation) => conversation.id === selectedConversationId)) {
+    if (!conversationsRef.current.some((conversation) => conversation.id === selectedConversationId)) {
       ensureConversationLoaded(selectedConversationId).catch(() => undefined);
     }
     fetchConversationMessages(selectedConversationId).catch(() => {
@@ -576,10 +594,11 @@ export default function ChatPage() {
       toast.error("Failed to load messages for this conversation.");
     });
     const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       fetchConversationMessages(selectedConversationId).catch(() => undefined);
     }, MESSAGE_POLL_INTERVAL_MS);
     return () => window.clearInterval(interval);
-  }, [conversations, canViewChat, currentUser, ensureConversationLoaded, fetchConversationMessages, selectedConversationId]);
+  }, [canViewChat, currentUser, ensureConversationLoaded, fetchConversationMessages, selectedConversationId]);
 
   useEffect(() => {
     persistStarredMessages(currentUser?.id || null, starredMessageIds);

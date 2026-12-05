@@ -1,7 +1,7 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CreateCategoryDto, UpdateCategoryDto, CategoryQueryDto } from './categories.dto';
+import { prisma } from '../../../config/database';
 
-const prisma = new PrismaClient();
 
 export class CategoriesRepository {
     async create(tenantId: string, data: CreateCategoryDto) {

@@ -1,8 +1,8 @@
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CreateTenantDto, UpdateTenantDto, TenantQueryDto } from './tenants.dto';
 import { Prisma as PrismaTypes } from '@prisma/client';
+import { prisma } from '../../config/database';
 
-const prisma = new PrismaClient();
 const tenantInclude = { _count: { select: { users: true } } };
 
 export class TenantsRepository {

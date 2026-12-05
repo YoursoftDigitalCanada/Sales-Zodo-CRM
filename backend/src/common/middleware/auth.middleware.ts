@@ -6,6 +6,10 @@ import { prisma } from '../../config/database';
 import { logger } from '../utils/logger';
 import { authManager } from '../../modules/auth/auth.manager';
 import { settingsManager } from '../../modules/settings/settings.manager';
+import { getCachedEmployee, getCachedSession, getCachedSessionTimeout } from '../cache/auth-cache';
+
+const AUTHENTICATED = Symbol('authenticated');
+type MarkedRequest = Request & { [AUTHENTICATED]?: string };
 
 /**
  * Authentication middleware
@@ -19,6 +23,12 @@ export async function authenticate(
   try {
     // Get token from header
     const authHeader = req.headers.authorization;
+
+    // The protected router already authenticated this exact request; module
+    // routers that add `authenticate` again reuse that result.
+    if (authHeader && req.user && (req as MarkedRequest)[AUTHENTICATED] === authHeader) {
+      return next();
+    }
 
     if (!authHeader) {
       throw new UnauthorizedError(
@@ -67,7 +77,7 @@ export async function authenticate(
     }
 
     if (decoded.sessionId) {
-      const session = await authManager.getSessionById(decoded.sessionId);
+      const session = await getCachedSession(decoded.sessionId);
 
       if (!session || session.userId !== decoded.userId) {
         throw new UnauthorizedError(
@@ -100,10 +110,14 @@ export async function authenticate(
       }
 
       if (decoded.tenantId) {
-        const timeoutMinutes = await settingsManager.getSessionTimeoutMinutes(decoded.tenantId);
         const shouldTouch = !session.lastSeenAt || Date.now() - session.lastSeenAt.getTime() > 60 * 1000;
 
         if (shouldTouch) {
+          const tenantId = decoded.tenantId;
+          const timeoutMinutes = await getCachedSessionTimeout(
+            tenantId,
+            () => settingsManager.getSessionTimeoutMinutes(tenantId),
+          );
           const nextExpiry = new Date(Date.now() + timeoutMinutes * 60 * 1000);
           await authManager.touchSession(decoded.sessionId, nextExpiry);
         }
@@ -120,6 +134,7 @@ export async function authenticate(
       role: decoded.role,
       requestId: req.requestId || '',
     };
+    (req as MarkedRequest)[AUTHENTICATED] = authHeader;
 
     next();
   } catch (error) {
@@ -214,26 +229,7 @@ export async function loadEmployee(
       );
     }
 
-    const employee = await prisma.employee.findFirst({
-      where: {
-        id: req.user.employeeId,
-        tenantId: req.user.tenantId,
-        userId: req.user.userId,
-      },
-      include: {
-        role: {
-          include: {
-            permissions: {
-              include: {
-                permission: true,
-              },
-            },
-          },
-        },
-        tenant: true,
-        user: true,
-      },
-    });
+    const employee = await getCachedEmployee(req.user.employeeId, req.user.tenantId, req.user.userId);
 
     if (!employee) {
       throw new UnauthorizedError(

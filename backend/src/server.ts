@@ -3,19 +3,12 @@ import { config } from './config';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { closeRedisConnection } from './config/redis';
 import { logger } from './common/utils/logger';
-import { imapPoller } from './common/services/imap-poller.service';
-import { emailScheduler } from './common/services/email-scheduler.service';
 import { permissionSyncService } from './common/services/permission-sync.service';
-import { invoiceReminderService } from './modules/invoices/invoice-reminder.service';
-import { automationService } from './modules/automation/automation.service';
-import { leadSourceSyncScheduler } from './modules/lead-sources/lead-source-sync.scheduler';
-import { billingService } from './modules/billing/billing.service';
-import { engagementService } from './modules/engagement/engagement.service';
-import { salesAIService } from './modules/sales-ai/sales-ai.service';
-import { lifecycleCronService } from './common/services/lifecycle-cron.service';
 import { adminAuthService } from './modules/super-admin/admin-auth.service';
 import { domainEventOutbox } from './common/events/domain-event-outbox.service';
-import { contractsService } from './modules/contracts/contracts.service';
+import { registerEventHandlers, startBackgroundJobs, stopBackgroundJobs } from './background-jobs';
+// Registers the write hooks that publish live change signals and clear the auth cache.
+import './common/realtime/live-events';
 
 // ============================================================================
 // SERVER STARTUP
@@ -31,14 +24,7 @@ async function startServer(): Promise<void> {
 
     // Register event handlers and start database-backed workers only after the
     // database is available. Importing the Express app must remain side-effect free.
-    automationService.initialize();
-    contractsService.initializeSigningHandlers();
-    billingService.initializeProposalAcceptedHandler();
-    engagementService.initializeAutomation();
-    salesAIService.initializeAutomation();
-    domainEventOutbox.start();
-    lifecycleCronService.start();
-    leadSourceSyncScheduler.start();
+    registerEventHandlers();
 
     // Start HTTP server
     const server = app.listen(config.app.port, () => {
@@ -54,14 +40,8 @@ async function startServer(): Promise<void> {
         logger.info(`❤️  Health Check: http://localhost:${config.app.port}/health`);
       }
 
-      // Start IMAP poller (check for incoming emails every 2 minutes)
-      imapPoller.start(2 * 60 * 1000);
-      emailScheduler.start(60 * 1000);
-      // SalesAutomation owns invoice reminder scheduling and atomic delivery.
-      // Keep the legacy polling engine opt-in for older deployments only.
-      if (process.env.ENABLE_LEGACY_INVOICE_REMINDERS === 'true') {
-        invoiceReminderService.start();
-      }
+      // Pollers and schedulers (or nothing, when BACKGROUND_JOBS=none and the worker runs them).
+      startBackgroundJobs();
     });
 
     // ========================================================================
@@ -72,13 +52,7 @@ async function startServer(): Promise<void> {
       logger.info(`${signal} received. Starting graceful shutdown...`);
 
       // Stop IMAP poller
-      imapPoller.stop();
-      emailScheduler.stop();
-      invoiceReminderService.stop();
-      lifecycleCronService.stop();
-      leadSourceSyncScheduler.stop();
-      automationService.stop();
-      domainEventOutbox.stop();
+      stopBackgroundJobs();
 
       // Stop accepting new connections
       server.close(async () => {

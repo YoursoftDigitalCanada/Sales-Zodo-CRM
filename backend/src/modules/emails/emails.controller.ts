@@ -110,6 +110,21 @@ export class EmailsController {
         } catch (e) { next(e); }
     }
 
+    async bulkAction(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { ids, action, folder } = req.body;
+            const result = await emailsService.bulkAction(
+                req.context.tenantId,
+                req.context.userId,
+                ids,
+                action,
+                folder,
+                req.user?.userId,
+            );
+            sendSuccess(res, result);
+        } catch (e) { next(e); }
+    }
+
     async fetchNow(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const result = await imapPoller.fetchForUser(req.context.userId, req.body?.mailAccountId);

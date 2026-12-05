@@ -1,6 +1,7 @@
 // Planora side band: workspace logo, one icon per navigation group, and the
 // account menu. On phones the band becomes the floating bottom dock (CSS only).
 import { useLayoutEffect, useRef } from "react";
+import { useDockMagnify } from "./useDockMagnify";
 import { Link } from "react-router-dom";
 import { CreditCard, HelpCircle, LogOut, Settings, UserCog } from "lucide-react";
 import {
@@ -100,6 +101,8 @@ export function AppRail() {
   const logoUrl = branding?.logoUrl || DEFAULT_LOGO;
   const brandName = branding?.companyName?.trim() || "Sales CRM";
   const activeId = activeGroup?.id;
+  // macOS-style magnification of the band icons under the cursor (template lib/dock.js)
+  useDockMagnify(bodyRef, groups.length);
 
   // The white tile slides to the active group; written to the DOM so the band never re-renders.
   useLayoutEffect(() => {

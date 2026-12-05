@@ -4,13 +4,14 @@
 // as preview cards. When the user approves or declines, the loop continues
 // from exactly where it stopped. The message history is only ever appended to.
 import OpenAI from 'openai';
+import { randomUUID } from 'crypto';
 import { ZodError } from 'zod';
 import { BadRequestError, ConflictError, ServiceUnavailableError, TooManyRequestsError } from '../../common/errors/HttpErrors';
 import { logger } from '../../common/utils/logger';
 import { agentConfig } from './agent-config';
 import { consumeLimit, readUsage } from './agent-limits';
 import { countTokens, openai } from './agent-llm';
-import { agentStore, AgentConversation, lockConversation, MAX_CONVERSATION_BYTES, PendingAction } from './agent-store';
+import { agentStore, AgentConversation, DEFAULT_TITLE, lockConversation, MAX_CONVERSATION_BYTES, PendingAction, titleFrom, TranscriptEntry } from './agent-store';
 import { AgentTool, toolByName, ToolContext, toolsFor } from './agent-tools';
 import { FinderSearch, loadSearch } from './lead-finder/finder.service';
 import { PlacesNotConfiguredError } from './lead-finder/places';
@@ -46,6 +47,11 @@ Style: brief and direct. Short paragraphs or lists. No tables (the app draws its
 
 export interface AgentTurnResult {
     conversationId: string;
+    title: string;
+    /** The user's message as saved in the history. */
+    userEntry?: TranscriptEntry;
+    /** The assistant's reply as saved in the history. */
+    entry?: TranscriptEntry;
     status: 'done' | 'needs_approval';
     reply: string;
     actions: Array<Pick<PendingAction, 'id' | 'tool' | 'kind' | 'preview'>>;
@@ -83,6 +89,32 @@ function summarizeResult(tool: string, output: unknown): string {
         default: return 'Done';
     }
 }
+
+const newResult = (c: AgentConversation): AgentTurnResult => ({ conversationId: c.id, title: c.title, status: 'done', reply: '', actions: [], finder: [], completed: [] });
+
+/** What the chat page shows for one assistant turn. */
+function assistantEntry(result: AgentTurnResult): TranscriptEntry {
+    return {
+        id: randomUUID(),
+        role: 'assistant',
+        text: result.reply,
+        at: Date.now(),
+        ...(result.actions.length ? { actions: result.actions } : {}),
+        ...(result.finder.length ? { finder: result.finder.map(({ id, query, location, createdAt, candidates }) => ({ id, query, location, createdAt, candidates })) } : {}),
+        ...(result.completed.length ? { completed: result.completed } : {}),
+    };
+}
+
+/** Record decisions on the transcript card that holds these actions. */
+function markDecided(conversation: AgentConversation, decisions: Map<string, boolean>) {
+    for (const entry of conversation.transcript) {
+        if (!entry.actions?.some((a) => decisions.has(a.id))) continue;
+        entry.decided = { ...(entry.decided || {}) };
+        for (const a of entry.actions) if (decisions.has(a.id)) entry.decided[a.id] = decisions.get(a.id)!;
+    }
+}
+
+const failedText = 'This request did not finish. Try again.';
 
 class AgentService {
     private context(ctx: ToolContext, page?: string): string {
@@ -239,7 +271,6 @@ class AgentService {
             if (JSON.stringify(conversation.messages).length > MAX_CONVERSATION_BYTES) {
                 throw new BadRequestError('This conversation is full. Start a new conversation to keep going.');
             }
-            const result: AgentTurnResult = { conversationId: conversation.id, status: 'done', reply: '', actions: [], finder: [], completed: [] };
             if (conversation.pending) {
                 // The user moved on without deciding: those actions are not done.
                 // Every tool call needs its answer before the next user message.
@@ -247,10 +278,16 @@ class AgentService {
                     ...conversation.pending.results,
                     ...conversation.pending.actions.map((a) => toolMessage(a.id, 'The user did not approve this, so it was not done.')),
                 );
+                markDecided(conversation, new Map(conversation.pending.actions.map((a) => [a.id, false])));
                 conversation.pending = null;
             }
+            if (conversation.title === DEFAULT_TITLE) conversation.title = titleFrom(input.message);
+            const userEntry: TranscriptEntry = { id: randomUUID(), role: 'user', text: input.message, at: Date.now() };
+            conversation.transcript.push(userEntry);
             conversation.messages.push({ role: 'user', content: input.message });
-            await this.loop(ctx, conversation, input.page, result);
+            const result = newResult(conversation);
+            result.userEntry = userEntry;
+            await this.runLoop(ctx, conversation, input.page, result);
             return result;
         });
     }
@@ -260,8 +297,9 @@ class AgentService {
         return this.withConversation(ctx, input.conversationId, async (conversation) => {
             const pending = conversation.pending;
             if (!pending) throw new BadRequestError('There is nothing waiting for approval in this conversation.');
-            const result: AgentTurnResult = { conversationId: conversation.id, status: 'done', reply: '', actions: [], finder: [], completed: [] };
+            const result = newResult(conversation);
             const decided = new Map(input.decisions.map((d) => [d.id, d.approve]));
+            markDecided(conversation, new Map(pending.actions.map((a) => [a.id, Boolean(decided.get(a.id))])));
             const results: ToolResult[] = [...pending.results];
             // Clear first: an approved action must never run twice, even if a later step fails.
             conversation.pending = null;
@@ -288,13 +326,75 @@ class AgentService {
                 result.completed.push({ tool: tool.name, ok: !out.isError, summary: out.isError ? out.content.replace(/^Error: /, '').slice(0, 300) : summarizeResult(tool.name, out.output) });
             }
             conversation.messages.push(...results);
-            await this.loop(ctx, conversation, input.page, result);
+            await this.runLoop(ctx, conversation, input.page, result);
             return result;
         });
     }
 
+    /** Runs the model and records its reply (or the failure) in the transcript. */
+    private async runLoop(ctx: ToolContext, conversation: AgentConversation, page: string | undefined, result: AgentTurnResult) {
+        try {
+            await this.loop(ctx, conversation, page, result);
+        } catch (error) {
+            const entry = assistantEntry({ ...result, reply: result.reply || failedText });
+            conversation.transcript.push({ ...entry, error: true });
+            throw error;
+        }
+        if (!result.reply && !result.actions.length && !result.finder.length && !result.completed.length) result.reply = 'Done.';
+        result.entry = assistantEntry(result);
+        conversation.transcript.push(result.entry);
+    }
+
     async discard(ctx: ToolContext, conversationId: string) {
-        await agentStore.remove(ctx.access.tenantId, ctx.actor.employeeId, conversationId);
+        return agentStore.remove(ctx.access.tenantId, ctx.actor.employeeId, conversationId);
+    }
+
+    list(ctx: ToolContext, options: { q?: string; limit?: number; before?: string }) {
+        return agentStore.list(ctx.access.tenantId, ctx.actor.employeeId, options);
+    }
+
+    async get(ctx: ToolContext, id: string) {
+        const c = await agentStore.load(ctx.access.tenantId, ctx.actor.employeeId, id);
+        if (!c) return null;
+        return {
+            id: c.id,
+            title: c.title,
+            pinned: c.pinned,
+            createdAt: new Date(c.createdAt).toISOString(),
+            transcript: c.transcript,
+            /** Action ids still waiting for the user's decision. */
+            pendingActionIds: c.pending?.actions.map((a) => a.id) || [],
+            full: JSON.stringify(c.messages).length > MAX_CONVERSATION_BYTES,
+        };
+    }
+
+    update(ctx: ToolContext, id: string, patch: { title?: string; pinned?: boolean }) {
+        return agentStore.update(ctx.access.tenantId, ctx.actor.employeeId, id, patch);
+    }
+
+    /** Remember which rows of a lead table were imported, so the table shows it later. */
+    async markImported(ctx: ToolContext, conversationId: string, searchId: string, ids: string[]) {
+        const release = await lockConversation(ctx.access.tenantId, ctx.actor.employeeId, conversationId);
+        if (!release) return;
+        try {
+            const c = await agentStore.load(ctx.access.tenantId, ctx.actor.employeeId, conversationId);
+            const entry = c?.transcript.find((e) => e.finder?.some((f) => f.id === searchId));
+            if (!c || !entry) return;
+            entry.imported = { ...(entry.imported || {}), [searchId]: [...new Set([...(entry.imported?.[searchId] || []), ...ids])] };
+            await agentStore.save(c);
+        } finally {
+            await release();
+        }
+    }
+
+    /** A lead table kept in this user's history, for importing after the live results expired. */
+    async savedSearch(ctx: ToolContext, conversationId: string, searchId: string) {
+        const c = await agentStore.load(ctx.access.tenantId, ctx.actor.employeeId, conversationId);
+        for (const entry of c?.transcript || []) {
+            const found = entry.finder?.find((f) => f.id === searchId);
+            if (found) return found;
+        }
+        return null;
     }
 }
 

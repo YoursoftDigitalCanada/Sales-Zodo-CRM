@@ -5,15 +5,17 @@ import Icon from "@/components/planora/tpl/Icon";
 import type { AgentAction } from "@/features/ai-agent";
 
 /** Preview cards for changes and emails the agent wants to make. Nothing runs until the user approves. */
-export function ActionCards({ actions, busy, decided, onDecide }: {
+export function ActionCards({ actions, busy, decided, closed = false, onDecide }: {
   actions: AgentAction[];
   busy: boolean;
   decided?: Record<string, boolean>;
+  /** No longer waiting (for example the chat moved on); undecided cards show as not done. */
+  closed?: boolean;
   onDecide: (decisions: Array<{ id: string; approve: boolean }>) => void;
 }) {
   const [picked, setPicked] = useState<Record<string, boolean>>(() => Object.fromEntries(actions.map((a) => [a.id, true])));
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const done = Boolean(decided);
+  const done = Boolean(decided) || closed;
   const count = Object.values(picked).filter(Boolean).length;
 
   return (
@@ -32,7 +34,7 @@ export function ActionCards({ actions, busy, decided, onDecide }: {
               <Icon name={action.kind === "send" ? "mail" : action.tool === "create_task" ? "check" : "edit"} size={15} stroke={2} />
               <strong>{action.preview.title}</strong>
               {action.kind === "send" ? <Chip tone="amber" className="agx-chip">Sends email</Chip> : null}
-              {done ? <Chip tone={state ? "green" : "muted"} className="agx-chip">{state ? "Approved" : "Declined"}</Chip> : null}
+              {done ? <Chip tone={state ? "green" : "muted"} className="agx-chip">{state ? "Approved" : state === false ? "Declined" : "Not done"}</Chip> : null}
             </div>
             <dl className="agx-fields">
               {action.preview.fields.map((f, i) => (

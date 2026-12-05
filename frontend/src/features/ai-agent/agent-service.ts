@@ -46,8 +46,44 @@ export interface FinderSearch {
   candidates: FinderCandidate[];
 }
 
+export interface TranscriptEntry {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  at: number;
+  actions?: AgentAction[];
+  decided?: Record<string, boolean>;
+  finder?: FinderSearch[];
+  imported?: Record<string, string[]>;
+  completed?: Array<{ tool: string; ok: boolean; summary: string }>;
+  error?: boolean;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  pinned: boolean;
+  preview: string;
+  needsApproval: boolean;
+  lastMessageAt: string;
+  createdAt: string;
+}
+
+export interface ConversationDetail {
+  id: string;
+  title: string;
+  pinned: boolean;
+  createdAt: string;
+  transcript: TranscriptEntry[];
+  pendingActionIds: string[];
+  full: boolean;
+}
+
 export interface AgentTurn {
   conversationId: string;
+  title: string;
+  userEntry?: TranscriptEntry;
+  entry?: TranscriptEntry;
   status: "done" | "needs_approval";
   reply: string;
   actions: AgentAction[];
@@ -85,8 +121,14 @@ export const agentApi = {
     unwrap<AgentTurn>(await api.post("/ai-agent/chat", body, { timeout: 180_000 })),
   decide: async (body: { conversationId: string; decisions: Array<{ id: string; approve: boolean }>; page?: string }) =>
     unwrap<AgentTurn>(await api.post("/ai-agent/decide", body, { timeout: 180_000 })),
-  discard: async (conversationId: string) => { await api.delete(`/ai-agent/conversations/${conversationId}`); },
+  conversations: async (q?: string) =>
+    unwrap<ConversationSummary[]>(await api.get("/ai-agent/conversations", { params: q ? { q } : {} })),
+  conversation: async (id: string) => unwrap<ConversationDetail>(await api.get(`/ai-agent/conversations/${id}`)),
+  updateConversation: async (id: string, patch: { title?: string; pinned?: boolean }) => {
+    await api.patch(`/ai-agent/conversations/${id}`, patch);
+  },
+  deleteConversation: async (id: string) => { await api.delete(`/ai-agent/conversations/${id}`); },
   briefing: async (summary: boolean) => unwrap<Briefing>(await api.get("/ai-agent/briefing", { params: summary ? { summary: 1 } : {}, timeout: 90_000 })),
-  importFound: async (body: { searchId: string; ids: string[]; assignToMe?: boolean }) =>
+  importFound: async (body: { searchId: string; ids: string[]; assignToMe?: boolean; conversationId?: string }) =>
     unwrap<{ created: Array<{ id: string; name: string }>; skipped: Array<{ name: string; reason: string }> }>(await api.post("/ai-agent/finder/import", body, { timeout: 120_000 })),
 };

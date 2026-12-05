@@ -187,9 +187,11 @@ export const leadFinderService = {
     },
 
     /** Import only the ticked businesses as leads. Source and date go on each lead. */
-    async importCandidates(access: CopilotAccess, actor: AgentActor, searchId: string, ids: string[], assignToMe: boolean) {
+    async importCandidates(access: CopilotAccess, actor: AgentActor, searchId: string, ids: string[], assignToMe: boolean,
+        saved?: () => Promise<Omit<FinderSearch, 'tenantId'> | null>) {
         access.require('leads', 'create');
-        const search = await loadSearch(access.tenantId, searchId);
+        // Live results last 6 hours; after that, the copy kept in the user's chat history.
+        const search = await loadSearch(access.tenantId, searchId) || (saved ? await saved() : null);
         if (!search) throw new Error('These search results have expired. Run the search again.');
         const picked = search.candidates.filter((c) => ids.includes(c.id));
         if (!picked.length) throw new Error('No businesses were selected.');

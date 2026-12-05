@@ -7326,6 +7326,28 @@ model DomainEventOutbox {
 /// A follow-up sequence the AI agent set up for one lead. Each step is a
 /// scheduled email draft; the sender checks the sequence before every step and
 /// stops it when the lead replied, unsubscribed or was suppressed.
+// AI sales assistant chat history: one row per conversation, private to the
+// employee who had it. `messages` is the model's history (append-only),
+// `transcript` is what the chat page shows.
+model AiAgentConversation {
+  id            String   @id @default(uuid())
+  tenantId      String
+  employeeId    String
+  userId        String
+  title         String   @default("New conversation")
+  pinned        Boolean  @default(false)
+  preview       String   @default("")
+  needsApproval Boolean  @default(false)
+  messages      Json     @default("[]")
+  pending       Json?
+  transcript    Json     @default("[]")
+  lastMessageAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId, employeeId, lastMessageAt], map: "ai_agent_conv_owner_recent_idx")
+}
+
 model AiFollowUpSequence {
   id                 String    @id @default(uuid())
   tenantId           String

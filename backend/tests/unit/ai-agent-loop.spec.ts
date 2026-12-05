@@ -11,8 +11,23 @@ jest.mock('../../src/modules/ai-agent/agent-llm', () => ({
   sortReplies: jest.fn(),
   summarizeBriefing: jest.fn(),
 }));
+const rows = new Map<string, any>();
+const plain = (data: any) => ({ ...JSON.parse(JSON.stringify(data)), ...(data.pending && !data.pending.actions ? { pending: null } : {}) });
+const matches = (row: any, where: any) => Object.entries(where).every(([k, v]) => row[k] === v);
 jest.mock('../../src/config/database', () => ({
   prisma: {
+    aiAgentConversation: {
+      findFirst: jest.fn(async ({ where }: any) => [...rows.values()].find((r) => matches(r, where)) || null),
+      create: jest.fn(async ({ data }: any) => { const row = { ...plain(data), createdAt: new Date(), updatedAt: new Date() }; rows.set(data.id, row); return row; }),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const row = [...rows.values()].find((r) => matches(r, where));
+        if (row) Object.assign(row, plain(data), { updatedAt: new Date() });
+        return { count: row ? 1 : 0 };
+      }),
+      findMany: jest.fn(async ({ where }: any) => [...rows.values()].filter((r) => r.tenantId === where.tenantId && r.employeeId === where.employeeId)
+        .map((r) => ({ ...r, lastMessageAt: new Date(r.lastMessageAt), createdAt: new Date(r.createdAt) }))),
+      deleteMany: jest.fn(async ({ where }: any) => { const row = [...rows.values()].find((r) => matches(r, where)); if (row) rows.delete(row.id); return { count: row ? 1 : 0 }; }),
+    },
     lead: { findMany: jest.fn().mockResolvedValue([{ id: 'l1', firstName: 'Sam', lastName: 'Lee', companyName: 'Acme', email: 'sam@acme.ca', phone: '4165550199', status: 'NEW', temperature: 'WARM', updatedAt: new Date('2026-12-01') }]) },
     client: { findMany: jest.fn().mockResolvedValue([]) },
     contact: { findMany: jest.fn().mockResolvedValue([]) },
@@ -92,6 +107,46 @@ it('runs reads at once and holds writes for approval', async () => {
   expect(tasksService.create).toHaveBeenCalledTimes(1);
 });
 
+it('saves the conversation so it can be reopened', async () => {
+  create.mockResolvedValueOnce(reply(null, [call('tu11', 'create_task', { title: 'Call Acme' })]))
+    .mockResolvedValueOnce(reply('Task added.'));
+  const first = await agentService.chat(ctx(), { message: 'Remind me to call Acme about the roof quote' });
+  expect(first.title).toBe('Remind me to call Acme about the roof quote');
+  expect(first.userEntry).toMatchObject({ role: 'user', text: 'Remind me to call Acme about the roof quote' });
+
+  const list = await agentService.list(ctx(), {});
+  expect(list.find((c) => c.id === first.conversationId)).toMatchObject({ needsApproval: true, preview: expect.stringContaining('Waiting for your OK') });
+
+  const saved = await agentService.get(ctx(), first.conversationId);
+  expect(saved?.transcript.map((e) => e.role)).toEqual(['user', 'assistant']);
+  expect(saved?.pendingActionIds).toEqual(['tu11']);
+
+  await agentService.decide(ctx(), { conversationId: first.conversationId, decisions: [{ id: 'tu11', approve: true }] });
+  const after = await agentService.get(ctx(), first.conversationId);
+  expect(after?.pendingActionIds).toEqual([]);
+  expect(after?.transcript[1].decided).toEqual({ tu11: true });
+  expect(after?.transcript.at(-1)).toMatchObject({ role: 'assistant', text: 'Task added.', completed: [{ tool: 'create_task', ok: true }] });
+
+  // Another employee cannot open it.
+  const other = ctx();
+  other.actor = { ...other.actor, employeeId: '22222222-2222-4222-8222-222222222222' };
+  expect(await agentService.get(other, first.conversationId)).toBeNull();
+  expect(await agentService.discard(other, first.conversationId)).toBe(false);
+
+  expect(await agentService.update(ctx(), first.conversationId, { title: 'Acme roof', pinned: true })).toBe(true);
+  expect((await agentService.get(ctx(), first.conversationId))?.title).toBe('Acme roof');
+  expect(await agentService.discard(ctx(), first.conversationId)).toBe(true);
+  expect(await agentService.get(ctx(), first.conversationId)).toBeNull();
+});
+
+it('keeps the question and a failure note when the AI call fails', async () => {
+  create.mockRejectedValueOnce(new Error('network down'));
+  await expect(agentService.chat(ctx(), { message: 'hello there' })).rejects.toThrow('network down');
+  const list = await agentService.list(ctx(), {});
+  const saved = await agentService.get(ctx(), list.find((c) => c.title === 'hello there')!.id);
+  expect(saved?.transcript.map((e) => [e.role, Boolean(e.error)])).toEqual([['user', false], ['assistant', true]]);
+});
+
 it('never sends a declined email', async () => {
   create.mockResolvedValueOnce(reply(null, [call('tu9', 'send_email', { to: 'sam@acme.ca', subject: 'Hi', body: 'Hello Sam' })]));
   const first = await agentService.chat(ctx(), { message: 'Email Sam' });
@@ -118,6 +173,8 @@ it('moving on without deciding marks the actions as not done', async () => {
   const first = await agentService.chat(ctx(), { message: 'task please' });
   create.mockResolvedValueOnce(reply('Sure.'));
   await agentService.chat(ctx(), { conversationId: first.conversationId, message: 'actually never mind' });
+  const declined = await agentService.get(ctx(), first.conversationId);
+  expect(declined?.transcript[1].decided).toEqual({ tu7: false });
   const messages = seen[1].messages;
   expect(messages.at(-2)).toMatchObject({ role: 'tool', tool_call_id: 'tu7', content: expect.stringContaining('not approve') });
   expect(messages.at(-1)).toEqual({ role: 'user', content: 'actually never mind' });

@@ -12,15 +12,25 @@ const VERDICT: Record<string, { tone: string; label: string }> = {
 };
 
 /** Review table for found businesses: the user ticks which to import. */
-export function FinderTable({ search, onImported }: { search: FinderSearch; onImported: (text: string) => void }) {
-  const importable = useMemo(() => search.candidates.filter((c) => !c.duplicateLeadIds.length), [search]);
+export function FinderTable({ search, onImported, conversationId, imported: importedBefore = [] }: {
+  search: FinderSearch;
+  onImported: (text: string) => void;
+  /** The chat this table belongs to: lets an old table import after the live results expire. */
+  conversationId?: string;
+  /** Rows already imported from this table. */
+  imported?: string[];
+}) {
+  const [imported, setImported] = useState<Set<string>>(() => new Set(importedBefore));
+  const importable = useMemo(() => search.candidates.filter((c) => !c.duplicateLeadIds.length && !imported.has(c.id)), [search, imported]);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [assignToMe, setAssignToMe] = useState(true);
   const [result, setResult] = useState<string>("");
   const ids = Object.keys(picked).filter((id) => picked[id]);
   const mutation = useMutation({
-    mutationFn: () => agentApi.importFound({ searchId: search.id, ids, assignToMe }),
+    mutationFn: () => agentApi.importFound({ searchId: search.id, ids, assignToMe, conversationId }),
     onSuccess: (data) => {
+      const createdNames = new Set(data.created.map((c) => c.name));
+      setImported((prev) => new Set([...prev, ...ids.filter((id) => createdNames.has(search.candidates.find((c) => c.id === id)?.name || ""))]));
       const text = `Imported ${data.created.length} lead${data.created.length === 1 ? "" : "s"}${data.skipped.length ? `; skipped ${data.skipped.length} (${data.skipped.slice(0, 3).map((s) => `${s.name}: ${s.reason}`).join("; ")})` : ""}.`;
       setResult(text);
       setPicked({});
@@ -49,7 +59,8 @@ export function FinderTable({ search, onImported }: { search: FinderSearch; onIm
           </thead>
           <tbody>
             {search.candidates.map((c) => {
-              const dup = c.duplicateLeadIds.length > 0;
+              const added = imported.has(c.id);
+              const dup = c.duplicateLeadIds.length > 0 || added;
               const verdict = c.emailCheck ? VERDICT[c.emailCheck.verdict] : null;
               return (
                 <tr key={c.id} className={dup ? "agx-dup" : undefined}>
@@ -60,7 +71,7 @@ export function FinderTable({ search, onImported }: { search: FinderSearch; onIm
                   <td>
                     <strong>{c.name}</strong>
                     <small className="agx-sub">{[c.category, c.city, c.rating ? `★ ${c.rating} (${c.reviewCount || 0})` : ""].filter(Boolean).join(" · ")}</small>
-                    {dup ? <Chip tone="amber" className="agx-chip">In CRM</Chip> : null}
+                    {added ? <Chip tone="green" className="agx-chip">Added</Chip> : dup ? <Chip tone="amber" className="agx-chip">In CRM</Chip> : null}
                     {c.notes.filter((n) => !n.startsWith("Personal")).slice(0, 1).map((n) => <small key={n} className="agx-sub muted">{n}</small>)}
                   </td>
                   <td>

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Label } from "@/components/ui/label";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
@@ -700,6 +700,9 @@ const ContactDialog = ({
             <DialogTitle>
               {isEditMode ? "Edit Contact" : "Add New Contact"}
             </DialogTitle>
+            <DialogDescription>
+              {isEditMode ? "Update this person’s details in the CRM." : "Add a person to the CRM."}
+            </DialogDescription>
           </DialogHeader>
         </div>
         {formBody}

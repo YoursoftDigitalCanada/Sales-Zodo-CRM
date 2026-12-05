@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AlertTriangle } from "lucide-react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { cn } from "@/lib/utils";
@@ -36,7 +37,7 @@ const AlertDialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         PL_MODAL_SURFACE,
-        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))] duration-300 ease-pl-ease data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
+        "pl-dialog fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-[460px] translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))]",
         className,
       )}
       {...props}
@@ -45,8 +46,14 @@ const AlertDialogContent = React.forwardRef<
 ));
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName;
 
-const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col gap-[calc(6px*var(--pl-z))] text-left", className)} {...props} />
+// Template confirm modal head (.modal-head): warning tile beside the title and line.
+const AlertDialogHeader = ({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn("pl-modal-head text-left", className)} {...props}>
+    <span className="pl-modal-ic pl-modal-ic-warn" aria-hidden="true">
+      <AlertTriangle />
+    </span>
+    <div className="flex flex-col gap-[calc(4px*var(--pl-z))]">{children}</div>
+  </div>
 );
 AlertDialogHeader.displayName = "AlertDialogHeader";
 

@@ -1487,7 +1487,7 @@ export default function ChatPage() {
                     </form>
                   </>
                 ) : (
-                  <Empty icon="chat" title="No conversation selected" body="Pick a teammate on the left to start chatting." />
+                  <div className="ms-none"><Empty icon="chat" title="No conversation selected" body="Pick a teammate on the left to start chatting." /></div>
                 )}
               </Card>
             ) : null}

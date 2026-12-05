@@ -1,6 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { CalendarDays, Download, FileText, Mail, Pencil, Plus, Settings2, Trash2, Upload, UserPlus, X, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { PL_CLOSE_BTN, PL_MODAL_DESC, PL_MODAL_SURFACE, PL_MODAL_TITLE, PL_VEIL } from "./planora";
@@ -38,7 +38,7 @@ const DialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         PL_MODAL_SURFACE,
-        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))] duration-300 ease-pl-ease data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
+        "pl-dialog fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))]",
         className,
       )}
       {...props}
@@ -53,9 +53,57 @@ const DialogContent = React.forwardRef<
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
-const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col gap-[calc(4px*var(--pl-z))] pr-[calc(40px*var(--pl-z))] text-left", className)} {...props} />
-);
+/** Plain text of a React subtree, used to pick the head icon from the title. */
+function textOf(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  if (React.isValidElement(node)) return textOf((node.props as { children?: React.ReactNode }).children);
+  return "";
+}
+
+const HEAD_ICONS: [RegExp, LucideIcon][] = [
+  [/\b(delete|remove|discard|archive|disconnect|cancel)\b/i, Trash2],
+  [/\b(edit|update|rename|change|modify|reschedule)\b/i, Pencil],
+  [/\b(import|upload)\b/i, Upload],
+  [/\b(export|download)\b/i, Download],
+  [/\b(email|mail|send|compose|reply|forward)\b/i, Mail],
+  [/\b(invite|user|member|employee|contact|team)\b/i, UserPlus],
+  [/\b(meeting|event|schedule|calendar|booking|leave)\b/i, CalendarDays],
+  [/\b(settings|configure|setup|preferences)\b/i, Settings2],
+  [/\b(add|new|create|log)\b/i, Plus],
+];
+
+/**
+ * Template modal head (.modal-head): icon tile + title + line. Pass `icon` to
+ * choose the tile, or `icon={false}` for none; otherwise it follows the title.
+ */
+const DialogHeader = ({
+  className,
+  children,
+  icon,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { icon?: React.ReactNode | false }) => {
+  let tile: React.ReactNode = null;
+  if (icon !== false) {
+    if (icon) tile = icon;
+    else {
+      const text = textOf(children);
+      const Found = HEAD_ICONS.find(([re]) => re.test(text))?.[1] ?? FileText;
+      tile = <Found />;
+    }
+  }
+  return (
+    <div className={cn("pl-modal-head pr-[calc(40px*var(--pl-z))] text-left", className)} {...props}>
+      {tile ? (
+        <span className="pl-modal-ic" aria-hidden="true">
+          {tile}
+        </span>
+      ) : null}
+      <div className="flex flex-col gap-[calc(4px*var(--pl-z))]">{children}</div>
+    </div>
+  );
+};
 DialogHeader.displayName = "DialogHeader";
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

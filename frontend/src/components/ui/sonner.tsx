@@ -10,13 +10,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      position="bottom-right"
       toastOptions={{
         classNames: {
           toast:
-            "group toast group-[.toaster]:rounded-[var(--pl-rz-tile)] group-[.toaster]:border-pl-line group-[.toaster]:bg-pl-card group-[.toaster]:font-sans group-[.toaster]:text-pl-ink group-[.toaster]:shadow-pl-pop",
-          description: "group-[.toast]:text-pl-muted",
+            "group toast group-[.toaster]:rounded-[18px] group-[.toaster]:border-0 group-[.toaster]:bg-pl-solid group-[.toaster]:font-sans group-[.toaster]:text-pl-on-solid group-[.toaster]:shadow-pl-pop",
+          description: "group-[.toast]:text-pl-on-solid group-[.toast]:opacity-70",
           actionButton: "group-[.toast]:bg-pl-accent group-[.toast]:text-white",
-          cancelButton: "group-[.toast]:bg-pl-soft group-[.toast]:text-pl-muted",
+          cancelButton: "group-[.toast]:bg-white/10 group-[.toast]:text-pl-on-solid",
         },
       }}
       {...props}

@@ -2786,47 +2786,10 @@ const LetterBoxPage = () => {
     />
   );
 
-  // Config guard: show setup prompt if email not configured
-  if (!accountsLoading && mailAccounts.length === 0) {
-    return (
-      <div className="pl-tpl">
-        <div className="ib-page" data-testid="sales-mail-workspace">
-          <PageHead eyebrow="Zodo Mail" title="Inbox" sub="Connect a mailbox to send and receive email inside the CRM." />
-          <Card className="ib-setup" d={0}>
-            <Empty
-              icon="mail"
-              title="Connect your first mail account"
-              body="Add an email address to send and receive mail in Zodo Mail."
-              action={
-                <div className="ib-setup-body">
-                  <div className="ib-setup-notes">
-                    {canSendEmails ? (
-                      <Chip tone="amber" dot>
-                        SMTP not configured — cannot send emails
-                      </Chip>
-                    ) : null}
-                    {canViewEmails ? (
-                      <Chip tone="amber" dot>
-                        IMAP not configured — cannot receive emails
-                      </Chip>
-                    ) : null}
-                  </div>
-                  {canAccessMailboxSettings ? (
-                    <button type="button" className="btn accent" onClick={handleAddMailAccount}>
-                      <Icon name="gear" size={17} /> Add mail account
-                    </button>
-                  ) : (
-                    <p>Ask a team member with mail access to configure this mailbox.</p>
-                  )}
-                </div>
-              }
-            />
-          </Card>
-        </div>
-        {mailboxDialog}
-      </div>
-    );
-  }
+  // No mailbox connected yet: keep the template's three-column inbox and put the
+  // setup prompt in the reader, so the page looks the same before and after setup.
+  const noMailbox = !accountsLoading && mailAccounts.length === 0;
+  const composeOrConnect = noMailbox ? handleAddMailAccount : handleOpenCompose;
 
   const counts = Object.fromEntries(folderCounts.map((folder) => [folder.id, folder.count])) as Record<string, number>;
   const inboxTotal = emails.filter((email) => email.folder === "inbox" && !isEmailSnoozed(email)).length;
@@ -2867,7 +2830,7 @@ const LetterBoxPage = () => {
             </button>
           ) : null}
           {canSendEmails ? (
-            <button type="button" className="btn accent" onClick={handleOpenCompose}>
+            <button type="button" className="btn accent" onClick={composeOrConnect}>
               <Icon name="edit" size={17} /> Compose
             </button>
           ) : null}
@@ -2882,7 +2845,7 @@ const LetterBoxPage = () => {
               action={
                 <div className="ib-none-btns">
                   {canSendEmails ? (
-                    <button type="button" className="btn accent" onClick={handleOpenCompose}>
+                    <button type="button" className="btn accent" onClick={composeOrConnect}>
                       <Icon name="edit" size={17} /> Compose
                     </button>
                   ) : null}
@@ -2897,7 +2860,7 @@ const LetterBoxPage = () => {
           <div className={cx("ib", narrow && activeEmail && "reading")}>
             <Card className="ib-folders" d={0}>
               {canSendEmails ? (
-                <button type="button" className="btn accent block rv" style={{ "--i": 0 }} onClick={handleOpenCompose}>
+                <button type="button" className="btn accent block rv" style={{ "--i": 0 }} onClick={composeOrConnect}>
                   <Icon name="edit" size={17} /> New email
                 </button>
               ) : null}
@@ -3213,10 +3176,14 @@ const LetterBoxPage = () => {
                       <i />
                     </span>
                     <h3 className="rv" style={{ "--i": 1 }}>
-                      Select an email to read
+                      {noMailbox ? "Connect your first mail account" : "Select an email to read"}
                     </h3>
                     <p className="rv" style={{ "--i": 2 }}>
-                      {unreadCount
+                      {noMailbox
+                        ? canAccessMailboxSettings
+                          ? "Add an email address to send and receive mail in Zodo Mail."
+                          : "Ask a team member with mail access to connect a mailbox."
+                        : unreadCount
                         ? `You have ${unreadCount} unread email${unreadCount === 1 ? "" : "s"} from customers and your team.`
                         : "You’re all caught up. New mail will land right here."}
                     </p>
@@ -3238,7 +3205,13 @@ const LetterBoxPage = () => {
                           <Icon name="mail" size={17} /> Read latest unread
                         </button>
                       ) : null}
-                      {canSendEmails ? (
+                      {noMailbox ? (
+                        canAccessMailboxSettings ? (
+                          <button type="button" className="btn accent" onClick={handleAddMailAccount}>
+                            <Icon name="gear" size={17} /> Add mail account
+                          </button>
+                        ) : null
+                      ) : canSendEmails ? (
                         <button type="button" className="btn soft" onClick={handleOpenCompose}>
                           <Icon name="edit" size={17} /> Compose
                         </button>

@@ -276,3 +276,6 @@
 .pl-tpl .ch-gap {
   margin-top: 14px;
 }
+
+/* No thread open: centre the empty state in the conversation pane. */
+.pl-tpl .ms-none { flex: 1; display: grid; place-items: center; min-height: 0; }

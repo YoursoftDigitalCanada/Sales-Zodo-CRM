@@ -15,3 +15,27 @@
 .pl-tpl .main {
   padding-top: 0;
 }
+
+/* ---- page stage (components/shell/PageStage.tsx) — template App.jsx › Main ----
+   Every route plays the template's quick tab-switch entrance; once the page has
+   settled, anything added later (API rows, filters) animates in at once. */
+.pl-stage .pl-tpl .card { animation-duration: 0.55s; }
+.pl-stage .pl-tpl .rv,
+.pl-stage .pl-tpl .word { animation-duration: 0.5s; }
+.pl-stage .pl-tpl .ac-svg,
+.pl-stage .pl-tpl .spark,
+.pl-stage .pl-tpl .ring-arc,
+.pl-stage .pl-tpl .mring-arc,
+.pl-stage .pl-tpl .gauge-arc,
+.pl-stage .pl-tpl .donut-seg { animation-duration: 1s; }
+.pl-stage.settled .pl-tpl .card { animation-delay: 0ms; }
+.pl-stage.settled .pl-tpl .rv { animation-delay: calc(var(--i, 0) * 22ms); }
+
+/* Drawers keep to the window and scroll their body, so the footer actions stay
+   pinned even when a CRM record has more sections than the template's demo. */
+.pl-tpl .drawer-veil { grid-template-rows: minmax(0, 1fr); }
+.pl-tpl .drawer { min-height: 0; }
+
+/* Template class names that Tailwind also generates as utilities: `.ring`
+   (a 3px focus ring) would draw a blue square around every progress ring. */
+.pl-tpl .ring { box-shadow: none; --tw-ring-shadow: 0 0 #0000; }

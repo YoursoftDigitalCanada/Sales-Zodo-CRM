@@ -23,7 +23,7 @@ import {
   updateStoredAccessContext,
 } from "@/features/auth/lib/auth-storage";
 import { getCurrentAccessContext } from "@/features/auth/services/access-context-service";
-import { WorkspaceBrandingProvider, useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
+import { WorkspaceBrandingProvider } from "@/features/settings/context/workspace-branding";
 import { getGeneralSettings } from "@/features/settings/services/settings-service";
 import { canPerformAction } from "@/lib/access-control";
 import { isOnboardingRequired } from "@/lib/enabled-features";
@@ -59,6 +59,9 @@ import { AccessGuard } from "@/components/AccessGuard";
 
 // Route modules are lazy so finance, analytics, PDF, and legacy gated screens
 // do not inflate the initial authenticated bundle.
+
+const PRODUCT_TAB_TITLE = "Zodo Sales";
+const PRODUCT_FAVICON = "/favicon.svg";
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const PlanoraReference = lazy(() => import("./pages/dev/PlanoraReference"));
 const ProductPage = lazy(() => import("./pages/ProductPage"));
@@ -378,7 +381,6 @@ const AppRoutes = () => {
   const navigate = useNavigate();
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
-  const { branding } = useWorkspaceBranding();
   const onboardingLocked =
     Boolean(getAccessToken()) &&
     isOnboardingRequired() &&
@@ -387,43 +389,30 @@ const AppRoutes = () => {
     () => !isPublicPath(location.pathname),
     [location.pathname],
   );
-  const storedTenantName = getStoredTenant()?.name?.trim();
-  const companyName = showPersistentSidebar
-    ? branding?.companyName?.trim() || storedTenantName || "Sales CRM"
-    : "Zodo";
-  const companyLogoUrl = showPersistentSidebar ? branding?.logoUrl || "/landing/zodofavicon512by512.svg" : null;
-
   useEffect(() => {
     // React links leaving the CRM must load the isolated public document, not the old marketing component.
     if (publicRoutes.has(location.pathname)) window.location.replace(window.location.href);
   }, [location.pathname]);
 
+  // The browser tab always carries the Zodo product brand. A workspace's own
+  // name and logo appear inside the app (sidebar, documents), never in the tab.
   useEffect(() => {
     if (typeof document === "undefined") {
       return;
     }
 
-    document.title = `${companyName} | Sales CRM`;
-
-    const faviconHref = companyLogoUrl || "/favicon.svg";
-    const faviconType = faviconHref.toLowerCase().includes(".svg")
-      ? "image/svg+xml"
-      : faviconHref.toLowerCase().includes(".webp")
-        ? "image/webp"
-        : faviconHref.toLowerCase().includes(".jpg") || faviconHref.toLowerCase().includes(".jpeg")
-          ? "image/jpeg"
-          : "image/png";
+    document.title = PRODUCT_TAB_TITLE;
 
     const existingIcons = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel~='icon']"));
     const icon = existingIcons[0] || document.createElement("link");
     icon.rel = "icon";
-    icon.type = faviconType;
-    icon.href = faviconHref;
+    icon.type = "image/svg+xml";
+    icon.href = PRODUCT_FAVICON;
 
     if (!existingIcons.length) {
       document.head.appendChild(icon);
     }
-  }, [companyLogoUrl, companyName]);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (typeof window === "undefined") {

@@ -485,3 +485,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Lead detail: long emails and web addresses wrap inside the profile card,
+   and cards in one row share a height so the grid has no ragged gaps. */
+.pl-tpl .lead-detail-page .dr-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pl-tpl .lead-detail-page .dr-grid > div {
+  min-width: 0;
+}
+.pl-tpl .lead-detail-page .dr-grid dd {
+  overflow-wrap: anywhere;
+}
+.pl-tpl .lead-detail-page .lp-cards {
+  align-items: stretch;
+}

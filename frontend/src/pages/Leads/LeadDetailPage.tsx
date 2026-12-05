@@ -949,6 +949,12 @@ const LeadDetailPage = () => {
         : lead.leadOwnerType === "EMPLOYEE" && lead.leadOwnerEmployee
             ? `${lead.leadOwnerEmployee.user.firstName} ${lead.leadOwnerEmployee.user.lastName}`.trim()
             : "Unclassified";
+    const leadOwnerLabel = lead.leadOwnerType === "COMPANY" ? "Company (house lead)" : sourcingOwnerName;
+    const leadOwnerNote = lead.leadOwnerType === "COMPANY" ? "company lead"
+        : lead.leadOwnerType === "EMPLOYEE" ? `sourced by ${sourcingOwnerName}` : "owner not set";
+    const websiteRaw = lead.website?.trim() || "";
+    const websiteHref = websiteRaw ? (/^https?:\/\//i.test(websiteRaw) ? websiteRaw : `https://${websiteRaw}`) : undefined;
+    const websiteLabel = websiteRaw.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "") || null;
     const leadAge = Math.floor((Date.now() - new Date(lead.createdAt).getTime()) / 86400000);
     const companyAddress = [lead.location, lead.city, lead.state, lead.zipCode].filter(Boolean).join(", ");
     const openRelatedTasks = relatedTasks.filter((task) => !["DONE", "COMPLETED"].includes(String(task.status || "").toUpperCase())).length;
@@ -960,9 +966,9 @@ const LeadDetailPage = () => {
         `Created by ${creatorName} · ${formatDate(lead.createdAt)}`,
     ].filter(Boolean).join(" · ");
 
-    const kvItems = (rows: Array<{ l: string; v?: string | null; href?: string }>) =>
+    const kvItems = (rows: Array<{ l: string; v?: string | null; href?: string; wide?: boolean }>) =>
         rows.filter((r) => r.v).map((r) => (
-            <div key={r.l}>
+            <div key={r.l} className={r.wide ? "wide" : undefined}>
                 <dt>{r.l}</dt>
                 <dd>
                     {r.href ? (
@@ -1075,7 +1081,7 @@ const LeadDetailPage = () => {
                 cards={[
                     { id: "value", label: "Deal value", icon: "dollar", value: Number(lead.potentialValue) || 0, fmt: (n) => formatCurrency(n), note: "potential value", color: "var(--accent)" },
                     { id: "temp", label: "Temperature", icon: "bolt", value: 0, display: tempCfg.label, note: `score ${formatLeadScore(lead.leadScore, lead.leadScoreScale)}`, color: `var(--${tempTone})` },
-                    { id: "source", label: "Lead source", icon: "globe", value: 0, display: lead.leadSource?.name || "Direct", note: sourcingOwnerName, color: "var(--teal)" },
+                    { id: "source", label: "Lead source", icon: "globe", value: 0, display: lead.leadSource?.name || "Direct", note: leadOwnerNote, color: "var(--teal)" },
                     { id: "age", label: "Lead age", icon: "clock", value: leadAge, fmt: (n) => `${n} day${n !== 1 ? "s" : ""}`, note: `since ${formatDate(lead.createdAt)}`, color: "var(--amber)" },
                 ]}
             />
@@ -1124,18 +1130,18 @@ const LeadDetailPage = () => {
                         ) : null}
                         <dl className="dr-grid" ref={infoSectionRef as unknown as React.RefObject<HTMLDListElement>}>
                             {kvItems([
-                                { l: "Email", v: lead.email, href: lead.email ? `mailto:${lead.email}` : undefined },
+                                { l: "Email", v: lead.email, href: lead.email ? `mailto:${lead.email}` : undefined, wide: true },
                                 { l: "Phone", v: lead.phone, href: lead.phone ? `tel:${lead.phone}` : undefined },
                                 { l: "Secondary phone", v: lead.secondaryPhone },
                                 { l: "Company", v: lead.companyName },
                                 { l: "Job title", v: lead.jobTitle },
                                 { l: "Location", v: lead.location },
-                                { l: "Website", v: lead.website, href: lead.website || undefined },
+                                { l: "Website", v: websiteLabel, href: websiteHref, wide: true },
                                 { l: "Preferred contact", v: lead.preferredContactMethod },
                                 { l: "Best time", v: lead.bestTimeToContact },
                                 { l: "Champion / influencer", v: lead.spouseCoOwnerName },
                                 { l: "Assigned to", v: ownerName },
-                                { l: "Lead owner", v: sourcingOwnerName },
+                                { l: "Lead owner", v: leadOwnerLabel },
                                 { l: "Created by", v: creatorName },
                             ])}
                         </dl>

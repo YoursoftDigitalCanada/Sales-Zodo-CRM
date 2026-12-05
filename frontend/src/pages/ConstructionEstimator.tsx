@@ -19,9 +19,8 @@ import {
   type EstimateEquipment, type EstimateTransport,
   createEstimate, getEstimate, updateEstimate, listEstimates, deleteEstimate,
 } from "@/features/construction-estimator/services/construction-estimator-service";
-import {
-  autocompleteAddress, getPlaceDetails,
-} from "@/features/roof-estimator/services/roof-estimator-service";
+import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
+import type { PlaceDetailsResult } from "@/services/address/address-service";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 /* ── constants ── */
@@ -87,8 +86,6 @@ export default function ConstructionEstimator() {
 
   // Address
   const [address, setAddress] = useState("");
-  const [suggestions, setSuggestions] = useState<{description:string;placeId:string}[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
   const [placeId, setPlaceId] = useState("");
   const [lat, setLat] = useState<number|null>(null);
   const [lng, setLng] = useState<number|null>(null);
@@ -206,33 +203,13 @@ export default function ConstructionEstimator() {
   const grandTotal = subtotal + taxAmt + overheadAmt + profitAmt + miscCost + safetyCost + contingency;
 
   /* ── address autocomplete ── */
-  const debounceRef = React.useRef<any>(null);
-  const onAddressChange = (v: string) => {
-    setAddress(v); setPlaceId(""); setSuggestions([]);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (v.trim().length < 3) { setShowSuggestions(false); return; }
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const r = await autocompleteAddress(v.trim());
-        setSuggestions(r); setShowSuggestions(r.length > 0);
-      } catch { setShowSuggestions(false); }
-    }, 300);
-  };
-  const selectSuggestion = async (s: {description:string;placeId:string}) => {
-    setAddress(s.description); setPlaceId(s.placeId);
-    setSuggestions([]); setShowSuggestions(false);
-    if (s.placeId) {
-      try {
-        const d = await getPlaceDetails(s.placeId);
-        setAddress(d.formattedAddress || s.description);
-        setLat(d.lat); setLng(d.lng);
-        const apiKey = (window as any).__GOOGLE_MAPS_JS_API_KEY || "";
-        if (d.lat && d.lng && apiKey) {
-          setSatUrl(`https://maps.googleapis.com/maps/api/staticmap?center=${d.lat},${d.lng}&zoom=20&size=640x400&maptype=satellite&key=${apiKey}`);
-        }
-      } catch (error) {
-        console.warn("Unable to load the selected address details", error);
-      }
+  const selectAddress = (d: PlaceDetailsResult) => {
+    setAddress(d.formattedAddress);
+    setPlaceId(d.placeId);
+    if (d.lat && d.lng) { setLat(d.lat); setLng(d.lng); }
+    const apiKey = (window as any).__GOOGLE_MAPS_JS_API_KEY || "";
+    if (d.lat && d.lng && apiKey) {
+      setSatUrl(`https://maps.googleapis.com/maps/api/staticmap?center=${d.lat},${d.lng}&zoom=20&size=640x400&maptype=satellite&key=${apiKey}`);
     }
   };
 
@@ -484,17 +461,12 @@ export default function ConstructionEstimator() {
             <h2 className="text-lg font-semibold flex items-center gap-2"><MapPin className="w-5 h-5 text-[color:var(--accent)]" /> Property Address</h2>
             <div className="relative">
               <Label>Search Address</Label>
-              <Input value={address} onChange={e => onAddressChange(e.target.value)} placeholder="Start typing an address..." />
-              {showSuggestions && (
-                <div className="absolute z-50 w-full mt-1 bg-card dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl max-h-60 overflow-y-auto">
-                  {suggestions.map((s, i) => (
-                    <button key={i} className="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-gray-700 text-sm border-b border-gray-100 dark:border-gray-700 last:border-0"
-                      onClick={() => selectSuggestion(s)}>
-                      <MapPin className="w-3.5 h-3.5 inline mr-2 text-gray-400" />{s.description}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <AddressAutocompleteInput
+                value={address}
+                onValueChange={(v) => { setAddress(v); setPlaceId(""); }}
+                onSelectAddress={selectAddress}
+                placeholder="Start typing an address..."
+              />
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div><Label>City</Label><Input value={city} onChange={e => setCity(e.target.value)} /></div>

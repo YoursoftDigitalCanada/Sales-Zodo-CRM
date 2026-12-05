@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Loader2, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { PL_MENU_ITEM, PL_POP_MOTION, PL_POPOVER_SURFACE } from "@/components/ui/planora";
 import { cn } from "@/lib/utils";
 import {
   autocompleteAddress,
@@ -53,19 +55,9 @@ export default function AddressAutocompleteInput({
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const debounceRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -94,6 +86,7 @@ export default function AddressAutocompleteInput({
       try {
         const results = await autocompleteAddress(nextValue.trim());
         setSuggestions(results);
+        setHighlighted(-1);
         setIsOpen(results.length > 0);
       } catch {
         setSuggestions([]);
@@ -119,44 +112,105 @@ export default function AddressAutocompleteInput({
     }
   }, [onSelectAddress, onValueChange]);
 
-  return (
-    <div className={cn("relative", containerClassName)} ref={containerRef}>
-      <MapPin className={cn("absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground", iconClassName)} />
-      <Input
-        {...inputProps}
-        value={value}
-        onChange={(event) => handleInputChange(event.target.value)}
-        autoComplete={autoComplete || "off"}
-        disabled={disabled}
-        className={cn(className, "pl-10 pr-10")}
-      />
+  const open = isOpen && suggestions.length > 0;
 
-      {isOpen && suggestions.length > 0 ? (
-        <div
+  /* arrow keys move through the suggestions, Enter picks one, Escape closes the list */
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    inputProps.onKeyDown?.(event);
+    if (event.defaultPrevented || !open) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setHighlighted((current) => (current + step + suggestions.length) % suggestions.length);
+    } else if (event.key === "Enter" && highlighted >= 0) {
+      event.preventDefault();
+      void handleSelectSuggestion(suggestions[highlighted]);
+    }
+  };
+
+  /* Escape closes only the list. A dialog around the form listens for Escape on
+     the document before the input sees it, so catch it on the window first. */
+  useEffect(() => {
+    if (!open) return undefined;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      setIsOpen(false);
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [open]);
+
+  /* The list floats in its own layer (a Radix popover) so fields further down a
+     form or dialog can't paint over it, and long forms can't clip it. */
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={(next) => !next && setIsOpen(false)}>
+      <PopoverPrimitive.Anchor asChild>
+        <div className={cn("relative", containerClassName)} ref={containerRef}>
+          <MapPin className={cn("absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground", iconClassName)} />
+          <Input
+            {...inputProps}
+            value={value}
+            onChange={(event) => handleInputChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            autoComplete={autoComplete || "off"}
+            disabled={disabled}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            className={cn(className, "pl-10 pr-10")}
+          />
+
+          {isSearching ? (
+            <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+            </div>
+          ) : null}
+        </div>
+      </PopoverPrimitive.Anchor>
+
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content
+          align="start"
+          side="bottom"
+          sideOffset={6}
+          collisionPadding={12}
+          /* typing stays in the input */
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          /* clicks back in the field keep the list open */
+          onInteractOutside={(event) => {
+            if (containerRef.current?.contains(event.target as Node)) event.preventDefault();
+          }}
           className={cn(
-            "absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-card border border-border bg-card shadow-lg",
+            PL_POPOVER_SURFACE,
+            PL_POP_MOTION,
+            "z-[60] max-h-[min(296px,var(--radix-popover-content-available-height))] w-[var(--radix-popover-trigger-width)] min-w-[240px] overflow-y-auto",
             suggestionListClassName,
           )}
         >
+          <div role="listbox" aria-label="Address suggestions">
           {suggestions.map((suggestion, index) => (
             <button
               key={`${suggestion.placeId}-${index}`}
               type="button"
-              className="flex w-full items-center gap-2 border-b border-sunken px-3 py-2.5 text-left text-sm transition-colors hover:bg-background last:border-b-0"
+              role="option"
+              aria-selected={index === highlighted}
+              data-highlighted={index === highlighted ? "" : undefined}
+              className={cn(PL_MENU_ITEM, "cursor-pointer py-[calc(8px*var(--pl-z))] text-left hover:bg-pl-soft hover:text-pl-ink")}
+              /* keep focus in the input while picking */
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => setHighlighted(index)}
               onClick={() => void handleSelectSuggestion(suggestion)}
             >
-              <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-              <span className="truncate">{suggestion.description}</span>
+              <MapPin />
+              <span className="min-w-0 flex-1 truncate">{suggestion.description}</span>
             </button>
           ))}
-        </div>
-      ) : null}
-
-      {isSearching ? (
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-        </div>
-      ) : null}
-    </div>
+          </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
   );
 }

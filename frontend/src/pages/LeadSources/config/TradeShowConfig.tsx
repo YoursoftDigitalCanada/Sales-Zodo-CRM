@@ -1,3 +1,4 @@
+import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -55,7 +56,24 @@ const TradeShowConfig = ({ formData, setFormData }: SourceConfigProps) => {
                         </div>
                         <div className="space-y-1">
                             <Label className="text-sm text-muted-foreground">Address</Label>
-                            <Input value={cfg.venue_address || ""} onChange={(e) => update("venue_address", e.target.value)} placeholder="1 NRG Park" className="h-10 rounded-xl" />
+                            <AddressAutocompleteInput
+                                value={cfg.venue_address || ""}
+                                onValueChange={(v) => update("venue_address", v)}
+                                onSelectAddress={(place) =>
+                                    setFormData({
+                                        ...formData,
+                                        integrationConfig: {
+                                            ...cfg,
+                                            venue_address: place.addressLine1 || place.formattedAddress,
+                                            venue_city: place.city || cfg.venue_city,
+                                            venue_state: usStates.includes(place.state) ? place.state : cfg.venue_state,
+                                            venue_zip: place.postalCode || cfg.venue_zip,
+                                        },
+                                    })
+                                }
+                                placeholder="1 NRG Park"
+                                className="h-10 rounded-xl"
+                            />
                         </div>
                     </div>
                     <div className="grid grid-cols-3 gap-3">

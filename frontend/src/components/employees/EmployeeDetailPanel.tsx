@@ -1,3 +1,4 @@
+import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -713,17 +714,15 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                 ) : (
                   <div>
                     <Label htmlFor="employeeMeetingLocation" className="text-sm font-medium text-muted-foreground">Location</Label>
-                    <div className="relative mt-1.5">
-                      <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning" />
-                      <Input
-                        id="employeeMeetingLocation"
-                        value={meetingLocation}
-                        onChange={(e) => setMeetingLocation(e.target.value)}
-                        placeholder="Meeting room / site address"
-                        className="pl-9 rounded-lg"
-                        required
-                      />
-                    </div>
+                    <AddressAutocompleteInput
+                      id="employeeMeetingLocation"
+                      value={meetingLocation}
+                      onValueChange={setMeetingLocation}
+                      placeholder="Meeting room / site address"
+                      containerClassName="mt-1.5"
+                      className="rounded-lg"
+                      required
+                    />
                   </div>
                 )}
 

@@ -25,7 +25,6 @@ import { formatLeadScore, getLeadScorePercent, getStoredLeadScore, getVisibleLea
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadStatus, LeadTemperature } from "@/types/lead-contracts";
 import { createCalendarEvent } from "@/features/calendar";
-import { autocompleteAddress } from "@/services/address/address-service";
 import { getEmployees } from "@/features/users";
 import api from "@/lib/axios";
 import { LeadImportDialog } from "./LeadImportDialog";
@@ -1960,15 +1959,12 @@ export const LeadFormDialog = ({
 
               <div className="space-y-2">
                 <Label className="text-sm font-medium text-muted-foreground">Location (General)</Label>
-                <div className="relative">
-                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    placeholder="Toronto, ON"
-                    className="h-11 pl-10 rounded-md"
-                  />
-                </div>
+                <AddressAutocompleteInput
+                  value={formData.location}
+                  onValueChange={(location) => setFormData((current) => ({ ...current, location }))}
+                  placeholder="Toronto, ON"
+                  className="h-11 rounded-md"
+                />
               </div>
             </TabsContent>
 
@@ -3172,48 +3168,10 @@ const ScheduleMeetingDialog = ({
   const [meetingLink, setMeetingLink] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [locSuggestions, setLocSuggestions] = useState<Array<{ description: string; placeId: string }>>([]);
-  const [showLocSuggestions, setShowLocSuggestions] = useState(false);
-  const locAutocompleteRef = useRef<HTMLDivElement>(null);
-  const locDebounceTimer = useRef<NodeJS.Timeout | null>(null);
   const isFollowUpMode = mode === "followUp";
 
-  // Close location autocomplete on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (locAutocompleteRef.current && !locAutocompleteRef.current.contains(e.target as Node)) {
-        setShowLocSuggestions(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
-  const handleLocationChange = useCallback((value: string) => {
-    setMeetingLocation(value);
-    if (locDebounceTimer.current) clearTimeout(locDebounceTimer.current);
-    if (value.length < 3) {
-      setLocSuggestions([]);
-      setShowLocSuggestions(false);
-      return;
-    }
-    locDebounceTimer.current = setTimeout(async () => {
-      try {
-        const results = await autocompleteAddress(value);
-        setLocSuggestions(results);
-        setShowLocSuggestions(results.length > 0);
-      } catch {
-        setLocSuggestions([]);
-        setShowLocSuggestions(false);
-      }
-    }, 300);
-  }, []);
 
-  const selectLocSuggestion = (description: string) => {
-    setMeetingLocation(description);
-    setLocSuggestions([]);
-    setShowLocSuggestions(false);
-  };
 
   // Reset form when dialog opens
   useEffect(() => {
@@ -3410,33 +3368,15 @@ const ScheduleMeetingDialog = ({
           ) : (
             <div>
               <Label htmlFor="meetingLocation" className="text-sm font-medium text-muted-foreground">Location</Label>
-              <div className="relative mt-1.5" ref={locAutocompleteRef}>
-                <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning z-10" />
-                <Input
-                  id="meetingLocation"
-                  value={meetingLocation}
-                  onChange={(e) => handleLocationChange(e.target.value)}
-                  placeholder="Start typing an address..."
-                  className="pl-9 rounded-lg"
-                  autoComplete="off"
-                  required
-                />
-                {showLocSuggestions && locSuggestions.length > 0 && (
-                  <div className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                    {locSuggestions.map((s, i) => (
-                      <button
-                        key={s.placeId || i}
-                        type="button"
-                        className="w-full text-left px-3 py-2.5 text-sm hover:bg-success/10 transition-colors flex items-center gap-2 border-b last:border-b-0 border-sunken"
-                        onClick={() => selectLocSuggestion(s.description)}
-                      >
-                        <MapPin size={14} className="text-warning flex-shrink-0" />
-                        <span className="truncate">{s.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <AddressAutocompleteInput
+                id="meetingLocation"
+                value={meetingLocation}
+                onValueChange={setMeetingLocation}
+                placeholder="Start typing an address..."
+                containerClassName="mt-1.5"
+                className="rounded-lg"
+                required
+              />
             </div>
           )}
 

@@ -1,10 +1,10 @@
 // src/pages/Leads/Pipeline.tsx
 
+import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { getLeads, getLeadById, createLead, updateLead, assignLead, deleteLead, updateLeadStatus, convertLead } from "@/features/leads";
 import type { LeadStatus } from "@/types/lead-contracts";
 import { createCalendarEvent } from "@/features/calendar";
-import { autocompleteAddress } from "@/services/address/address-service";
 import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navigation";
 import { formatLeadScore, getLeadScorePercent, getStoredLeadScore } from "@/features/leads/lead-presentation";
 import { LeadFormDialog } from "@/pages/Leads/AllLeads";
@@ -724,48 +724,10 @@ const Pipeline = () => {
   const [meetingLink, setMeetingLink] = useState("");
   const [meetingNotes, setMeetingNotes] = useState("");
   const [meetingSubmitting, setMeetingSubmitting] = useState(false);
-  const [locSuggestions, setLocSuggestions] = useState<Array<{ description: string; placeId: string }>>([]);
-  const [showLocSuggestions, setShowLocSuggestions] = useState(false);
-  const locAutocompleteRef = useRef<HTMLDivElement>(null);
-  const locDebounceTimer = useRef<NodeJS.Timeout | null>(null);
 
-  // Close location autocomplete on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (locAutocompleteRef.current && !locAutocompleteRef.current.contains(e.target as Node)) {
-        setShowLocSuggestions(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   // Debounced location autocomplete handler
-  const handleLocationChange = useCallback((value: string) => {
-    setMeetingLocation(value);
-    if (locDebounceTimer.current) clearTimeout(locDebounceTimer.current);
-    if (value.length < 3) {
-      setLocSuggestions([]);
-      setShowLocSuggestions(false);
-      return;
-    }
-    locDebounceTimer.current = setTimeout(async () => {
-      try {
-        const results = await autocompleteAddress(value);
-        setLocSuggestions(results);
-        setShowLocSuggestions(results.length > 0);
-      } catch {
-        setLocSuggestions([]);
-        setShowLocSuggestions(false);
-      }
-    }, 300);
-  }, []);
 
-  const selectLocSuggestion = (description: string) => {
-    setMeetingLocation(description);
-    setLocSuggestions([]);
-    setShowLocSuggestions(false);
-  };
 
   const loadPipeline = useCallback(async (options?: { showSpinner?: boolean }) => {
     const showSpinner = options?.showSpinner ?? true;
@@ -1924,33 +1886,15 @@ const Pipeline = () => {
             ) : (
               <div>
                 <Label htmlFor="pipeMeetingLoc" className="text-sm font-medium text-muted-foreground">Location</Label>
-                <div className="relative mt-1.5" ref={locAutocompleteRef}>
-                  <MapPin size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-warning z-10" />
-                  <Input
-                    id="pipeMeetingLoc"
-                    value={meetingLocation}
-                    onChange={(e) => handleLocationChange(e.target.value)}
-                    placeholder="Start typing an address..."
-                    className="pl-9 rounded-lg"
-                    autoComplete="off"
-                    required
-                  />
-                  {showLocSuggestions && locSuggestions.length > 0 && (
-                    <div className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                      {locSuggestions.map((s, i) => (
-                        <button
-                          key={s.placeId || i}
-                          type="button"
-                          className="w-full text-left px-3 py-2.5 text-sm hover:bg-success/10 transition-colors flex items-center gap-2 border-b last:border-b-0 border-sunken"
-                          onClick={() => selectLocSuggestion(s.description)}
-                        >
-                          <MapPin size={14} className="text-warning flex-shrink-0" />
-                          <span className="truncate">{s.description}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <AddressAutocompleteInput
+                  id="pipeMeetingLoc"
+                  value={meetingLocation}
+                  onValueChange={setMeetingLocation}
+                  placeholder="Start typing an address..."
+                  containerClassName="mt-1.5"
+                  className="rounded-lg"
+                  required
+                />
               </div>
             )}
 

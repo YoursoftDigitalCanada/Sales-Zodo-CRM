@@ -1,3 +1,4 @@
+import { localDay, localDayAgo, localDayEnd, localDayStart } from "@/features/website-analytics/utils/local-date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -247,8 +248,8 @@ export default function WebsiteAnalyticsPage() {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [heatmapForm, setHeatmapForm] = useState({
     path: "/",
-    dateFrom: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    dateTo: new Date().toISOString().slice(0, 10),
+    dateFrom: localDayAgo(7),
+    dateTo: localDay(),
     deviceType: "all",
     type: "click",
   });
@@ -256,8 +257,8 @@ export default function WebsiteAnalyticsPage() {
   const [compareHeatmapId, setCompareHeatmapId] = useState<string>("");
   const [filters, setFilters] = useState({
     segmentId: "",
-    dateFrom: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-    dateTo: new Date().toISOString().slice(0, 10),
+    dateFrom: localDayAgo(7),
+    dateTo: localDay(),
     country: "",
     browser: "",
     os: "",
@@ -315,8 +316,8 @@ export default function WebsiteAnalyticsPage() {
     siteId: activeSiteId,
     limit: 100,
     ...(filters.segmentId ? { segmentId: filters.segmentId } : {}),
-    ...(filters.dateFrom ? { dateFrom: `${filters.dateFrom}T00:00:00` } : {}),
-    ...(filters.dateTo ? { dateTo: `${filters.dateTo}T23:59:59` } : {}),
+    ...(filters.dateFrom ? { dateFrom: localDayStart(filters.dateFrom) } : {}),
+    ...(filters.dateTo ? { dateTo: localDayEnd(filters.dateTo) } : {}),
     ...(filters.country ? { country: filters.country } : {}),
     ...(filters.browser ? { browser: filters.browser } : {}),
     ...(filters.os ? { os: filters.os } : {}),
@@ -360,7 +361,7 @@ export default function WebsiteAnalyticsPage() {
   });
   const filterOptionsQuery = useQuery({
     queryKey: ["website-analytics", "filter-options", activeSiteId, filters.dateFrom, filters.dateTo],
-    queryFn: () => getWebsiteFilterOptions({ siteId: activeSiteId, dateFrom: filters.dateFrom, dateTo: filters.dateTo }),
+    queryFn: () => getWebsiteFilterOptions({ siteId: activeSiteId, ...(filters.dateFrom ? { dateFrom: localDayStart(filters.dateFrom) } : {}), ...(filters.dateTo ? { dateTo: localDayEnd(filters.dateTo) } : {}) }),
     enabled: Boolean(activeSiteId) && showAdvancedFilters,
   });
   const funnelsQuery = useQuery({
@@ -438,8 +439,8 @@ export default function WebsiteAnalyticsPage() {
   });
   const aiInsightParams = {
     siteId: activeSiteId,
-    ...(filters.dateFrom ? { dateFrom: `${filters.dateFrom}T00:00:00` } : {}),
-    ...(filters.dateTo ? { dateTo: `${filters.dateTo}T23:59:59` } : {}),
+    ...(filters.dateFrom ? { dateFrom: localDayStart(filters.dateFrom) } : {}),
+    ...(filters.dateTo ? { dateTo: localDayEnd(filters.dateTo) } : {}),
     ...(aiFilters.type !== "all" ? { type: aiFilters.type } : {}),
     ...(aiFilters.severity !== "all" ? { severity: aiFilters.severity } : {}),
     ...(aiFilters.status !== "all" ? { status: aiFilters.status } : {}),
@@ -534,8 +535,8 @@ export default function WebsiteAnalyticsPage() {
         (pages || []).forEach((row: any) => rows.push({ section: "Top pages", item: row.path || "-", value: row.pageViews ?? "" }));
         (acquisition || []).forEach((row: any) => rows.push({ section: "Acquisition", item: row.name || "-", value: row.sessions ?? "" }));
         (behavior || []).forEach((row: any) => rows.push({ section: "Behavior issues", item: row.type || "-", value: row.occurrenceCount ?? "" }));
-        (technical || []).forEach((row: any) => rows.push({ section: "Technical errors", item: row.path || "-", value: row.type ?? "" }));
-        (conversions || []).forEach((row: any) => rows.push({ section: "Funnel conversions", item: row.funnel?.name || "-", value: row.conversionRate ?? "" }));
+        (technical || []).forEach((row: any) => rows.push({ section: "Technical errors", item: [row.message, row.path].filter(Boolean).join(" · ") || "-", value: row.count ?? "" }));
+        (conversions || []).forEach((row: any) => rows.push({ section: "Funnel conversions (%)", item: row.funnel?.name || "-", value: row.conversionRate ?? "" }));
         downloadCsv(`zodo-website-analytics-${filters.dateFrom || "start"}-to-${filters.dateTo || "today"}`, rows, [
           { label: "Section", get: (r: any) => r.section },
           { label: "Item", get: (r: any) => r.item },
@@ -730,7 +731,7 @@ export default function WebsiteAnalyticsPage() {
     mutationFn: withWebsiteAnalyticsPermission(
       canUpdateWebsiteAnalytics,
       "update",
-      () => analyzeWebsiteJourneys({ ...analyticsFilters, siteId: activeSiteId, ...getWebsiteAnalyticsActionDateRange(filters.dateFrom, filters.dateTo) }),
+      () => analyzeWebsiteJourneys({ ...analyticsFilters, limit: undefined, siteId: activeSiteId, ...getWebsiteAnalyticsActionDateRange(filters.dateFrom, filters.dateTo) }),
     ),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "journey"] });
@@ -776,8 +777,8 @@ export default function WebsiteAnalyticsPage() {
         type,
         siteId: activeSiteId,
         filters: analyticsFilters,
-        dateFrom: filters.dateFrom ? `${filters.dateFrom}T00:00:00` : undefined,
-        dateTo: filters.dateTo ? `${filters.dateTo}T23:59:59` : undefined,
+        dateFrom: filters.dateFrom ? localDayStart(filters.dateFrom) : undefined,
+        dateTo: filters.dateTo ? localDayEnd(filters.dateTo) : undefined,
       })),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "ai-insights"] });
@@ -918,13 +919,24 @@ export default function WebsiteAnalyticsPage() {
     setPrivacyDraft(null);
     setPrivacyInputDraft(null);
     setFilters((current) => ({ ...current, segmentId: "" }));
+    // Selections belong to the previous site; clear them so its data is not shown under this one.
+    setSelectedSessionId(null);
+    setSelectedRecordingId(null);
+    setSelectedHeatmapId("");
+    setCompareHeatmapId("");
+    setSelectedIssueId(null);
+    setSelectedFunnelId("");
+    setSelectedRunId("");
+    setSelectedJourneyId(null);
+    setSelectedAiConversationId("");
+    setSelectedIntegrationId("");
   };
   const setDatePreset = (days: number | null) => {
     const today = new Date();
     setFilters((current) => ({
       ...current,
-      dateFrom: days === null ? "" : new Date(today.getTime() - days * 86_400_000).toISOString().slice(0, 10),
-      dateTo: days === null ? "" : today.toISOString().slice(0, 10),
+      dateFrom: days === null ? "" : localDayAgo(days, today),
+      dateTo: days === null ? "" : localDay(today),
     }));
   };
   const clearAdvancedFilters = () => setFilters((current) => ({
@@ -1134,7 +1146,7 @@ export default function WebsiteAnalyticsPage() {
           {heatmapForm.type === "scroll" ? (
             <div className="absolute inset-x-0 top-10 bottom-0">
               {((snapshot?.metadata?.scrollBands as any[]) || []).map((band, index) => (
-                <div key={band.depth} className="absolute inset-x-0 border-t border-white/80" style={{ top: `${Math.min(100, band.depth)}%`, height: "25%", background: `hsl(var(--primary) /  ${0.08 + (band.percentage / 100) * 0.42})` }}>
+                <div key={band.depth} className="absolute inset-x-0 border-t border-white/80" style={{ top: `${Math.max(0, Math.min(75, band.depth - 25))}%`, height: "25%", background: `hsl(var(--primary) /  ${0.08 + (band.percentage / 100) * 0.42})` }}>
                   <span className="ml-3 text-xs font-medium text-foreground">{band.depth}% depth · {band.percentage}%</span>
                 </div>
               ))}
@@ -1372,7 +1384,9 @@ export default function WebsiteAnalyticsPage() {
                         <Button size="sm" variant="outline" className="rounded-lg border-border bg-card" onClick={() => { selectSite(site.id); setActiveTab("reports"); }}>View reports</Button>
                         <Button size="sm" variant="outline" className="rounded-lg border-border bg-card" disabled={snippetMutation.isPending} onClick={() => { selectSite(site.id); setActiveTab("privacy"); snippetMutation.mutate(site.id); }}>Tracking script</Button>
                         {site.isActive && canDeleteWebsiteAnalytics ? (
-                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => disableSiteMutation.mutate(site.id)}>Disable</Button>
+                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => {
+                            if (window.confirm(`Stop tracking ${site.domain}? Visits will not be recorded until you reactivate it. Collected data stays.`)) disableSiteMutation.mutate(site.id);
+                          }}>Disable</Button>
                         ) : !site.isActive && canUpdateWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-green-600 hover:text-green-700 hover:bg-green-50" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
                         ) : null}
@@ -1706,7 +1720,7 @@ export default function WebsiteAnalyticsPage() {
                   <Label className="text-xs font-medium text-muted-foreground">Compare With</Label>
                   <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={compareHeatmapId} onChange={(event) => setCompareHeatmapId(event.target.value)}>
                     <option value="">No comparison</option>
-                    {heatmaps.filter((snapshot) => snapshot.id !== selectedHeatmap?.id).map((snapshot) => <option key={snapshot.id} value={snapshot.id}>{snapshot.path} · {new Date(snapshot.createdAt).toLocaleDateString()}</option>)}
+                    {heatmaps.filter((snapshot) => snapshot.id !== selectedHeatmap?.id).map((snapshot) => <option key={snapshot.id} value={snapshot.id}>{snapshot.path} · {formatDate(snapshot.createdAt)}</option>)}
                   </select>
                 </div>
               </div>
@@ -2186,7 +2200,7 @@ export default function WebsiteAnalyticsPage() {
                   <div key={delivery.id} className="grid grid-cols-2 gap-4 p-5 text-sm md:grid-cols-5 hover:bg-background transition-colors text-muted-foreground">
                     <span className="font-medium text-foreground">{delivery.eventType}</span>
                     <span className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${delivery.status === "SUCCESS" ? "bg-emerald-500" : delivery.status === "FAILED" ? "bg-red-500" : "bg-amber-500"}`} />
+                      <div className={`w-2 h-2 rounded-full ${delivery.status === "SENT" || delivery.status === "SUCCESS" ? "bg-emerald-500" : delivery.status === "FAILED" ? "bg-red-500" : "bg-amber-500"}`} />
                       {delivery.status}
                     </span>
                     <span>{delivery.attempts} attempts</span>
@@ -2214,7 +2228,7 @@ export default function WebsiteAnalyticsPage() {
                 ["Top Pages", reportPagesQuery, "path", "pageViews"],
                 ["Acquisition", reportAcquisitionQuery, "name", "sessions"],
                 ["Behavior Issues", reportBehaviorQuery, "type", "occurrenceCount"],
-                ["Technical Errors", reportTechnicalQuery, "path", "type"],
+                ["Technical Errors", reportTechnicalQuery, "message", "count"],
                 ["Funnel Conversions", reportConversionsQuery, "funnel.name", "conversionRate"],
               ].map(([title, query, labelKey, valueKey]: any) => (
                 <div key={title} className="card wtp-flush flex flex-col">
@@ -2222,8 +2236,9 @@ export default function WebsiteAnalyticsPage() {
                   <div className="divide-y divide-border flex-1 overflow-y-auto">
                     <QueryState label={title.toLowerCase()} query={query} />
                     {!query.isPending && !query.isError ? (query.data || []).slice(0, 8).map((row: any, index: number) => {
-                      const label = labelKey.includes(".") ? row.funnel?.name : row[labelKey];
-                      return <div key={`${title}-${index}`} className="flex justify-between items-center gap-4 p-5 hover:bg-background transition-colors"><span className="truncate text-sm font-medium text-foreground">{label || "-"}</span><Badge variant="secondary" className="bg-card border border-border">{String(row[valueKey] ?? "-")}</Badge></div>;
+                      const label = labelKey.includes(".") ? row.funnel?.name : labelKey === "message" ? (row.message ? `${row.message}${row.path ? ` · ${row.path}` : ""}` : row.path) : row[labelKey];
+                      const value = valueKey === "conversionRate" ? `${row.conversionRate ?? 0}%` : row[valueKey];
+                      return <div key={`${title}-${index}`} className="flex justify-between items-center gap-4 p-5 hover:bg-background transition-colors"><span className="truncate text-sm font-medium text-foreground" title={label || undefined}>{label || "-"}</span><Badge variant="secondary" className="bg-card border border-border">{String(value ?? "-")}</Badge></div>;
                     }) : null}
                     {!query.isPending && !query.isError && (query.data || []).length === 0 ? <p className="p-6 text-sm text-muted-foreground text-center bg-background">No data yet.</p> : null}
                   </div>
@@ -2357,10 +2372,17 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                   <div className="card">
                     <h3 className="flex items-center gap-2 text-base font-semibold text-foreground"><Tags size={18} className="text-primary" />Labels</h3>
-                    <div className="mt-4 flex flex-wrap gap-2">{(recordingDetail.labels || []).map((label) => <Badge key={label} variant="secondary" className="bg-background border border-border">{label}</Badge>)}</div>
+                    <div className="mt-4 flex flex-wrap gap-2">{(recordingDetail.labels || []).map((label) => (
+                      <Badge key={label} variant="secondary" className="gap-1 bg-background border border-border">
+                        {label}
+                        {canUpdateWebsiteAnalytics ? (
+                          <button type="button" aria-label={`Remove label ${label}`} className="text-muted-foreground hover:text-foreground" disabled={labelsMutation.isPending} onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: (recordingDetail.labels || []).filter((item) => item !== label) })}>×</button>
+                        ) : null}
+                      </Badge>
+                    ))}</div>
                     <div className="mt-5 flex gap-3">
                       <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={labelDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setLabelDraft(event.target.value)} placeholder="hot, bug, pricing" />
-                      <Button variant="outline" className="h-10 rounded-xl border-border" disabled={!canUpdateWebsiteAnalytics || labelsMutation.isPending} onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: labelDraft.split(",").map((item) => item.trim()).filter(Boolean) })}>Save</Button>
+                      <Button variant="outline" className="h-10 rounded-xl border-border" disabled={!canUpdateWebsiteAnalytics || labelsMutation.isPending || !labelDraft.trim()} onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: Array.from(new Set([...(recordingDetail.labels || []), ...labelDraft.split(",").map((item) => item.trim()).filter(Boolean)])) })}>Add</Button>
                     </div>
                   </div>
                 </aside>

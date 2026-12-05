@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { loadEmployee } from '../../common/middleware/auth.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
@@ -14,6 +14,21 @@ const tagIdSchema = z.object({ params: z.object({ id: z.string().uuid(), tagId: 
 const bodySchema = z.object({ body: z.object({}).passthrough() }).passthrough();
 
 export const websiteAnalyticsPublicRoutes = Router();
+
+// The tracker sends its last messages with navigator.sendBeacon as text/plain
+// (a JSON beacon would need a credentialed CORS preflight), so read those
+// bodies as JSON here.
+websiteAnalyticsPublicRoutes.use(express.text({ type: 'text/plain', limit: '10mb' }), (req, _res, next) => {
+  if (typeof req.body === 'string') {
+    try {
+      const parsed = JSON.parse(req.body);
+      req.body = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      req.body = {};
+    }
+  }
+  next();
+});
 
 websiteAnalyticsPublicRoutes.get('/tracker.js', websiteAnalyticsController.tracker.bind(websiteAnalyticsController));
 websiteAnalyticsPublicRoutes.get('/vendor/rrweb-record.js', websiteAnalyticsController.vendorRecorder.bind(websiteAnalyticsController));

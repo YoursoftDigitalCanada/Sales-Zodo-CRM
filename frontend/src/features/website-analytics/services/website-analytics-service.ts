@@ -635,15 +635,84 @@ export async function getWebsiteLiveSessions(params?: Record<string, unknown>): 
   return data(await api.get("/website-analytics/live/sessions", { params })) || [];
 }
 
-export function createWebsiteLiveEventSource(params?: Record<string, unknown>): EventSource {
+export type WebsiteLiveStream = {
+  onopen: (() => void) | null;
+  onerror: (() => void) | null;
+  addEventListener: (type: string, listener: (event: { data: string }) => void) => void;
+  close: () => void;
+};
+
+/**
+ * Live updates over server-sent events. EventSource cannot send the
+ * Authorization header the API requires (and a token in the URL would end up
+ * in logs), so this reads the stream with fetch and dispatches named events.
+ * It reconnects after a drop, like EventSource does.
+ */
+export function createWebsiteLiveEventSource(params?: Record<string, unknown>): WebsiteLiveStream {
   const query = new URLSearchParams();
   Object.entries(params || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
   });
-  const token = getAccessToken();
-  if (token) query.set("access_token", token);
   const endpoint = normalizeApiEndpoint(`/website-analytics/live/stream?${query.toString()}`);
-  return new EventSource(`${API_BASE_URL}${endpoint}`);
+  const listeners = new Map<string, Array<(event: { data: string }) => void>>();
+  let controller: AbortController | null = null;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  const stream: WebsiteLiveStream = {
+    onopen: null,
+    onerror: null,
+    addEventListener(type, listener) {
+      listeners.set(type, [...(listeners.get(type) || []), listener]);
+    },
+    close() {
+      closed = true;
+      if (retry) clearTimeout(retry);
+      controller?.abort();
+    },
+  };
+  const dispatch = (block: string) => {
+    let type = "message";
+    const data: string[] = [];
+    block.split(/\r?\n/).forEach((line) => {
+      if (line.startsWith("event:")) type = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+    });
+    if (!data.length && type === "message") return;
+    (listeners.get(type) || []).forEach((listener) => listener({ data: data.join("\n") }));
+  };
+  const connect = async () => {
+    controller = new AbortController();
+    try {
+      const token = getAccessToken();
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        headers: { Accept: "text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) throw new Error(`Live stream failed (${response.status})`);
+      stream.onopen?.();
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let end = buffer.search(/\r?\n\r?\n/);
+        while (end >= 0) {
+          dispatch(buffer.slice(0, end));
+          buffer = buffer.slice(end).replace(/^\r?\n\r?\n/, "");
+          end = buffer.search(/\r?\n\r?\n/);
+        }
+      }
+      throw new Error("Live stream ended");
+    } catch {
+      if (closed) return;
+      stream.onerror?.();
+      retry = setTimeout(() => void connect(), 5000);
+    }
+  };
+  void connect();
+  return stream;
 }
 
 export async function getWebsiteAnalyticsIntegrations(params?: Record<string, unknown>): Promise<WebsiteAnalyticsIntegration[]> {

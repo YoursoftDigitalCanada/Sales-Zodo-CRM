@@ -671,6 +671,79 @@ describe('WebsiteAnalyticsService', () => {
     expect(chunkRequests[1]).toEqual(chunkRequests[0]);
   });
 
+  describe('tracker on the visitor page', () => {
+    const store = (initial: Record<string, string> = {}) => {
+      const values = new Map<string, string>(Object.entries(initial));
+      return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) };
+    };
+    const boot = (options: { sessionStart?: unknown; local?: Record<string, string>; queued?: unknown[][] } = {}) => {
+      const listeners = new Map<string, Array<(event?: any) => void>>();
+      const beacons: Array<{ url: string; type: string; body: Record<string, unknown> }> = [];
+      const fetches: Array<{ url: string; body: Record<string, unknown> }> = [];
+      const fetch = jest.fn(async (url: string, init: { body: string }) => {
+        fetches.push({ url, body: JSON.parse(init.body) });
+        const response = url.endsWith('/session/start') ? (options.sessionStart ?? { data: { site: { privacySettings: { recordingsEnabled: false } } } }) : {};
+        return { ok: true, json: async () => response };
+      });
+      const blob = class { parts: string[]; type: string; constructor(parts: string[], init: { type: string }) { this.parts = parts; this.type = init.type; } };
+      const navigator = { userAgent: 'Test browser', sendBeacon: (url: string, data: any) => { beacons.push({ url, type: data.type, body: JSON.parse(data.parts.join('')) }); return true; } };
+      const window: any = options.queued ? { ysAnalytics: { q: options.queued } } : {};
+      runInNewContext(websiteAnalyticsService.trackerScript(), {
+        window, navigator, fetch, Blob: blob,
+        document: { currentScript: { src: 'https://api.example.com/api/v1/public/website-analytics/tracker.js', getAttribute: () => 'ys_key' }, title: 'Home', referrer: '', visibilityState: 'visible' },
+        location: { href: 'https://example.com/', pathname: '/' },
+        localStorage: store(options.local), sessionStorage: store(),
+        history: { pushState() {}, replaceState() {} },
+        addEventListener(name: string, callback: (event?: any) => void) { listeners.set(name, [...(listeners.get(name) || []), callback]); },
+        setInterval() {}, setTimeout() { return 0; }, clearTimeout() {},
+        innerWidth: 1280, innerHeight: 800, scrollY: 0,
+      });
+      const fire = (name: string, event?: unknown) => (listeners.get(name) || []).forEach((callback) => callback(event));
+      return { fetches, beacons, fire, window };
+    };
+    const settle = async () => { for (let index = 0; index < 8; index += 1) await Promise.resolve(); };
+
+    it('sends the leaving-page messages once, as text/plain beacons the API can accept', async () => {
+      const page = boot();
+      await settle();
+      page.fire('pagehide');
+      page.fire('beforeunload');
+      const ends = page.beacons.filter((beacon) => beacon.url.endsWith('/session/end'));
+      expect(ends).toHaveLength(1);
+      expect(page.beacons.every((beacon) => beacon.type.startsWith('text/plain'))).toBe(true);
+      expect(page.beacons.some((beacon) => beacon.url.endsWith('/recordings/end'))).toBe(false);
+
+      page.fire('pageshow', { persisted: true });
+      page.fire('pagehide');
+      expect(page.beacons.filter((beacon) => beacon.url.endsWith('/session/end'))).toHaveLength(2);
+    });
+
+    it('stamps each event with the page and viewport it happened on', async () => {
+      const page = boot();
+      await settle();
+      page.fire('click', { clientX: 10, clientY: 20, target: { tagName: 'BUTTON', getAttribute: () => '' } });
+      page.fire('pagehide');
+      const collected = page.beacons.filter((beacon) => beacon.url.endsWith('/collect')).flatMap((beacon) => beacon.body.events as any[]);
+      expect(collected.find((event) => event.type === 'click')).toMatchObject({ path: '/', url: 'https://example.com/', viewportWidth: 1280, viewportHeight: 800, x: 10, y: 20 });
+    });
+
+    it('treats a visitor with no consent answer as pending, not granted', async () => {
+      const page = boot({ sessionStart: { success: false, message: 'Consent is required before tracking' } });
+      await settle();
+      const start = page.fetches.find((call) => call.url.endsWith('/session/start'));
+      expect(start?.body.consent).toBe('pending');
+      page.fire('pagehide');
+      expect(page.beacons.some((beacon) => beacon.url.endsWith('/session/end'))).toBe(false);
+    });
+
+    it('starts one session when a consent call was queued before the script loaded', async () => {
+      const page = boot({ queued: [['consent', 'granted']] });
+      await settle();
+      expect(page.fetches.filter((call) => call.url.endsWith('/session/start'))).toHaveLength(1);
+      expect(page.fetches.find((call) => call.url.endsWith('/session/start'))?.body.consent).toBe('granted');
+    });
+  });
+
   it('heatmap snapshot creation is tenant-scoped and only uses current tenant events', async () => {
     db.websiteAnalyticsSite.findFirst.mockResolvedValue({ id: 'site-1', tenantId: 'tenant-1', domain: 'example.com' });
     db.websiteHeatmapSnapshot.create.mockResolvedValue({ id: 'snapshot-1' });
@@ -962,7 +1035,7 @@ describe('WebsiteAnalyticsService', () => {
         browser: { contains: 'Chrome', mode: 'insensitive' },
         device: { contains: 'Desktop', mode: 'insensitive' },
         startedAt: { gte: new Date('2026-05-01T00:00:00.000Z'), lte: new Date('2026-05-13T00:00:00.000Z') },
-        OR: expect.any(Array),
+        AND: [{ OR: [{ entryUrl: { contains: '/pricing', mode: 'insensitive' } }, { exitUrl: { contains: '/pricing', mode: 'insensitive' } }] }],
       }),
     }));
   });

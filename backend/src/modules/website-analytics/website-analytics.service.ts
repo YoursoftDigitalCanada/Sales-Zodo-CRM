@@ -199,6 +199,11 @@ function duration(startedAt: Date, endedAt: Date) {
   return Math.max(0, endedAt.getTime() - startedAt.getTime());
 }
 
+/** Time from the session start to now, never shorter than what is already stored. */
+function activeDuration(session: { startedAt: Date; durationMs?: number | null }, now = new Date()) {
+  return Math.max(session.durationMs || 0, duration(new Date(session.startedAt), now));
+}
+
 function parseDate(value: unknown, field: string) {
   const date = value ? new Date(String(value)) : null;
   if (!date || Number.isNaN(date.getTime())) {
@@ -266,12 +271,30 @@ function stringArray(value: unknown) {
   return item ? [item] : [];
 }
 
+/** Retention cutoff from a day count; missing or invalid values keep 30 days. */
+function retentionCutoff(value: unknown) {
+  const days = Number(value);
+  return new Date(Date.now() - (Number.isFinite(days) && days > 0 ? days : 30) * 24 * 60 * 60 * 1000);
+}
+
+/** A range end given as a bare date (YYYY-MM-DD) includes that whole day. */
+function rangeEnd(value: unknown) {
+  const raw = String(value).trim();
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw);
+}
+
+/** A list `limit` from the query string; bad or missing values use the default. */
+function limitOf(value: unknown, fallback: number, max: number) {
+  const parsed = Math.floor(Number(value));
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : Math.min(fallback, max);
+}
+
 function dateRangeWhere(field: string, filters: Record<string, unknown>) {
   const range: Record<string, Date> = {};
   const from = filters.dateFrom || filters.startDate;
   const to = filters.dateTo || filters.endDate;
   if (from) range.gte = new Date(String(from));
-  if (to) range.lte = new Date(String(to));
+  if (to) range.lte = rangeEnd(to);
   return Object.keys(range).length ? { [field]: range } : {};
 }
 
@@ -398,7 +421,7 @@ export class WebsiteAnalyticsService {
     return db.websiteAnalyticsSegment.findMany({
       where,
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: { site: { select: { id: true, name: true, domain: true } } },
     });
   }
@@ -488,7 +511,7 @@ export class WebsiteAnalyticsService {
     return db.websiteFunnel.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: { site: { select: { id: true, name: true, domain: true } }, runs: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
   }
@@ -614,7 +637,7 @@ export class WebsiteAnalyticsService {
     const sessions = await db.websiteSession.findMany({
       where,
       include: { events: { orderBy: { createdAt: 'asc' }, take: 1000 }, behaviorSignals: true },
-      orderBy: { startedAt: 'asc' },
+      orderBy: { startedAt: 'desc' },
       take: Math.min(Number(data.limit || 500), 2000),
     });
     const paths = [];
@@ -638,7 +661,7 @@ export class WebsiteAnalyticsService {
       if (query.dateFrom) where.createdAt.gte = new Date(String(query.dateFrom));
       if (query.dateTo) where.createdAt.lte = new Date(String(query.dateTo));
     }
-    return db.websiteJourneyPath.findMany({ where, orderBy: { createdAt: 'desc' }, take: Math.min(Number(query.limit || 100), 500) });
+    return db.websiteJourneyPath.findMany({ where, orderBy: { createdAt: 'desc' }, take: limitOf(query.limit, 100, 500) });
   }
 
   async getJourneyPath(id: string, tenantId: string) {
@@ -650,7 +673,7 @@ export class WebsiteAnalyticsService {
   async listJourneyAggregates(tenantId: string, query: Record<string, unknown> = {}) {
     const where: Record<string, any> = { tenantId };
     if (query.siteId) where.siteId = String(query.siteId);
-    return db.websitePathAggregate.findMany({ where, orderBy: { occurrenceCount: 'desc' }, take: Math.min(Number(query.limit || 100), 500) });
+    return db.websitePathAggregate.findMany({ where, orderBy: { occurrenceCount: 'desc' }, take: limitOf(query.limit, 100, 500) });
   }
 
   async getSessionJourney(sessionId: string, tenantId: string) {
@@ -678,7 +701,7 @@ export class WebsiteAnalyticsService {
     return db.websiteAiInsight.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: { site: { select: { id: true, name: true, domain: true } } },
     });
   }
@@ -741,7 +764,7 @@ export class WebsiteAnalyticsService {
     return db.websiteAiConversation.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
-      take: Math.min(Number(query.limit || 50), 200),
+      take: limitOf(query.limit, 50, 200),
       include: { messages: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
   }
@@ -802,7 +825,7 @@ export class WebsiteAnalyticsService {
     return db.websiteAnalyticsIntegration.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: { site: { select: { id: true, name: true, domain: true } } },
     });
   }
@@ -851,7 +874,7 @@ export class WebsiteAnalyticsService {
     return db.websiteAnalyticsWebhookDelivery.findMany({
       where: { tenantId, integrationId: id },
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
     });
   }
 
@@ -919,8 +942,8 @@ export class WebsiteAnalyticsService {
     const previews = [];
     for (const site of sites) {
       const privacy = defaultPrivacySettings(site.privacySettings || {});
-      const cutoff = new Date(Date.now() - Number(privacy.dataRetentionDays || privacy.retentionDays || 30) * 24 * 60 * 60 * 1000);
-      const recordingCutoff = new Date(Date.now() - Number(privacy.recordingRetentionDays || privacy.retentionDays || 30) * 24 * 60 * 60 * 1000);
+      const cutoff = retentionCutoff(privacy.dataRetentionDays || privacy.retentionDays);
+      const recordingCutoff = retentionCutoff(privacy.recordingRetentionDays || privacy.retentionDays);
       previews.push({
         siteId: site.id,
         sessions: await db.websiteSession.count({ where: { tenantId, siteId: site.id, startedAt: { lt: cutoff } } }),
@@ -938,13 +961,15 @@ export class WebsiteAnalyticsService {
     for (const item of preview) {
       const site = await this.getSite(item.siteId, tenantId);
       const privacy = defaultPrivacySettings(site.privacySettings || {});
-      const cutoff = new Date(Date.now() - Number(privacy.dataRetentionDays || privacy.retentionDays || 30) * 24 * 60 * 60 * 1000);
-      const recordingCutoff = new Date(Date.now() - Number(privacy.recordingRetentionDays || privacy.retentionDays || 30) * 24 * 60 * 60 * 1000);
+      const cutoff = retentionCutoff(privacy.dataRetentionDays || privacy.retentionDays);
+      const recordingCutoff = retentionCutoff(privacy.recordingRetentionDays || privacy.retentionDays);
       const recordings = await db.websiteRecording.findMany({ where: { tenantId, siteId: site.id, createdAt: { lt: recordingCutoff } }, include: { chunks: true } });
       for (const recording of recordings) for (const chunk of recording.chunks || []) await recordingStorageService.deleteChunk(chunk.storagePath).catch(() => null);
       const [events, sessions, heatmaps, recordingDelete] = await Promise.all([
         db.websiteEvent.deleteMany({ where: { tenantId, siteId: site.id, createdAt: { lt: cutoff } } }),
-        db.websiteSession.deleteMany({ where: { tenantId, siteId: site.id, startedAt: { lt: cutoff } } }),
+        // A session that still holds a recording inside its own (longer) retention is kept,
+        // so deleting the session never removes a recording row while its files stay in storage.
+        db.websiteSession.deleteMany({ where: { tenantId, siteId: site.id, startedAt: { lt: cutoff }, recordings: { none: { createdAt: { gte: recordingCutoff } } } } }),
         db.websiteHeatmapSnapshot.deleteMany({ where: { tenantId, siteId: site.id, createdAt: { lt: cutoff } } }),
         db.websiteRecording.deleteMany({ where: { tenantId, siteId: site.id, createdAt: { lt: recordingCutoff } } }),
       ]);
@@ -957,14 +982,20 @@ export class WebsiteAnalyticsService {
     const filters = await this.resolveFilters(tenantId, query);
     const sessionWhere = this.buildSessionWhere(tenantId, filters);
     const eventWhere = this.buildEventWhere(tenantId, filters);
+    // Every count follows the same date range and filters as the sessions.
+    const siteWhere = { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) };
+    const sessionRelation = { ...sessionWhere };
+    delete sessionRelation.tenantId;
+    const lastSeen = dateRangeWhere('lastSeenAt', filters);
     const [sessions, visitors, pageViews, avg, recordings, issues, funnels, customEvents] = await Promise.all([
       db.websiteSession.count({ where: sessionWhere }),
-      db.websiteVisitor.count({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) } }),
+      db.websiteVisitor.count({ where: { ...siteWhere, sessions: { some: sessionRelation } } }),
       db.websiteEvent.count({ where: { ...eventWhere, type: 'page_view' } }),
       db.websiteSession.aggregate({ where: { ...sessionWhere, durationMs: { not: null } }, _avg: { durationMs: true } }),
-      db.websiteRecording.count({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) } }),
-      db.websiteIssueGroup.count({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) } }),
-      db.websiteFunnelRun.findMany({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) }, take: 20, orderBy: { createdAt: 'desc' } }),
+      db.websiteRecording.count({ where: { ...siteWhere, session: sessionRelation } }),
+      db.websiteIssueGroup.count({ where: { ...siteWhere, ...lastSeen } }),
+      // Latest run of each funnel, so re-running a funnel does not add its conversions again.
+      db.websiteFunnelRun.findMany({ where: siteWhere, orderBy: { createdAt: 'desc' }, distinct: ['funnelId'], take: 50 }),
       db.websiteEvent.count({ where: { ...eventWhere, type: 'custom_event' } }),
     ]);
     return { sessions, uniqueVisitors: visitors, pageViews, averageDurationMs: Math.round(avg._avg.durationMs || 0), recordings, behaviorIssues: issues, funnelConversions: funnels.reduce((sum: number, run: any) => sum + (run.totalConversions || 0), 0), customEvents };
@@ -986,17 +1017,28 @@ export class WebsiteAnalyticsService {
 
   async reportBehavior(tenantId: string, query: Record<string, unknown> = {}) {
     const filters = await this.resolveFilters(tenantId, query);
-    return db.websiteIssueGroup.findMany({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) }, orderBy: { occurrenceCount: 'desc' }, take: 100 });
+    return db.websiteIssueGroup.findMany({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}), ...dateRangeWhere('lastSeenAt', filters) }, orderBy: { occurrenceCount: 'desc' }, take: 100 });
   }
 
   async reportTechnical(tenantId: string, query: Record<string, unknown> = {}) {
     const filters = await this.resolveFilters(tenantId, query);
-    return db.websiteEvent.findMany({ where: { ...this.buildEventWhere(tenantId, filters), type: { in: ['js_error', 'unhandled_rejection'] } }, orderBy: { createdAt: 'desc' }, take: 200 });
+    const events = await db.websiteEvent.findMany({ where: { ...this.buildEventWhere(tenantId, filters), type: { in: ['js_error', 'unhandled_rejection'] } }, orderBy: { createdAt: 'desc' }, take: 2000 });
+    // One row per distinct error (message + page), newest first, with how often it happened.
+    const groups = new Map<string, { message: string | null; path: string | null; type: string; count: number; lastSeenAt: Date }>();
+    for (const event of events) {
+      const message = cleanString((event.payload as any)?.message, 300) || null;
+      const key = `${event.type}|${event.path || ''}|${message || ''}`;
+      const group = groups.get(key);
+      if (group) group.count += 1;
+      else groups.set(key, { message, path: event.path || null, type: event.type, count: 1, lastSeenAt: event.createdAt });
+    }
+    return Array.from(groups.values()).sort((a, b) => b.count - a.count).slice(0, 100);
   }
 
   async reportConversions(tenantId: string, query: Record<string, unknown> = {}) {
     const filters = await this.resolveFilters(tenantId, query);
-    return db.websiteFunnelRun.findMany({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) }, orderBy: { createdAt: 'desc' }, take: 100, include: { funnel: true } });
+    // The latest run of each funnel; older runs of the same funnel are history, not extra rows.
+    return db.websiteFunnelRun.findMany({ where: { tenantId, ...(filters.siteId ? { siteId: String(filters.siteId) } : {}) }, orderBy: { createdAt: 'desc' }, distinct: ['funnelId'], take: 100, include: { funnel: true } });
   }
 
   async storageUsage(tenantId: string, query: Record<string, unknown> = {}) {
@@ -1016,9 +1058,10 @@ export class WebsiteAnalyticsService {
     const [events24h, sessions24h, failedDeliveries] = await Promise.all([
       db.websiteEvent.count({ where: { ...where, createdAt: { gte: since } } }),
       db.websiteSession.count({ where: { ...where, startedAt: { gte: since } } }),
-      db.websiteAnalyticsWebhookDelivery.count({ where: { tenantId, status: 'FAILED' } }),
+      db.websiteAnalyticsWebhookDelivery.count({ where: { tenantId, status: 'FAILED', createdAt: { gte: since }, ...(query.siteId ? { integration: { siteId: String(query.siteId) } } : {}) } }),
     ]);
-    return { status: 'OK', events24h, sessions24h, failedDeliveries, checkedAt: new Date().toISOString() };
+    const status = failedDeliveries > 0 ? 'DEGRADED' : sessions24h === 0 ? 'IDLE' : 'OK';
+    return { status, events24h, sessions24h, failedDeliveries, checkedAt: new Date().toISOString() };
   }
 
   async reprocessSession(sessionId: string, tenantId: string) {
@@ -1078,6 +1121,7 @@ export class WebsiteAnalyticsService {
     const site = await this.getActiveSite(data.trackingKey);
     this.enforcePublicPrivacy(site, data, headers);
     const session = await this.getPublicSession(site, data.sessionKey);
+    await this.touchSessionDuration(session);
     const state = await this.upsertLiveState(site, session, {
       ...data,
       lastEventType: 'heartbeat',
@@ -1100,7 +1144,7 @@ export class WebsiteAnalyticsService {
     const sessions = await db.websiteSession.findMany({
       where,
       orderBy: { startedAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: { site: { select: { id: true, name: true, domain: true } }, visitor: { include: { identity: true } }, tags: true },
     });
     return sessions;
@@ -1128,7 +1172,7 @@ export class WebsiteAnalyticsService {
     return db.websiteEvent.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 200), 1000),
+      take: limitOf(query.limit, 200, 1000),
       include: { site: { select: { id: true, name: true, domain: true } } },
     });
   }
@@ -1143,7 +1187,7 @@ export class WebsiteAnalyticsService {
     if (filters.dateFrom || filters.dateTo) {
       where.createdAt = {};
       if (filters.dateFrom) where.createdAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.createdAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.createdAt.lte = rangeEnd(filters.dateTo);
     }
     if (query.type) {
       where.points = { some: { type: String(query.type).toUpperCase() } };
@@ -1151,7 +1195,7 @@ export class WebsiteAnalyticsService {
     return db.websiteHeatmapSnapshot.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: {
         site: { select: { id: true, name: true, domain: true } },
         _count: { select: { points: true } },
@@ -1228,7 +1272,7 @@ export class WebsiteAnalyticsService {
     return db.websiteHeatmapPoint.findMany({
       where,
       orderBy: { createdAt: 'asc' },
-      take: Math.min(Number(query.limit || 5000), 10000),
+      take: limitOf(query.limit, 5000, 10000),
     });
   }
 
@@ -1252,7 +1296,7 @@ export class WebsiteAnalyticsService {
     if (filters.dateFrom || filters.dateTo) {
       where.createdAt = {};
       if (filters.dateFrom) where.createdAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.createdAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.createdAt.lte = rangeEnd(filters.dateTo);
     }
     const sessionWhere = this.buildSessionWhere(tenantId, filters);
     delete sessionWhere.tenantId;
@@ -1261,7 +1305,7 @@ export class WebsiteAnalyticsService {
     return db.websiteRecording.findMany({
       where,
       orderBy: { startedAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: {
         site: { select: { id: true, name: true, domain: true } },
         session: { select: { id: true, entryUrl: true, exitUrl: true, referrer: true, browser: true, os: true, device: true, country: true, hasJsError: true, pageCount: true, eventCount: true } },
@@ -1547,7 +1591,7 @@ export class WebsiteAnalyticsService {
       where: { id: session.id },
       data: {
         endedAt,
-        durationMs: duration(session.startedAt, endedAt),
+        durationMs: Math.max(session.durationMs || 0, duration(session.startedAt, endedAt)),
         exitUrl: cleanString(data.url || data.exitUrl, 2000) || session.exitUrl,
       },
     });
@@ -1570,7 +1614,7 @@ export class WebsiteAnalyticsService {
     const incoming = privacy.heatmapsEnabled === false
       ? incomingRaw.filter((event: any) => !['click', 'scroll', 'mouse_move'].includes(event?.type))
       : incomingRaw;
-    const events = incoming.slice(0, MAX_EVENTS_PER_BATCH).map((event: any) => this.normalizeEvent(event, site, sessionStart.sessionId, visitor.id));
+    const events = incoming.slice(0, MAX_EVENTS_PER_BATCH).map((event: any) => this.normalizeEvent(event, site, sessionStart.sessionId, visitor.id, data));
     if (!events.length) return { accepted: 0 };
     await db.websiteEvent.createMany({ data: events });
     const pageViews = events.filter((event: any) => event.type === 'page_view').length;
@@ -1583,6 +1627,7 @@ export class WebsiteAnalyticsService {
         eventCount: { increment: events.length },
         hasJsError: hasJsError ? true : session?.hasJsError,
         exitUrl: lastUrl || session?.exitUrl,
+        ...(session ? { durationMs: activeDuration(session) } : {}),
       },
     });
     await db.websiteVisitor.update({ where: { id: visitor.id }, data: { lastSeenAt: new Date() } });
@@ -1691,16 +1736,19 @@ export class WebsiteAnalyticsService {
     if (filters.dateFrom || filters.dateTo) {
       where.firstSeenAt = {};
       if (filters.dateFrom) where.firstSeenAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.firstSeenAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.firstSeenAt.lte = rangeEnd(filters.dateTo);
     }
     const sessionWhere = this.buildSessionWhere(tenantId, filters);
     delete sessionWhere.tenantId;
+    delete sessionWhere.siteId;
+    delete sessionWhere.AND;
+    delete sessionWhere.startedAt;
     if (Object.keys(sessionWhere).length) where.session = sessionWhere;
     if (filters.hasRecording !== undefined) where.recordingId = this.booleanFilter(filters.hasRecording) ? { not: null } : null;
     return db.websiteBehaviorSignal.findMany({
       where,
       orderBy: { firstSeenAt: 'desc' },
-      take: Math.min(Number(query.limit || 200), 1000),
+      take: limitOf(query.limit, 200, 1000),
       include: { site: { select: { id: true, name: true, domain: true } }, session: { select: { browser: true, device: true, country: true, entryUrl: true } } },
     });
   }
@@ -1727,12 +1775,12 @@ export class WebsiteAnalyticsService {
     if (filters.dateFrom || filters.dateTo) {
       where.lastSeenAt = {};
       if (filters.dateFrom) where.lastSeenAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.lastSeenAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.lastSeenAt.lte = rangeEnd(filters.dateTo);
     }
     return db.websiteIssueGroup.findMany({
       where,
       orderBy: { lastSeenAt: 'desc' },
-      take: Math.min(Number(query.limit || 200), 1000),
+      take: limitOf(query.limit, 200, 1000),
       include: { site: { select: { id: true, name: true, domain: true } } },
     });
   }
@@ -1741,7 +1789,7 @@ export class WebsiteAnalyticsService {
     const issue = await db.websiteIssueGroup.findFirst({ where: { id, tenantId }, include: { site: true } });
     if (!issue) throw new NotFoundError('Behavior issue not found', ErrorCodes.RESOURCE_NOT_FOUND);
     const signals = await db.websiteBehaviorSignal.findMany({
-      where: { tenantId, siteId: issue.siteId, type: issue.type, ...(issue.path ? { path: issue.path } : {}) },
+      where: { tenantId, siteId: issue.siteId, type: issue.type, path: issue.path ?? null, selector: issue.selector ?? null, message: issue.message ?? null },
       orderBy: { firstSeenAt: 'desc' },
       take: 100,
       include: { session: { select: { id: true, browser: true, device: true, country: true } } },
@@ -1815,7 +1863,24 @@ export class WebsiteAnalyticsService {
       .replace('function send(events,beacon){if(!events.length)return;post(base+"/collect",common({events:events}),beacon)}',
         'function liveHeartbeat(status,beacon){post(base+"/live/heartbeat",common({currentUrl:location.href,currentPath:location.pathname,currentTitle:document.title,visibilityState:document.visibilityState||status||"visible"}),!!beacon)}function send(events,beacon){if(!events.length)return;post(base+"/collect",common({events:events}),beacon)}')
       .replace('function endAll(){send(q.splice(0,50),true);flushRecording(true);post(base+"/recordings/end",common({recordingId:recordingId}),true);post(base+"/session/end",common({url:location.href}),true)}',
-        'function endAll(){liveHeartbeat("hidden",true);send(q.splice(0,50),true);flushRecording(true);post(base+"/recordings/end",common({recordingId:recordingId}),true);post(base+"/session/end",common({url:location.href}),true)}');
+        'function endAll(){if(ended||!booted)return;ended=true;liveHeartbeat("hidden",true);send(q.splice(0,50),true);flushRecording(true);if(recordingId)post(base+"/recordings/end",common({recordingId:recordingId}),true);post(base+"/session/end",common({url:location.href}),true)}addEventListener("pageshow",function(e){if(e&&e.persisted)ended=false});addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")send(q.splice(0,50),true)});')
+      // Beacons always carry credentials, so a JSON beacon needs a credentialed
+      // CORS preflight these endpoints do not allow and the browser drops it.
+      // text/plain needs no preflight; the public router parses it as JSON.
+      .replace('navigator.sendBeacon(url,new Blob([body],{type:"application/json"}))',
+        'navigator.sendBeacon(url,new Blob([body],{type:"text/plain;charset=UTF-8"}))')
+      // No stored answer is "pending", not "granted": consent mode must wait for it.
+      .replace('var consent=localStorage.getItem("ys_analytics_consent")||"granted";',
+        'var consent=localStorage.getItem("ys_analytics_consent")||"pending",booted=false,ended=false;')
+      // `booted` is declared above, so consent calls queued before the script
+      // loaded cannot start a second session.
+      .replace('var booted=false;function boot(){', 'function boot(){')
+      // Each event records the page and viewport it happened on, so heatmaps can
+      // place clicks even when a batch is sent after the visitor moved on.
+      .replace('q.push(Object.assign({createdAt:now},e));schedule()}',
+        'q.push(Object.assign({createdAt:now,url:location.href,path:location.pathname,title:document.title,viewportWidth:innerWidth,viewportHeight:innerHeight},e));schedule()}')
+      .replace('var site=res.data&&res.data.site||res.site;if(site&&site.privacySettings){',
+        'var site=res.data&&res.data.site||res.site;if(!site){booted=false;return}if(site.privacySettings){');
   }
 
   async vendorScript() {
@@ -1843,13 +1908,13 @@ export class WebsiteAnalyticsService {
     if (filters.os) where.os = this.stringMatch(filters.os);
     if (filters.device) where.device = this.stringMatch(filters.device);
     if (filters.referrer) where.referrer = this.stringMatch(filters.referrer);
-    if (filters.path) where.OR = [{ entryUrl: this.stringMatch(filters.path) }, { exitUrl: this.stringMatch(filters.path) }];
-    if (filters.url) where.OR = [{ entryUrl: this.stringMatch(filters.url) }, { exitUrl: this.stringMatch(filters.url) }];
+    const urlMatches = [filters.path, filters.url].filter(Boolean).map((value) => ({ OR: [{ entryUrl: this.stringMatch(value) }, { exitUrl: this.stringMatch(value) }] }));
+    if (urlMatches.length) where.AND = urlMatches;
     if (filters.hasJsError !== undefined || filters.errors !== undefined) where.hasJsError = this.booleanFilter(filters.hasJsError ?? filters.errors);
     if (filters.dateFrom || filters.dateTo) {
       where.startedAt = {};
       if (filters.dateFrom) where.startedAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.startedAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.startedAt.lte = rangeEnd(filters.dateTo);
     }
     if (filters.minDuration || filters.maxDuration) {
       where.durationMs = {};
@@ -1885,15 +1950,19 @@ export class WebsiteAnalyticsService {
     if (filters.dateFrom || filters.dateTo) {
       where.createdAt = {};
       if (filters.dateFrom) where.createdAt.gte = new Date(String(filters.dateFrom));
-      if (filters.dateTo) where.createdAt.lte = new Date(String(filters.dateTo));
+      if (filters.dateTo) where.createdAt.lte = rangeEnd(filters.dateTo);
     }
     if (filters.customEventName) {
       where.type = 'custom_event';
       where.payload = { path: ['eventName'], equals: String(filters.customEventName) };
     }
+    // Path, URL and dates already apply to the event itself; repeating them on
+    // the session would drop page views from sessions that only passed through.
     const sessionWhere = this.buildSessionWhere(tenantId, filters);
     delete sessionWhere.tenantId;
     delete sessionWhere.siteId;
+    delete sessionWhere.AND;
+    delete sessionWhere.startedAt;
     if (Object.keys(sessionWhere).length) where.session = sessionWhere;
     return where;
   }
@@ -2024,7 +2093,7 @@ export class WebsiteAnalyticsService {
         recordings: { select: { id: true, status: true }, take: 1 },
         visitor: { include: { identity: true } },
       },
-      orderBy: { startedAt: 'asc' },
+      orderBy: { startedAt: 'desc' },
       take: 2000,
     });
   }
@@ -2051,7 +2120,7 @@ export class WebsiteAnalyticsService {
       }
       if (reached === steps.length - 1) {
         convertedSessions.push(session.id);
-      } else if (reached >= 0 || steps.length) {
+      } else if (reached >= 0) {
         const dropIndex = Math.max(0, reached + 1);
         stepStats[dropIndex].dropOffs += 1;
         dropOffSessionsByStep[String(dropIndex)] = [...(dropOffSessionsByStep[String(dropIndex)] || []), session.id];
@@ -2167,7 +2236,7 @@ export class WebsiteAnalyticsService {
         steps: first.steps,
         occurrenceCount: group.length,
         conversionCount: group.filter((path) => path.converted).length,
-        avgDurationMs: average(group.map((path) => path.durationMs || 0)),
+        avgDurationMs: average(group.map((path) => path.durationMs).filter((value): value is number => typeof value === 'number' && value > 0)),
         dateFrom,
         dateTo,
       };
@@ -2192,7 +2261,8 @@ export class WebsiteAnalyticsService {
 
     if (sourceType && sourceId) await this.attachAiSourceContext(tenantId, sourceType, sourceId, context);
 
-    const baseWhere = { tenantId, ...(siteId ? { siteId } : {}) };
+    const scopedSiteId = siteId || cleanString(context.siteId, 120) || null;
+    const baseWhere = { tenantId, ...(scopedSiteId ? { siteId: scopedSiteId } : {}) };
     const [sessions, issues, signals, heatmaps, runs, paths, segments] = await Promise.all([
       db.websiteSession.findMany({ where: this.buildSessionWhere(tenantId, filters), select: { id: true, entryUrl: true, exitUrl: true, browser: true, device: true, country: true, durationMs: true, pageCount: true, eventCount: true, hasJsError: true }, orderBy: { startedAt: 'desc' }, take: 20 }),
       db.websiteIssueGroup.findMany({ where: baseWhere, orderBy: { occurrenceCount: 'desc' }, take: 10 }),
@@ -2385,7 +2455,7 @@ export class WebsiteAnalyticsService {
     return db.websiteLiveSessionState.findMany({
       where,
       orderBy: { lastEventAt: 'desc' },
-      take: Math.min(Number(query.limit || 100), 500),
+      take: limitOf(query.limit, 100, 500),
       include: {
         site: { select: { id: true, name: true, domain: true } },
         session: { include: { recordings: { orderBy: { createdAt: 'desc' }, take: 1 }, visitor: { include: { identity: true } } } },
@@ -2443,7 +2513,11 @@ export class WebsiteAnalyticsService {
   private async findVisitorForPrivacy(tenantId: string, data: Record<string, unknown>) {
     const visitorId = cleanString(data.visitorId, 120);
     const externalUserId = cleanString(data.externalUserId, 200);
-    let visitor = visitorId ? await db.websiteVisitor.findFirst({ where: { id: visitorId, tenantId } }) : null;
+    // The page shows the tracker's visitor ID (v_...), so accept that as well as the internal ID.
+    let visitor = visitorId
+      ? (await db.websiteVisitor.findFirst({ where: { id: visitorId, tenantId } }))
+        || (await db.websiteVisitor.findFirst({ where: { anonymousId: visitorId, tenantId }, orderBy: { lastSeenAt: 'desc' } }))
+      : null;
     if (!visitor && externalUserId) {
       const identity = await db.websiteVisitorIdentity.findFirst({ where: { tenantId, externalUserId }, include: { visitor: true } });
       visitor = identity?.visitor || null;
@@ -2594,7 +2668,7 @@ export class WebsiteAnalyticsService {
         ...(deviceType ? { session: { device: { equals: deviceType, mode: 'insensitive' } } } : {}),
       },
       include: { session: { select: { device: true } } },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
       take: 10000,
     });
 
@@ -2687,6 +2761,13 @@ export class WebsiteAnalyticsService {
     };
   }
 
+  /** Sessions get a duration while they are active, not only when the "page closed" beacon arrives. */
+  private async touchSessionDuration(session: { id: string; startedAt: Date; durationMs?: number | null }) {
+    const durationMs = activeDuration(session);
+    if (durationMs === (session.durationMs || 0)) return;
+    await db.websiteSession.update({ where: { id: session.id }, data: { durationMs } }).catch(() => null);
+  }
+
   private async getPublicSession(site: any, sessionKeyValue: unknown) {
     const sessionKey = this.requirePublicId(sessionKeyValue, 'sessionKey');
     const session = await db.websiteSession.findFirst({ where: { sessionKey, tenantId: site.tenantId, siteId: site.id } });
@@ -2718,9 +2799,10 @@ export class WebsiteAnalyticsService {
     });
   }
 
-  private normalizeEvent(event: Record<string, unknown>, site: any, sessionId: string, visitorId: string) {
+  /** `batch` is the request the event came in; it supplies the page and viewport an event leaves out. */
+  private normalizeEvent(event: Record<string, unknown>, site: any, sessionId: string, visitorId: string, batch: Record<string, unknown> = {}) {
     const type = cleanString(event.type, 80) || 'event';
-    const url = cleanString(event.url, 2000) || 'unknown';
+    const url = cleanString(event.url, 2000) || cleanString(batch.url, 2000) || 'unknown';
     const payload = safePayload(event.payload);
     if (type === 'identify') {
       delete (payload as any).email;
@@ -2733,13 +2815,13 @@ export class WebsiteAnalyticsService {
       visitorId,
       type,
       url,
-      path: cleanString(event.path, 1000),
-      title: cleanString(event.title, 300),
+      path: cleanString(event.path, 1000) || cleanString(batch.path, 1000) || this.pathFromUrl(url === 'unknown' ? null : url),
+      title: cleanString(event.title, 300) || cleanString(batch.title, 300),
       x: toInt(event.x),
       y: toInt(event.y),
       scrollY: toInt(event.scrollY),
-      viewportWidth: toInt(event.viewportWidth),
-      viewportHeight: toInt(event.viewportHeight),
+      viewportWidth: toInt(event.viewportWidth) ?? toInt(batch.viewportWidth),
+      viewportHeight: toInt(event.viewportHeight) ?? toInt(batch.viewportHeight),
       payload,
       createdAt: event.createdAt ? new Date(String(event.createdAt)) : (event.payload as any)?.clientTime ? new Date(String((event.payload as any).clientTime)) : new Date(),
     };
@@ -2774,7 +2856,7 @@ export class WebsiteAnalyticsService {
       const tag = String(click.payload?.element?.tagName || '').toLowerCase();
       if (['body', 'html', 'main', 'section', 'article', 'div'].includes(tag) && !selector.startsWith('#') && !selector.startsWith('.')) continue;
       const t = eventTime(click);
-      const followUp = events.some((event: any) => eventTime(event) > t && eventTime(event) <= t + 2000 && ['page_view', 'form_submit', 'custom', 'navigation'].includes(event.type));
+      const followUp = events.some((event: any) => eventTime(event) > t && eventTime(event) <= t + 2000 && ['page_view', 'form_submit', 'custom', 'custom_event', 'navigation'].includes(event.type));
       if (!followUp) {
         signals.push(this.makeSignal(session, 'DEAD_CLICK', 'MEDIUM', [click], {
           selector,
@@ -2918,7 +3000,7 @@ export class WebsiteAnalyticsService {
   private async upsertIssueGroup(session: any, signal: any) {
     const fp = fingerprint([signal.type, session.siteId, signal.path, signal.selector, signal.message]);
     const signals = await db.websiteBehaviorSignal.findMany({
-      where: { tenantId: session.tenantId, siteId: session.siteId, type: signal.type, path: signal.path, ...(signal.selector ? { selector: signal.selector } : {}) },
+      where: { tenantId: session.tenantId, siteId: session.siteId, type: signal.type, path: signal.path ?? null, selector: signal.selector ?? null, message: signal.message ?? null },
       select: { sessionId: true, visitorId: true },
     });
     const sessionIds = new Set(signals.map((item: any) => item.sessionId).filter(Boolean));

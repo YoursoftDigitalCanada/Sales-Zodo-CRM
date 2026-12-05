@@ -1,6 +1,10 @@
 // src/modules/ai-agent/agent-config.ts
-// Settings for the AI sales agent, read from the server environment.
-// Keys are added by the workspace operator; the agent never stores or echoes them.
+// Settings for the AI sales agent. It reuses keys the CRM already has:
+// OPENAI_API_KEY / OPENAI_MODEL for the model, the Google Places key used by
+// address search, and the JWT secret for signing unsubscribe links.
+import { createHmac } from 'crypto';
+import { config } from '../../config';
+import { publicApiOrigin } from '../emails/email-open-tracking';
 
 const num = (value: string | undefined, fallback: number): number => {
     const parsed = Number(value);
@@ -8,26 +12,20 @@ const num = (value: string | undefined, fallback: number): number => {
 };
 
 export const agentConfig = {
-    /** Anthropic key (or an `ant auth login` profile on a developer machine). */
-    get anthropicConfigured(): boolean {
-        return Boolean(process.env.ANTHROPIC_API_KEY?.trim() || process.env.ANTHROPIC_AUTH_TOKEN?.trim());
-    },
-    /** Main agent model: chat, tool choice, drafting. */
-    get model(): string { return process.env.AI_AGENT_MODEL?.trim() || 'claude-sonnet-5-5'; },
-    /** Cheap model for bulk jobs: reply sorting, briefing summaries. */
-    get bulkModel(): string { return process.env.AI_AGENT_BULK_MODEL?.trim() || 'claude-haiku-5-5'; },
-    get googleMapsKey(): string { return process.env.GOOGLE_MAPS_API_KEY?.trim() || ''; },
-    get emailVerifyProvider(): 'zerobounce' | 'neverbounce' | 'none' {
-        const value = (process.env.EMAIL_VERIFY_PROVIDER || '').trim().toLowerCase();
-        return value === 'zerobounce' || value === 'neverbounce' ? value : 'none';
-    },
-    get emailVerifyKey(): string { return process.env.EMAIL_VERIFY_API_KEY?.trim() || ''; },
-    /** Public base URL used in unsubscribe links (e.g. https://sales.zodo.ca). */
-    get publicApiBase(): string {
-        return (process.env.PUBLIC_API_URL || process.env.API_PUBLIC_URL || process.env.BACKEND_URL || '').trim().replace(/\/$/, '');
-    },
+    get aiConfigured(): boolean { return Boolean(config.ai.openaiApiKey?.trim()); },
+    get apiKey(): string { return config.ai.openaiApiKey?.trim() || ''; },
+    /** Main agent model; defaults to the CRM's OPENAI_MODEL. */
+    get model(): string { return process.env.AI_AGENT_MODEL?.trim() || config.ai.openaiModel; },
+    /** Model for bulk jobs (reply sorting, briefing summary). */
+    get bulkModel(): string { return process.env.AI_AGENT_BULK_MODEL?.trim() || config.ai.openaiModel; },
+    /** Same key as address search (GOOGLE_PLACES_API_KEY, else geocoding / Maps JS key). */
+    get googleMapsKey(): string { return config.integrations.google.placesApiKey?.trim() || ''; },
+    /** Public API origin, the same one email open-tracking uses. */
+    get publicApiBase(): string { return publicApiOrigin(); },
+    /** Derived from the JWT secret, so no extra setting is needed. */
     get unsubscribeSecret(): string {
-        return process.env.UNSUBSCRIBE_SECRET?.trim() || process.env.JWT_SECRET?.trim() || 'zodo-unsubscribe-dev-only';
+        const base = process.env.UNSUBSCRIBE_SECRET?.trim() || config.jwt.accessSecret || 'zodo-unsubscribe-dev-only';
+        return createHmac('sha256', base).update('zodo-unsubscribe-v1').digest('hex');
     },
     limits: {
         get turnsPerUserPerDay(): number { return num(process.env.AI_AGENT_DAILY_TURNS, 200); },

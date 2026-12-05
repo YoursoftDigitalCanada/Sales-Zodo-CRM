@@ -83,10 +83,9 @@ export const agentController = {
         res.json({
             success: true,
             data: {
-                configured: agentConfig.anthropicConfigured,
+                configured: agentConfig.aiConfigured,
                 model: agentConfig.model,
                 leadFinder: Boolean(agentConfig.googleMapsKey),
-                emailVerification: agentConfig.emailVerifyProvider,
                 unsubscribeLinks: Boolean(agentConfig.publicApiBase),
                 canSendEmail: ctx.email.send,
                 tools: toolsFor(ctx).map((t) => ({ name: t.name, kind: t.kind })),
@@ -115,7 +114,7 @@ export const agentController = {
 
     briefing: wrap(async (req, res) => {
         const ctx = toolContext(req);
-        const summary = req.query.summary === '1' && agentConfig.anthropicConfigured;
+        const summary = req.query.summary === '1' && agentConfig.aiConfigured;
         res.json({ success: true, data: await briefingService.build(ctx.access, ctx.actor, ctx.firstName, { summary, sortReplies: summary && ctx.email.draft }) });
     }),
 

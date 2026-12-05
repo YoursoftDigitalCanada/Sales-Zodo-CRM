@@ -236,7 +236,7 @@ export default function AISalesAssistantPage() {
             ))}
           </ul>
           {agentMode && statusQuery.data && !statusQuery.data.leadFinder ? (
-            <p className="agx-sub muted agx-note">Finding new businesses needs a Google Maps Platform key on the server.</p>
+            <p className="agx-sub muted agx-note">Finding new businesses uses the Google Places key from address search (GOOGLE_PLACES_API_KEY), which is not set on the server.</p>
           ) : null}
         </Card>
 

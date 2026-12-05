@@ -1,8 +1,12 @@
 const create = jest.fn();
 const seen: any[] = [];
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
+jest.mock('../../src/config', () => {
+  const actual = jest.requireActual('../../src/config');
+  return { ...actual, config: { ...actual.config, ai: { ...actual.config.ai, openaiApiKey: 'test-key', openaiModel: 'gpt-4o-mini' } } };
+});
 jest.mock('../../src/modules/ai-agent/agent-llm', () => ({
-  anthropic: () => ({ beta: { messages: { create: (params: unknown) => { seen.push(JSON.parse(JSON.stringify(params))); return create(params); } } } }),
+  openai: () => ({ chat: { completions: { create: (params: unknown) => { seen.push(JSON.parse(JSON.stringify(params))); return create(params); } } } }),
   countTokens: jest.fn(),
   sortReplies: jest.fn(),
   summarizeBriefing: jest.fn(),
@@ -27,8 +31,12 @@ import { agentService } from '../../src/modules/ai-agent/agent.service';
 import type { ToolContext } from '../../src/modules/ai-agent/agent-tools';
 
 const EMP = '11111111-1111-4111-8111-111111111111';
-const usage = { input_tokens: 10, output_tokens: 5 };
-const reply = (content: unknown[], stop_reason = 'tool_use') => ({ content, stop_reason, usage });
+const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+const call = (id: string, name: string, args: unknown) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+const reply = (content: string | null, calls: unknown[] = []) => ({
+  choices: [{ index: 0, message: { role: 'assistant', content, refusal: null, ...(calls.length ? { tool_calls: calls } : {}) }, finish_reason: calls.length ? 'tool_calls' : 'stop' }],
+  usage,
+});
 
 function ctx(email = { draft: true, send: true }): ToolContext {
   return {
@@ -49,13 +57,12 @@ beforeEach(() => {
   create.mockReset();
   seen.length = 0;
   (tasksService.create as jest.Mock).mockClear();
-  process.env.ANTHROPIC_API_KEY = 'test-key';
 });
 
 it('runs reads at once and holds writes for approval', async () => {
   create
-    .mockResolvedValueOnce(reply([{ type: 'text', text: 'Looking it up.' }, { type: 'tool_use', id: 'tu1', name: 'search_crm', input: { query: 'Acme' } }]))
-    .mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu2', name: 'create_task', input: { title: 'Call Acme', priority: 'HIGH' } }]));
+    .mockResolvedValueOnce(reply('Looking it up.', [call('tu1', 'search_crm', { query: 'Acme' })]))
+    .mockResolvedValueOnce(reply(null, [call('tu2', 'create_task', { title: 'Call Acme', priority: 'HIGH' })]));
 
   const first = await agentService.chat(ctx(), { message: 'Make me a task to call Acme' });
   expect(prisma.lead.findMany).toHaveBeenCalled();
@@ -67,12 +74,13 @@ it('runs reads at once and holds writes for approval', async () => {
 
   // The second model call saw the search result.
   const secondCall = seen[1];
-  const lastUser = secondCall.messages[secondCall.messages.length - 1];
-  expect(lastUser.content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'tu1' });
-  expect(secondCall.model).toBe('claude-sonnet-5-5');
-  expect(secondCall.fallbacks).toBe('default');
+  expect(secondCall.messages[0]).toMatchObject({ role: 'system' });
+  expect(secondCall.messages.at(-2)).toMatchObject({ role: 'assistant', tool_calls: [{ id: 'tu1' }] });
+  expect(secondCall.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tu1', content: expect.stringContaining('Acme') });
+  expect(secondCall.model).toBe('gpt-4o-mini');
+  expect(secondCall.tools[0]).toMatchObject({ type: 'function', function: { name: expect.any(String) } });
 
-  create.mockResolvedValueOnce(reply([{ type: 'text', text: 'Done — the task is on your list.' }], 'end_turn'));
+  create.mockResolvedValueOnce(reply('Done — the task is on your list.'));
   const second = await agentService.decide(ctx(), { conversationId: first.conversationId, decisions: [{ id: 'tu2', approve: true }] });
   expect(tasksService.create).toHaveBeenCalledWith('t1', expect.objectContaining({ title: 'Call Acme', priority: 'HIGH', assignedToId: EMP }), EMP);
   expect(second.completed).toEqual([{ tool: 'create_task', ok: true, summary: 'Task created' }]);
@@ -85,43 +93,49 @@ it('runs reads at once and holds writes for approval', async () => {
 });
 
 it('never sends a declined email', async () => {
-  create.mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu9', name: 'send_email', input: { to: 'sam@acme.ca', subject: 'Hi', body: 'Hello Sam' } }]));
+  create.mockResolvedValueOnce(reply(null, [call('tu9', 'send_email', { to: 'sam@acme.ca', subject: 'Hi', body: 'Hello Sam' })]));
   const first = await agentService.chat(ctx(), { message: 'Email Sam' });
   expect(first.actions[0]).toMatchObject({ tool: 'send_email', kind: 'send' });
 
-  create.mockResolvedValueOnce(reply([{ type: 'text', text: 'OK, not sent.' }], 'end_turn'));
+  create.mockResolvedValueOnce(reply('OK, not sent.'));
   await agentService.decide(ctx(), { conversationId: first.conversationId, decisions: [{ id: 'tu9', approve: false }] });
   expect(emailsService.sendEmail).not.toHaveBeenCalled();
   const lastCall = seen[1];
-  const results = lastCall.messages[lastCall.messages.length - 1].content;
-  expect(results[0]).toMatchObject({ tool_use_id: 'tu9', content: expect.stringContaining('declined') });
+  expect(lastCall.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tu9', content: expect.stringContaining('declined') });
 });
 
 it('does not offer email tools to users without email permission', async () => {
-  create.mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu5', name: 'send_email', input: { to: 'sam@acme.ca', subject: 'Hi', body: 'Hello' } }]))
-    .mockResolvedValueOnce(reply([{ type: 'text', text: 'I cannot send email for you.' }], 'end_turn'));
+  create.mockResolvedValueOnce(reply(null, [call('tu5', 'send_email', { to: 'sam@acme.ca', subject: 'Hi', body: 'Hello' })]))
+    .mockResolvedValueOnce(reply('I cannot send email for you.'));
   const result = await agentService.chat(ctx({ draft: false, send: false }), { message: 'Email Sam' });
-  expect(seen[0].tools.map((t: { name: string }) => t.name)).not.toContain('send_email');
+  expect(seen[0].tools.map((t: { function: { name: string } }) => t.function.name)).not.toContain('send_email');
   expect(result.status).toBe('done');
-  const results = seen[1].messages.at(-1).content;
-  expect(results[0]).toMatchObject({ is_error: true, tool_use_id: 'tu5' });
+  expect(seen[1].messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tu5', content: expect.stringMatching(/^Error: /) });
 });
 
 it('moving on without deciding marks the actions as not done', async () => {
-  create.mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu7', name: 'create_task', input: { title: 'Call' } }]));
+  create.mockResolvedValueOnce(reply(null, [call('tu7', 'create_task', { title: 'Call' })]));
   const first = await agentService.chat(ctx(), { message: 'task please' });
-  create.mockResolvedValueOnce(reply([{ type: 'text', text: 'Sure.' }], 'end_turn'));
+  create.mockResolvedValueOnce(reply('Sure.'));
   await agentService.chat(ctx(), { conversationId: first.conversationId, message: 'actually never mind' });
-  const content = seen[1].messages.at(-1).content;
-  expect(content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'tu7' });
-  expect(content[1]).toMatchObject({ type: 'text', text: 'actually never mind' });
+  const messages = seen[1].messages;
+  expect(messages.at(-2)).toMatchObject({ role: 'tool', tool_call_id: 'tu7', content: expect.stringContaining('not approve') });
+  expect(messages.at(-1)).toEqual({ role: 'user', content: 'actually never mind' });
   expect(tasksService.create).not.toHaveBeenCalled();
 });
 
 it('rejects invalid tool input without running it', async () => {
-  create.mockResolvedValueOnce(reply([{ type: 'tool_use', id: 'tu3', name: 'create_task', input: { title: '' } }]))
-    .mockResolvedValueOnce(reply([{ type: 'text', text: 'What should the task say?' }], 'end_turn'));
+  create.mockResolvedValueOnce(reply(null, [call('tu3', 'create_task', { title: '' })]))
+    .mockResolvedValueOnce(reply('What should the task say?'));
   const result = await agentService.chat(ctx(), { message: 'task' });
   expect(result.status).toBe('done');
-  expect(seen[1].messages.at(-1).content[0]).toMatchObject({ is_error: true, content: expect.stringContaining('Invalid input') });
+  expect(seen[1].messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tu3', content: expect.stringContaining('Invalid input') });
+});
+
+it('answers a tool call whose arguments are not valid JSON', async () => {
+  create.mockResolvedValueOnce(reply(null, [{ id: 'tu4', type: 'function', function: { name: 'search_crm', arguments: '{"query":' } }]))
+    .mockResolvedValueOnce(reply('Let me try that again.'));
+  const result = await agentService.chat(ctx(), { message: 'find acme' });
+  expect(result.status).toBe('done');
+  expect(seen[1].messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tu4', content: expect.stringContaining('not valid JSON') });
 });

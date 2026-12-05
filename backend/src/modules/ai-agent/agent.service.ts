@@ -1,21 +1,24 @@
 // src/modules/ai-agent/agent.service.ts
-// The agent loop. Claude picks tools; reads run at once; writes and sends stop
-// the loop and come back to the user as preview cards. When the user approves
-// or declines, the loop continues from exactly where it stopped. The message
-// history is only ever appended to, thinking blocks included.
-import Anthropic from '@anthropic-ai/sdk';
+// The agent loop, on the CRM's existing OpenAI key. The model picks tools;
+// reads run at once; writes and sends stop the loop and come back to the user
+// as preview cards. When the user approves or declines, the loop continues
+// from exactly where it stopped. The message history is only ever appended to.
+import OpenAI from 'openai';
 import { ZodError } from 'zod';
 import { BadRequestError, ConflictError, ServiceUnavailableError, TooManyRequestsError } from '../../common/errors/HttpErrors';
 import { logger } from '../../common/utils/logger';
 import { agentConfig } from './agent-config';
 import { consumeLimit, readUsage } from './agent-limits';
-import { anthropic, countTokens } from './agent-llm';
+import { countTokens, openai } from './agent-llm';
 import { agentStore, AgentConversation, lockConversation, MAX_CONVERSATION_BYTES, PendingAction } from './agent-store';
 import { AgentTool, toolByName, ToolContext, toolsFor } from './agent-tools';
 import { FinderSearch, loadSearch } from './lead-finder/finder.service';
 import { PlacesNotConfiguredError } from './lead-finder/places';
 
-type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
+type ToolResult = OpenAI.Chat.ChatCompletionToolMessageParam;
+type FunctionCall = OpenAI.Chat.ChatCompletionMessageFunctionToolCall;
+
+const toolMessage = (id: string, content: string): ToolResult => ({ role: 'tool', tool_call_id: id, content });
 
 const SYSTEM_PROMPT = `You are the sales assistant inside Zodo CRM. You work for the signed-in user, with exactly their permissions, and you can read and change their CRM through the tools you have.
 
@@ -41,8 +44,6 @@ Safety:
 
 Style: brief and direct. Short paragraphs or lists. No tables (the app draws its own). Refer to records by name, not id.`;
 
-const FALLBACK_MODELS = /^claude-(sonnet-5-5|opus-5-5|opus-5|fable-5)/;
-
 export interface AgentTurnResult {
     conversationId: string;
     status: 'done' | 'needs_approval';
@@ -54,15 +55,15 @@ export interface AgentTurnResult {
 
 function apiError(error: unknown): Error {
     if (error instanceof PlacesNotConfiguredError) return error;
-    if (error instanceof Anthropic.RateLimitError) return new TooManyRequestsError('The AI service is busy right now. Try again in a minute.');
-    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-        return new ServiceUnavailableError('The AI service key on the server is missing or not valid.');
+    if (error instanceof OpenAI.RateLimitError) return new TooManyRequestsError('The AI service is busy or out of quota right now. Try again in a minute.');
+    if (error instanceof OpenAI.AuthenticationError || error instanceof OpenAI.PermissionDeniedError) {
+        return new ServiceUnavailableError('The OpenAI key on the server (OPENAI_API_KEY) is missing or not valid.');
     }
-    if (error instanceof Anthropic.BadRequestError) {
+    if (error instanceof OpenAI.BadRequestError) {
         logger.error('[AI agent] request rejected', { message: error.message });
         return new ServiceUnavailableError('The AI service rejected the request. Start a new conversation and try again.');
     }
-    if (error instanceof Anthropic.APIError) return new ServiceUnavailableError('The AI service is not responding. Try again shortly.');
+    if (error instanceof OpenAI.APIError) return new ServiceUnavailableError('The AI service is not responding. Try again shortly.');
     return error instanceof Error ? error : new Error(String(error));
 }
 
@@ -108,63 +109,78 @@ class AgentService {
     }
 
     private async loop(ctx: ToolContext, conversation: AgentConversation, page: string | undefined, result: AgentTurnResult): Promise<void> {
-        const tools = toolsFor(ctx);
-        const toolParams = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema }));
-        const model = agentConfig.model;
+        const tools: OpenAI.Chat.ChatCompletionFunctionTool[] = toolsFor(ctx).map((t) => ({
+            type: 'function',
+            function: { name: t.name, description: t.description, parameters: t.input_schema as Record<string, unknown> },
+        }));
         const texts: string[] = [];
 
         for (let step = 0; step < agentConfig.maxStepsPerTurn; step++) {
-            let response: Anthropic.Beta.BetaMessage;
+            let response: OpenAI.Chat.ChatCompletion;
             try {
-                response = await anthropic().beta.messages.create({
-                    model,
-                    max_tokens: 16000,
-                    system: [
-                        { type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
-                        { type: 'text', text: this.context(ctx, page) },
+                response = await openai().chat.completions.create({
+                    model: agentConfig.model,
+                    max_completion_tokens: 8000,
+                    messages: [
+                        { role: 'system', content: SYSTEM_PROMPT },
+                        { role: 'system', content: this.context(ctx, page) },
+                        ...conversation.messages,
                     ],
-                    tools: toolParams,
-                    messages: conversation.messages,
-                    output_config: { effort: 'medium' },
-                    cache_control: { type: 'ephemeral' },
-                    ...(FALLBACK_MODELS.test(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+                    tools,
+                    tool_choice: 'auto',
                 });
             } catch (error) {
                 throw apiError(error);
             }
             await countTokens(ctx.access.tenantId, response.usage);
 
-            if (response.stop_reason === 'refusal') {
+            const choice = response.choices[0];
+            const message = choice?.message;
+            if (!message) break;
+            if (message.refusal) {
                 texts.push('I can\'t help with that request.');
                 break;
             }
-            const toolUses = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-            if (response.stop_reason === 'max_tokens' && toolUses.length) {
+            if (choice.finish_reason === 'content_filter') {
+                texts.push('The AI service blocked that reply. Try asking another way.');
+                break;
+            }
+            const calls = (message.tool_calls || []).filter((c): c is FunctionCall => c.type === 'function');
+            if (choice.finish_reason === 'length' && calls.length) {
                 texts.push('That was too much to do in one go. Ask for a smaller piece (for example, fewer emails at once).');
                 break;
             }
-            conversation.messages.push({ role: 'assistant', content: response.content as unknown as Anthropic.Beta.BetaContentBlockParam[] });
-            for (const block of response.content) if (block.type === 'text' && block.text.trim()) texts.push(block.text.trim());
-
-            if (response.stop_reason === 'pause_turn') continue;
-            if (response.stop_reason !== 'tool_use' || !toolUses.length) break;
+            conversation.messages.push({
+                role: 'assistant',
+                content: message.content ?? null,
+                ...(calls.length ? { tool_calls: calls } : {}),
+            });
+            if (message.content?.trim()) texts.push(message.content.trim());
+            if (!calls.length) break;
 
             const results: ToolResult[] = [];
             const actions: PendingAction[] = [];
-            for (const use of toolUses) {
-                const tool = toolByName.get(use.name);
+            for (const call of calls) {
+                const tool = toolByName.get(call.function.name);
                 if (!tool || !tool.available(ctx)) {
-                    results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: 'This tool is not available to this user.' });
+                    results.push(toolMessage(call.id, 'Error: This tool is not available to this user.'));
                     continue;
                 }
-                const parsed = tool.schema.safeParse(use.input);
+                let args: unknown;
+                try {
+                    args = JSON.parse(call.function.arguments || '{}');
+                } catch {
+                    results.push(toolMessage(call.id, 'Error: The tool arguments were not valid JSON. Try again.'));
+                    continue;
+                }
+                const parsed = tool.schema.safeParse(args);
                 if (!parsed.success) {
-                    results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: `Invalid input: ${parsed.error.issues.map((i: { path: (string | number)[]; message: string }) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ').slice(0, 800)}` });
+                    results.push(toolMessage(call.id, `Error: Invalid input: ${parsed.error.issues.map((i: { path: (string | number)[]; message: string }) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ').slice(0, 800)}`));
                     continue;
                 }
                 if (tool.kind === 'read') {
                     const out = await this.runTool(ctx, tool, parsed.data);
-                    results.push({ type: 'tool_result', tool_use_id: use.id, is_error: out.isError || undefined, content: out.content });
+                    results.push(toolMessage(call.id, out.content));
                     if (tool.name === 'find_businesses' && !out.isError) {
                         const search = await loadSearch(ctx.access.tenantId, String((out.output as { searchId?: string })?.searchId || ''));
                         if (search) result.finder.push(search);
@@ -173,9 +189,9 @@ class AgentService {
                 }
                 try {
                     const preview = await tool.preview!(ctx, parsed.data);
-                    actions.push({ id: use.id, tool: tool.name, kind: tool.kind as 'write' | 'send', input: parsed.data, preview });
+                    actions.push({ id: call.id, tool: tool.name, kind: tool.kind as 'write' | 'send', input: parsed.data, preview });
                 } catch (error) {
-                    results.push({ type: 'tool_result', tool_use_id: use.id, is_error: true, content: `Error: ${(error as Error).message.slice(0, 600)}` });
+                    results.push(toolMessage(call.id, `Error: ${(error as Error).message.slice(0, 600)}`));
                 }
             }
 
@@ -185,7 +201,7 @@ class AgentService {
                 result.actions = actions.map(({ id, tool, kind, preview }) => ({ id, tool, kind, preview }));
                 break;
             }
-            conversation.messages.push({ role: 'user', content: results });
+            conversation.messages.push(...results);
             if (step === agentConfig.maxStepsPerTurn - 1) texts.push('I stopped here to check in with you. Tell me to continue if you want me to keep going.');
         }
         result.reply = texts.join('\n\n');
@@ -211,7 +227,7 @@ class AgentService {
     }
 
     private async checkBudgets(ctx: ToolContext) {
-        if (!agentConfig.anthropicConfigured) throw new ServiceUnavailableError('The AI agent needs an Anthropic API key (ANTHROPIC_API_KEY) on the server.');
+        if (!agentConfig.aiConfigured) throw new ServiceUnavailableError('The AI agent needs OPENAI_API_KEY on the server.');
         const used = await readUsage('tokens', ctx.access.tenantId);
         if (used > agentConfig.limits.tokensPerTenantPerDay) throw new TooManyRequestsError('This workspace has used its AI allowance for today. It resets at midnight UTC.');
         await consumeLimit('turns', ctx.actor.userId, agentConfig.limits.turnsPerUserPerDay);
@@ -224,16 +240,16 @@ class AgentService {
                 throw new BadRequestError('This conversation is full. Start a new conversation to keep going.');
             }
             const result: AgentTurnResult = { conversationId: conversation.id, status: 'done', reply: '', actions: [], finder: [], completed: [] };
-            const content: Anthropic.Beta.BetaContentBlockParam[] = [];
             if (conversation.pending) {
                 // The user moved on without deciding: those actions are not done.
-                content.push(...conversation.pending.results, ...conversation.pending.actions.map((a): ToolResult => ({
-                    type: 'tool_result', tool_use_id: a.id, content: 'The user did not approve this, so it was not done.',
-                })));
+                // Every tool call needs its answer before the next user message.
+                conversation.messages.push(
+                    ...conversation.pending.results,
+                    ...conversation.pending.actions.map((a) => toolMessage(a.id, 'The user did not approve this, so it was not done.')),
+                );
                 conversation.pending = null;
             }
-            content.push({ type: 'text', text: input.message });
-            conversation.messages.push({ role: 'user', content });
+            conversation.messages.push({ role: 'user', content: input.message });
             await this.loop(ctx, conversation, input.page, result);
             return result;
         });
@@ -253,11 +269,11 @@ class AgentService {
             for (const action of pending.actions) {
                 const tool = toolByName.get(action.tool);
                 if (!decided.get(action.id) || !tool) {
-                    results.push({ type: 'tool_result', tool_use_id: action.id, content: 'The user declined this. It was not done. Do not retry unless they ask.' });
+                    results.push(toolMessage(action.id, 'The user declined this. It was not done. Do not retry unless they ask.'));
                     continue;
                 }
                 if (!tool.available(ctx)) {
-                    results.push({ type: 'tool_result', tool_use_id: action.id, is_error: true, content: 'The user no longer has permission for this.' });
+                    results.push(toolMessage(action.id, 'Error: The user no longer has permission for this.'));
                     result.completed.push({ tool: tool.name, ok: false, summary: 'No permission' });
                     continue;
                 }
@@ -268,10 +284,10 @@ class AgentService {
                 } catch (error) {
                     out = { content: `Error: ${(error as Error).message}`, isError: true };
                 }
-                results.push({ type: 'tool_result', tool_use_id: action.id, is_error: out.isError || undefined, content: out.content });
+                results.push(toolMessage(action.id, out.content));
                 result.completed.push({ tool: tool.name, ok: !out.isError, summary: out.isError ? out.content.replace(/^Error: /, '').slice(0, 300) : summarizeResult(tool.name, out.output) });
             }
-            conversation.messages.push({ role: 'user', content: results });
+            conversation.messages.push(...results);
             await this.loop(ctx, conversation, input.page, result);
             return result;
         });

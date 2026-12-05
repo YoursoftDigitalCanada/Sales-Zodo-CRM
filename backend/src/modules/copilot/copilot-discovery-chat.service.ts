@@ -7,6 +7,7 @@ import { CopilotAccess } from './copilot-permission.guard';
 import { parseDiscoveryIntent, DiscoveryQuery, DiscoveryResult } from './discovery-candidates';
 import { discoveryPolicy, discoveryTenantEnabled } from './discovery-policy';
 import { GooglePlacesDiscoverySource } from './discovery-google-places.source';
+import { agentConfig } from '../ai-agent/agent-config';
 import { BbbDiscoverySource } from './discovery-bbb.source';
 import { discoveryMatchingService } from './discovery-matching.service';
 import { discoverySnapshotService, DiscoverySnapshot } from './discovery-snapshot.service';
@@ -86,7 +87,7 @@ export class CopilotDiscoveryChatService {
     const requested = /google\s*maps?/i.test(message) ? 'google_maps' : /\bBBB\b/i.test(message) ? 'bbb' : null;
     const choices = sources.filter(s => allowed.includes(s.id) && (!requested || requested === s.id));
     if (!choices.length) return reply('Business discovery is disabled for this workspace or requested source. No external search was run.');
-    if (!requested && process.env.GOOGLE_MAPS_API_KEY) choices.sort((a, b) => Number(b.id === 'google_maps') - Number(a.id === 'google_maps'));
+    if (!requested && agentConfig.googleMapsKey) choices.sort((a, b) => Number(b.id === 'google_maps') - Number(a.id === 'google_maps'));
     const found: DiscoveryResult[] = [];
     const failures: string[] = [];
     let searchedAtLeastOneSource = false;

@@ -59,7 +59,7 @@ export const briefingService = {
             leadId: r.leadId,
             preview: (r.bodyText || '').replace(/\s+/g, ' ').trim().slice(0, 600),
         }));
-        if (sort && replies.length && agentConfig.anthropicConfigured) {
+        if (sort && replies.length && agentConfig.aiConfigured) {
             try {
                 const sorted = await sortReplies(access.tenantId, replies.map((r) => ({ id: r.id, from: r.from, subject: r.subject, text: r.preview })));
                 const byId = new Map(sorted.map((s) => [s.id, s]));
@@ -137,7 +137,7 @@ export const briefingService = {
             followUps: Object.fromEntries(sequences.map((s) => [s.status.toLowerCase(), s._count])),
         };
         let summary = '';
-        if (options.summary && agentConfig.anthropicConfigured) {
+        if (options.summary && agentConfig.aiConfigured) {
             try { summary = await summarizeBriefing(tenantId, firstName, facts); }
             catch (error) { logger.warn('[AI agent] briefing summary failed', { error: (error as Error).message }); }
         }

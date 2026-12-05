@@ -1,6 +1,8 @@
 // src/modules/ai-agent/lead-finder/places.ts
-// Google Places API (New) text search. Replaces scraping Google Maps pages,
-// which Google's terms do not allow. Needs GOOGLE_MAPS_API_KEY.
+// Google Places text search + place details, on the same Places API and key
+// the CRM already uses for address search (GOOGLE_PLACES_API_KEY, or the
+// geocoding / Maps JS key it falls back to). Replaces scraping Google Maps
+// pages, which Google's terms do not allow.
 import { agentConfig } from '../agent-config';
 
 export interface PlaceResult {
@@ -20,75 +22,108 @@ export interface PlaceResult {
     mapsUrl?: string;
 }
 
-const FIELD_MASK = [
-    'places.id', 'places.displayName', 'places.formattedAddress', 'places.addressComponents',
-    'places.nationalPhoneNumber', 'places.internationalPhoneNumber', 'places.websiteUri',
-    'places.rating', 'places.userRatingCount', 'places.businessStatus', 'places.googleMapsUri',
-    'places.primaryTypeDisplayName', 'nextPageToken',
-].join(',');
-
-interface RawPlace {
-    id?: string;
-    displayName?: { text?: string };
-    formattedAddress?: string;
-    addressComponents?: Array<{ longText?: string; shortText?: string; types?: string[] }>;
-    nationalPhoneNumber?: string;
-    internationalPhoneNumber?: string;
-    websiteUri?: string;
+interface SearchHit {
+    place_id?: string;
+    name?: string;
+    formatted_address?: string;
     rating?: number;
-    userRatingCount?: number;
-    businessStatus?: string;
-    googleMapsUri?: string;
-    primaryTypeDisplayName?: { text?: string };
+    user_ratings_total?: number;
+    business_status?: string;
+    types?: string[];
 }
 
-const component = (place: RawPlace, type: string, short = false) => {
-    const found = place.addressComponents?.find((c) => c.types?.includes(type));
-    return (short ? found?.shortText : found?.longText) || undefined;
-};
+interface Details {
+    formatted_phone_number?: string;
+    international_phone_number?: string;
+    website?: string;
+    url?: string;
+    address_components?: Array<{ long_name?: string; short_name?: string; types?: string[] }>;
+}
+
+const BASE = 'https://maps.googleapis.com/maps/api/place';
+const GENERIC_TYPES = new Set(['point_of_interest', 'establishment', 'premise', 'store', 'food']);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class PlacesNotConfiguredError extends Error {
-    constructor() { super('Lead finder needs a Google Maps Platform key (GOOGLE_MAPS_API_KEY) on the server.'); }
+    constructor() { super('Lead finder needs the Google Places key the CRM uses for address search (GOOGLE_PLACES_API_KEY) on the server.'); }
+}
+
+async function call<T>(path: string, params: Record<string, string>): Promise<T & { status?: string; error_message?: string }> {
+    const url = new URL(`${BASE}/${path}`);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`Google Places request failed (${response.status}).`);
+    return response.json() as Promise<T & { status?: string; error_message?: string }>;
+}
+
+function category(types?: string[]): string | undefined {
+    const t = types?.find((x) => !GENERIC_TYPES.has(x));
+    return t ? t.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : undefined;
 }
 
 export async function searchPlaces(textQuery: string, limit: number, regionCode = 'CA'): Promise<PlaceResult[]> {
     const key = agentConfig.googleMapsKey;
     if (!key) throw new PlacesNotConfiguredError();
-    const results: PlaceResult[] = [];
+
+    const hits: SearchHit[] = [];
     let pageToken: string | undefined;
-    for (let page = 0; page < 3 && results.length < limit; page++) {
-        const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': FIELD_MASK },
-            body: JSON.stringify({ textQuery, pageSize: Math.min(20, limit - results.length), regionCode, ...(pageToken ? { pageToken } : {}) }),
-            signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok) {
-            const detail = await response.text().catch(() => '');
-            throw new Error(`Google Places search failed (${response.status}). ${detail.slice(0, 200)}`);
+    for (let page = 0; page < 3 && hits.length < limit; page++) {
+        // A next_page_token takes a moment to become valid.
+        if (pageToken) await sleep(2000);
+        const data = await call<{ results?: SearchHit[]; next_page_token?: string }>('textsearch/json',
+            pageToken ? { pagetoken: pageToken, key } : { query: textQuery, region: regionCode.toLowerCase(), key });
+        if (data.status === 'INVALID_REQUEST' && pageToken) {
+            await sleep(2000);
+            page--;
+            continue;
         }
-        const data = await response.json() as { places?: RawPlace[]; nextPageToken?: string };
-        for (const place of data.places || []) {
-            if (!place.id || !place.displayName?.text) continue;
-            results.push({
-                placeId: place.id,
-                name: place.displayName.text.trim().slice(0, 255),
-                address: place.formattedAddress,
-                city: component(place, 'locality') || component(place, 'postal_town'),
-                province: component(place, 'administrative_area_level_1', true),
-                postalCode: component(place, 'postal_code'),
-                country: component(place, 'country', true),
-                phone: place.nationalPhoneNumber || place.internationalPhoneNumber,
-                website: place.websiteUri,
-                rating: place.rating,
-                reviewCount: place.userRatingCount,
-                category: place.primaryTypeDisplayName?.text,
-                businessStatus: place.businessStatus,
-                mapsUrl: place.googleMapsUri,
-            });
+        if (data.status !== 'OK' && data.status !== 'ZERO_RESULTS') {
+            throw new Error(`Google Places search failed (${data.status}). ${String(data.error_message || '').slice(0, 200)}`);
         }
-        pageToken = data.nextPageToken;
+        hits.push(...(data.results || []).filter((h) => h.place_id && h.name));
+        pageToken = data.next_page_token;
         if (!pageToken) break;
     }
-    return results.slice(0, limit);
+
+    const chosen = hits.slice(0, limit);
+    const results: PlaceResult[] = new Array(chosen.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(5, chosen.length) }, async () => {
+        while (next < chosen.length) {
+            const i = next++;
+            const hit = chosen[i];
+            let details: Details = {};
+            try {
+                const data = await call<{ result?: Details }>('details/json', {
+                    place_id: hit.place_id!,
+                    fields: 'formatted_phone_number,international_phone_number,website,url,address_components',
+                    key,
+                });
+                if (data.status === 'OK' && data.result) details = data.result;
+            } catch {
+                // Keep the search result without details.
+            }
+            const component = (type: string, short = false) => {
+                const found = details.address_components?.find((c) => c.types?.includes(type));
+                return (short ? found?.short_name : found?.long_name) || undefined;
+            };
+            results[i] = {
+                placeId: hit.place_id!,
+                name: hit.name!.trim().slice(0, 255),
+                address: hit.formatted_address,
+                city: component('locality') || component('postal_town'),
+                province: component('administrative_area_level_1', true),
+                postalCode: component('postal_code'),
+                country: component('country', true),
+                phone: details.formatted_phone_number || details.international_phone_number,
+                website: details.website,
+                rating: hit.rating,
+                reviewCount: hit.user_ratings_total,
+                category: category(hit.types),
+                businessStatus: hit.business_status,
+                mapsUrl: details.url,
+            };
+        }
+    }));
+    return results;
 }

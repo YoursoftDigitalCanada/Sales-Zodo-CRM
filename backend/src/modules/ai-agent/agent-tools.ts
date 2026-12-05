@@ -313,7 +313,7 @@ export const AGENT_TOOLS: AgentTool[] = [
             location: str('City and province/state, e.g. "Mississauga, ON"'),
             limit: { type: 'integer', minimum: 1, maximum: 40 },
             readWebsites: { type: 'boolean', description: 'Read contact pages for emails (default true)' },
-            verifyEmails: { type: 'boolean', description: 'Check found emails (default true)' },
+            verifyEmails: { type: 'boolean', description: 'Check found emails\' domains accept mail (default true)' },
         }, ['query', 'location']),
         schema: z.object({
             query: z.string().trim().min(2).max(120), location: z.string().trim().min(2).max(120),
@@ -338,7 +338,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     {
         name: 'check_email',
         kind: 'read',
-        description: 'Check whether an email address can receive mail before sending to it.',
+        description: 'Check that an email address is well formed and its domain accepts mail, before sending to it. It cannot confirm the mailbox itself exists.',
         input_schema: obj({ email: str('Address to check') }, ['email']),
         schema: z.object({ email: z.string().trim().email().max(254) }).strict(),
         available: () => true,

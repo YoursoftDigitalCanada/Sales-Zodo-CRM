@@ -1,12 +1,12 @@
 // src/modules/ai-agent/agent-store.ts
 // Conversation state for the AI agent. The message list is kept exactly as the
-// model returned it (thinking blocks included) and only ever appended to.
+// model returned it and only ever appended to.
 import { randomUUID } from 'crypto';
-import type Anthropic from '@anthropic-ai/sdk';
+import type OpenAI from 'openai';
 import { getRedisClient } from '../../config/redis';
 
-type MessageParam = Anthropic.Beta.BetaMessageParam;
-type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
+type MessageParam = OpenAI.Chat.ChatCompletionMessageParam;
+type ToolResult = OpenAI.Chat.ChatCompletionToolMessageParam;
 
 export interface ActionPreview {
     title: string;
@@ -18,7 +18,7 @@ export interface ActionPreview {
 }
 
 export interface PendingAction {
-    id: string;          // the tool_use id
+    id: string;          // the tool call id
     tool: string;
     kind: 'write' | 'send';
     input: Record<string, unknown>;

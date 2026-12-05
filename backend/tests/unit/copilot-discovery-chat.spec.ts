@@ -132,7 +132,6 @@ it('stops before confirmation when create permission is revoked', async () => {
 it('combines results from all enabled sources for a source-neutral search', async () => {
   const mapsRow = { ...row, source: 'google_maps', sourceId: 'maps-7', sourceUrl: 'https://www.google.com/maps/place/Maple+Roofing', name: 'Maple Roofing', city: 'Toronto' };
   process.env.COPILOT_DISCOVERY_SOURCES = 'bbb,google_maps';
-  delete process.env.GOOGLE_MAPS_API_KEY;
   (discoveryPolicy.search as jest.Mock).mockResolvedValueOnce([row]).mockResolvedValueOnce([mapsRow]);
   (discoveryMatchingService.prepare as jest.Mock).mockImplementation(async (_query, candidates) => candidates);
   const response = await service.tryHandle(req, 'Find 10 roofing companies in Toronto', access);

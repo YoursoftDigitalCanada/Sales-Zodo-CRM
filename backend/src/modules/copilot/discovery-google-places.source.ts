@@ -2,7 +2,7 @@ import { DiscoveryCandidate, DiscoveryQuery, DiscoverySource, validateDiscoveryQ
 import { searchPlaces } from '../ai-agent/lead-finder/places';
 
 /**
- * Google business discovery through the official Places API (New).
+ * Google business discovery through the official Places API, on the CRM's existing Places key.
  * Replaces reading Google Maps pages in a headless browser, which Google's terms do not allow.
  */
 export class GooglePlacesDiscoverySource implements DiscoverySource {
@@ -17,7 +17,7 @@ export class GooglePlacesDiscoverySource implements DiscoverySource {
       source: 'google_maps',
       sourceId: place.placeId,
       sourceUrl: place.mapsUrl || `https://www.google.com/maps/place/?q=place_id:${place.placeId}`,
-      extractionVersion: 'places-api-v1',
+      extractionVersion: 'places-api-textsearch',
       name: place.name,
       city: place.city || valid.location,
       phone: place.phone,

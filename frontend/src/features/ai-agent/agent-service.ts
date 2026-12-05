@@ -59,7 +59,6 @@ export interface AgentStatus {
   configured: boolean;
   model: string;
   leadFinder: boolean;
-  emailVerification: "zerobounce" | "neverbounce" | "none";
   unsubscribeLinks: boolean;
   canSendEmail: boolean;
   tools: Array<{ name: string; kind: string }>;

@@ -67,6 +67,9 @@ function readStoredState(): CalculatorWindowState {
     return {
       ...defaultState,
       ...parsed,
+      /* the window always starts closed: a calculator left open must not pop up on the next visit */
+      open: false,
+      minimized: false,
       history: Array.isArray(parsed.history) ? parsed.history.slice(0, 100) : [],
       width: Math.min(Math.max(Number(parsed.width) || defaultState.width, 320), 600),
       height: Math.min(Math.max(Number(parsed.height) || defaultState.height, 450), 800),

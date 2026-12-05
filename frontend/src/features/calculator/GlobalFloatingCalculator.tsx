@@ -135,6 +135,19 @@ function NumberField({ label, value, onChange, suffix }: { label: string; value:
   );
 }
 
+const COMPACT_QUERY = "(max-width: 640px), (pointer: coarse) and (max-width: 900px)";
+
+function useCompactScreen() {
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_QUERY);
+    const onChange = () => setCompact(media.matches);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return compact;
+}
+
 export function GlobalFloatingCalculator() {
   const {
     open,
@@ -161,6 +174,7 @@ export function GlobalFloatingCalculator() {
     consumeIncomingValue,
   } = useCalculatorStore();
   const { toast } = useToast();
+  const compact = useCompactScreen();
   const [expression, setExpression] = useState("");
   const [display, setDisplay] = useState("0");
   const [memory, setMemory] = useState(0);
@@ -289,7 +303,10 @@ export function GlobalFloatingCalculator() {
       <button
         type="button"
         onClick={restoreCalculator}
-        className="fixed bottom-6 right-6 z-[9999] flex h-12 items-center gap-2 rounded-md border border-primary/20 bg-card px-4 text-sm font-semibold text-foreground shadow-pop transition hover:bg-brand-hover"
+        className={cn(
+          "fixed right-6 z-[9999] flex h-12 items-center gap-2 rounded-md border border-primary/20 bg-card px-4 text-sm font-semibold text-foreground shadow-pop transition hover:bg-brand-hover",
+          compact ? "bottom-[104px]" : "bottom-6",
+        )}
       >
         <Calculator size={18} className="text-primary" />
         Calculator
@@ -297,33 +314,15 @@ export function GlobalFloatingCalculator() {
     );
   }
 
-  return (
-    <Rnd
-      size={{ width, height }}
-      position={{ x, y }}
-      minWidth={320}
-      minHeight={450}
-      maxWidth={600}
-      maxHeight={800}
-      bounds="window"
-      dragHandleClassName="calculator-drag-handle"
-      disableDragging={pinned}
-      enableResizing={!pinned}
-      onDragStop={(_, data) => setPosition(data.x, data.y)}
-      onResizeStop={(_, __, ref, ___, position) => {
-        setSize(ref.offsetWidth, ref.offsetHeight);
-        setPosition(position.x, position.y);
-      }}
-      className="z-[9999]"
-    >
+  const panel = (
       <section className="flex h-full flex-col overflow-hidden rounded-md border border-border bg-background shadow-panel">
-        <header className="calculator-drag-handle flex h-12 cursor-move items-center justify-between border-b border-border bg-card px-3">
+        <header className={cn("calculator-drag-handle flex h-12 items-center justify-between border-b border-border bg-card px-3", compact ? "" : "cursor-move")}>
           <div className="flex min-w-0 items-center gap-2">
             <Calculator size={18} className="text-primary" />
             <div className="truncate text-sm font-semibold text-foreground">Sales Calculator</div>
             <GripHorizontal size={14} className="text-muted-foreground" />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="calculator-no-drag flex items-center gap-1">
             <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={togglePinned} title={pinned ? "Unpin" : "Pin to screen"}>
               {pinned ? <PinOff size={15} /> : <Pin size={15} />}
             </Button>
@@ -459,6 +458,39 @@ export function GlobalFloatingCalculator() {
           </ScrollArea>
         </footer>
       </section>
+  );
+
+  /* phones: a full-screen panel. The floating window is wider than the
+     screen there, and dragging it fights with scrolling. */
+  if (compact) {
+    return (
+      <div className="fixed inset-2 z-[9999] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-label="Sales Calculator">
+        {panel}
+      </div>
+    );
+  }
+
+  return (
+    <Rnd
+      size={{ width, height }}
+      position={{ x, y }}
+      minWidth={320}
+      minHeight={450}
+      maxWidth={600}
+      maxHeight={800}
+      bounds="window"
+      dragHandleClassName="calculator-drag-handle"
+      cancel=".calculator-no-drag"
+      disableDragging={pinned}
+      enableResizing={!pinned}
+      onDragStop={(_, data) => setPosition(data.x, data.y)}
+      onResizeStop={(_, __, ref, ___, position) => {
+        setSize(ref.offsetWidth, ref.offsetHeight);
+        setPosition(position.x, position.y);
+      }}
+      className="z-[9999]"
+    >
+      {panel}
     </Rnd>
   );
 }
